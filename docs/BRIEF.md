@@ -1,8 +1,9 @@
 # Implementation brief — phone-router
 
 You are freebuff running on Michael's phone (Termux). Implement this repo.
-Work issue by issue (see TASKS.md / GitHub issues), commit and push after each
-task, keep the build green, and report progress in the terminal. Do not ask
+Work issue by issue (see TASKS.md / GitHub issues). `main` is protected —
+PRs only: branch `task/<issue#>-<slug>`, push branch, open PR with
+`Closes #<issue#>` + verify output, stop; Muse reviews and merges. Do not ask
 questions mid-build: make the smallest sensible choice, record it in
 docs/DECISIONS.md, and continue. Muse reviews the pushed code.
 
