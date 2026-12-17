@@ -86,6 +86,18 @@ recorded here so any of them can be flipped deliberately later.
   internal parser for request line, headers and `Content-Length` body. For now
   every response is `Connection: close`, with limits of 16 KiB request
   headers, 1 MiB request bodies and a 5 s socket timeout.
+- **RouterService foreground service — T1.2.2 (2026-12-18)**: `RouterService`
+  runs with manifest type `specialUse` (`FOREGROUND_SERVICE` +
+  `FOREGROUND_SERVICE_SPECIAL_USE` permissions, special-use subtype property)
+  and posts an ongoing low-importance notification on channel
+  `phone_router_service` with a `Stop` action. Start is any non-stop intent
+  (`ACTION_START` or a plain service start); `ACTION_STOP` removes the
+  foreground notification and stops the service. Android-free state and
+  notification text live in `core.ServiceState` and are tested on the JVM.
+  `MainActivity` requests `POST_NOTIFICATIONS` on Android 13+, while the
+  notification itself is still posted if the permission is denied. Since the
+  service is not exported (adb shell cannot start it directly), `MainActivity`
+  starts it with `ACTION_START` on launch; T1.2.3 adds the Start/Stop buttons.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).
