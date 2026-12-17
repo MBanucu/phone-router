@@ -58,6 +58,14 @@ recorded here so any of them can be flipped deliberately later.
   tarball to `$PREFIX/bin/ngrok`; it was not started and no tunnel or
   domain was changed. Existing tools checked unaffected: OpenJDK 21.0.13,
   Go 1.27.4, cloudflared 2026.12.0, adb 1.0.41, gh 2.104.0.
+- **CI workflow — T1.1.4 (2026-12-18)**: `.github/workflows/build.yml` runs
+  on push to `main` and on pull requests. It uses JDK 17 (Temurin) and the
+  runner's preinstalled Android SDK plus `sdkmanager` for
+  `platforms;android-35` and `build-tools;35.0.0` (same approach as
+  termux-apkbuild's smoke workflow, because `android-actions/setup-android`
+  fails on the runner's cmdline-tools 16), runs `bin/apkbuild doctor` and
+  `./build.sh`, and uploads `out/phone-router.apk` as artifact
+  `phone-router-apk` with `actions/upload-artifact@v7`.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).
