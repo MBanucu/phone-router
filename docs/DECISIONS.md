@@ -1,0 +1,48 @@
+# Decisions
+
+The design space had 10 open decision-log entries (0/10 chosen) when
+implementation started on 2026-12-18. Michael directed implementation of the
+space's proposals, so the space's **recommended option** is adopted for each,
+recorded here so any of them can be flipped deliberately later.
+
+| # | Decision | Adopted (recommended) | Alternatives |
+|---|----------|----------------------|--------------|
+| 1 | Tunnel-pool owner | **Both, per service**: service declares `tunnelOwner` (`supervised` default / `service` / `phone`), phone arbitrates admission, leases, fencing. Phone-managed only for phone-local services. | Phone-central; service-autonomous |
+| 2 | Endpoint updates | **Push + snapshot**: WSS/SSE push, snapshot on (re)subscribe, bounded replay, pull fallback. Per-service `updateMode` may still be pull-only/webhook. | Pull-only; push-only |
+| 3 | Handover policy | **ACK barrier with deadline**: dual-serve, retire old endpoint after all required subscribers ACK *or* ~1 min before hard expiry. Browsers/pull-only never block. Per-service overlap-timer/immediate allowed; leak/revoke skips barrier. | Fixed overlap; wait-forever; immediate flip |
+| 4 | Local shortcuts | **Ranked candidate list, client probes**: loopback → hotspot/LAN → USB tethering → overlay → ephemeral tunnel → proxy fallback. Authorized clients only. Per-service `shortcutMode` auto/never/local-only. | Directory decides from source IP; mDNS-only; no shortcuts |
+| 5 | Resolution mode | **Redirect + directory**: browsers get 302 to the ephemeral origin; programs get JSON from `/_resolve/<service>`. | Own-domain DNS; redirect-only |
+| 6 | HTTP tunnel provider | **Cloudflare Quick** primary (no account, no published monthly quota, HTTP+WS, no SSE); Pinggy/localhost.run/Serveo/zrok as failover. | zrok; SSH providers |
+| 7 | SSH data plane | **bore.pub** primary (raw TCP, no expiry, SSH encrypts); Pinggy TCP failover. Keys only, pinned host key. | Pinggy TCP; WS-wrap proxy fallback |
+| 8 | Control plane | **One long-lived WSS per gadget** via ngrok (`/_agent`, `/_events`) + lookup GETs. No polling (30 s polling ≈ 86k req/mo alone). | DNS TXT publish; polling HTTPS |
+| 9 | Auth model | **Per-gadget tokens + directory login + service's own auth** (ttyd password, SSH keys). Unauthenticated callers learn nothing, not even service existence (public-redirect routes excepted). Revoking a gadget token withdraws its endpoints. | Capability URLs; provider gates |
+| 10 | Stable name | **Existing ngrok dev domain** for now, base URL as configuration (not code) so an own domain can replace it later. | Own domain; both |
+
+## Implementation choices to settle during the build (record outcome here)
+
+- **Embedded ngrok termination**: ngrok-java is alpha. Spike it briefly; if it
+  is not solid on the phone, the directory server binds a configurable port
+  (loopback + LAN) and an external ngrok agent (Termux) forwards the dev
+  domain to it. Do not block the MVP on the alpha SDK. Record evidence.
+- **Rotation timing**: reconcile the space's constants into one formula per
+  provider lifetime: acquire replacement at max(T−5 min, 80–90% of lifetime),
+  health-check through the tunnel, flip, ACK deadline T−1 min.
+- **App stack**: Kotlin, single-module Android app, foreground service
+  (`specialUse`), embedded HTTP/WebSocket server, SQLite persistence.
+  Exact libraries are the implementer's choice; prefer small, maintained,
+  no-account-required dependencies. Record choices here.
+- **Gadget agent language**: whatever runs on NixOS laptop + Muse machine +
+  Termux with least friction (Go single binary preferred if available,
+  else Python). Record choice here.
+
+## Non-negotiables from the design
+
+- Empty-registry honesty: route templates are suggestions, never seeded as
+  real routes.
+- herdr stays reachable through migration: directory proven on loopback/LAN
+  with dummy registrations before the ngrok dev domain moves from Muse's
+  machine to the phone.
+- No endpoint or local candidate is ever revealed unauthenticated.
+- Provider free terms respected: one tunnel per service, rotation for
+  expiry/failover, no quota evasion.
+- Registry and audit log exportable as JSON.

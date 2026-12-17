@@ -1,0 +1,16 @@
+*.iml
+.gradle/
+build/
+app/build/
+local.properties
+*.keystore
+*.jks
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+# secrets / runtime state — never commit
+*.token
+tokens.json
+registry-export.json
+.env
