@@ -21,21 +21,25 @@ Rules for the implementer (DeepSeek via freebuff):
 - [ ] T1.1.1 Report environment: `adb devices`, `gh auth status`, java/
       gradle/kotlin/go/python versions, Android SDK presence → comment on
       issue + DECISIONS.md. Verify: comment exists with real output.
-- [ ] T1.1.2 Create Gradle Android project skeleton (Kotlin, single module,
-      package `dev.mbanucu.phonerouter`, minSdk from phone's Android version
-      via `adb shell getprop ro.build.version.sdk`). Verify: files listed.
+- [ ] T1.1.2 Create Java Android project skeleton (no Gradle/Kotlin):
+      vendor termux-apkbuild (`bin/apkbuild-vendor`), `app/AndroidManifest.xml`
+      (package `dev.mbanucu.phonerouter`, minSdk 26, targetSdk 35),
+      `app/src`, `app/res`, `build.sh` calling apkbuild. Verify:
+      `bin/apkbuild doctor` output + file list.
 - [ ] T1.1.3 Minimal `MainActivity` showing "phone-router" text.
       Verify: builds locally or in CI.
 - [ ] T1.1.4 GitHub Actions workflow: build debug APK, upload artifact.
       Verify: workflow run green, APK artifact present.
-- [ ] T1.1.5 Unit-test job in CI (`testDebugUnitTest`) with one trivial test.
+- [ ] T1.1.5 JVM unit-test harness (plain javac/java, Android-free core
+      packages, no JUnit dependency) + CI job running it, one trivial test.
       Verify: green run.
 - [ ] T1.1.6 `adb install` CI APK on phone, launch activity.
       Verify: `adb shell pidof dev.mbanucu.phonerouter` non-empty.
 
 ### M1.2 Foreground service + embedded server
-- [ ] T1.2.1 Pick embedded HTTP/WS library (small, maintained); record in
-      DECISIONS.md. Verify: dependency added, build green.
+- [ ] T1.2.1 HTTP/1.1 server core (ServerSocket, thread per connection,
+      request parse, response write) in Android-free package, zero deps.
+      Verify: JVM test serves a fixed response to a socket client.
 - [ ] T1.2.2 `RouterService` foreground service (`specialUse`), persistent
       notification with Stop action. Verify: notification visible via
       `adb shell dumpsys notification`.
