@@ -80,6 +80,12 @@ recorded here so any of them can be flipped deliberately later.
   `pidof dev.mbanucu.phonerouter`. The device defaults to `127.0.0.1:5555`
   (the phone's wireless adb endpoint) and can be overridden with
   `ANDROID_SERIAL`.
+- **HTTP server core — T1.2.1 (2026-12-18)**: in-repo HTTP/1.1 server in
+  `dev.mbanucu.phonerouter.core.http` with zero dependencies: `ServerSocket`,
+  thread per connection, `Request`/`Response`/`HttpServer.Handler`, and an
+  internal parser for request line, headers and `Content-Length` body. For now
+  every response is `Connection: close`, with limits of 16 KiB request
+  headers, 1 MiB request bodies and a 5 s socket timeout.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).

@@ -1,0 +1,147 @@
+package dev.mbanucu.phonerouter.core.http;
+
+import java.io.BufferedInputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Small HTTP/1.1 server: one thread per connection, Connection: close.
+ * Request headers are capped at 16 KiB, bodies at 1 MiB, and sockets time out
+ * after 5 seconds.
+ */
+public final class HttpServer implements AutoCloseable {
+    public interface Handler {
+        Response handle(Request request) throws Exception;
+    }
+
+    public static final int MAX_HEADER_BYTES = 16 * 1024;
+    public static final int MAX_BODY_BYTES = 1024 * 1024;
+    public static final int SOCKET_TIMEOUT_MS = 5000;
+
+    private final ServerSocket serverSocket;
+    private final Handler handler;
+    private final Thread acceptThread;
+    private boolean started;
+
+    public HttpServer(InetAddress bindAddress, int port, Handler handler) throws IOException {
+        this.handler = Objects.requireNonNull(handler, "handler");
+        this.serverSocket = new ServerSocket();
+        this.serverSocket.setReuseAddress(true);
+        this.serverSocket.bind(new InetSocketAddress(
+                Objects.requireNonNull(bindAddress, "bindAddress"), port));
+        this.acceptThread = new Thread(this::acceptLoop, "http-accept");
+        this.acceptThread.setDaemon(true);
+    }
+
+    public int port() {
+        return serverSocket.getLocalPort();
+    }
+
+    public synchronized void start() {
+        if (started) {
+            throw new IllegalStateException("server already started");
+        }
+        started = true;
+        acceptThread.start();
+    }
+
+    private void acceptLoop() {
+        while (true) {
+            try {
+                Socket socket = serverSocket.accept();
+                Thread connection = new Thread(() -> handleConnection(socket), "http-connection");
+                connection.setDaemon(true);
+                connection.start();
+            } catch (IOException e) {
+                return;
+            }
+        }
+    }
+
+    private void handleConnection(Socket socket) {
+        try (Socket open = socket) {
+            open.setSoTimeout(SOCKET_TIMEOUT_MS);
+            Request request;
+            try {
+                request = HttpParser.parse(
+                        new BufferedInputStream(open.getInputStream()),
+                        MAX_HEADER_BYTES,
+                        MAX_BODY_BYTES);
+            } catch (HttpProtocolException e) {
+                writeResponse(open.getOutputStream(), Response.text(e.status(), e.getMessage()));
+                return;
+            } catch (SocketTimeoutException e) {
+                return;
+            }
+
+            Response response;
+            try {
+                response = handler.handle(request);
+                if (response == null) {
+                    response = Response.text(500, "Internal Server Error");
+                }
+            } catch (Exception e) {
+                response = Response.text(500, "Internal Server Error");
+            }
+            writeResponse(open.getOutputStream(), response);
+        } catch (IOException ignored) {
+            // Client disconnected or timed out.
+        }
+    }
+
+    private static void writeResponse(OutputStream out, Response response) throws IOException {
+        StringBuilder head = new StringBuilder();
+        head.append("HTTP/1.1 ").append(response.status()).append(' ')
+                .append(reasonPhrase(response.status())).append("\r\n");
+        for (Map.Entry<String, String> header : response.headers().entrySet()) {
+            if ("Content-Length".equalsIgnoreCase(header.getKey())
+                    || "Connection".equalsIgnoreCase(header.getKey())) {
+                continue;
+            }
+            head.append(header.getKey()).append(": ").append(header.getValue()).append("\r\n");
+        }
+        byte[] body = response.body();
+        head.append("Content-Length: ").append(body.length).append("\r\n");
+        head.append("Connection: close\r\n\r\n");
+        out.write(head.toString().getBytes(StandardCharsets.ISO_8859_1));
+        out.write(body);
+        out.flush();
+    }
+
+    private static String reasonPhrase(int status) {
+        switch (status) {
+            case 200: return "OK";
+            case 201: return "Created";
+            case 202: return "Accepted";
+            case 204: return "No Content";
+            case 301: return "Moved Permanently";
+            case 302: return "Found";
+            case 304: return "Not Modified";
+            case 400: return "Bad Request";
+            case 401: return "Unauthorized";
+            case 403: return "Forbidden";
+            case 404: return "Not Found";
+            case 405: return "Method Not Allowed";
+            case 413: return "Payload Too Large";
+            case 429: return "Too Many Requests";
+            case 431: return "Request Header Fields Too Large";
+            case 500: return "Internal Server Error";
+            case 501: return "Not Implemented";
+            case 503: return "Service Unavailable";
+            default: return "Status";
+        }
+    }
+
+    @Override
+    public void close() throws IOException {
+        serverSocket.close();
+    }
+}
