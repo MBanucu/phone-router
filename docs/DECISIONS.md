@@ -74,6 +74,12 @@ recorded here so any of them can be flipped deliberately later.
   `AssertionError` on failure. `test.sh` compiles core sources and tests with
   `--release 17`, runs each test class, and exits non-zero on failure. CI runs
   `./test.sh` in a `test` job in `.github/workflows/build.yml`.
+- **Install script — T1.1.6 (2026-12-18)**: `install.sh` runs `./build.sh`,
+  installs `out/phone-router.apk` with `adb -s "$device" install -r`, starts
+  `dev.mbanucu.phonerouter/.MainActivity` with `am start`, and checks
+  `pidof dev.mbanucu.phonerouter`. The device defaults to `127.0.0.1:5555`
+  (the phone's wireless adb endpoint) and can be overridden with
+  `ANDROID_SERIAL`.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).
