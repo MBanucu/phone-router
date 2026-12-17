@@ -10,6 +10,10 @@ Rules for the implementer (DeepSeek via freebuff):
   "Verify" passes, tests are green, and the commit is pushed.
 - Commit message: `task(<issue#>): <short summary>`. Close the issue with a
   comment quoting the verify output.
+- **Clean code** (docs/CLEAN_CODE.md, after Robert C. Martin): meaningful
+  names, small single-purpose functions/classes, no duplication, comments
+  explain why, explicit error handling, Boy Scout rule. Review criterion
+  for every PR.
 - **Test-driven, red → green, inside each PR.** First write the test for the
   task's behavior and run it: it must fail for the right reason (quote the red
   output). Commit the test (`test(<scope>): … (#<issue>)`), then implement
