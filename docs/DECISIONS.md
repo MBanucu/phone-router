@@ -66,6 +66,14 @@ recorded here so any of them can be flipped deliberately later.
   fails on the runner's cmdline-tools 16), runs `bin/apkbuild doctor` and
   `./build.sh`, and uploads `out/phone-router.apk` as artifact
   `phone-router-apk` with `actions/upload-artifact@v7`.
+- **JVM test harness — T1.1.5 (2026-12-18)**: Android-free core classes live
+  under `app/src/dev/mbanucu/phonerouter/core/`; Android-dependent classes such
+  as `MainActivity` stay outside that package. Tests live under `test/` in the
+  same Android-free package and use plain `javac`/`java` with no JUnit or
+  external dependency; each `*Test.java` has a `main` that throws
+  `AssertionError` on failure. `test.sh` compiles core sources and tests with
+  `--release 17`, runs each test class, and exits non-zero on failure. CI runs
+  `./test.sh` in a `test` job in `.github/workflows/build.yml`.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).
