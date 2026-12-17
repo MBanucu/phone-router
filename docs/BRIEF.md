@@ -139,6 +139,12 @@ CLI printing best candidate after probing (loopback→LAN→overlay→tunnel,
 subscriber daemon maintaining a cache file for launchers; pull fallback if
 daemon/phone down; never trust cache past `expiresAt`.
 
+## Test-driven development
+
+Red → green inside every PR: failing test first (red output quoted in the PR
+body), test commit, then implementation until green. JVM tests for core
+logic, adb smoke verifies for Android/UI behavior.
+
 ## Acceptance criteria per milestone are in TASKS.md. Global bar
 
 - Builds in CI; APK installs via adb on the phone; app survives Doze/reboot
