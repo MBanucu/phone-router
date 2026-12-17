@@ -41,6 +41,15 @@ recorded here so any of them can be flipped deliberately later.
   this phone; Kotlin/AGP would add download-and-version friction for no gain
   at this size, and Java is more predictable for the DeepSeek implementer in
   small tasks.
+- **Skeleton vendoring — T1.1.2 (2026-12-18)**: the local
+  `~/projects/termux-apkbuild` working tree was one commit behind its remote
+  and did not have `bin/apkbuild-vendor`; it was taken from tag `v1.2.1`
+  (`origin/main`) and run with the repo root as target, so this repo carries
+  `bin/apkbuild`, `lib/apkbuild.sh`, `VERSION` and `SHA256SUMS` verbatim.
+  `build.sh` calls `bin/apkbuild apk` and writes `out/phone-router.apk`
+  (`out/` is ignored). A minimal `MainActivity` and `strings.xml` are
+  included in the skeleton so the one APK build proves the full pipeline;
+  T1.1.3 can verify and close the existing activity.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).
