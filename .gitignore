@@ -2,6 +2,7 @@
 .gradle/
 build/
 app/build/
+out/
 local.properties
 *.keystore
 *.jks
