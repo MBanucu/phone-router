@@ -1,0 +1,54 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_API: "35"
+      BUILD_TOOLS: "35.0.0"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # The ubuntu image already carries an SDK. android-actions/setup-android
+      # fails on the image's cmdline-tools 16 ("Failed to find package 'tools'"),
+      # so install only the missing platform and build-tools through the SDK the
+      # image provides.
+      - name: Set up Android SDK
+        run: |
+          set -euo pipefail
+          sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          if [ -d "$sdk/platforms/android-35" ] && [ -d "$sdk/build-tools/35.0.0" ]; then
+            echo "android-35 and build-tools 35.0.0 are already installed"
+            exit 0
+          fi
+          manager=$(ls "$sdk"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1)
+          [ -n "$manager" ] || { echo "no sdkmanager under $sdk/cmdline-tools" >&2; exit 1; }
+          "$manager" --install "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build debug APK
+        run: |
+          set -euo pipefail
+          bin/apkbuild doctor
+          ./build.sh
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: phone-router-apk
+          path: out/phone-router.apk
+          if-no-files-found: error
