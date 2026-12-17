@@ -2,7 +2,9 @@
 
 You are freebuff running on Michael's phone (Termux). Implement this repo.
 Work issue by issue (see TASKS.md / GitHub issues). `main` is protected —
-PRs only: branch `task/<issue#>-<slug>`, push branch, open PR with
+PRs only, Conventional Commits only (CI-enforced on PR title + commits,
+squash merge with PR title as subject): branch `task/<issue#>-<slug>`,
+commit `<type>(<scope>): <summary> (#<issue#>)`, push branch, open PR with
 `Closes #<issue#>` + verify output, stop; Muse reviews and merges. Do not ask
 questions mid-build: make the smallest sensible choice, record it in
 docs/DECISIONS.md, and continue. Muse reviews the pushed code.
