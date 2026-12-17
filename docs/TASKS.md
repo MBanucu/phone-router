@@ -10,6 +10,13 @@ Rules for the implementer (DeepSeek via freebuff):
   "Verify" passes, tests are green, and the commit is pushed.
 - Commit message: `task(<issue#>): <short summary>`. Close the issue with a
   comment quoting the verify output.
+- **Test-driven, red → green, inside each PR.** First write the test for the
+  task's behavior and run it: it must fail for the right reason (quote the red
+  output). Commit the test (`test(<scope>): … (#<issue>)`), then implement
+  until green and commit the implementation. PR body quotes both the red and
+  green runs. Core logic is tested on the JVM (`./test.sh`); Android/UI parts
+  get an adb smoke verify (install, launch, dumpsys/curl) quoted the same way.
+  A task with no testable behavior (docs, tooling install) says so in the PR.
 - If a task is blocked (missing binary, SDK, permission), comment the exact
   error on the issue, then move to the next task that is not blocked by it.
   Never silently skip.
