@@ -44,6 +44,7 @@ public final class AdminServicesTest {
       createRejectsDuplicateService(directory.resolve("duplicate.db"));
       createRejectsMalformedAndInvalidConfig(directory.resolve("invalid.db"));
       createRollsBackConfigWhenTunnelStartFails(directory.resolve("create-failure.db"));
+      createRollsBackConfigWhenNewEndpointIsUnhealthy(directory.resolve("create-unhealthy.db"));
       updateRestartsTunnelAndAdvancesGeneration(directory.resolve("update.db"));
       updateFailureRestoresPreviousConfigAndWithdrawsEndpoint(
           directory.resolve("update-failure.db"));
@@ -117,6 +118,21 @@ public final class AdminServicesTest {
     assertContains("cloudflared exited early", bodyText(failed));
     assertEquals("[]", bodyText(send(fixture.handler, "GET", "/_admin/services", "")));
     assertEquals(404, send(fixture.handler, "GET", "/_resolve/live", "").status());
+  }
+
+  private static void createRollsBackConfigWhenNewEndpointIsUnhealthy(Path databaseFile)
+      throws Exception {
+    Fixture fixture = fixture(databaseFile);
+    fixture.healthy = false;
+
+    Response failed =
+        send(fixture.handler, "POST", "/_admin/services", config("live", 8080).toJson());
+
+    assertEquals(502, failed.status());
+    assertContains("unhealthy", bodyText(failed));
+    assertEquals("[]", bodyText(send(fixture.handler, "GET", "/_admin/services", "")));
+    assertEquals(404, send(fixture.handler, "GET", "/_resolve/live", "").status());
+    assertEquals(1, fixture.plugin.stopCount());
   }
 
   private static void updateRestartsTunnelAndAdvancesGeneration(Path databaseFile)
@@ -217,15 +233,17 @@ public final class AdminServicesTest {
     TunnelProviderRegistry registry = new TunnelProviderRegistry();
     FakePlugin plugin = new FakePlugin();
     registry.register(plugin);
-    return new Fixture(new RouterHandler(database, registry), plugin);
+    Fixture fixture = new Fixture(plugin);
+    fixture.handler = new RouterHandler(database, registry, address -> fixture.healthy);
+    return fixture;
   }
 
   private static final class Fixture {
-    final RouterHandler handler;
+    RouterHandler handler;
     final FakePlugin plugin;
+    boolean healthy = true;
 
-    Fixture(RouterHandler handler, FakePlugin plugin) {
-      this.handler = handler;
+    Fixture(FakePlugin plugin) {
       this.plugin = plugin;
     }
   }

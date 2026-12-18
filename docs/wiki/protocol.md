@@ -67,7 +67,8 @@
   attempts with exponential backoff 1 s, 2 s, 4 s capped at 30 s; other
   statuses stop at once.
 - Handover: dual-serve; acquire replacement at max(T-5 min, 85% of T),
-  health-check, notify, retire old after required ACKs or at ~T-1 min. Required set = connected ACK-capable
+  health-check through the new tunnel (HTTP probe, status < 500, retries) before
+  flip, notify, retire old after required ACKs or at ~T-1 min. Required set = connected ACK-capable
   subscribers snapshotted at start; offline and pull-only/browser
   subscribers never block, and mid-handover joiners get the new snapshot
   without joining the required set. ACKs report applied +
