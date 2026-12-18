@@ -637,6 +637,8 @@ check_ci_wiring() {
     cp -R docs/wiki "$repo/docs/wiki"
     cp -R test "$repo/test"
     cp test.sh format.sh "$repo/"
+    mkdir -p "$repo/agent"
+    cp agent/go.sum "$repo/agent/"
     cp scripts/verify-*.sh "$repo/scripts/"
     cp scripts/wiki_lint.py "$repo/scripts/"
     expect_ok "ci wiring check temp root" python3 scripts/ci_wiring_check.py "$repo"
@@ -714,6 +716,13 @@ check_ci_wiring() {
         "$repo/.github/workflows/quality.yml" > "$repo/.github/workflows/quality.yml.tmp"
     mv "$repo/.github/workflows/quality.yml.tmp" "$repo/.github/workflows/quality.yml"
     expect_fail_contains "ci wiring disabled Go cache" "setup-go" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/quality.yml "$repo/.github/workflows/quality.yml"
+
+    sed 's|cache-dependency-path: agent/go.sum|cache-dependency-path: wrong/go.sum|' \
+        "$repo/.github/workflows/quality.yml" > "$repo/.github/workflows/quality.yml.tmp"
+    mv "$repo/.github/workflows/quality.yml.tmp" "$repo/.github/workflows/quality.yml"
+    expect_fail_contains "ci wiring wrong Go cache dependency path" "cache-dependency-path" \
         python3 scripts/ci_wiring_check.py "$repo"
     cp .github/workflows/quality.yml "$repo/.github/workflows/quality.yml"
 

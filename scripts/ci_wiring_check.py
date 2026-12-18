@@ -349,17 +349,33 @@ def check_go_cache(workflow_name, workflow, job, errors):
     if not go_steps:
         errors.append(f"{workflow_name} {job}: setup-go step missing")
         return
-    if not any(
-        re.search(r"(?m)^\s*cache:\s*true\s*(?:#.*)?$", step) for step in go_steps
-    ):
+    enabled = [
+        step
+        for step in go_steps
+        if re.search(r"(?m)^\s*cache:\s*true\s*(?:#.*)?$", step)
+    ]
+    if not enabled:
         errors.append(
             f"{workflow_name} {job}: setup-go must enable module/build cache with cache: true"
+        )
+        return
+    if not any(
+        re.search(
+            r"(?m)^\s*cache-dependency-path:\s*agent/go\.sum\s*(?:#.*)?$", step
+        )
+        for step in enabled
+    ):
+        errors.append(
+            f"{workflow_name} {job}: setup-go cache: true must set cache-dependency-path: agent/go.sum"
         )
 
 
 def check_ci_caching(root, workflows, errors):
     pins = tool_pins(root, errors)
     if pins is None:
+        return
+    if not (root / "agent" / "go.sum").is_file():
+        errors.append("missing agent/go.sum for setup-go cache-dependency-path")
         return
     build_path = workflows / "build.yml"
     quality_path = workflows / "quality.yml"
