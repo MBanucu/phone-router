@@ -19,6 +19,8 @@ public final class SqliteEndpointDaoTest {
       findMissingServiceReturnsEmpty(directory.resolve("find-missing.db"));
       flipRoundTripsCandidatesAndFallback(directory.resolve("round-trip.db"));
       flipRollsBackGenerationWhenWriteFails(directory.resolve("rollback.db"));
+      flipRejectsStaleGeneration(directory.resolve("fence-stale.db"));
+      staleFlipDoesNotAdvanceGeneration(directory.resolve("fence-counter.db"));
     } finally {
       deleteRecursively(directory);
     }
@@ -101,6 +103,34 @@ public final class SqliteEndpointDaoTest {
     assertContains("endpoint rejected", error.getMessage());
     assertEquals(Optional.of(first), dao.findByService("herdr"));
     assertEquals(2L, dao.flip(endpoint("herdr", "https://two.example", 1)).generation());
+  }
+
+  private static void flipRejectsStaleGeneration(Path databaseFile) {
+    SqliteEndpointDao dao = openDao(databaseFile);
+    dao.flip(endpoint("herdr", "https://one.example", 1));
+    Endpoint current = dao.flip(endpoint("herdr", "https://two.example", 1));
+
+    StaleGenerationException error =
+        assertThrows(
+            StaleGenerationException.class,
+            () -> dao.flip(endpoint("herdr", "https://stale.example", 1)));
+
+    assertContains("stale generation 1", error.getMessage());
+    assertContains("current generation 2", error.getMessage());
+    assertEquals(Optional.of(current), dao.findByService("herdr"));
+  }
+
+  private static void staleFlipDoesNotAdvanceGeneration(Path databaseFile) {
+    SqliteEndpointDao dao = openDao(databaseFile);
+    dao.flip(endpoint("herdr", "https://one.example", 1));
+    dao.flip(endpoint("herdr", "https://two.example", 1));
+    assertThrows(
+        StaleGenerationException.class,
+        () -> dao.flip(endpoint("herdr", "https://stale.example", 1)));
+
+    Endpoint next = dao.flip(endpoint("herdr", "https://three.example", 2));
+
+    assertEquals(endpoint("herdr", "https://three.example", 3), next);
   }
 
   private static void rejectEndpointWrites(SqliteCliDatabase database, String rejectedEndpoint) {

@@ -31,7 +31,9 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   text (name primary key, `public_path` unique). `SqliteEndpointDao` keeps one
   current endpoint per service in `endpoints` (candidates as a JSON array
   column); `flip` replaces it and increments the service generation in one
-  atomic transaction (new service starts at generation 1). Android adapters
+  atomic transaction (new service starts at generation 1). A proposal with a
+  generation older than the stored one is rejected with
+  `StaleGenerationException` (fencing) and leaves the row unchanged. Android adapters
   (`db.RegistryDatabase` version 2, `db.AndroidSqlDatabase`; additive
   `IF NOT EXISTS` upgrade) bind the port to Android SQLite. JVM tests drive
   the same SQL through the `sqlite3` CLI against real SQLite.

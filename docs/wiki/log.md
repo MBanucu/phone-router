@@ -16,3 +16,4 @@
 - 2026-12-18 driving pattern: /new in freebuff before each issue.
 - 2026-12-18 #18 SQLite routes schema + DAO: SQL port, RegistrySchema, SqliteRouteDao CRUD + tests.
 - 2026-12-18 #19 endpoint schema + DAO: endpoints table, SqliteEndpointDao flip advances generation in one transaction, SqlDatabase.transaction port, RegistryDatabase v2.
+- 2026-12-18 #20 stale-generation fencing: flip rejects older proposal generation with StaleGenerationException, row and counter unchanged.
