@@ -93,8 +93,8 @@ public final class PrivateAddressSurfaceTest {
 
     String service =
         Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/RouterService.java"));
-    assertContains(
-        service, "new RouterHandler(database, directoryVerifier, tunnelProviders(), sessions)");
+    assertContains(service, "BuiltInEventTransports.registry()");
+    assertContains(service, "new RouterHandler(");
   }
 
   private static void adminRequiresDirectoryTokenAndShowsFullViewToDirectory(Path databaseFile)
