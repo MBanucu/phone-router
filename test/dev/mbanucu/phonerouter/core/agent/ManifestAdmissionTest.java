@@ -47,8 +47,7 @@ public final class ManifestAdmissionTest {
     AdmissionRefused refused = assertRefused(decision);
     assertContains("phone-managed", refused.reason());
     assertContains("phone-local", refused.reason());
-    assertEquals(
-        "{\"admitted\":false,\"reason\":\"" + refused.reason() + "\"}", decision.toJson());
+    assertEquals("{\"admitted\":false,\"reason\":\"" + refused.reason() + "\"}", decision.toJson());
   }
 
   private static void refusesPhoneOwnedRemoteUpstream() {
@@ -80,8 +79,7 @@ public final class ManifestAdmissionTest {
             "127.0.0.1:22");
 
     for (String upstream : localUpstreams) {
-      AdmissionDecision decision =
-          admission.admit(manifest(TunnelOwner.SUPERVISED, upstream), 0L);
+      AdmissionDecision decision = admission.admit(manifest(TunnelOwner.SUPERVISED, upstream), 0L);
       assertLeaseIssued(decision);
     }
   }
@@ -97,8 +95,7 @@ public final class ManifestAdmissionTest {
             "http://1270.0.0.1:8080");
 
     for (String upstream : remoteUpstreams) {
-      AdmissionDecision decision =
-          admission.admit(manifest(TunnelOwner.SUPERVISED, upstream), 0L);
+      AdmissionDecision decision = admission.admit(manifest(TunnelOwner.SUPERVISED, upstream), 0L);
       assertRefused(decision);
     }
   }

@@ -36,8 +36,7 @@ public final class AgentManifestTest {
 
   private static void defaultsOptionalFields() {
     AgentManifest manifest =
-        AgentManifest.fromJson(
-            "{\"service\":\"herdr\",\"upstream\":\"http://127.0.0.1:7681\"}");
+        AgentManifest.fromJson("{\"service\":\"herdr\",\"upstream\":\"http://127.0.0.1:7681\"}");
 
     assertEquals(TunnelOwner.SUPERVISED, manifest.tunnelOwner());
     assertEquals(List.of(), manifest.prefer());
