@@ -23,6 +23,8 @@ public final class BrowserAuthTest {
     nonPublicRoutesRequireSession();
     protectedRouteWithoutSessionLooksNotFound();
     queryStringDoesNotBypassGuard();
+    protectedDeepPathLooksNotFound();
+    publicDeepPathReachesDelegateWithoutSession();
     unknownCookieLooksNotFound();
     expiredSessionLooksNotFound();
     validSessionReachesDelegate();
@@ -86,6 +88,27 @@ public final class BrowserAuthTest {
 
     assertNotFound(response);
     assertTrue(!fixture.delegateCalled());
+  }
+
+  private static void protectedDeepPathLooksNotFound() throws Exception {
+    Fixture fixture = new Fixture();
+    fixture.allow("/secret", AuthMode.GATEWAY_LOGIN);
+
+    Response response = fixture.send("GET", "/secret/docs?tab=1", Collections.emptyMap());
+
+    assertNotFound(response);
+    assertTrue(!fixture.delegateCalled());
+  }
+
+  private static void publicDeepPathReachesDelegateWithoutSession() throws Exception {
+    Fixture fixture = new Fixture();
+    fixture.allow("/open", AuthMode.PUBLIC);
+
+    Response response = fixture.send("GET", "/open/docs", Collections.emptyMap());
+
+    assertEquals(200, response.status());
+    assertEquals("handled /open/docs", bodyText(response));
+    assertTrue(fixture.delegateCalled());
   }
 
   private static void unknownCookieLooksNotFound() throws Exception {
