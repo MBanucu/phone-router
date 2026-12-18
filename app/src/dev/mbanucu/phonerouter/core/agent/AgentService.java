@@ -130,6 +130,14 @@ public final class AgentService {
     return expiry.withdrawExpired(now);
   }
 
+  /**
+   * Closes connected agent control sockets so agents reconnect and re-register current endpoints;
+   * returns how many connections were asked to reconnect.
+   */
+  public int requestControlPlaneReconnect() {
+    return commands.disconnectAll();
+  }
+
   /** Orders a command to the gadget that owns the service's current endpoint. */
   public Optional<AgentCommand> order(String service, CommandType type, long deadline) {
     return endpoints

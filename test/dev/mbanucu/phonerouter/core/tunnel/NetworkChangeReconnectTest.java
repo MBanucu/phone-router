@@ -43,8 +43,7 @@ public final class NetworkChangeReconnectTest {
 
     fixture.setInterfaces(
         List.of(
-            new LocalInterface(
-                InterfaceKind.HOTSPOT, "swlan0", List.of("192.168.43.10")),
+            new LocalInterface(InterfaceKind.HOTSPOT, "swlan0", List.of("192.168.43.10")),
             wifi("192.168.1.20")));
     fixture.tick(7_000L);
     fixture.tick(9_000L);
@@ -77,15 +76,14 @@ public final class NetworkChangeReconnectTest {
       fixture.setInterfaces(List.of(wifi("192.168.1." + suffix)));
       fixture.tick(10_000L + index * 500L);
     }
-    fixture.tick(20_000L);
+    fixture.tick(13_000L);
     assertEquals(List.of(9_000L), fixture.attempts);
   }
 
   private static void failedReconnectRetriesWithCappedBackoff() {
     Fixture fixture = new Fixture(1_000L);
     fixture.backoff =
-        new ReconnectBackoff(
-            Duration.ofMillis(100), Duration.ofMillis(500), 2.0, 0.5);
+        new ReconnectBackoff(Duration.ofMillis(100), Duration.ofMillis(500), 2.0, 0.5);
     fixture.jitter = 0.0;
     fixture.maxFailures = 5;
     fixture.rebuild();
@@ -234,11 +232,7 @@ public final class NetworkChangeReconnectTest {
                 }
               },
               new NetworkChangeReconnect.Config(
-                  now::get,
-                  () -> jitter,
-                  backoff,
-                  debounceMillis,
-                  log));
+                  now::get, () -> jitter, backoff, debounceMillis, log));
     }
 
     void rebuild() {
@@ -260,11 +254,7 @@ public final class NetworkChangeReconnectTest {
                 }
               },
               new NetworkChangeReconnect.Config(
-                  now::get,
-                  () -> jitter,
-                  backoff,
-                  debounceMillis,
-                  log));
+                  now::get, () -> jitter, backoff, debounceMillis, log));
     }
 
     void setInterfaces(List<LocalInterface> current) {

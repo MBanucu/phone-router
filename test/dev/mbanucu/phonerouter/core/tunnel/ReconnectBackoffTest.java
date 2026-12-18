@@ -18,10 +18,12 @@ public final class ReconnectBackoffTest {
     assertEquals(1_000L, backoff.delayMillis(1, 1.0));
     assertEquals(1_500L, backoff.delayMillis(2, 0.5));
     assertEquals(4_000L, backoff.delayMillis(3, 1.0));
-    assertEquals(4_000L, backoff.delayMillis(5, 0.0));
-    assertEquals(8_000L, backoff.delayMillis(5, 1.0));
-    assertEquals(30_000L, backoff.delayMillis(100, 1.0));
+    assertEquals(8_000L, backoff.delayMillis(5, 0.0));
+    assertEquals(16_000L, backoff.delayMillis(5, 1.0));
+    assertEquals(15_000L, backoff.delayMillis(6, 0.0));
+    assertEquals(30_000L, backoff.delayMillis(6, 1.0));
     assertEquals(15_000L, backoff.delayMillis(100, 0.0));
+    assertEquals(30_000L, backoff.delayMillis(100, 1.0));
   }
 
   private static void clampsRandomInputAndNormalizesAttempts() {
@@ -34,9 +36,9 @@ public final class ReconnectBackoffTest {
     assertEquals(600L, backoff.delayMillis(2, 1.0));
     assertEquals(3_000L, backoff.delayMillis(50, 1.0));
     assertEquals(1_500L, backoff.delayMillis(50, 0.0));
-    assertEquals(1_500L, backoff.delayMillis(1, -1.0));
+    assertEquals(100L, backoff.delayMillis(1, -1.0));
     assertEquals(200L, backoff.delayMillis(1, 2.0));
-    assertEquals(1_500L, backoff.delayMillis(1, Double.NaN));
+    assertEquals(100L, backoff.delayMillis(1, Double.NaN));
   }
 
   private static void rejectsInvalidPolicy() {
@@ -45,29 +47,20 @@ public final class ReconnectBackoffTest {
         () -> new ReconnectBackoff(Duration.ZERO, Duration.ofSeconds(1), 2.0, 0.5));
     assertThrows(
         IllegalArgumentException.class,
-        () ->
-            new ReconnectBackoff(
-                Duration.ofMillis(500), Duration.ofMillis(100), 2.0, 0.5));
+        () -> new ReconnectBackoff(Duration.ofMillis(500), Duration.ofMillis(100), 2.0, 0.5));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new ReconnectBackoff(Duration.ofMillis(100), Duration.ofMillis(500), 0.5, 0.5));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new ReconnectBackoff(Duration.ofMillis(100), Duration.ofMillis(500), 2.0, -0.1));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new ReconnectBackoff(Duration.ofMillis(100), Duration.ofMillis(500), 2.0, 1.1));
     assertThrows(
         IllegalArgumentException.class,
         () ->
-            new ReconnectBackoff(
-                Duration.ofMillis(100), Duration.ofMillis(500), 0.5, 0.5));
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            new ReconnectBackoff(
-                Duration.ofMillis(100), Duration.ofMillis(500), 2.0, -0.1));
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            new ReconnectBackoff(
-                Duration.ofMillis(100), Duration.ofMillis(500), 2.0, 1.1));
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            new ReconnectBackoff(
-                Duration.ofMillis(100), Duration.ofMillis(500), Double.NaN, 0.5));
+            new ReconnectBackoff(Duration.ofMillis(100), Duration.ofMillis(500), Double.NaN, 0.5));
   }
 
   private static <T extends RuntimeException> T assertThrows(Class<T> type, Runnable action) {

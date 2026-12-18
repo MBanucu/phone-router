@@ -191,6 +191,31 @@ lifecycle: [0109](../decisions/0109-tunnel-runtime-hardening.md).
   `/_resolve/<service>` returns the next provider's endpoint with the same
   service name. Decision 0073.
 
+## Network-change reconnect (#104)
+- `core.tunnel.NetworkChangeReconnect` is tick-driven over a `NetworkInterfaces` port (production
+  uses the #76 `InterfaceEnumerator`). The signature is the ordered interface kind/name/address
+  set; the first successful enumeration is the baseline, a different set must stay stable for the
+  debounce window (default 2 s) before triggering once, and reverting or churning during the window
+  cancels the pending change. Enumeration errors are logged and leave the baseline untouched.
+  Failed reconnect actions retry with `ReconnectBackoff` (1 s doubling to 30 s cap, 0.5 jitter
+  into `[base*(1-jitter), base]`, matching the Go agent cadence) using injected clock/jitter in
+  tests; ticks with no due retry do nothing and `close()` ignores later ticks. Decision 0096.
+- `TunnelSupervisor.reprobeAndRestartUnhealthy()` re-probes running managed tunnels through the
+  installed `TunnelHealthProbe` (and plugin `UNHEALTHY` state) outside the monitor, restarts only
+  unhealthy ones through normal provider selection (re-registering the endpoint with the next
+  generation), leaves healthy tunnels untouched, and remembers failed restart configs in
+  `pendingNetworkRestarts` for the next backoff retry; `stop`/`stopAll` clear them and
+  `shortcutMode`-disallowed services are not retried.
+- `RouterHandler.networkReconnect(...)` runs supervisor re-probe/restart then
+  `AgentService.requestControlPlaneReconnect()`: `AgentCommandChannel.disconnectAll()` removes each
+  live agent link and invokes its close callback (`AgentEndpoint` closes the WebSocket), so Go
+  agents reconnect with their 1 s→30 s backoff+jitter and re-register current live endpoints; a
+  close failure for one gadget is logged and does not block others. `RouterService` creates the
+  loop, ticks it from the existing 1 s rotation thread after the LAN/mDNS loops, catches per-tick
+  runtime failures and closes it on shutdown. Tests: `ReconnectBackoffTest`,
+  `NetworkChangeReconnectTest`, `NetworkReconnectSupervisorTest`, `AgentReconnectTest`,
+  `NetworkChangeWiringTest`, `NetworkChangeServiceWiringTest`. Decision 0096.
+
 ## Phone-managed services and supervisor (T3.1.6)
 - `core.tunnel.ManagedService` is the JSON config `{service, localPort,
   strategy}` (port 1-65535, non-blank service without `/`, non-null
