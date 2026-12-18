@@ -13,6 +13,7 @@ import java.util.Objects;
 public final class TokenAuth implements HttpServer.Handler {
   private static final List<String> PROTECTED_PREFIXES =
       List.of("/_admin", "/_resolve", "/_agent", "/_events");
+  private static final String TICKETED_SSE_PATH = "/_events/sse";
   private static final String BEARER_SCHEME = "Bearer";
 
   private final HttpServer.Handler delegate;
@@ -36,6 +37,9 @@ public final class TokenAuth implements HttpServer.Handler {
   }
 
   private static boolean requiresAuth(String path) {
+    if (TICKETED_SSE_PATH.equals(path)) {
+      return false;
+    }
     for (String prefix : PROTECTED_PREFIXES) {
       if (path.equals(prefix) || path.startsWith(prefix + "/")) {
         return true;

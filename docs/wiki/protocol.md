@@ -48,7 +48,11 @@
   the live subscription is registered before replay so no flip falls
   between snapshot and subscribe. Then endpoint.prepared/changed/retired,
   service.offline; generation fencing, per-service ACL. Push + snapshot;
-  pull-only/webhook allowed per service.
+  pull-only/webhook allowed per service. Read-only SSE variant: `POST
+  /_events/ticket` (bearer token) issues a 60 s single-use ticket, and
+  `GET /_events/sse?ticket=...&service=...&since=...` streams the snapshot,
+  replay and live events as `id`/`event`/`data` frames behind the same
+  per-service ACL.
 - Handover: dual-serve; acquire replacement ~5 min before expiry (or
   80-90% lifetime), health-check, notify, retire old after required ACKs
   or ~1 min before hard expiry. Browsers/pull-only never block.

@@ -58,3 +58,4 @@
 - [Event replay log and since resume (T2.2.4)](0052-events-replay.md) - Endpoint flips append endpoint.changed to a bounded SQLite replay log in the flip transaction; a reconnect with since:{service:generation} replays the missed events. (accepted)
 - [Push endpoint.changed on flip (T2.2.3)](0053-events-push.md) - A committed flip publishes the logged endpoint.changed event to subscribed clients watching that service; the /_events socket forwards it live. (accepted)
 - [Snapshot fallback beyond replay window (T2.2.5)](0054-events-snapshot-fallback.md) - A since cursor below the replay window skips partial replay and marks the service's snapshot entry with resync:true. (accepted)
+- [SSE events variant with short-lived ticket (T2.2.6)](0055-events-sse-ticket.md) - GET /_events/sse streams snapshot, replay and new events over Server-Sent Events; a single-use 60 s ticket issued by POST /_events/ticket replaces the bearer header. (accepted)

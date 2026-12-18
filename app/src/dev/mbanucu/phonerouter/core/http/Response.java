@@ -13,21 +13,26 @@ public final class Response {
   private final Map<String, String> headers;
   private final byte[] body;
   private final Optional<WebSocketHandler> webSocketHandler;
+  private final Optional<StreamHandler> streamHandler;
 
   public Response(int status, Map<String, String> headers, byte[] body) {
-    this(status, headers, body, Optional.empty());
+    this(status, headers, body, Optional.empty(), Optional.empty());
   }
 
   private Response(
       int status,
       Map<String, String> headers,
       byte[] body,
-      Optional<WebSocketHandler> webSocketHandler) {
+      Optional<WebSocketHandler> webSocketHandler,
+      Optional<StreamHandler> streamHandler) {
     if (status < 100 || status > 599) {
       throw new IllegalArgumentException("invalid HTTP status: " + status);
     }
     if (status == 101 && webSocketHandler.isEmpty()) {
       throw new IllegalArgumentException("101 response requires a WebSocketHandler");
+    }
+    if (webSocketHandler.isPresent() && streamHandler.isPresent()) {
+      throw new IllegalArgumentException("response cannot be both WebSocket and streaming");
     }
     this.status = status;
     Map<String, String> copy = new LinkedHashMap<>();
@@ -35,6 +40,7 @@ public final class Response {
     this.headers = Collections.unmodifiableMap(copy);
     this.body = Objects.requireNonNull(body, "body").clone();
     this.webSocketHandler = webSocketHandler;
+    this.streamHandler = streamHandler;
   }
 
   public int status() {
@@ -54,9 +60,30 @@ public final class Response {
     return webSocketHandler;
   }
 
+  /** Handler to run on the connection to write a streaming body after the head. */
+  public Optional<StreamHandler> streamHandler() {
+    return streamHandler;
+  }
+
   public static Response switchingProtocols(Map<String, String> headers, WebSocketHandler handler) {
     return new Response(
-        101, headers, new byte[0], Optional.of(Objects.requireNonNull(handler, "handler")));
+        101,
+        headers,
+        new byte[0],
+        Optional.of(Objects.requireNonNull(handler, "handler")),
+        Optional.empty());
+  }
+
+  public static Response streaming(int status, Map<String, String> headers, StreamHandler handler) {
+    if (status == 101) {
+      throw new IllegalArgumentException("streaming response must not be 101");
+    }
+    return new Response(
+        status,
+        headers,
+        new byte[0],
+        Optional.empty(),
+        Optional.of(Objects.requireNonNull(handler, "handler")));
   }
 
   public static Response methodNotAllowed(String allow) {
