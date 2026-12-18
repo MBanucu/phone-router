@@ -48,7 +48,7 @@ public final class RouterHandlerRateLimitTest {
 
     for (int i = 0; i < 5; i++) {
       assertEquals(200, handler.handle(request("GET", "/_health", "10.0.0.1")).status());
-      assertNotLimited(handler.handle(request("GET", "/_admin/routes", "10.0.0.1")));
+      assertNotLimited(handler.handle(request("GET", "/_admin/unknown", "10.0.0.1")));
     }
   }
 
