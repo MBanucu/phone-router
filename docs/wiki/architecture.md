@@ -138,6 +138,18 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
 - Phone: Blackview XPLORE 2, Android 15, arm64, Termux; JDK 21, Go, adb, gh.
 
 ## Components
+- Admin UI service list (#99, decision 0091): `core.ui.ServiceCatalog` joins
+  `SqliteRouteDao` routes and `SqliteEndpointDao` endpoints into a sorted
+  immutable snapshot (route-only services show no endpoint; endpoint-only
+  services default `shortcutMode` to `auto`), and `core.ui.ServiceListViewModel`
+  renders name, endpoint, generation, live expiry countdown (seconds/minutes/
+  hours, then `expired`), health and `shortcutMode`, with the `No services yet`
+  empty state and no gadget identity or tokens. `RouterService`'s existing 1 s
+  rotation thread publishes the snapshot to a volatile static accessor
+  (`serviceListSnapshot()`), clearing it to empty on query failure and on
+  stop/destroy; `MainActivity` stays a thin one-second poller that updates a
+  single `TextView` while resumed. Covered by `ServiceListViewModelTest`,
+  `ServiceCatalogTest` and `ServiceListWiringTest`.
 - RouterService: foreground service hosting HttpServer. Port and bind mode
   come from `settings` SharedPreferences and apply on restart: `bind_mode`
   defaults to `loopback` (`127.0.0.1`); `lan` and `hotspot` no longer bind
