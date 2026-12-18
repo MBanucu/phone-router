@@ -24,10 +24,10 @@ public final class EndpointRegistrar {
   public Endpoint register(RegisterEndpointMessage message, AdmittedAgent agent) {
     Objects.requireNonNull(message, "message");
     Objects.requireNonNull(agent, "agent");
-    return endpoints.flip(proposal(message, agent));
+    return endpoints.flip(proposal(message, agent, clock.getAsLong()));
   }
 
-  private Endpoint proposal(RegisterEndpointMessage message, AdmittedAgent agent) {
+  static Endpoint proposal(RegisterEndpointMessage message, AdmittedAgent agent, long issuedAt) {
     return new Endpoint(
         message.service(),
         agent.gadget(),
@@ -35,7 +35,7 @@ public final class EndpointRegistrar {
         agent.tunnelOwner(),
         message.endpoint(),
         agent.lease().generation(),
-        clock.getAsLong(),
+        issuedAt,
         message.expiresAt(),
         EndpointHealth.UNKNOWN,
         agent.lease().rotateBy(),

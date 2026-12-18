@@ -9,7 +9,11 @@
   rejected and resolve returns the new endpoint. Heartbeat `{service,
   generation, health}` renews the lease window; an unrenewed lease is
   withdrawn at `leaseExpiresAt` and lookups return 404. A stale generation
-  or late heartbeat cannot renew or revive a lease.
+  or late heartbeat cannot renew or revive a lease. On reconnect the agent
+  re-registers with its existing lease: unchanged tunnels keep their
+  generation (no mass rotation), only a changed tunnel advances that
+  service, stale generations are rejected, and a phone that is behind (or
+  missed the row) adopts the live agent's generation.
 - Admission: manifest `{service, tunnelOwner, prefer[], constraints,
   upstream}` -> lease `{leaseId, generation, rotateBy}` or refusal with a
   reason. `supervised`/`phone` (phone-managed) with a remote upstream is

@@ -171,6 +171,19 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   (`SqliteEndpointDao.withdrawExpired`), so `/_resolve/<service>` returns 404
   after expiry even if the tunnel is still up. Transport-free core; WSS
   message wiring follows.
+- Agent reconnect reconciliation (T2.1.5): `core.agent.ReconnectReconciler`
+  reconciles a re-registration (`RegisterEndpointMessage` plus the existing
+  `AdmittedAgent` lease) on reconnect. `ReconcileOutcome` is `EndpointKept`
+  (same gadget, provider, tunnelOwner, endpoint at the same generation: no
+  write, no audit, generation unchanged), `EndpointRotated` (same generation
+  but changed tunnel: `flip` advances only that service), or
+  `EndpointAdopted` (claimed generation higher or no row: `SqliteEndpointDao.adopt`
+  stores it unchanged with a register audit row). A lower claim throws
+  `StaleGenerationException` and a same-generation different gadget throws
+  `OwnershipConflictException`. Reconnecting several services keeps each
+  matching generation (no mass rotation); `scripts/verify-reconnect.sh`
+  drives a reconnect of two services against real SQLite and checks the
+  generations stay sane.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).

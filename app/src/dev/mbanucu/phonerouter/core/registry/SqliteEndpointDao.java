@@ -112,17 +112,51 @@ public final class SqliteEndpointDao {
     return database.transaction(() -> flipInTransaction(proposal));
   }
 
+  /**
+   * Stores an endpoint whose claimed generation is newer than the stored one (or the first row),
+   * keeping the claimed generation unchanged and recording a register audit entry.
+   */
+  public Endpoint adopt(Endpoint claim) {
+    Objects.requireNonNull(claim, "claim");
+    return database.transaction(() -> adoptInTransaction(claim));
+  }
+
   private Endpoint flipInTransaction(Endpoint proposal) {
     Optional<Endpoint> current = findByService(proposal.service());
     long currentGeneration = current.map(Endpoint::generation).orElse(0L);
     rejectStaleGeneration(proposal, currentGeneration);
     long nextGeneration = currentGeneration + 1;
     Endpoint stored = withGeneration(proposal, nextGeneration);
-    if (current.isPresent()) {
-      database.execute(UPDATE, updateArguments(stored));
-    } else {
-      database.execute(INSERT, insertArguments(stored));
+    storeEndpoint(stored, current.isPresent());
+    recordRegister(stored);
+    return stored;
+  }
+
+  private Endpoint adoptInTransaction(Endpoint claim) {
+    Optional<Endpoint> current = findByService(claim.service());
+    if (current.isPresent() && claim.generation() <= current.get().generation()) {
+      throw new IllegalArgumentException(
+          "claimed generation "
+              + claim.generation()
+              + " must be newer than stored generation "
+              + current.get().generation()
+              + " for service "
+              + claim.service());
     }
+    storeEndpoint(claim, current.isPresent());
+    recordRegister(claim);
+    return claim;
+  }
+
+  private void storeEndpoint(Endpoint endpoint, boolean exists) {
+    if (exists) {
+      database.execute(UPDATE, updateArguments(endpoint));
+    } else {
+      database.execute(INSERT, insertArguments(endpoint));
+    }
+  }
+
+  private void recordRegister(Endpoint stored) {
     auditLog.record(
         new AuditEntry(
             System.currentTimeMillis(),
@@ -130,7 +164,6 @@ public final class SqliteEndpointDao {
             stored.service(),
             stored.gadget(),
             stored.generation()));
-    return stored;
   }
 
   private static void rejectStaleGeneration(Endpoint proposal, long currentGeneration) {

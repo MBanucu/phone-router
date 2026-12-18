@@ -52,3 +52,4 @@
 - [Bounded HTTP connection threads](0047-bounded-http-threads.md) - HttpServer runs a fixed pool capped at 64 workers; over-cap connections get 503 Service Unavailable. (accepted)
 - [Register endpoint message flips the registry (T2.1.3)](0047-register-endpoint.md) - Admitted gadget registers {service, provider, endpoint, expiresAt, candidates[]}; registrar builds the endpoint from the lease and flips the registry so /_resolve returns it. (accepted)
 - [Heartbeat and lease expiry (T2.1.4)](0048-heartbeat-lease-expiry.md) - Heartbeat {service, generation, health} renews the active lease; expired leases are withdrawn so resolve returns 404. (accepted)
+- [Reconnect re-register and generation reconciliation (T2.1.5)](0049-reconnect-reconcile.md) - Reconnect re-registers existing endpoints with their lease generation; unchanged tunnels keep their generation, only changed tunnels rotate, stale claims are rejected. (accepted)
