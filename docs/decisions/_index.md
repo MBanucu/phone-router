@@ -46,3 +46,4 @@
 - [Redirect route (T1.5.3)](0043-redirect-route.md) - GET /<service> returns 302 to current endpoint, query kept, redirect audit row; 404/405 boundaries. (accepted)
 - [Wiki log as shelf](0044-wiki-log-shelf.md) - docs/wiki/log.md is a catalog pointer; each merged PR adds docs/wiki/log/<date>-<pr>.md; index is generated and not committed. (accepted)
 - [Deep-path redirect (T1.5.4)](0045-deep-path-redirect.md) - GET /<service>/<rest> maps to <endpoint>/<rest>, query kept; trailing slash kept; unknown 404, non-GET 405. (accepted)
+- [Directory login (T1.4.4)](0046-directory-login.md) - GET/POST /_login issues a 12 h in-memory session cookie; browser guard hides protected routes and deep paths behind the same 404 unless public. (accepted)
