@@ -90,6 +90,7 @@ public final class HealthProbeTunnelProbeTest {
     assertEquals(false, probe.isHealthy("not a url"));
     assertEquals(false, probe.isHealthy("tcp://127.0.0.1"));
     assertEquals(false, probe.isHealthy("tcp://127.0.0.1:70000"));
+    assertEquals(false, probe.isHealthy("tcp://:22"));
     assertEquals(false, probe.isHealthy("http:///path"));
   }
 
@@ -202,6 +203,12 @@ public final class HealthProbeTunnelProbeTest {
     java.util.Map<String, HealthProbeStrategy> nullStrategy = new java.util.HashMap<>();
     nullStrategy.put("http", null);
     assertThrows(IllegalArgumentException.class, () -> new TunnelHealthStrategies(nullStrategy));
+    java.util.Map<String, HealthProbeStrategy> duplicateScheme = new java.util.LinkedHashMap<>();
+    HealthProbeStrategy http = strategies.forScheme("http").orElseThrow();
+    duplicateScheme.put("HTTP", http);
+    duplicateScheme.put("http", http);
+    assertThrows(IllegalArgumentException.class, () -> new TunnelHealthStrategies(duplicateScheme));
+    assertThrows(IllegalArgumentException.class, () -> new TunnelHealthStrategies(Map.of()));
     assertEquals(Optional.empty(), strategies.forScheme(null));
     assertEquals(Optional.empty(), strategies.forScheme(" "));
     assertEquals(Optional.empty(), strategies.forScheme("udp"));
@@ -313,12 +320,6 @@ public final class HealthProbeTunnelProbeTest {
       throw new AssertionError("expected " + type.getSimpleName() + " but was " + error, error);
     }
     throw new AssertionError("expected " + type.getSimpleName() + " but nothing was thrown");
-  }
-
-  private static void assertContains(String expectedPart, String actual) {
-    if (actual == null || !actual.contains(expectedPart)) {
-      throw new AssertionError("expected <" + actual + "> to contain <" + expectedPart + ">");
-    }
   }
 
   private static void assertTrue(boolean condition, String message) {

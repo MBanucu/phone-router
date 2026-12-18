@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core;
 
+import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.health.HealthProbe;
 import dev.mbanucu.phonerouter.core.health.HealthProbeKind;
 import dev.mbanucu.phonerouter.core.health.HealthProbeRegistry;
@@ -15,6 +16,7 @@ import dev.mbanucu.phonerouter.core.tunnel.AddressShape;
 import dev.mbanucu.phonerouter.core.tunnel.HealthProbeTunnelProbe;
 import dev.mbanucu.phonerouter.core.tunnel.ManagedService;
 import dev.mbanucu.phonerouter.core.tunnel.ProviderConstraints;
+import dev.mbanucu.phonerouter.core.tunnel.ProviderQuota;
 import dev.mbanucu.phonerouter.core.tunnel.ProviderSelector;
 import dev.mbanucu.phonerouter.core.tunnel.ProviderStrategy;
 import dev.mbanucu.phonerouter.core.tunnel.RunnerRequirement;
@@ -123,10 +125,7 @@ public final class HealthProbeWiringTest {
     registry.registerFactory(() -> tcp);
     SqliteEndpointDao endpoints = new SqliteEndpointDao(database);
     ProviderSelector selector =
-        new ProviderSelector(
-            registry,
-            dev.mbanucu.phonerouter.core.tunnel.ProviderQuota.allAvailable(),
-            new dev.mbanucu.phonerouter.core.audit.SqliteAuditDao(database));
+        new ProviderSelector(registry, ProviderQuota.allAvailable(), new SqliteAuditDao(database));
     TunnelSupervisor supervisor = new TunnelSupervisor(registry, selector, endpoints, () -> NOW);
     try {
       try (HttpServer server =
@@ -134,7 +133,7 @@ public final class HealthProbeWiringTest {
               InetAddress.getLoopbackAddress(), 0, request -> Response.text(404, "missing"))) {
         server.start();
         try {
-          http.address("http://127.0.0.1:" + server.port() + "/");
+          http.address("http://127.0.0.1:" + server.port());
           Endpoint started =
               supervisor.start(
                   new ManagedService(
@@ -143,7 +142,7 @@ public final class HealthProbeWiringTest {
                       new ProviderStrategy(
                           List.of(TunnelProvider.CLOUDFLARE_QUICK),
                           new ProviderConstraints(TunnelProtocol.HTTP, Optional.empty(), false))));
-          assertEquals("http://127.0.0.1:" + server.port() + "/", started.endpoint());
+          assertEquals("http://127.0.0.1:" + server.port(), started.endpoint());
           assertEquals(EndpointHealth.HEALTHY, started.health());
         } finally {
           server.close();
