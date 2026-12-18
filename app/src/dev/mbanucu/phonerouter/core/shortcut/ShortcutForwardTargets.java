@@ -3,7 +3,6 @@ package dev.mbanucu.phonerouter.core.shortcut;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.Route;
 import dev.mbanucu.phonerouter.core.registry.RouteStatus;
-import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.tunnel.ManagedService;
@@ -14,8 +13,8 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Builds forwarder targets from running phone-managed services and registered endpoints whose route
- * upstream is loopback. Routes with shortcutMode never or a non-active status are denied.
+ * Builds forwarder targets from running phone-managed services and active routes whose upstream is
+ * loopback. Routes with shortcutMode never or a non-active status are denied.
  */
 public final class ShortcutForwardTargets implements ForwardTargetSource {
   private final SqliteEndpointDao endpoints;
@@ -50,6 +49,9 @@ public final class ShortcutForwardTargets implements ForwardTargetSource {
           managed.service(),
           new ForwardTarget(managed.service(), LoopbackUpstream.localhost(managed.localPort())));
     }
+    for (Route route : routes.findAll()) {
+      routeTarget(route).ifPresent(target -> targets.putIfAbsent(target.service(), target));
+    }
     for (Endpoint endpoint : endpoints.findAll()) {
       if (targets.containsKey(endpoint.service())) {
         continue;
@@ -60,15 +62,18 @@ public final class ShortcutForwardTargets implements ForwardTargetSource {
   }
 
   private Optional<ForwardTarget> routeTarget(String service) {
-    Optional<Route> found = routes.findByName(service);
-    if (found.isEmpty() || !shortcutAllowed(found.get())) {
+    return routes.findByName(service).flatMap(ShortcutForwardTargets::routeTarget);
+  }
+
+  private static Optional<ForwardTarget> routeTarget(Route route) {
+    if (!shortcutAllowed(route)) {
       return Optional.empty();
     }
-    return LoopbackUpstream.parse(found.get().upstream())
-        .map(upstream -> new ForwardTarget(service, upstream));
+    return LoopbackUpstream.parse(route.upstream())
+        .map(upstream -> new ForwardTarget(route.name(), upstream));
   }
 
   private static boolean shortcutAllowed(Route route) {
-    return route.status() == RouteStatus.ACTIVE && route.shortcutMode() != ShortcutMode.NEVER;
+    return route.status() == RouteStatus.ACTIVE && route.shortcutMode().allowsLocalExposure();
   }
 }

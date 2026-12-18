@@ -19,6 +19,29 @@ are treated as local.
 - Directory served on hotspot/Wi-Fi/USB addresses only while the interface is
   up; no wildcard, cellular or public bind.
 
+## Shortcut modes (#84)
+- `ShortcutMode.allowsTunnel()` is true for `auto` and `never`;
+  `allowsLocalExposure()` is true for `auto` and `local-only`. The mode is read
+  from the route on every tick/request, so an admin update takes effect next
+  tick.
+- Matrix: `auto` allows tunnel plus local shortcuts; `local-only` denies/stops
+  tunnels, hides public `endpoint`/`fallback` in `/_resolve` (unauthorized
+  callers get 404) and filters non-local candidates while keeping local
+  candidates, forwarding, mDNS and LAN exposure; `never` keeps the public
+  tunnel but hides all local candidates (even from authorized callers), stops
+  forwarding, suppresses mDNS and hides the route from the LAN directory.
+  Redirects require `allowsTunnel()` (404 on `local-only`).
+- Enforcement wiring: `TunnelSupervisor` checks the mode on start/restart/
+  failover/rotation and `stopDisallowedTunnels()` runs from `RouterHandler.tick`
+  and `CandidatePublicationLoop.tick`;
+  `EndpointCandidatePublisher.withdrawLocalExposure` withdraws all source
+  offers and stored local candidates for `never` before the 5 s sync throttle;
+  `ShortcutForwardTargets`
+  covers active loopback routes and running managed services; `LanShortcutModeGuard`
+  wraps only the LAN directory handler to 404 `never` services and filter them
+  from `GET /_admin/routes`. Decision 0082; `ShortcutModeTest` is the mode x
+  surface matrix plus runtime flip tests.
+
 ## CandidateSource SPI (#195)
 - `core.shortcut.CandidateSource` plugin SPI: `kind()` (`CandidateSourceKind`:
   `interface`, `agent`, `mdns`, `tailscale`, `usb`, `static`),
@@ -52,7 +75,8 @@ are treated as local.
   returns them to authorized callers only. Decision 0074;
   `scripts/verify-agent-candidates.sh` drives a fake agent registration and
   checks resolve.
-- Shortcut modes and their enforcement remain in M4.3 #84. Decision 0072.
+- Shortcut mode filtering applies to these candidates too (see Shortcut modes
+  above, #84); decision 0072.
 
 ## LAN forwarder (T4.2.1, #80)
 - `core.shortcut.LanForwarder` binds one TCP listener per (hotspot/Wi-Fi/USB
@@ -68,9 +92,11 @@ are treated as local.
   `CandidatePublicationLoop`: routes with a non-loopback upstream never
   produce a forward target.
 - Targets come from `ShortcutForwardTargets`: running managed services
-  (`TunnelSupervisor.activeServices` → `127.0.0.1:localPort`) and registered
-  endpoints whose route is active, `shortcutMode` is not `never`, and upstream
-  is loopback (`auto` and `local-only` forward).
+  (`TunnelSupervisor.activeServices` → `127.0.0.1:localPort`) and active routes
+  whose upstream is loopback and whose `shortcutMode` allows local exposure
+  (`auto` and `local-only` forward; `never`/paused/draft and non-loopback routes
+  do not). Route iteration keeps `local-only` forwarding without a tunnel
+  endpoint.
 - Bounded and fail-closed: a semaphore caps connections
   (`ForwarderConfig.maxConnections`, default 16), a fixed daemon worker pool
   has twice that many threads, idle sockets close after the idle timeout
@@ -102,7 +128,11 @@ are treated as local.
   builds the server; `RouterService` creates the shared auth handler chain
   once, ticks the LAN directory after the forwarder and closes it on
   shutdown.
-- Auth is unchanged because every listener shares one handler chain
+- `RouterHandler.lanDirectory` wraps the shared chain in
+  `LanShortcutModeGuard`: routes with `shortcutMode=never` return 404 for
+  `/_resolve/<service>` and `/<service>` on LAN and are omitted from
+  `GET /_admin/routes`, while loopback management still lists every route.
+  Auth is unchanged because every listener shares one handler chain
   (`TokenAuth` -> `LoginPage` -> `BrowserAuth` -> `RouterHandler`), session
   store and failed-auth throttle: unauthenticated callers get 404, admin
   bearer failures get 401 and throttle to 429, failed logins throttle to 429,

@@ -127,6 +127,10 @@ Updated: 2026-12-18. Update at every milestone boundary.
   successes; thin Android `NsdManager` adapter wired into the 1 s `RouterService`
   tick; decision 0082, `scripts/verify-mdns.sh` notes
   `avahi-browse -rt _phone-router._tcp`.
+- M4.3 shortcut modes (#84): `shortcutMode` enforced on every surface — tunnel
+  start/stop, resolve public/local candidates, redirect, forwarder, LAN
+  directory and mDNS; runtime mode flips take effect next tick; decision 0082,
+  `ShortcutModeTest`.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 

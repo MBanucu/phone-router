@@ -2,6 +2,7 @@ package dev.mbanucu.phonerouter.core.tunnel;
 
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.EndpointHealth;
+import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
 import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
@@ -19,6 +20,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 
 /**
@@ -42,6 +44,7 @@ public final class TunnelSupervisor {
   private final LongSupplier clock;
   private final TunnelHealthProbe healthProbe;
   private final Consumer<String> stopNotifier;
+  private final Function<String, ShortcutMode> shortcutModes;
   private final Map<String, ActiveTunnel> running = new LinkedHashMap<>();
   private final Map<RetiredKey, TunnelProviderPlugin> retiring = new ConcurrentHashMap<>();
   private final List<Consumer<String>> stopListeners = new ArrayList<>();
@@ -79,18 +82,38 @@ public final class TunnelSupervisor {
       LongSupplier clock,
       TunnelHealthProbe healthProbe,
       Consumer<String> stopNotifier) {
+    this(
+        registry,
+        selector,
+        endpoints,
+        clock,
+        healthProbe,
+        stopNotifier,
+        service -> ShortcutMode.AUTO);
+  }
+
+  public TunnelSupervisor(
+      TunnelProviderRegistry registry,
+      ProviderSelector selector,
+      SqliteEndpointDao endpoints,
+      LongSupplier clock,
+      TunnelHealthProbe healthProbe,
+      Consumer<String> stopNotifier,
+      Function<String, ShortcutMode> shortcutModes) {
     this.registry = Objects.requireNonNull(registry, "registry");
     this.selector = Objects.requireNonNull(selector, "selector");
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
     this.clock = Objects.requireNonNull(clock, "clock");
     this.healthProbe = Objects.requireNonNull(healthProbe, "healthProbe");
     this.stopNotifier = Objects.requireNonNull(stopNotifier, "stopNotifier");
+    this.shortcutModes = Objects.requireNonNull(shortcutModes, "shortcutModes");
   }
 
   /** Selects a provider, starts its tunnel for the configured port and registers the endpoint. */
   public Endpoint start(ManagedService service) {
     Objects.requireNonNull(service, "service");
     String name = service.service();
+    requireTunnelAllowed(name);
     long now = clock.getAsLong();
     long token = beginPending(name);
     try {
@@ -164,6 +187,7 @@ public final class TunnelSupervisor {
    */
   public Endpoint restart(ManagedService service) {
     Objects.requireNonNull(service, "service");
+    requireTunnelAllowed(service.service());
     stopTunnels(service.service());
     try {
       return start(service);
@@ -180,6 +204,7 @@ public final class TunnelSupervisor {
    */
   public Endpoint failover(String service) {
     String name = requireService(service);
+    requireTunnelAllowed(name);
     long now = clock.getAsLong();
     ManagedService config;
     TunnelProvider failed;
@@ -342,6 +367,25 @@ public final class TunnelSupervisor {
     }
   }
 
+  /** Stops every running tunnel whose route shortcutMode forbids tunnels; returns stop count. */
+  public int stopDisallowedTunnels() {
+    List<String> active;
+    synchronized (this) {
+      active = List.copyOf(running.keySet());
+    }
+    List<String> disallowed = new ArrayList<>();
+    for (String service : active) {
+      ShortcutMode mode = shortcutModes.apply(service);
+      if (mode == null || !mode.allowsTunnel()) {
+        disallowed.add(service);
+      }
+    }
+    for (String service : disallowed) {
+      stop(service);
+    }
+    return disallowed.size();
+  }
+
   /**
    * Epoch-millis instant at which a service's tunnel should rotate, or empty without a lifetime.
    */
@@ -445,6 +489,7 @@ public final class TunnelSupervisor {
   TunnelAcquisition acquireReplacement(RotationTarget target, long now) {
     Objects.requireNonNull(target, "target");
     ManagedService service = target.service();
+    requireTunnelAllowed(service.service());
     TunnelProvider provider = selectProvider(service, now);
     TunnelProviderPlugin plugin =
         registry.create(provider, service.strategy().constraints().protocol());
@@ -694,6 +739,15 @@ public final class TunnelSupervisor {
         .expiresAt()
         .map(expiresAt -> Duration.ofMillis(expiresAt - issuedAt))
         .or(() -> ProviderLifetimeTable.lifetime(tunnel.provider()));
+  }
+
+  private void requireTunnelAllowed(String service) {
+    ShortcutMode mode = shortcutModes.apply(service);
+    if (mode == null || !mode.allowsTunnel()) {
+      String modeName = mode == null ? "unknown" : mode.wireValue();
+      throw new IllegalStateException(
+          "shortcutMode " + modeName + " forbids tunnel for service: " + service);
+    }
   }
 
   private static String requireService(String service) {

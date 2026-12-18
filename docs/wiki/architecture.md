@@ -203,9 +203,11 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   authorized callers (valid `Authorization: Bearer` directory or per-gadget
   token via `TokenVerifier`) get all candidates, unauthorized callers get only
   non-local candidates (`tunnel`, `proxy-fallback`), local ones (`loopback`,
-  `lan`, `hotspot`, `usb`, `overlay`) are filtered out. Unknown service or an
-  endpoint whose lease or expiry is at or before now returns 404; expired
-  candidates are omitted. Non-GET 405.
+  `lan`, `hotspot`, `usb`, `overlay`) are filtered out. `shortcutMode=never`
+  hides local candidates from everyone; `local-only` omits
+  `endpoint`/`fallback`, filters non-local candidates and returns 404 to
+  unauthorized callers. Unknown service or an endpoint whose lease or expiry is
+  at or before now returns 404; expired candidates are omitted. Non-GET 405.
 - Resolution overlap (T1.5.2): `core.resolution.OverlapResponse` builds the
   `{primary, fallback, retireAfter}` answer from two endpoint generations of
   one service: newer generation is primary, older is fallback, and the older
@@ -213,7 +215,8 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
 - Redirect route (T1.5.3): `core.resolution.RedirectRoutes` serves
   `GET /<service>` for one top-level segment that does not start with `/_`.
   It fails closed with 404 unless a route exists with `publicPath=/<service>`,
-  status `active`, resolution `redirect`, and shortcut mode not `local-only`,
+  status `active`, resolution `redirect`, and shortcut mode allowing a tunnel
+  (not `local-only`),
   and the current endpoint is present, unexpired (lease and endpoint expiry
   checked at read) and an http(s) URL. It returns `302 Found` with `Location`
   set to the current endpoint from `SqliteEndpointDao`; a request query string
@@ -548,13 +551,15 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `CandidatePublicationWiringTest` proves the tick wiring.
 - LAN forwarder (T4.2.1): `core.shortcut.LanForwarder` binds TCP listeners on
   enumerated hotspot/Wi-Fi/USB private addresses (never wildcard, cellular or
-  public) and relays to loopback upstreams for active `shortcutMode` managed
-  and registered services via `ShortcutForwardTargets`; non-loopback upstreams
-  are refused by `LoopbackUpstream.parse`. Bounded worker pool, idle timeout,
-  fail-closed binds, transition logs via `ForwarderLog`. `RouterHandler`
-  builds it (`localForwarder`), `RouterService` ticks it on the 1 s rotation
-  thread and closes it on shutdown. Decision 0079;
-  `scripts/verify-lan-forwarder.sh`.
+  public) and relays to loopback upstreams for active loopback routes and
+  running managed services whose `shortcutMode` allows local exposure via
+  `ShortcutForwardTargets`; non-loopback upstreams are refused by
+  `LoopbackUpstream.parse`. Bounded worker pool, idle timeout, fail-closed
+  binds, transition logs via `ForwarderLog`. `RouterHandler` builds it
+  (`localForwarder`), `RouterService` ticks it on the 1 s rotation thread and
+  closes it on shutdown. Decision 0079; `scripts/verify-lan-forwarder.sh`.
+  `shortcutMode` is enforced on the next tick across tunnel start/stop,
+  resolve, redirect, forwarding, LAN directory and mDNS (decision 0082).
 - LAN directory (T4.2.2, #81): `core.shortcut.LanDirectoryServer` serves the
   same directory handler on up hotspot/Wi-Fi/USB private addresses only
   (`InterfaceEnumerator` + `BindAddressPolicy`), one `HttpServer` per
@@ -566,7 +571,10 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   store/throttle. Plain HTTP on LAN is sniffable: session cookies are always
   `Secure` (browsers fail closed over plain LAN HTTP) while bearer tokens
   remain unchanged and the local network is documented as trusted for public
-  reads only. Decision 0081;
+  reads only. `RouterHandler.lanDirectory` wraps the chain in
+  `LanShortcutModeGuard` so `never` routes are hidden from LAN
+  `/_resolve/<service>`, `/<service>` and the `/_admin/routes` listing while
+  loopback management still lists all routes. Decision 0081;
   `scripts/verify-lan-directory.sh` curls `/_health`, 401 admin and 404
   unknown path via the hotspot IP, checks public refusal, and shows the port
   closed after hotspot off.

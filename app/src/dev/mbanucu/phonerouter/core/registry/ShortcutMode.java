@@ -17,6 +17,16 @@ public enum ShortcutMode implements WireValue {
     return wireValue;
   }
 
+  /** Whether the service may use an ephemeral tunnel and return a public endpoint. */
+  public boolean allowsTunnel() {
+    return this != LOCAL_ONLY;
+  }
+
+  /** Whether local shortcut candidates, forwarding, mDNS and LAN exposure are allowed. */
+  public boolean allowsLocalExposure() {
+    return this != NEVER;
+  }
+
   public static ShortcutMode fromWire(String wireValue) {
     return WireValue.fromWire(ShortcutMode.class, wireValue);
   }

@@ -121,7 +121,7 @@ public final class ShortcutModeTest {
           .create(route("live", "http://127.0.0.1:8080", RouteStatus.ACTIVE, mode));
 
       Response created =
-          send(fixture.handler, "POST", "/_admin/services", managed("live", 8080).toJson());
+          sendBody(fixture.handler, "POST", "/_admin/services", managed("live", 8080).toJson());
 
       if (mode == ShortcutMode.LOCAL_ONLY) {
         assertEquals(502, created.status(), "local-only must not start a tunnel");
@@ -129,7 +129,7 @@ public final class ShortcutModeTest {
         assertEquals(
             Optional.empty(), new SqliteEndpointDao(fixture.database).findByService("live"));
       } else {
-        assertEquals(201, created.status(), mode + " may start a tunnel");
+        assertEquals(201, created.status(), mode + " may start a tunnel: " + bodyText(created));
         assertEquals(8080, fixture.plugin.startedPort());
       }
     }
@@ -264,7 +264,7 @@ public final class ShortcutModeTest {
     routes.create(autoRoute);
     ManagedService service = managed("live", 8080);
     fixture.handler.tunnels().start(service);
-    assertEquals(1, fixture.plugin.startedPort());
+    assertEquals(8080, fixture.plugin.startedPort());
     CandidatePublicationLoop loop =
         fixture.handler.candidatePublication(
             ShortcutCandidateSources.system(new InterfaceEnumerator(() -> List.of())));
@@ -376,6 +376,16 @@ public final class ShortcutModeTest {
     Map<String, String> headers =
         token == null ? Collections.emptyMap() : Map.of("Authorization", "Bearer " + token);
     return handler.handle(new Request(method, target, headers, new byte[0]));
+  }
+
+  private static Response sendBody(RouterHandler handler, String method, String target, String body)
+      throws Exception {
+    return handler.handle(
+        new Request(
+            method,
+            target,
+            Map.of("Content-Type", "application/json"),
+            body.getBytes(StandardCharsets.UTF_8)));
   }
 
   private static String bodyText(Response response) {

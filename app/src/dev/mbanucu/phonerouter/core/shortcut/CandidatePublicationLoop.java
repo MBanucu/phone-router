@@ -1,12 +1,16 @@
 package dev.mbanucu.phonerouter.core.shortcut;
 
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
+import dev.mbanucu.phonerouter.core.registry.Route;
+import dev.mbanucu.phonerouter.core.registry.RouteStatus;
+import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.tunnel.ManagedService;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelSupervisor;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -95,16 +99,41 @@ public final class CandidatePublicationLoop {
     tick(clock.getAsLong());
   }
 
-  /** Sweeps expired candidates and, when due, refreshes every synced service. */
-  public synchronized void tick(long now) {
+  /** Sweeps expired candidates, enforces modes and, when due, refreshes every synced service. */
+  public void tick(long now) {
     ShortcutValidation.requireNonNegative(now, "now");
-    publisher.sweep(now);
-    if (synced && now >= lastSyncAt && now - lastSyncAt < syncIntervalMillis) {
-      return;
+    synchronized (this) {
+      publisher.sweep(now);
     }
-    syncTargets(now);
-    lastSyncAt = now;
-    synced = true;
+    supervisor.stopDisallowedTunnels();
+    synchronized (this) {
+      withdrawNeverModeExposure(now);
+      if (synced && now >= lastSyncAt && now - lastSyncAt < syncIntervalMillis) {
+        return;
+      }
+      syncTargets(now);
+      lastSyncAt = now;
+      synced = true;
+    }
+  }
+
+  private void withdrawNeverModeExposure(long now) {
+    Set<String> services = new LinkedHashSet<>(syncedServices);
+    for (Endpoint endpoint : endpoints.findAll()) {
+      services.add(endpoint.service());
+    }
+    for (ManagedService managed : supervisor.activeServices()) {
+      services.add(managed.service());
+    }
+    for (Route route : routes.findAll()) {
+      services.add(route.name());
+    }
+    for (String service : services) {
+      if (!modeFor(service).allowsLocalExposure()) {
+        syncedServices.remove(service);
+        publisher.withdrawLocalExposure(service, now);
+      }
+    }
   }
 
   /**
@@ -138,7 +167,9 @@ public final class CandidatePublicationLoop {
   private Map<String, Integer> serviceTargets() {
     Map<String, Integer> targets = new LinkedHashMap<>();
     for (ManagedService managed : supervisor.activeServices()) {
-      targets.put(managed.service(), managed.localPort());
+      if (modeFor(managed.service()).allowsLocalExposure()) {
+        targets.put(managed.service(), managed.localPort());
+      }
     }
     for (Endpoint endpoint : endpoints.findAll()) {
       if (targets.containsKey(endpoint.service())) {
@@ -152,8 +183,14 @@ public final class CandidatePublicationLoop {
   private OptionalInt localPortFor(String service) {
     return routes
         .findByName(service)
+        .filter(route -> route.status() == RouteStatus.ACTIVE)
+        .filter(route -> route.shortcutMode().allowsLocalExposure())
         .flatMap(route -> LoopbackUpstream.parse(route.upstream()))
         .map(upstream -> OptionalInt.of(upstream.port()))
         .orElse(OptionalInt.empty());
+  }
+
+  private ShortcutMode modeFor(String service) {
+    return routes.findByName(service).map(Route::shortcutMode).orElse(ShortcutMode.AUTO);
   }
 }

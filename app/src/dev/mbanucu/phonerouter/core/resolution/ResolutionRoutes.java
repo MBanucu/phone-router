@@ -13,12 +13,16 @@ import dev.mbanucu.phonerouter.core.json.Json;
 import dev.mbanucu.phonerouter.core.registry.AddressPrivacy;
 import dev.mbanucu.phonerouter.core.registry.Candidate;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
+import dev.mbanucu.phonerouter.core.registry.Route;
+import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
+import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 
 /** JSON resolution lookup for programs under /_resolve/<service>. */
@@ -31,10 +35,11 @@ public final class ResolutionRoutes implements HttpServer.Handler {
   private final EndpointAuthorizer authorizer;
   private final SqliteAuditDao auditLog;
   private final LongSupplier clock;
+  private final Function<String, ShortcutMode> shortcutModes;
 
   public ResolutionRoutes(
       SqliteEndpointDao endpoints, TokenVerifier verifier, SqliteAuditDao auditLog) {
-    this(endpoints, verifier, auditLog, System::currentTimeMillis);
+    this(endpoints, service -> ShortcutMode.AUTO, verifier, auditLog, System::currentTimeMillis);
   }
 
   public ResolutionRoutes(
@@ -49,17 +54,43 @@ public final class ResolutionRoutes implements HttpServer.Handler {
   public ResolutionRoutes(
       SqliteEndpointDao endpoints, EndpointAuthorizer authorizer, SqliteAuditDao auditLog) {
     this(endpoints, authorizer, auditLog, System::currentTimeMillis);
+    this(endpoints, service -> ShortcutMode.AUTO, verifier, auditLog, clock);
   }
 
   public ResolutionRoutes(
       SqliteEndpointDao endpoints,
       EndpointAuthorizer authorizer,
+      SqliteRouteDao routes,
+      TokenVerifier verifier,
+      SqliteAuditDao auditLog) {
+    this(endpoints, routes, verifier, auditLog, System::currentTimeMillis);
+  }
+
+  public ResolutionRoutes(
+      SqliteEndpointDao endpoints,
+      SqliteRouteDao routes,
+      TokenVerifier verifier,
+      SqliteAuditDao auditLog,
+      LongSupplier clock) {
+    this(endpoints, modeLookup(routes), verifier, auditLog, clock);
+  }
+
+  private ResolutionRoutes(
+      SqliteEndpointDao endpoints,
+      Function<String, ShortcutMode> shortcutModes,
+      TokenVerifier verifier,
       SqliteAuditDao auditLog,
       LongSupplier clock) {
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
     this.authorizer = Objects.requireNonNull(authorizer, "authorizer");
     this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
     this.clock = Objects.requireNonNull(clock, "clock");
+    this.shortcutModes = Objects.requireNonNull(shortcutModes, "shortcutModes");
+  }
+
+  private static Function<String, ShortcutMode> modeLookup(SqliteRouteDao routes) {
+    Objects.requireNonNull(routes, "routes");
+    return service -> routes.findByName(service).map(Route::shortcutMode).orElse(ShortcutMode.AUTO);
   }
 
   private static EndpointAuthorizer bearerAuthorizer(TokenVerifier verifier) {
@@ -91,6 +122,13 @@ public final class ResolutionRoutes implements HttpServer.Handler {
     }
     recordResolve(request, endpoint);
     return json(200, lookupJson(endpoint, fullView, now));
+    ShortcutMode mode = shortcutModes.apply(service);
+    boolean authorized = isAuthorized(request);
+    if (mode == ShortcutMode.LOCAL_ONLY && !authorized) {
+      return Response.text(404, NOT_FOUND);
+    }
+    recordResolve(request, endpoint);
+    return json(200, lookupJson(endpoint, mode, authorized, now));
   }
 
   private void recordResolve(Request request, Endpoint endpoint) {
@@ -112,10 +150,18 @@ public final class ResolutionRoutes implements HttpServer.Handler {
   }
 
   private static String lookupJson(Endpoint endpoint, boolean fullView, long now) {
+  private boolean isAuthorized(Request request) {
+    return BearerToken.from(request).map(verifier::verify).orElse(false);
+  }
+
+  private static String lookupJson(
+      Endpoint endpoint, ShortcutMode mode, boolean authorized, long now) {
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("service", endpoint.service());
     fields.put("provider", endpoint.provider().wireValue());
-    fields.put("endpoint", endpoint.endpoint());
+    if (mode.allowsTunnel()) {
+      fields.put("endpoint", endpoint.endpoint());
+    }
     fields.put("generation", endpoint.generation());
     fields.put("issuedAt", endpoint.issuedAt());
     fields.put("expiresAt", endpoint.expiresAt());
@@ -126,6 +172,12 @@ public final class ResolutionRoutes implements HttpServer.Handler {
     fields.put(
         "candidates",
         visibleCandidates(endpoint.candidates(), fullView, now).stream()
+    if (mode.allowsTunnel()) {
+      endpoint.fallback().ifPresent(value -> fields.put("fallback", value));
+    }
+    fields.put(
+        "candidates",
+        visibleCandidates(endpoint.candidates(), mode, authorized, now).stream()
             .map(Candidate::toFields)
             .toList());
     return Json.stringify(fields);
@@ -136,6 +188,22 @@ public final class ResolutionRoutes implements HttpServer.Handler {
     List<Candidate> fresh =
         candidates.stream().filter(candidate -> candidate.expiresAt() > now).toList();
     return fullView ? fresh : AddressPrivacy.withoutLocalCandidates(fresh);
+      List<Candidate> candidates, ShortcutMode mode, boolean authorized, long now) {
+    return candidates.stream()
+        .filter(candidate -> candidate.expiresAt() > now)
+        .filter(candidate -> visibleCandidate(candidate, mode, authorized))
+        .toList();
+  }
+
+  private static boolean visibleCandidate(
+      Candidate candidate, ShortcutMode mode, boolean authorized) {
+    if (!mode.allowsLocalExposure()) {
+      return !candidate.kind().isLocal();
+    }
+    if (mode == ShortcutMode.LOCAL_ONLY) {
+      return authorized && candidate.kind().isLocal();
+    }
+    return authorized || !candidate.kind().isLocal();
   }
 
   private static Response json(int status, String body) {
