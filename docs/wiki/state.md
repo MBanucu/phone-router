@@ -145,7 +145,7 @@ Updated: 2026-12-18. Update at every milestone boundary.
   successes; thin Android `NsdManager` adapter wired into the 1 s `RouterService`
   tick; decision 0082, `scripts/verify-mdns.sh` notes
   `avahi-browse -rt _phone-router._tcp`.
-- Control-plane transport SPI (#197, decision 0088):
+- Control-plane transport SPI (#197, decision 0089):
   `core.controlplane.ControlPlaneTransport` with four built-ins (`ngrok`,
   `cloudflare-quick`, `tailscale-serve`, `direct-lan`) wrapping existing
   paths, capability/status reporting, ordered fallback strategy with

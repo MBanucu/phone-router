@@ -639,7 +639,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `MdnsAdvertisementRegistrar` is the thin `NsdManager` adapter, `RouterService`
   ticks and closes it, decision 0082; `scripts/verify-mdns.sh` (laptop check
   `avahi-browse -rt _phone-router._tcp`).
-- Control-plane transports (#197, decision 0088):
+- Control-plane transports (#197, decision 0089):
   `core.controlplane.ControlPlaneTransport` SPI with kinds `ngrok`,
   `cloudflare-quick`, `tailscale-serve`, `direct-lan`, capability descriptor
   (reachability, stable address, account, DNS TXT pointer), status

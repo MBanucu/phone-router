@@ -404,7 +404,7 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
   `controlPlaneTransports()`/`controlPlaneStrategy()`, and `RouterService`
   supplies live direct-LAN listener status. Activation/failover remains staged
   for Epic 7 with Michael's go-ahead; default behavior is unchanged. Decision
-  0088.
+  0089.
 
 ## Providers
 - HTTP: Cloudflare Quick primary; Pinggy/localhost.run/Serveo/zrok failover.
