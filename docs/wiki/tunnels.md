@@ -110,9 +110,16 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
 - `TunnelSupervisor.start` probes the plugin's endpoint before `flip`; an
   unhealthy endpoint stops the plugin, raises `TunnelUnhealthyException`
   naming service and address, and leaves any existing primary untouched. A
-  successful check stores `HEALTHY` in the endpoint. `RouterHandler` accepts
-  an injected probe (production defaults to `HttpTunnelHealthProbe`);
-  `ProviderSelector` health filtering stays separate.
+  successful check stores `HEALTHY` in the endpoint. Production health
+  checks run through the `HealthProbe` SPI (`HealthProbeTunnelProbe` with
+  `BuiltInHealthProbes.tunnelRegistry`, `TunnelHealthStrategies` per endpoint
+  scheme: http/https -> `http` (<500 healthy), tcp -> `tcp` connect, 5 s
+  timeout, 5 attempts, 2 s retry); `RouterHandler` production defaults to
+  `HealthProbeTunnelProbe.production()`, accepts an injected
+  `TunnelHealthProbe` for tests, and `TunnelSupervisor.healthProbe()` exposes
+  the installed probe. The legacy `HttpTunnelHealthProbe` remains tested but
+  is no longer used by production. Decision 0095; `ProviderSelector` health
+  filtering stays separate.
 
 ## Rotation loop (T3.2.3)
 - `core.tunnel.TunnelRotationLoop` rotates supervised tunnels when their

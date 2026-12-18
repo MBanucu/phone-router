@@ -43,7 +43,8 @@ Updated: 2026-12-18. Update at every milestone boundary.
   measurement/gate/trend (#165/#189/#192), AuthProvider SPI (#198, PR #248,
   decision 0091), ControlPlaneTransport SPI (#197, PR #243, decision 0089),
   EventTransport SPI (#196, PR #241, decision 0086), HealthProbe SPI
-  (#194/PR #208, decision 0068, not yet wired into TunnelSupervisor),
+  (#194/PR #208, decision 0068) wired into production tunnel checks via
+  `HealthProbeTunnelProbe` (#254, decision 0095),
   service list UI (#99, PR #249, decision 0091) and parallel worktree
   driving.
 - Wiki lint adoption (#173): `scripts/wiki_lint.py` fails closed on broken
@@ -248,9 +249,10 @@ Updated: 2026-12-18. Update at every milestone boundary.
   1.2.1 loads on the phone Termux JVM but live session/listener/SSE and APK
   packaging remain unverified. External ngrok agent in Termux (#73, decision
   0072) is the current control-plane path/fallback.
-- HealthProbe SPI (#194, decision 0068) is merged but not wired into
-  `TunnelSupervisor`/through-tunnel preflight; production still uses the
-  separate `TunnelHealthProbe`/`HttpTunnelHealthProbe` (#67).
+- HealthProbe SPI (#194, decision 0068) is wired into production tunnel
+  checks through `HealthProbeTunnelProbe`, `BuiltInHealthProbes` and
+  `TunnelHealthStrategies` (#254, decision 0095); `HttpTunnelHealthProbe`
+  remains tested compatibility code only.
 - SSH data plane: bore.pub DNS dead (2026-12-18 REFUSED); #61 repurposed to
   Tailscale serve + zrok; `ssh-proxy` (#97, decision 0090) covers direct TCP
   candidates with pinned host keys; no single remote SSH provider replacement
