@@ -32,6 +32,7 @@ public final class TunnelSupervisor {
   private final SqliteEndpointDao endpoints;
   private final LongSupplier clock;
   private final TunnelHealthProbe healthProbe;
+  private final Consumer<String> stopNotifier;
   private final Map<String, ActiveTunnel> running = new LinkedHashMap<>();
   private final Map<RetiredKey, TunnelProviderPlugin> retiring = new HashMap<>();
   private final List<Consumer<String>> stopListeners = new ArrayList<>();
@@ -57,11 +58,22 @@ public final class TunnelSupervisor {
       SqliteEndpointDao endpoints,
       LongSupplier clock,
       TunnelHealthProbe healthProbe) {
+    this(registry, selector, endpoints, clock, healthProbe, service -> {});
+  }
+
+  public TunnelSupervisor(
+      TunnelProviderRegistry registry,
+      ProviderSelector selector,
+      SqliteEndpointDao endpoints,
+      LongSupplier clock,
+      TunnelHealthProbe healthProbe,
+      Consumer<String> stopNotifier) {
     this.registry = Objects.requireNonNull(registry, "registry");
     this.selector = Objects.requireNonNull(selector, "selector");
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
     this.clock = Objects.requireNonNull(clock, "clock");
     this.healthProbe = Objects.requireNonNull(healthProbe, "healthProbe");
+    this.stopNotifier = Objects.requireNonNull(stopNotifier, "stopNotifier");
   }
 
   /** Selects a provider, starts its tunnel for the configured port and registers the endpoint. */
@@ -198,6 +210,7 @@ public final class TunnelSupervisor {
     String name = requireService(service);
     List<Consumer<String>> listeners;
     synchronized (this) {
+      stopNotifier.accept(name);
       stopTunnels(name);
       endpoints.withdrawByService(name);
       listeners = List.copyOf(stopListeners);

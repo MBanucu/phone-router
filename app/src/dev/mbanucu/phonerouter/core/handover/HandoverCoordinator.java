@@ -1,6 +1,7 @@
 package dev.mbanucu.phonerouter.core.handover;
 
 import dev.mbanucu.phonerouter.core.events.EndpointEvent;
+import dev.mbanucu.phonerouter.core.events.EndpointEventPublisher;
 import dev.mbanucu.phonerouter.core.events.EventHub;
 import dev.mbanucu.phonerouter.core.events.HandoverNotice;
 import dev.mbanucu.phonerouter.core.events.SqliteEventLog;
@@ -25,12 +26,20 @@ public final class HandoverCoordinator {
   private final SqliteEndpointDao endpoints;
   private final SqliteEventLog eventLog;
   private final EventHub hub;
+  private final EndpointEventPublisher publisher;
+  private final HandoverCommandHook commandHook;
   private final Supplier<String> handoverIds;
   private final Map<String, ActiveHandover> active = new LinkedHashMap<>();
   private final List<Consumer<HandoverRetirement>> retirementListeners = new ArrayList<>();
 
   public HandoverCoordinator(SqliteEndpointDao endpoints, SqliteEventLog eventLog, EventHub hub) {
-    this(endpoints, eventLog, hub, () -> "handover-" + UUID.randomUUID());
+    this(
+        endpoints,
+        eventLog,
+        hub,
+        hub,
+        (endpoint, reason, now) -> {},
+        () -> "handover-" + UUID.randomUUID());
   }
 
   public HandoverCoordinator(
@@ -38,9 +47,30 @@ public final class HandoverCoordinator {
       SqliteEventLog eventLog,
       EventHub hub,
       Supplier<String> handoverIds) {
+    this(endpoints, eventLog, hub, hub, (endpoint, reason, now) -> {}, handoverIds);
+  }
+
+  public HandoverCoordinator(
+      SqliteEndpointDao endpoints,
+      SqliteEventLog eventLog,
+      EventHub hub,
+      EndpointEventPublisher publisher,
+      HandoverCommandHook commandHook) {
+    this(endpoints, eventLog, hub, publisher, commandHook, () -> "handover-" + UUID.randomUUID());
+  }
+
+  public HandoverCoordinator(
+      SqliteEndpointDao endpoints,
+      SqliteEventLog eventLog,
+      EventHub hub,
+      EndpointEventPublisher publisher,
+      HandoverCommandHook commandHook,
+      Supplier<String> handoverIds) {
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
     this.eventLog = Objects.requireNonNull(eventLog, "eventLog");
     this.hub = Objects.requireNonNull(hub, "hub");
+    this.publisher = Objects.requireNonNull(publisher, "publisher");
+    this.commandHook = Objects.requireNonNull(commandHook, "commandHook");
     this.handoverIds = Objects.requireNonNull(handoverIds, "handoverIds");
   }
 
@@ -84,6 +114,7 @@ public final class HandoverCoordinator {
             withFallback(request.replacement(), current.endpoint(), start.newGeneration()), notice);
     ActiveHandover handover = new ActiveHandover(start, machine, current);
     active.put(start.handoverId(), handover);
+    commandHook.onHandover(current, start.reason(), now);
     retireIfReady(handover, now);
     return new HandoverStarted(start.handoverId(), stored, machine.state(now));
   }
@@ -131,7 +162,7 @@ public final class HandoverCoordinator {
             retirement.missingSubscribers());
     EndpointEvent event =
         eventLog.recordEndpointRetired(handover.oldEndpoint(), System.currentTimeMillis());
-    hub.publish(event.withHandover(notice));
+    publisher.publish(event.withHandover(notice));
     for (Consumer<HandoverRetirement> listener : List.copyOf(retirementListeners)) {
       listener.accept(retirement);
     }

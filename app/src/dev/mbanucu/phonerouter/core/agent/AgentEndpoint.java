@@ -9,34 +9,30 @@ import dev.mbanucu.phonerouter.core.http.WebSocketConnection;
 import dev.mbanucu.phonerouter.core.http.WebSocketFrame;
 import dev.mbanucu.phonerouter.core.http.WebSocketHandshake;
 import dev.mbanucu.phonerouter.core.http.WebSocketProtocolException;
+import dev.mbanucu.phonerouter.core.json.Json;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.LongSupplier;
 
-/**
- * Agent control socket at /_agent: upgrades to WebSocket, receives command ACKs, and echoes other
- * messages and ping/pong.
- */
+/** Agent control socket at /_agent: authenticates gadgets and dispatches protocol messages. */
 public final class AgentEndpoint implements HttpServer.Handler {
   public static final String PATH = "/_agent";
   private static final int NORMAL_CLOSURE = 1000;
+  private static final int PROTOCOL_ERROR = 1002;
+  private static final int UNSUPPORTED_DATA = 1003;
   private static final int POLICY_VIOLATION = 1008;
+  private static final String BAD_REQUEST = "bad_request";
 
-  private final AgentCommandChannel commands;
+  private final AgentService service;
   private final GadgetLookup gadgets;
-  private final LongSupplier clock;
 
-  public AgentEndpoint(AgentCommandChannel commands, GadgetLookup gadgets) {
-    this(commands, gadgets, System::currentTimeMillis);
-  }
-
-  public AgentEndpoint(AgentCommandChannel commands, GadgetLookup gadgets, LongSupplier clock) {
-    this.commands = Objects.requireNonNull(commands, "commands");
+  public AgentEndpoint(AgentService service, GadgetLookup gadgets) {
+    this.service = Objects.requireNonNull(service, "service");
     this.gadgets = Objects.requireNonNull(gadgets, "gadgets");
-    this.clock = Objects.requireNonNull(clock, "clock");
   }
 
   @Override
@@ -59,9 +55,10 @@ public final class AgentEndpoint implements HttpServer.Handler {
     }
     String gadget = resolved.get();
     AgentCommandChannel.Connection link =
-        commands.connect(gadget, payload -> connection.send(textFrame(payload)));
+        service.commands().connect(gadget, payload -> connection.send(textFrame(payload)));
+    AgentSession session = new AgentSession(gadget, service);
     try {
-      echoLoop(connection, gadget);
+      messageLoop(connection, session);
     } catch (WebSocketProtocolException e) {
       connection.sendClose(e.statusCode(), e.getMessage());
     } finally {
@@ -69,7 +66,8 @@ public final class AgentEndpoint implements HttpServer.Handler {
     }
   }
 
-  private void echoLoop(WebSocketConnection connection, String gadget) throws IOException {
+  private void messageLoop(WebSocketConnection connection, AgentSession session)
+      throws IOException {
     ByteArrayOutputStream pending = new ByteArrayOutputStream();
     WebSocketFrame.Opcode messageOpcode = null;
     while (true) {
@@ -92,7 +90,9 @@ public final class AgentEndpoint implements HttpServer.Handler {
           appendFragment(pending, frame.payload());
           messageOpcode = frame.opcode();
           if (frame.fin()) {
-            handleMessage(connection, gadget, messageOpcode, pending);
+            if (!handleMessage(connection, session, messageOpcode, pending)) {
+              return;
+            }
             messageOpcode = null;
           }
           break;
@@ -102,7 +102,9 @@ public final class AgentEndpoint implements HttpServer.Handler {
           }
           appendFragment(pending, frame.payload());
           if (frame.fin()) {
-            handleMessage(connection, gadget, messageOpcode, pending);
+            if (!handleMessage(connection, session, messageOpcode, pending)) {
+              return;
+            }
             messageOpcode = null;
           }
           break;
@@ -110,29 +112,37 @@ public final class AgentEndpoint implements HttpServer.Handler {
     }
   }
 
-  private void handleMessage(
+  private boolean handleMessage(
       WebSocketConnection connection,
-      String gadget,
+      AgentSession session,
       WebSocketFrame.Opcode opcode,
       ByteArrayOutputStream pending)
       throws IOException {
-    if (opcode == WebSocketFrame.Opcode.TEXT && acknowledge(gadget, pending)) {
-      return;
+    if (opcode != WebSocketFrame.Opcode.TEXT) {
+      refuse(connection, "message must be text", UNSUPPORTED_DATA);
+      return false;
     }
-    connection.send(new WebSocketFrame(opcode, true, pending.toByteArray()));
+    String text = pending.toString(StandardCharsets.UTF_8);
+    try {
+      Optional<String> reply = session.handle(text);
+      if (reply.isPresent()) {
+        connection.send(textFrame(reply.get()));
+      }
+      return true;
+    } catch (IllegalArgumentException error) {
+      refuse(connection, error.getMessage(), PROTOCOL_ERROR);
+      return false;
+    }
   }
 
-  private boolean acknowledge(String gadget, ByteArrayOutputStream pending)
-      throws WebSocketProtocolException {
-    String text = pending.toString(StandardCharsets.UTF_8);
-    Optional<CommandAck> ack;
-    try {
-      ack = CommandAck.parseIfPresent(text);
-    } catch (IllegalArgumentException e) {
-      throw new WebSocketProtocolException(1002, e.getMessage());
-    }
-    ack.ifPresent(value -> commands.acknowledge(gadget, value, clock.getAsLong()));
-    return ack.isPresent();
+  private static void refuse(WebSocketConnection connection, String reason, int closeStatus)
+      throws IOException {
+    Map<String, Object> fields = new LinkedHashMap<>();
+    fields.put("type", "error");
+    fields.put("code", BAD_REQUEST);
+    fields.put("reason", reason);
+    connection.send(textFrame(Json.stringify(fields)));
+    connection.sendClose(closeStatus, BAD_REQUEST);
   }
 
   private static void appendFragment(ByteArrayOutputStream pending, byte[] payload)

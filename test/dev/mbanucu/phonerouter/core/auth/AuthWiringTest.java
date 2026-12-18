@@ -53,11 +53,16 @@ public final class AuthWiringTest {
         HttpServer server = fixture.server()) {
       try (Socket socket =
           TestWebSocketClient.upgradedSocket(server, "/_agent", fixture.gadgetToken())) {
-        TestWebSocketClient.sendText(socket, "hello-agent");
-        Frame echoed = TestWebSocketClient.readFrame(socket.getInputStream());
+        TestWebSocketClient.sendText(
+            socket,
+            "{\"type\":\"manifest\",\"service\":\"herdr\",\"tunnelOwner\":\"supervised\","
+                + "\"prefer\":[],\"constraints\":{},\"upstream\":\"http://127.0.0.1:7681\"}");
+        Frame admitted = TestWebSocketClient.readFrame(socket.getInputStream());
 
-        assertEquals(TestWebSocketClient.OPCODE_TEXT, echoed.opcode());
-        assertEquals("hello-agent", new String(echoed.payload(), StandardCharsets.UTF_8));
+        assertEquals(TestWebSocketClient.OPCODE_TEXT, admitted.opcode());
+        assertTrue(
+            new String(admitted.payload(), StandardCharsets.UTF_8).contains("\"admitted\":true"),
+            "gadget token must reach the agent protocol");
         TestWebSocketClient.sendClose(socket);
       }
     }
@@ -175,6 +180,12 @@ public final class AuthWiringTest {
   private static void assertEquals(Object expected, Object actual) {
     if (expected == null ? actual != null : !expected.equals(actual)) {
       throw new AssertionError("expected <" + expected + "> but was <" + actual + ">");
+    }
+  }
+
+  private static void assertTrue(boolean condition, String message) {
+    if (!condition) {
+      throw new AssertionError(message);
     }
   }
 }

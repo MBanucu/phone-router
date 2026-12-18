@@ -32,7 +32,6 @@ import dev.mbanucu.phonerouter.core.shortcut.ShortcutCandidateSources;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.tunnel.CloudflaredRunner;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
-import dev.mbanucu.phonerouter.core.tunnel.TunnelRotationLoop;
 import dev.mbanucu.phonerouter.db.RegistryDatabase;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -130,16 +129,16 @@ public final class RouterService extends Service {
     if (routerHandler == null || rotationThread != null) {
       return;
     }
-    TunnelRotationLoop rotation = routerHandler.rotation();
+    RouterHandler handler = routerHandler;
     Thread thread =
         new Thread(
             () -> {
               while (!Thread.currentThread().isInterrupted()) {
                 long now = System.currentTimeMillis();
                 try {
-                  rotation.tick(now);
+                  handler.tick(now);
                 } catch (RuntimeException error) {
-                  Log.w(TAG, "tunnel rotation tick failed", error);
+                  Log.w(TAG, "server tick failed", error);
                 }
                 CandidatePublicationLoop publication = candidatePublication;
                 if (publication != null) {
@@ -148,11 +147,6 @@ public final class RouterService extends Service {
                   } catch (RuntimeException error) {
                     Log.w(TAG, "shortcut candidate tick failed", error);
                   }
-                }
-                try {
-                  routerHandler.withdrawExpiredLeases();
-                } catch (RuntimeException error) {
-                  Log.w(TAG, "lease expiry tick failed", error);
                 }
                 try {
                   Thread.sleep(ROTATION_TICK_MILLIS);

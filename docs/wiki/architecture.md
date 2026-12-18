@@ -201,9 +201,13 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `Sec-WebSocket-Version: 13`, a missing key gets 400, a missing bearer gets
   401, and an unknown gadget bearer upgrades then closes 1008 without
   connecting a command sink; a known gadget token registers the command
-  channel sink, echoes text/binary messages, and answers ping with pong;
-  close replies close 1000. TLS terminates at ngrok; the phone side is plain
-  `ws`.
+  channel sink and dispatches protocol messages (`manifest`, `register`,
+  `reconnect`, `heartbeat`, `command.ack`); unknown/malformed types get an
+  error frame and close 1002/1003; ping gets pong and close gets 1000. TLS
+  terminates at ngrok; the phone side is plain `ws`. `AgentService` wires
+  admission, registration, heartbeat, reconnect, command deadlines and
+  lease expiry; `RouterHandler.tick` runs rotations plus agent sweeps from
+  the 1 s `RouterService` thread.
 - Agent manifest admission (T2.1.2): `core.agent.AgentManifest` parses
   `{service, tunnelOwner, prefer[], constraints, upstream}` (omitted
   `tunnelOwner` defaults to `supervised`; `prefer`/`constraints` default
@@ -338,8 +342,13 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   wraps a transport, guard, policy and sleeper: it re-checks the target
   before every attempt, returns the last result after the cap, rethrows the
   last network failure, and restores the interrupt flag when the backoff
-  wait is interrupted. Tests `WebhookTargetGuardTest`,
-  `WebhookRetryPolicyTest` and `WebhookRetryTest`; decision 0059.
+  wait is interrupted. `WebhookNotifier` subscribes to the committed event
+  publisher beside `EventHub`, looks up a per-service `WebhookSubscription
+  {service, url, secret}` (in memory via `RouterHandler.webhooks()`), posts
+  through `WebhookDelivery` with the production SSRF guard unchanged, and
+  logs delivery failures without breaking the flip. Tests
+  `WebhookTargetGuardTest`, `WebhookRetryPolicyTest`, `WebhookRetryTest`
+  and `AgentWiringTest`; decision 0059/0079.
 - Agent command channel (T2.3.1): `core.agent.AgentCommandChannel` tracks
   pending commands (`AgentCommand {commandId, service, type, deadline}`,
   `CommandAck {commandId, service}`) bound to their target gadget and socket:
@@ -351,11 +360,14 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   send escalates immediately. `AgentEndpoint /_agent` resolves the bearer
   token through `TokenGadgetLookup` (`gadgets.token_hash`), closes unknown
   gadgets with 1008, registers the socket as the gadget's command sink, and
-  feeds `command.ack` text frames through the gadget-bound channel without
-  echoing; other messages keep echo/ping-pong. Core takes time as an argument;
-  callers sweep deadlines. `scripts/verify-command-channel.sh` runs a fake
-  agent that ACKs `rotate-now` (endpoint kept) and ignores `teardown` (endpoint
-  withdrawn).
+  dispatches protocol frames through `AgentSession`. `AgentService` issues
+  `rotate-now`/`teardown`/`revoke` from handover, supervisor stop and gadget
+  revocation paths (15 s deadline, only to connected owners); a supervised
+  failover handover sends the `supervise` order from the admitted manifest
+  strategy before falling back to teardown, and `RouterHandler.tick` sweeps
+  overdue commands and expired leases.
+  `scripts/verify-command-channel.sh` runs a fake agent that ACKs
+  `rotate-now` (endpoint kept) and ignores `teardown` (endpoint withdrawn).
 - Supervised mode (T3.2.5): `CommandType.SUPERVISE` sends an ordered concrete
   `providers` list plus `deadline` over /_agent; `SupervisedMode` sends the
   selector's viable order (audited `select-provider`), the stub

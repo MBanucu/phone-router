@@ -51,7 +51,9 @@ public final class SupervisedModeVerify {
     endpoints.flip(endpoint(System.currentTimeMillis()));
     AgentCommandChannel channel = new AgentCommandChannel(endpoints);
     startEscalationSweeper(channel);
-    AgentEndpoint agentEndpoint = new AgentEndpoint(channel, new TokenGadgetLookup(database));
+    AgentService service =
+        new AgentService(endpoints, channel, System::currentTimeMillis, 15 * 60 * 1000L);
+    AgentEndpoint agentEndpoint = new AgentEndpoint(service, new TokenGadgetLookup(database));
     HttpServer server =
         new HttpServer(
             InetAddress.getLoopbackAddress(), 0, new TokenAuth(agentEndpoint, TOKEN::equals));
@@ -141,11 +143,15 @@ public final class SupervisedModeVerify {
   }
 
   private static void awaitAgentReady(Socket socket) throws IOException {
-    TestWebSocketClient.sendText(socket, "agent-ready");
-    Frame echo = TestWebSocketClient.readFrame(socket.getInputStream());
+    TestWebSocketClient.sendText(
+        socket,
+        "{\"type\":\"manifest\",\"service\":\"ready\",\"tunnelOwner\":\"service\","
+            + "\"prefer\":[],\"constraints\":{},\"upstream\":\"https://ready.example\"}");
+    Frame admission = TestWebSocketClient.readFrame(socket.getInputStream());
     require(
-        echo.opcode() == TestWebSocketClient.OPCODE_TEXT
-            && "agent-ready".equals(new String(echo.payload(), StandardCharsets.UTF_8)),
+        admission.opcode() == TestWebSocketClient.OPCODE_TEXT
+            && new String(admission.payload(), StandardCharsets.UTF_8)
+                .contains("\"admitted\":true"),
         "agent socket not ready");
   }
 

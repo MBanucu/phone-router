@@ -8,6 +8,7 @@ import dev.mbanucu.phonerouter.core.http.Response;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /** Admin API for gadget tokens under /_admin/gadgets. */
 public final class AdminGadgets implements HttpServer.Handler {
@@ -15,13 +16,26 @@ public final class AdminGadgets implements HttpServer.Handler {
   private static final String REVOKE_SUFFIX = "/revoke";
 
   private final GadgetRevocation revocation;
+  private final Consumer<String> revokeCommander;
 
   public AdminGadgets(SqlDatabase database) {
-    this(database, event -> {});
+    this(database, event -> {}, gadget -> {});
   }
 
   public AdminGadgets(SqlDatabase database, EndpointEventPublisher eventPublisher) {
+    this(database, eventPublisher, gadget -> {});
+  }
+
+  public AdminGadgets(SqlDatabase database, Consumer<String> revokeCommander) {
+    this(database, event -> {}, revokeCommander);
+  }
+
+  public AdminGadgets(
+      SqlDatabase database,
+      EndpointEventPublisher eventPublisher,
+      Consumer<String> revokeCommander) {
     this.revocation = new GadgetRevocation(database, eventPublisher);
+    this.revokeCommander = revokeCommander;
   }
 
   /** True when the path belongs to the gadgets admin API. */
@@ -39,6 +53,7 @@ public final class AdminGadgets implements HttpServer.Handler {
       return AdminResponses.methodNotAllowed("POST");
     }
     try {
+      revokeCommander.accept(gadgetName.get());
       Optional<Gadget> revoked = revocation.revoke(gadgetName.get());
       if (revoked.isEmpty()) {
         return Response.text(404, "Not Found");

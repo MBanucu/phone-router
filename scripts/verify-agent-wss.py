@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Verify /_agent: token auth, WebSocket upgrade, text echo, and ping/pong."""
+"""Verify /_agent: token auth, WebSocket upgrade, manifest admission, and ping/pong."""
 import argparse
 import base64
 import hashlib
+import json
 import os
 import socket
 import ssl
@@ -118,12 +119,24 @@ def verify_echo(url, token):
             raise AssertionError(f"bad Sec-WebSocket-Accept: {headers}")
         print(f"upgrade: {status_line}")
 
-        message = b"hello agent"
-        send_frame(sock, OPCODE_TEXT, message)
+        manifest = json.dumps(
+            {
+                "type": "manifest",
+                "service": "probe",
+                "tunnelOwner": "supervised",
+                "prefer": [],
+                "constraints": {},
+                "upstream": "http://127.0.0.1:7681",
+            }
+        ).encode()
+        send_frame(sock, OPCODE_TEXT, manifest)
         opcode, payload = read_frame(sock)
-        if opcode != OPCODE_TEXT or payload != message:
-            raise AssertionError(f"echo mismatch: opcode={opcode} payload={payload!r}")
-        print(f"echo: {payload.decode()}")
+        if opcode != OPCODE_TEXT:
+            raise AssertionError(f"expected text lease reply, opcode={opcode}")
+        reply = json.loads(payload.decode())
+        if not reply.get("admitted") or "lease" not in reply:
+            raise AssertionError(f"manifest not admitted: {reply!r}")
+        print(f"lease: generation={reply['lease']['generation']}")
 
         ping = b"ping-payload"
         send_frame(sock, OPCODE_PING, ping)
