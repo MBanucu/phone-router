@@ -311,6 +311,15 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `OVERLAP_TIMER` dual-serves until `ackDeadline` and retires then
   regardless of ACKs; `IMMEDIATE` retires at `startedAt`. Time is passed to
   every call; events and registry wiring follow in #52.
+- Tunnel provider SPI (T3.1.0): `core.tunnel.TunnelProviderPlugin` is the
+  plugin SPI (`id`, `capabilities`, `start(int localPort) -> TunnelEndpoint`,
+  `health`, `stop`). `TunnelEndpoint` carries provider, address and optional
+  expiresAt. `TunnelCapabilities` records protocols (http/tcp/udp), address
+  shape (publicUrl/host:port), optional lifetime, expiryKnown, interstitial,
+  auth modes, runner requirement (embedded/binary/ssh) and quota notes.
+  `TunnelProviderRegistry` resolves plugins by concrete `TunnelProvider` id
+  (never `auto`), rejects duplicates and renders a markdown capability table
+  (`CapabilityTable`) from the descriptors; runners #60-#63 implement the SPI.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).

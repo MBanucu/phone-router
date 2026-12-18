@@ -34,7 +34,9 @@ Updated: 2026-12-18. Update at every milestone boundary.
 - M2.3 Commands + ACK handover (#49): #51 handover state machine merged;
   #53 per-service handoverMode merged; #50 command channel merged.
 - M2.4 Webhooks (#54): #55 HMAC-signed event POST + timestamp merged;
-  #56 retry cap + backoff + SSRF guard in review.
+  #56 retry cap + backoff + SSRF guard merged.
+- M3.1 Provider runners (Epic 3): #166 tunnel provider plugin SPI,
+  registry and capability table in review; runners #60-#63 next.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 
