@@ -31,5 +31,24 @@ Authorized clients only; per-service shortcutMode auto/never/local-only.
   tunnel → proxy fallback (then address/kind). `CandidatePublisher` stores
   offers per source/service with TTL (`refresh`/`refreshAll`/`publish`),
   supports `withdraw`/`withdrawAll` and returns merged ranked `candidates`.
-- Not wired into endpoint publishing/events or resolution yet; those land with
-  M4.1 tasks #76-#78 and #82. Decision 0072.
+- The source SPI itself has no Android/router wiring yet; endpoint publication
+  lands with #77 below, while #76 interface logging, #78 agent candidates and
+  #82 remain. Decision 0072.
+
+## Endpoint publication (#77)
+- `EndpointCandidatePublisher` takes `SqliteEndpointDao` plus `CandidatePublisher`:
+  `sync(service, port, now)` refreshes all sources and writes the merged ranked
+  local candidates into the current endpoint record; `withdraw(service, now)`
+  withdraws all source offers and removes local candidates; `sweep(now)` removes
+  expired candidates from every endpoint record. Non-local candidates already on
+  the endpoint (`tunnel`, `proxy-fallback`) are kept.
+- `SqliteEndpointDao.updateCandidates(service, generation, candidates)` updates
+  only `candidates` under a service+generation fence and does not advance the
+  generation, so an agent's lease heartbeat stays valid. It records a
+  `candidates.changed` event in `event_log` only when the list changes and
+  publishes it after commit through the shared `EventHub`; reconnect snapshots
+  carry the current candidate list.
+- Authorized `/_resolve` shows published local candidates; unauthorized callers
+  still get only tunnel/proxy-fallback candidates. Decision 0074;
+  `scripts/verify-candidates.sh` toggles a fake hotspot interface and shows
+  resolve output plus `candidates.changed` events before and after.
