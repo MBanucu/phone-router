@@ -23,8 +23,8 @@ import java.util.Map;
 
 /** JVM tests for registering an endpoint message and resolving it back. */
 public final class EndpointRegistrarTest {
-  private static final long NOW = 1_700_000_000_000L;
-  private static final long EXPIRES_AT = 1_700_000_300_000L;
+  private static final long NOW = 4_000_000_000_000L;
+  private static final long EXPIRES_AT = 4_000_000_300_000L;
   private static final String TOKEN = "gadget-secret";
 
   public static void main(String[] args) throws Exception {
@@ -43,9 +43,9 @@ public final class EndpointRegistrarTest {
   private static void parsesRegisterMessageJson() {
     String json =
         "{\"service\":\"herdr\",\"provider\":\"cloudflare-quick\","
-            + "\"endpoint\":\"https://herdr.example\",\"expiresAt\":1700000300000,"
+            + "\"endpoint\":\"https://herdr.example\",\"expiresAt\":4000000300000,"
             + "\"candidates\":[{\"kind\":\"tunnel\",\"address\":\"https://tunnel.example\","
-            + "\"ttl\":60,\"expiresAt\":1700000300000}]}";
+            + "\"ttl\":60,\"expiresAt\":4000000300000}]}";
 
     RegisterEndpointMessage message = RegisterEndpointMessage.fromJson(json);
 
@@ -66,7 +66,7 @@ public final class EndpointRegistrarTest {
                 RegisterEndpointMessage.fromJson(
                     "{\"service\":\"\",\"provider\":\"cloudflare-quick\","
                         + "\"endpoint\":\"https://herdr.example\","
-                        + "\"expiresAt\":1700000300000,\"candidates\":[]}"));
+                        + "\"expiresAt\":4000000300000,\"candidates\":[]}"));
 
     assertContains("service", error.getMessage());
   }
@@ -89,12 +89,12 @@ public final class EndpointRegistrarTest {
     assertEquals(
         "{\"service\":\"herdr\",\"provider\":\"cloudflare-quick\","
             + "\"endpoint\":\"https://herdr.example\",\"generation\":1,"
-            + "\"issuedAt\":1700000000000,\"expiresAt\":1700000300000,\"health\":\"unknown\","
+            + "\"issuedAt\":4000000000000,\"expiresAt\":4000000300000,\"health\":\"unknown\","
             + "\"candidates\":["
             + "{\"kind\":\"tunnel\",\"address\":\"https://tunnel.example\",\"ttl\":60,"
-            + "\"expiresAt\":1700000300000},"
+            + "\"expiresAt\":4000000300000},"
             + "{\"kind\":\"loopback\",\"address\":\"127.0.0.1:7681\",\"ttl\":60,"
-            + "\"expiresAt\":1700000300000}]}",
+            + "\"expiresAt\":4000000300000}]}",
         bodyText(response));
   }
 

@@ -6,8 +6,9 @@ import dev.mbanucu.phonerouter.core.sql.SqlRow;
 import java.util.List;
 import java.util.Objects;
 
-/** Append-only SQLite audit log. */
+/** Append-only SQLite audit log with a bounded retention window and page reads. */
 public final class SqliteAuditDao {
+  public static final int DEFAULT_MAX_ENTRIES = 1000;
   private static final String INSERT =
       "INSERT INTO "
           + RegistrySchema.AUDIT_TABLE
@@ -17,11 +18,28 @@ public final class SqliteAuditDao {
       "SELECT occurred_at, action, service, actor, generation, reason FROM "
           + RegistrySchema.AUDIT_TABLE
           + " ORDER BY id";
+  private static final String DELETE_EXCESS_PREFIX =
+      "DELETE FROM "
+          + RegistrySchema.AUDIT_TABLE
+          + " WHERE id NOT IN (SELECT id FROM "
+          + RegistrySchema.AUDIT_TABLE
+          + " ORDER BY id DESC LIMIT ";
 
   private final SqlDatabase database;
+  private final int maxEntries;
+  private final String deleteExcess;
 
   public SqliteAuditDao(SqlDatabase database) {
+    this(database, DEFAULT_MAX_ENTRIES);
+  }
+
+  public SqliteAuditDao(SqlDatabase database, int maxEntries) {
     this.database = Objects.requireNonNull(database, "database");
+    if (maxEntries < 1) {
+      throw new IllegalArgumentException("maxEntries must be at least 1: " + maxEntries);
+    }
+    this.maxEntries = maxEntries;
+    this.deleteExcess = DELETE_EXCESS_PREFIX + maxEntries + ")";
   }
 
   public AuditEntry record(AuditEntry entry) {
@@ -35,11 +53,24 @@ public final class SqliteAuditDao {
             entry.actor(),
             Long.toString(entry.generation()),
             entry.reason()));
+    database.execute(deleteExcess, List.of());
     return entry;
   }
 
   public List<AuditEntry> findAll() {
-    return database.query(SELECT, List.of()).stream().map(SqliteAuditDao::entryFrom).toList();
+    return findPage(maxEntries, 0);
+  }
+
+  /** Returns one page in append order; newest entries remain at the tail. */
+  public List<AuditEntry> findPage(int limit, int offset) {
+    if (limit < 1) {
+      throw new IllegalArgumentException("limit must be at least 1: " + limit);
+    }
+    if (offset < 0) {
+      throw new IllegalArgumentException("offset must not be negative: " + offset);
+    }
+    String sql = SELECT + " LIMIT " + limit + " OFFSET " + offset;
+    return database.query(sql, List.of()).stream().map(SqliteAuditDao::entryFrom).toList();
   }
 
   private static AuditEntry entryFrom(SqlRow row) {

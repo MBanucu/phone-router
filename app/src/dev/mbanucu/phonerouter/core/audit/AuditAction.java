@@ -5,7 +5,10 @@ public enum AuditAction {
   RESOLVE("resolve"),
   REDIRECT("redirect"),
   REGISTER("register"),
-  SELECT_PROVIDER("select-provider");
+  SELECT_PROVIDER("select-provider"),
+  WITHDRAW("withdraw"),
+  REVOKE("revoke"),
+  IMPORT("import");
 
   private final String wireValue;
 

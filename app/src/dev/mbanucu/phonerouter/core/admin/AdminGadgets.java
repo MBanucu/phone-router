@@ -1,6 +1,7 @@
 package dev.mbanucu.phonerouter.core.admin;
 
 import dev.mbanucu.phonerouter.core.auth.GadgetRevocation;
+import dev.mbanucu.phonerouter.core.events.EndpointEventPublisher;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
@@ -16,7 +17,11 @@ public final class AdminGadgets implements HttpServer.Handler {
   private final GadgetRevocation revocation;
 
   public AdminGadgets(SqlDatabase database) {
-    this.revocation = new GadgetRevocation(database);
+    this(database, event -> {});
+  }
+
+  public AdminGadgets(SqlDatabase database, EndpointEventPublisher eventPublisher) {
+    this.revocation = new GadgetRevocation(database, eventPublisher);
   }
 
   /** True when the path belongs to the gadgets admin API. */

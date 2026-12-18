@@ -24,11 +24,15 @@ public final class RegistryModelsTest {
   public static void main(String[] args) {
     routeRoundTripsJson();
     routeRejectsPublicPathWithoutSlash();
+    routeRejectsInvalidPublicPathSegments();
     candidateRoundTripsJson();
+    candidateRejectsUnsafeAddresses();
     endpointRoundTripsJson();
     endpointOmitsAbsentFallback();
+    endpointRejectsUnsafeAddresses();
     gadgetRoundTripsJson();
     gadgetOmitsAbsentTokenHash();
+    gadgetJsonOmitsTokenHash();
     enumsUseSchemaWireValues();
     jsonRejectsUnknownEnumValue();
     System.out.println("PASS RegistryModelsTest");
@@ -65,6 +69,31 @@ public final class RegistryModelsTest {
     assertContains("publicPath", error.getMessage());
   }
 
+  private static void routeRejectsInvalidPublicPathSegments() {
+    for (String publicPath : List.of("/", "/herdr/docs", "/_admin", "/herdr/", "/herdr?x=1")) {
+      IllegalArgumentException error =
+          assertThrows(
+              IllegalArgumentException.class,
+              () ->
+                  new Route(
+                      "herdr",
+                      Provider.NIXOS,
+                      Protocol.WEBSITE,
+                      publicPath,
+                      "http://127.0.0.1:7681",
+                      AuthMode.GATEWAY_LOGIN,
+                      RouteStatus.ACTIVE,
+                      TunnelProvider.CLOUDFLARE_QUICK,
+                      ResolutionMode.REDIRECT,
+                      TunnelOwner.SUPERVISED,
+                      UpdateMode.PUSH_PULL,
+                      HandoverMode.ACK_BARRIER,
+                      ShortcutMode.AUTO,
+                      ""));
+      assertContains("publicPath", error.getMessage());
+    }
+  }
+
   private static void candidateRoundTripsJson() {
     Candidate candidate =
         new Candidate(CandidateKind.HOTSPOT, "192.168.1.20:7681", 30, 1766000030000L);
@@ -74,6 +103,22 @@ public final class RegistryModelsTest {
 
     assertEquals(json, candidate.toJson());
     assertEquals(candidate, Candidate.fromJson(json));
+  }
+
+  private static void candidateRejectsUnsafeAddresses() {
+    for (String address :
+        List.of(
+            "https://tunnel.example\r\nX-Injected: 1",
+            "javascript:alert(1)",
+            "data:text/html,boom",
+            "127.0.0.1",
+            "127.0.0.1:99999",
+            "https://tunnel.example/path",
+            "https://tunnel.example bad")) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> new Candidate(CandidateKind.TUNNEL, address, 60, 4_000_000_000_000L));
+    }
   }
 
   private static void endpointRoundTripsJson() {
@@ -105,9 +150,58 @@ public final class RegistryModelsTest {
     assertEquals(endpoint, Endpoint.fromJson(json));
   }
 
+  private static void endpointRejectsUnsafeAddresses() {
+    long issuedAt = 4_000_000_000_000L;
+    for (String address :
+        List.of(
+            "https://one.example\r\nLocation: javascript:alert(1)",
+            "https://one.example\nX: y",
+            "javascript:alert(1)",
+            "data:text/html,boom",
+            "ftp://one.example",
+            "https://one.example/path",
+            "one.example",
+            "one.example:0",
+            "one.example:70000",
+            "https://one.example:bad")) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              new Endpoint(
+                  "herdr",
+                  "nixos-laptop",
+                  TunnelProvider.CLOUDFLARE_QUICK,
+                  TunnelOwner.SERVICE,
+                  address,
+                  1,
+                  issuedAt,
+                  issuedAt + 300_000L,
+                  EndpointHealth.HEALTHY,
+                  issuedAt + 100_000L,
+                  Optional.empty(),
+                  List.of()));
+    }
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new Endpoint(
+                "herdr",
+                "nixos-laptop",
+                TunnelProvider.CLOUDFLARE_QUICK,
+                TunnelOwner.SERVICE,
+                "https://one.example",
+                1,
+                issuedAt,
+                issuedAt + 300_000L,
+                EndpointHealth.HEALTHY,
+                issuedAt + 100_000L,
+                Optional.of("javascript:alert(1)"),
+                List.of()));
+  }
+
   private static void gadgetRoundTripsJson() {
-    Gadget gadget = new Gadget("nixos-laptop", Provider.NIXOS, Optional.of("abc123"));
-    String json = "{\"name\":\"nixos-laptop\",\"provider\":\"nixos\",\"tokenHash\":\"abc123\"}";
+    Gadget gadget = new Gadget("nixos-laptop", Provider.NIXOS, Optional.empty());
+    String json = "{\"name\":\"nixos-laptop\",\"provider\":\"nixos\"}";
 
     assertEquals(json, gadget.toJson());
     assertEquals(gadget, Gadget.fromJson(json));
@@ -119,6 +213,14 @@ public final class RegistryModelsTest {
 
     assertEquals(json, gadget.toJson());
     assertEquals(gadget, Gadget.fromJson(json));
+  }
+
+  private static void gadgetJsonOmitsTokenHash() {
+    Gadget gadget = new Gadget("nixos-laptop", Provider.NIXOS, Optional.of("abc123"));
+
+    String json = gadget.toJson();
+
+    assertEquals("{\"name\":\"nixos-laptop\",\"provider\":\"nixos\"}", json);
   }
 
   private static void enumsUseSchemaWireValues() {

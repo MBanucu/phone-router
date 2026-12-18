@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.LongSupplier;
 
 /** JSON resolution lookup for programs under /_resolve/<service>. */
 public final class ResolutionRoutes implements HttpServer.Handler {
@@ -27,12 +28,22 @@ public final class ResolutionRoutes implements HttpServer.Handler {
   private final SqliteEndpointDao endpoints;
   private final TokenVerifier verifier;
   private final SqliteAuditDao auditLog;
+  private final LongSupplier clock;
 
   public ResolutionRoutes(
       SqliteEndpointDao endpoints, TokenVerifier verifier, SqliteAuditDao auditLog) {
+    this(endpoints, verifier, auditLog, System::currentTimeMillis);
+  }
+
+  public ResolutionRoutes(
+      SqliteEndpointDao endpoints,
+      TokenVerifier verifier,
+      SqliteAuditDao auditLog,
+      LongSupplier clock) {
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
     this.verifier = Objects.requireNonNull(verifier, "verifier");
     this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
+    this.clock = Objects.requireNonNull(clock, "clock");
   }
 
   public static boolean handles(String path) {
@@ -49,12 +60,13 @@ public final class ResolutionRoutes implements HttpServer.Handler {
       return Response.methodNotAllowed("GET");
     }
     Optional<Endpoint> found = endpoints.findByService(service);
-    if (found.isEmpty()) {
+    long now = clock.getAsLong();
+    if (found.isEmpty() || ResolutionExpiry.isExpired(found.get(), now)) {
       return Response.text(404, NOT_FOUND);
     }
     Endpoint endpoint = found.get();
     recordResolve(request, endpoint);
-    return json(200, lookupJson(endpoint, isAuthorized(request)));
+    return json(200, lookupJson(endpoint, isAuthorized(request), now));
   }
 
   private void recordResolve(Request request, Endpoint endpoint) {
@@ -79,7 +91,7 @@ public final class ResolutionRoutes implements HttpServer.Handler {
     return BearerToken.from(request).map(verifier::verify).orElse(false);
   }
 
-  private static String lookupJson(Endpoint endpoint, boolean authorized) {
+  private static String lookupJson(Endpoint endpoint, boolean authorized, long now) {
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("service", endpoint.service());
     fields.put("provider", endpoint.provider().wireValue());
@@ -91,17 +103,18 @@ public final class ResolutionRoutes implements HttpServer.Handler {
     endpoint.fallback().ifPresent(value -> fields.put("fallback", value));
     fields.put(
         "candidates",
-        visibleCandidates(endpoint.candidates(), authorized).stream()
+        visibleCandidates(endpoint.candidates(), authorized, now).stream()
             .map(Candidate::toFields)
             .toList());
     return Json.stringify(fields);
   }
 
-  private static List<Candidate> visibleCandidates(List<Candidate> candidates, boolean authorized) {
-    if (authorized) {
-      return candidates;
-    }
-    return candidates.stream().filter(candidate -> !candidate.kind().isLocal()).toList();
+  private static List<Candidate> visibleCandidates(
+      List<Candidate> candidates, boolean authorized, long now) {
+    return candidates.stream()
+        .filter(candidate -> candidate.expiresAt() > now)
+        .filter(candidate -> authorized || !candidate.kind().isLocal())
+        .toList();
   }
 
   private static Response json(int status, String body) {

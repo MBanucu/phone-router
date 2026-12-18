@@ -91,9 +91,13 @@
   service, activeSessionsOnOld}`; retirement clears the fallback and
   pushes `endpoint.retired` for the old generation with `missingSubscribers`
   when any.
-- Ownership: exactly one owner per generation; generation is the fencing
-  token; stale registrations rejected; lease expiry withdraws endpoint.
-  Tunnel owner per service: supervised (default) / service / phone.
+- Ownership: exactly one owner per service and generation; generation is
+  the fencing token; stale registrations and cross-gadget flips/adopts are
+  rejected (`OwnershipConflictException`), except explicit administrative
+  restore/import; lease expiry withdraws the endpoint at read time (404) and
+  on the 1 s service tick. Tunnel owner per service: supervised (default) /
+  service / phone. Endpoint/fallback/candidate addresses must be
+  `http(s)://host[:port]` or `host:port` TCP with no whitespace/control/CR/LF.
 - Auth: per-gadget tokens (hashed at rest) + directory login + service's
   own auth. Directory `TokenAuth` guards `/_admin`; `/_agent` and `/_events`
   enforce per-gadget bearer tokens themselves (`/_agent` closes 1008 for an
@@ -115,11 +119,15 @@
   throttled by `FailedAuthThrottle` with global plus per-identity buckets; a
   valid token/login still succeeds while failure buckets are exhausted.
 - Resolution: browsers get `GET /<service>` → 302 with `Location` set to the
-  current tunnel endpoint; deep paths map (`/site/docs` → `<endpoint>/docs`),
-  query string kept, `redirect` audited, unknown service 404. Programs get JSON
-  from `GET /_resolve/<service>` (endpoint minus internals). Unauthorized
-  callers never see local candidates (loopback/LAN/hotspot/USB/overlay),
-  only tunnel/proxy-fallback candidates; unknown services return 404.
+  current tunnel endpoint only for an existing active `redirect` route whose
+  `publicPath` matches `/<service>` (and shortcut mode is not `local-only`);
+  deep paths map (`/site/docs` → `<endpoint>/docs`), query string kept,
+  `redirect` audited, unknown/paused/unrouted/expired service 404. Programs
+  get JSON from `GET /_resolve/<service>` (endpoint minus internals).
+  Unauthorized callers never see local candidates (loopback/LAN/hotspot/USB/
+  overlay), only tunnel/proxy-fallback candidates; expired candidates are
+  omitted and unknown/expired services return 404. Response headers reject
+  CR/LF to prevent response splitting.
   During overlap the lookup returns `{primary, fallback, retireAfter}`: the
   higher endpoint generation is primary, the older one is fallback, and
   `retireAfter` is the older endpoint's expiry in epoch ms.

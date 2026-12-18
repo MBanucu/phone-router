@@ -21,6 +21,8 @@ public final class SqliteEndpointDaoTest {
       flipRollsBackGenerationWhenWriteFails(directory.resolve("rollback.db"));
       flipRejectsStaleGeneration(directory.resolve("fence-stale.db"));
       staleFlipDoesNotAdvanceGeneration(directory.resolve("fence-counter.db"));
+      flipRejectsCrossGadgetTakeover(directory.resolve("ownership-flip.db"));
+      adoptRejectsCrossGadgetTakeover(directory.resolve("ownership-adopt.db"));
     } finally {
       deleteRecursively(directory);
     }
@@ -133,6 +135,39 @@ public final class SqliteEndpointDaoTest {
     assertEquals(endpoint("herdr", "https://three.example", 3), next);
   }
 
+  private static void flipRejectsCrossGadgetTakeover(Path databaseFile) {
+    SqliteEndpointDao dao = openDao(databaseFile);
+    Endpoint current = dao.flip(endpoint("herdr", "https://one.example", 1));
+
+    OwnershipConflictException error =
+        assertThrows(
+            OwnershipConflictException.class,
+            () ->
+                dao.flip(
+                    endpoint(
+                        "herdr", "other-agent", "https://takeover.example", 1, 80_000_000_000L)));
+
+    assertContains("owned by laptop-agent", error.getMessage());
+    assertContains("other-agent", error.getMessage());
+    assertEquals(Optional.of(current), dao.findByService("herdr"));
+  }
+
+  private static void adoptRejectsCrossGadgetTakeover(Path databaseFile) {
+    SqliteEndpointDao dao = openDao(databaseFile);
+    Endpoint current = dao.flip(endpoint("herdr", "https://one.example", 1));
+
+    OwnershipConflictException error =
+        assertThrows(
+            OwnershipConflictException.class,
+            () ->
+                dao.adopt(
+                    endpoint(
+                        "herdr", "other-agent", "https://takeover.example", 5, 80_000_000_000L)));
+
+    assertContains("owned by laptop-agent", error.getMessage());
+    assertEquals(Optional.of(current), dao.findByService("herdr"));
+  }
+
   private static void rejectEndpointWrites(SqliteCliDatabase database, String rejectedEndpoint) {
     String quoted = "'" + rejectedEndpoint.replace("'", "''") + "'";
     for (String event : List.of("INSERT", "UPDATE")) {
@@ -163,22 +198,27 @@ public final class SqliteEndpointDaoTest {
   }
 
   private static Endpoint endpoint(String service, String address, long generation) {
+    return endpoint(service, "laptop-agent", address, generation, 4_000_000_000_000L);
+  }
+
+  private static Endpoint endpoint(
+      String service, String gadget, String address, long generation, long issuedAt) {
     return new Endpoint(
         service,
-        "laptop-agent",
+        gadget,
         TunnelProvider.CLOUDFLARE_QUICK,
         TunnelOwner.SUPERVISED,
         address,
         generation,
-        1_700_000_000_000L,
-        1_700_000_300_000L,
+        issuedAt,
+        issuedAt + 300_000L,
         EndpointHealth.HEALTHY,
-        1_700_000_100_000L,
+        issuedAt + 100_000L,
         Optional.of("https://fallback.example"),
         List.of(
-            new Candidate(CandidateKind.TUNNEL, "https://tunnel.example", 60, 1_700_000_300_000L),
+            new Candidate(CandidateKind.TUNNEL, "https://tunnel.example", 60, issuedAt + 300_000L),
             new Candidate(
-                CandidateKind.LOOPBACK, "http://127.0.0.1:7681", 60, 1_700_000_300_000L)));
+                CandidateKind.LOOPBACK, "http://127.0.0.1:7681", 60, issuedAt + 300_000L)));
   }
 
   private static void deleteRecursively(Path directory) throws IOException {

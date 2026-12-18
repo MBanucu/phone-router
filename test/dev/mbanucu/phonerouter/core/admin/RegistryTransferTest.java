@@ -1,6 +1,7 @@
 package dev.mbanucu.phonerouter.core.admin;
 
 import dev.mbanucu.phonerouter.core.RouterHandler;
+import dev.mbanucu.phonerouter.core.events.EventHub;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
 import dev.mbanucu.phonerouter.core.registry.AuthMode;
@@ -47,6 +48,7 @@ public final class RegistryTransferTest {
       importRejectsMalformedJson(directory);
       importRejectsInvalidRoute(directory);
       importRejectsConflictingPublicPath(directory);
+      importWritesAuditAndPublishesEndpointEvent(directory.resolve("import-events.db"));
       unsupportedMethodReturnsMethodNotAllowed(directory);
     } finally {
       deleteRecursively(directory);
@@ -142,6 +144,50 @@ public final class RegistryTransferTest {
 
     assertEquals(409, response.status());
     assertEquals(404, send(registry.handler, "GET", "/_admin/routes/other", "").status());
+  }
+
+  private static void importWritesAuditAndPublishesEndpointEvent(Path databaseFile)
+      throws Exception {
+    SqliteCliDatabase database = new SqliteCliDatabase(databaseFile);
+    for (String statement : RegistrySchema.CREATE_STATEMENTS) {
+      database.execute(statement, Collections.emptyList());
+    }
+    EventHub hub = new EventHub();
+    List<String> events = new java.util.ArrayList<>();
+    hub.subscribe(java.util.Set.of("herdr"), events::add);
+    RouterHandler handler =
+        new RouterHandler(
+            database,
+            new dev.mbanucu.phonerouter.core.rate.TokenBucketRateLimiter(
+                1000, 1000.0, System::nanoTime),
+            token -> false,
+            hub);
+    Endpoint endpoint =
+        new Endpoint(
+            "herdr",
+            "laptop-agent",
+            TunnelProvider.CLOUDFLARE_QUICK,
+            TunnelOwner.SUPERVISED,
+            "https://one.example",
+            3,
+            4_000_000_000_000L,
+            4_000_000_300_000L,
+            EndpointHealth.HEALTHY,
+            4_000_000_100_000L,
+            Optional.empty(),
+            List.of());
+    String body =
+        "{\"routes\":[" + herdrRoute().toJson() + "],\"endpoints\":[" + endpoint.toJson() + "]}";
+
+    Response response = send(handler, "POST", IMPORT_PATH, body);
+
+    assertEquals(200, response.status());
+    assertEquals(1, events.size());
+    Map<?, ?> event = (Map<?, ?>) dev.mbanucu.phonerouter.core.json.Json.parse(events.get(0));
+    assertEquals("endpoint.changed", event.get("type"));
+    assertEquals("herdr", event.get("service"));
+    Response audit = send(handler, "GET", "/_admin/audit", "");
+    assertEquals(true, bodyText(audit).contains("\"action\":\"import\""));
   }
 
   private static void unsupportedMethodReturnsMethodNotAllowed(Path directory) throws Exception {
@@ -254,6 +300,9 @@ public final class RegistryTransferTest {
   }
 
   private static void deleteRecursively(Path directory) throws IOException {
+    if (directory == null) {
+      return;
+    }
     try (var paths = Files.walk(directory)) {
       for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
         Files.deleteIfExists(path);

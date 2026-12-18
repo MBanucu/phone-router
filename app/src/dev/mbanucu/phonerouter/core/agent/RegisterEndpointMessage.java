@@ -3,6 +3,7 @@ package dev.mbanucu.phonerouter.core.agent;
 import dev.mbanucu.phonerouter.core.json.Json;
 import dev.mbanucu.phonerouter.core.json.JsonObject;
 import dev.mbanucu.phonerouter.core.registry.Candidate;
+import dev.mbanucu.phonerouter.core.registry.RegistryValidation;
 import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -22,7 +23,7 @@ public record RegisterEndpointMessage(
     if (provider == null) {
       throw new IllegalArgumentException("provider must not be null");
     }
-    requireText(endpoint, "endpoint");
+    RegistryValidation.requireAddress(endpoint, "endpoint");
     if (expiresAt <= 0) {
       throw new IllegalArgumentException("expiresAt must be positive: " + expiresAt);
     }
