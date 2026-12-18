@@ -44,6 +44,11 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   (`db.RegistryDatabase` version 2, `db.AndroidSqlDatabase`; additive
   `IF NOT EXISTS` upgrade) bind the port to Android SQLite. JVM tests drive
   the same SQL through the `sqlite3` CLI against real SQLite.
+- Gadget tokens (T1.4.1): `core.auth.GadgetToken` generates a random
+  device token and returns its SHA-256 hash for storage (`Gadget.tokenHash`);
+  the raw token is never stored. `verify(token, storedHash)` recomputes the
+  digest and compares in constant time. Token auth middleware over HTTP
+  paths comes in T1.4.2 (#23).
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).
