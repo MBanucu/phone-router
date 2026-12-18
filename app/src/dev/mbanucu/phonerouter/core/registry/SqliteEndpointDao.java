@@ -3,6 +3,8 @@ package dev.mbanucu.phonerouter.core.registry;
 import dev.mbanucu.phonerouter.core.audit.AuditAction;
 import dev.mbanucu.phonerouter.core.audit.AuditEntry;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
+import dev.mbanucu.phonerouter.core.events.EndpointEvent;
+import dev.mbanucu.phonerouter.core.events.EndpointEventPublisher;
 import dev.mbanucu.phonerouter.core.events.SqliteEventLog;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.sql.SqlRow;
@@ -44,11 +46,17 @@ public final class SqliteEndpointDao {
   private final SqlDatabase database;
   private final SqliteAuditDao auditLog;
   private final SqliteEventLog eventLog;
+  private final EndpointEventPublisher eventPublisher;
 
   public SqliteEndpointDao(SqlDatabase database) {
+    this(database, event -> {});
+  }
+
+  public SqliteEndpointDao(SqlDatabase database, EndpointEventPublisher eventPublisher) {
     this.database = Objects.requireNonNull(database, "database");
     this.auditLog = new SqliteAuditDao(this.database);
     this.eventLog = new SqliteEventLog(this.database);
+    this.eventPublisher = Objects.requireNonNull(eventPublisher, "eventPublisher");
   }
 
   public Optional<Endpoint> findByService(String service) {
@@ -112,7 +120,9 @@ public final class SqliteEndpointDao {
    */
   public Endpoint flip(Endpoint proposal) {
     Objects.requireNonNull(proposal, "proposal");
-    return database.transaction(() -> flipInTransaction(proposal));
+    Flip flip = database.transaction(() -> flipInTransaction(proposal));
+    eventPublisher.publish(flip.event());
+    return flip.endpoint();
   }
 
   /**
@@ -124,7 +134,7 @@ public final class SqliteEndpointDao {
     return database.transaction(() -> adoptInTransaction(claim));
   }
 
-  private Endpoint flipInTransaction(Endpoint proposal) {
+  private Flip flipInTransaction(Endpoint proposal) {
     Optional<Endpoint> current = findByService(proposal.service());
     long currentGeneration = current.map(Endpoint::generation).orElse(0L);
     rejectStaleGeneration(proposal, currentGeneration);
@@ -132,8 +142,8 @@ public final class SqliteEndpointDao {
     Endpoint stored = withGeneration(proposal, nextGeneration);
     storeEndpoint(stored, current.isPresent());
     recordRegister(stored);
-    eventLog.recordEndpointChanged(stored, System.currentTimeMillis());
-    return stored;
+    EndpointEvent event = eventLog.recordEndpointChanged(stored, System.currentTimeMillis());
+    return new Flip(stored, event);
   }
 
   private Endpoint adoptInTransaction(Endpoint claim) {
@@ -224,6 +234,8 @@ public final class SqliteEndpointDao {
         endpoint.fallback().orElse(ABSENT_FALLBACK),
         Candidate.listToJson(endpoint.candidates()));
   }
+
+  private record Flip(Endpoint endpoint, EndpointEvent event) {}
 
   private static Endpoint endpointFrom(SqlRow row) {
     String fallback = row.text("fallback");

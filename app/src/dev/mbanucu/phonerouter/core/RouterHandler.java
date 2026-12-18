@@ -7,6 +7,7 @@ import dev.mbanucu.phonerouter.core.admin.RegistryTransfer;
 import dev.mbanucu.phonerouter.core.agent.AgentEndpoint;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
+import dev.mbanucu.phonerouter.core.events.EventHub;
 import dev.mbanucu.phonerouter.core.events.EventsEndpoint;
 import dev.mbanucu.phonerouter.core.events.GadgetServiceAcl;
 import dev.mbanucu.phonerouter.core.events.SqliteEventLog;
@@ -56,10 +57,19 @@ public final class RouterHandler implements HttpServer.Handler {
 
   public RouterHandler(
       SqlDatabase database, TokenBucketRateLimiter rateLimiter, TokenVerifier verifier) {
+    this(database, rateLimiter, verifier, new EventHub());
+  }
+
+  public RouterHandler(
+      SqlDatabase database,
+      TokenBucketRateLimiter rateLimiter,
+      TokenVerifier verifier,
+      EventHub eventHub) {
     SqlDatabase required = Objects.requireNonNull(database, "database");
     TokenVerifier requiredVerifier = Objects.requireNonNull(verifier, "verifier");
+    EventHub requiredHub = Objects.requireNonNull(eventHub, "eventHub");
     SqliteAuditDao auditLog = new SqliteAuditDao(required);
-    SqliteEndpointDao endpoints = new SqliteEndpointDao(required);
+    SqliteEndpointDao endpoints = new SqliteEndpointDao(required, requiredHub);
     this.adminRoutes = new AdminRoutes(new SqliteRouteDao(required));
     this.adminGadgets = new AdminGadgets(required);
     this.registryTransfer = new RegistryTransfer(required);
@@ -68,7 +78,8 @@ public final class RouterHandler implements HttpServer.Handler {
     this.redirectRoutes = new RedirectRoutes(endpoints, auditLog);
     this.adminAudit = new AdminAudit(auditLog);
     this.eventsEndpoint =
-        new EventsEndpoint(new GadgetServiceAcl(required), endpoints, new SqliteEventLog(required));
+        new EventsEndpoint(
+            new GadgetServiceAcl(required), endpoints, new SqliteEventLog(required), requiredHub);
   }
 
   @Override

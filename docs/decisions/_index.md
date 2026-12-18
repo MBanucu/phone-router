@@ -56,3 +56,4 @@
 - [Events subscribe and per-service ACL (T2.2.1)](0050-events-subscribe-acl.md) - GET /_events upgrades to WebSocket behind the bearer token; a subscribe message is checked per service against the caller's gadget-owned services. (accepted)
 - [Events snapshot on subscribe (T2.2.2)](0051-events-snapshot.md) - Subscribe reply snapshot carries the current endpoint per subscribed service, sent before any pushed event. (accepted)
 - [Event replay log and since resume (T2.2.4)](0052-events-replay.md) - Endpoint flips append endpoint.changed to a bounded SQLite replay log in the flip transaction; a reconnect with since:{service:generation} replays the missed events. (accepted)
+- [Push endpoint.changed on flip (T2.2.3)](0053-events-push.md) - A committed flip publishes the logged endpoint.changed event to subscribed clients watching that service; the /_events socket forwards it live. (accepted)

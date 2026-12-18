@@ -217,6 +217,20 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   with no cursor entry replays nothing. Replayed frames carry type/service/
   generation/endpoint/provider/issuedAt/expiresAt/health/fallback?/
   candidates/seq and omit internals. `RegistryDatabase` is version 4.
+- Events push (T2.2.3): `core.events.EventHub` fans out committed
+  `EndpointEvent`s per service to subscriptions created by `EventsEndpoint`
+  after the snapshot; it implements `EndpointEventPublisher` and drops a
+  dead sink without blocking the others. `SqliteEndpointDao` takes an
+  optional `EndpointEventPublisher` and publishes the event recorded by the
+  flip transaction only after commit (stale or rolled-back flips do not
+  notify); `SqliteEventLog.recordEndpointChanged` returns the stored event
+  with its `seq`. `EventsEndpoint` registers the live subscription before
+  replaying missed events so a flip cannot fall between snapshot and
+  subscribe; live frames match replayed `EndpointEvent` JSON. `RouterHandler`
+  shares one hub between its endpoint DAO and `EventsEndpoint`.
+  `scripts/verify-events-push.sh` subscribes with
+  `scripts/verify-events-push.py`, triggers a local flip, and the script
+  receives `endpoint.changed` (generation 2) after the snapshot.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).

@@ -37,9 +37,14 @@
   table in the flip transaction) for subscribed services with generation
   above the cursor, in `seq` order; no cursor entry means no replay, and
   events outside the subscription are never read. The log is bounded to
-  the latest 1000 events / 24 h; beyond that, snapshot fallback. Then
-  endpoint.prepared/changed/retired, service.offline; generation fencing,
-  per-service ACL. Push + snapshot; pull-only/webhook allowed per service.
+  the latest 1000 events / 24 h; beyond that, snapshot fallback. A
+  committed flip also pushes its `endpoint.changed` event live to
+  subscribers of that service with the same wire fields (including `seq`);
+  a dead subscriber is dropped without blocking the others, and the live
+  subscription is registered before replay so no flip falls between
+  snapshot and subscribe. Then endpoint.prepared/changed/retired,
+  service.offline; generation fencing, per-service ACL. Push + snapshot;
+  pull-only/webhook allowed per service.
 - Handover: dual-serve; acquire replacement ~5 min before expiry (or
   80-90% lifetime), health-check, notify, retire old after required ACKs
   or ~1 min before hard expiry. Browsers/pull-only never block.
