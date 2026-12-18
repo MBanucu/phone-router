@@ -10,11 +10,21 @@ import android.content.pm.ServiceInfo;
 import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.IBinder;
+import android.util.Log;
+import dev.mbanucu.phonerouter.core.RouterHandler;
+import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.ServiceState;
+import dev.mbanucu.phonerouter.core.http.HttpServer;
+import java.io.IOException;
+import java.net.InetAddress;
 
 /** Foreground service hosting the phone-router directory. */
 public final class RouterService extends Service {
+  private static final String TAG = "RouterService";
+  private static final String LOOPBACK_ADDRESS = "127.0.0.1";
   private static final ServiceState STATE = new ServiceState();
+
+  private HttpServer httpServer;
 
   public static boolean isRunning() {
     return STATE.isRunning();
@@ -35,14 +45,23 @@ public final class RouterService extends Service {
   public int onStartCommand(Intent intent, int flags, int startId) {
     String action = intent == null ? null : intent.getAction();
     if (ServiceState.ACTION_STOP.equals(action)) {
-      STATE.stop();
-      stopForeground(STOP_FOREGROUND_REMOVE);
-      stopSelf();
+      stopRouter();
       return START_NOT_STICKY;
     }
 
     STATE.start();
-    Notification notification = buildNotification();
+    enterForeground(buildNotification());
+    try {
+      startHttpServer();
+    } catch (IOException e) {
+      Log.e(TAG, "HTTP server failed to start", e);
+      stopRouter();
+      return START_NOT_STICKY;
+    }
+    return START_STICKY;
+  }
+
+  private void enterForeground(Notification notification) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
       startForeground(
           ServiceState.NOTIFICATION_ID,
@@ -51,45 +70,85 @@ public final class RouterService extends Service {
     } else {
       startForeground(ServiceState.NOTIFICATION_ID, notification);
     }
-    return START_STICKY;
+  }
+
+  private void startHttpServer() throws IOException {
+    if (httpServer != null) {
+      return;
+    }
+    int port = configuredPort();
+    try {
+      HttpServer server =
+          new HttpServer(InetAddress.getByName(LOOPBACK_ADDRESS), port, new RouterHandler());
+      server.start();
+      httpServer = server;
+    } catch (IOException e) {
+      throw new IOException("cannot bind HTTP server to " + LOOPBACK_ADDRESS + ":" + port, e);
+    }
+  }
+
+  private void stopHttpServer() {
+    if (httpServer == null) {
+      return;
+    }
+    try {
+      httpServer.close();
+    } catch (IOException e) {
+      Log.w(TAG, "HTTP server close failed", e);
+    } finally {
+      httpServer = null;
+    }
+  }
+
+  private int configuredPort() {
+    int storedPort =
+        getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE)
+            .getInt(ServerSettings.PORT_KEY, ServerSettings.DEFAULT_PORT);
+    return ServerSettings.portFromStoredValue(storedPort);
+  }
+
+  private void stopRouter() {
+    stopHttpServer();
+    STATE.stop();
+    stopForeground(STOP_FOREGROUND_REMOVE);
+    stopSelf();
   }
 
   private Notification buildNotification() {
-    Intent launchIntent = new Intent(this, MainActivity.class);
-    PendingIntent launchPending =
-        PendingIntent.getActivity(
-            this,
-            0,
-            launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-
-    Intent stopIntent = new Intent(this, RouterService.class).setAction(ServiceState.ACTION_STOP);
-    PendingIntent stopPending =
-        PendingIntent.getService(
-            this, 1, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-
-    Notification.Action stopAction =
-        new Notification.Action.Builder(
-                Icon.createWithResource(this, R.drawable.ic_stat_router),
-                STATE.stopActionLabel(),
-                stopPending)
-            .build();
-
     return new Notification.Builder(this, ServiceState.CHANNEL_ID)
         .setSmallIcon(R.drawable.ic_stat_router)
         .setContentTitle(STATE.title())
         .setContentText(STATE.text())
-        .setContentIntent(launchPending)
+        .setContentIntent(launchPendingIntent())
         .setCategory(Notification.CATEGORY_SERVICE)
         .setOngoing(true)
         .setOnlyAlertOnce(true)
         .setShowWhen(false)
-        .addAction(stopAction)
+        .addAction(stopAction())
+        .build();
+  }
+
+  private PendingIntent launchPendingIntent() {
+    Intent launchIntent = new Intent(this, MainActivity.class);
+    return PendingIntent.getActivity(
+        this, 0, launchIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+  }
+
+  private Notification.Action stopAction() {
+    Intent stopIntent = new Intent(this, RouterService.class).setAction(ServiceState.ACTION_STOP);
+    PendingIntent stopPending =
+        PendingIntent.getService(
+            this, 1, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    return new Notification.Action.Builder(
+            Icon.createWithResource(this, R.drawable.ic_stat_router),
+            STATE.stopActionLabel(),
+            stopPending)
         .build();
   }
 
   @Override
   public void onDestroy() {
+    stopHttpServer();
     STATE.stop();
     super.onDestroy();
   }
