@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
+import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 
 /** Android SQLite owner for the registry database. */
 public final class RegistryDatabase extends SQLiteOpenHelper {
@@ -29,11 +30,15 @@ public final class RegistryDatabase extends SQLiteOpenHelper {
     onCreate(database);
   }
 
+  public SqlDatabase database() {
+    return new AndroidSqlDatabase(getWritableDatabase());
+  }
+
   public SqliteRouteDao routes() {
-    return new SqliteRouteDao(new AndroidSqlDatabase(getWritableDatabase()));
+    return new SqliteRouteDao(database());
   }
 
   public SqliteEndpointDao endpoints() {
-    return new SqliteEndpointDao(new AndroidSqlDatabase(getWritableDatabase()));
+    return new SqliteEndpointDao(database());
   }
 }

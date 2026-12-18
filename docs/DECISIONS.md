@@ -192,6 +192,20 @@ recorded here so any of them can be flipped deliberately later.
   lands before the M1.4 token-auth middleware (T1.4.2, #23), so the admin
   endpoints have no token check yet and rely on the default loopback bind;
   token auth will wrap them in T1.4.2 as the issue allows.
+- **Registry export/import — T1.3.6 (2026-12-18)**: `GET /_admin/export`
+  returns `{"routes":[...],"endpoints":[...]}` with routes sorted by name
+  and endpoints by service, each entry in its existing `toJson()` form.
+  `POST /_admin/import` accepts the same document and upserts routes by name
+  and endpoints by service in one transaction, returning the resulting export
+  JSON. Import never deletes entries missing from the document, and keeps
+  imported endpoint generations unchanged via `SqliteEndpointDao.restore`
+  (administrative restore, not agent fencing). A `publicPath` owned by a
+  different route returns 409; malformed or invalid JSON returns 400; other
+  methods return 405. `RouterHandler` now takes the `SqlDatabase` port and
+  builds both DAOs; `RegistryDatabase.database()` exposes it to
+  `RouterService`. `Request.path()` centralizes query-string stripping for
+  admin routing.
+
 - **Gadget tokens — T1.4.1 (2026-12-18)**: `core.auth.GadgetToken`
   generates a 32-byte random token with `SecureRandom` (base64url without
   padding) and derives a lowercase hex SHA-256 hash; only `tokenHash()` is
@@ -208,6 +222,7 @@ recorded here so any of them can be flipped deliberately later.
   to the older endpoint's `expiresAt` (epoch milliseconds). Primary and
   fallback serialize as endpoint address strings; mismatched services, equal
   generations and negative timestamps fail fast with `IllegalArgumentException`.
+
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).

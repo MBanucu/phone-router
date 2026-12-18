@@ -30,6 +30,12 @@ public final class Request {
     return target;
   }
 
+  /** Target without its query string. */
+  public String path() {
+    int queryStart = target.indexOf('?');
+    return queryStart < 0 ? target : target.substring(0, queryStart);
+  }
+
   /** Headers with case-insensitive names. */
   public Map<String, String> headers() {
     return headers;

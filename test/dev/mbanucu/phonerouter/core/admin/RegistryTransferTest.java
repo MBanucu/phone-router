@@ -17,7 +17,6 @@ import dev.mbanucu.phonerouter.core.registry.Route;
 import dev.mbanucu.phonerouter.core.registry.RouteStatus;
 import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
-import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
 import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
 import dev.mbanucu.phonerouter.core.registry.UpdateMode;
@@ -84,7 +83,8 @@ public final class RegistryTransferTest {
 
   private static void importRoundTripsEndpointFieldsAndGeneration(Path directory) throws Exception {
     Registry registry = registry(directory.resolve("restore-endpoint.db"));
-    Endpoint exportedEndpoint = registry.endpoints.flip(endpoint("herdr", "https://one.example", 1));
+    Endpoint exportedEndpoint =
+        registry.endpoints.flip(endpoint("herdr", "https://one.example", 1));
     String exported = bodyText(send(registry.handler, "GET", EXPORT_PATH, ""));
     registry.endpoints.flip(endpoint("herdr", "https://two.example", 1));
 
@@ -109,8 +109,10 @@ public final class RegistryTransferTest {
 
     send(registry.handler, "POST", IMPORT_PATH, exported);
 
-    assertEquals(updated.toJson(), bodyText(send(registry.handler, "GET", "/_admin/routes/herdr", "")));
-    assertEquals(added.toJson(), bodyText(send(registry.handler, "GET", "/_admin/routes/notes", "")));
+    assertEquals(
+        existing.toJson(), bodyText(send(registry.handler, "GET", "/_admin/routes/herdr", "")));
+    assertEquals(
+        added.toJson(), bodyText(send(registry.handler, "GET", "/_admin/routes/notes", "")));
   }
 
   private static void importRejectsMalformedJson(Path directory) throws Exception {
@@ -165,7 +167,7 @@ public final class RegistryTransferTest {
       database.execute(statement, Collections.emptyList());
     }
     SqliteEndpointDao endpoints = new SqliteEndpointDao(database);
-    return new Registry(new RouterHandler(new SqliteRouteDao(database), endpoints), endpoints);
+    return new Registry(new RouterHandler(database), endpoints);
   }
 
   private static Response send(RouterHandler handler, String method, String target, String body)
@@ -248,8 +250,7 @@ public final class RegistryTransferTest {
         1_700_000_100_000L,
         Optional.of("https://fallback.example"),
         List.of(
-            new Candidate(
-                CandidateKind.TUNNEL, "https://tunnel.example", 60, 1_700_000_300_000L)));
+            new Candidate(CandidateKind.TUNNEL, "https://tunnel.example", 60, 1_700_000_300_000L)));
   }
 
   private static void deleteRecursively(Path directory) throws IOException {

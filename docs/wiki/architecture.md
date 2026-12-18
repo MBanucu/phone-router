@@ -21,13 +21,21 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   defaults to `loopback` (`127.0.0.1`); `lan` and `hotspot` bind `0.0.0.0`
   for now (interface-specific binding in Epic 4); invalid values fall back
   to `loopback`. The debug APK is debuggable so `adb run-as` can set prefs.
-- core.RouterHandler: routes GET /_health and delegates the rest to
-  core.admin.AdminRoutes.
+- core.RouterHandler: routes GET /_health, delegates /_admin/export and
+  /_admin/import to core.admin.RegistryTransfer, and the rest to
+  core.admin.AdminRoutes. It takes the `SqlDatabase` port and builds the DAOs
+  it needs.
 - Admin routes API (T1.3.5): `/_admin/routes` CRUD backed by
   `SqliteRouteDao` (`GET`/`POST` on the collection, `GET`/`PUT`/`DELETE`
   under `/<name>`; 201/200/204/400/404/405/409). `RouterService` owns the
   `RegistryDatabase` and closes it with the HTTP server. No token auth yet;
   T1.4.2 adds it (this task lands first).
+- Registry export/import (T1.3.6): `GET /_admin/export` returns
+  `{"routes":[...],"endpoints":[...]}` (routes by name, endpoints by
+  service). `POST /_admin/import` accepts the same document and upserts
+  routes by name and endpoints by service in one transaction (unlisted
+  entries stay; endpoint generations are restored unchanged; `publicPath`
+  clash with another route returns 409; invalid JSON 400; other methods 405).
 - Registry (M1.3): routes + endpoints with generations and leases. Data
   records `Route`, `Endpoint`, `Candidate`, `Gadget` and BRIEF wire enums live
   in `core.registry` with zero-dependency JSON (`core.json`).
@@ -39,8 +47,10 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   column); `flip` replaces it and increments the service generation in one
   atomic transaction (new service starts at generation 1). A proposal with a
   generation older than the stored one is rejected with
-  `StaleGenerationException` (fencing) and leaves the row unchanged. `SqliteRouteDao`
-  also looks up routes by unique `public_path` for admin conflict checks. Android adapters
+  `StaleGenerationException` (fencing) and leaves the row unchanged.
+  `SqliteEndpointDao` also lists all endpoints by service and restores an
+  endpoint with its stored generation for import. `SqliteRouteDao` also
+  looks up routes by unique `public_path` for admin conflict checks. Android adapters
   (`db.RegistryDatabase` version 2, `db.AndroidSqlDatabase`; additive
   `IF NOT EXISTS` upgrade) bind the port to Android SQLite. JVM tests drive
   the same SQL through the `sqlite3` CLI against real SQLite.

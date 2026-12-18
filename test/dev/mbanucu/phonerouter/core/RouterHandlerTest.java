@@ -2,7 +2,6 @@ package dev.mbanucu.phonerouter.core;
 
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
-import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.sql.SqlRow;
 import java.nio.charset.StandardCharsets;
@@ -59,7 +58,7 @@ public final class RouterHandlerTest {
             throw new AssertionError("unexpected SQL");
           }
         };
-    return new RouterHandler(new SqliteRouteDao(unusedDatabase));
+    return new RouterHandler(unusedDatabase);
   }
 
   private static void assertEquals(Object expected, Object actual) {
