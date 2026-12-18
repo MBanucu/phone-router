@@ -7,6 +7,6 @@ final class ResolutionExpiry {
   private ResolutionExpiry() {}
 
   static boolean isExpired(Endpoint endpoint, long now) {
-    return endpoint.leaseExpiresAt() <= now || endpoint.expiresAt() <= now;
+    return endpoint.isExpiredAt(now);
   }
 }

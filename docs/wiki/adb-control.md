@@ -28,8 +28,10 @@ existing `RouterService` operations.
   audit entries (`actor=adb`). `MainActivity` renders from the store snapshot,
   observes changes live, shows a badge (`New changes: N - Gadgets 1`) and
   recent-events line, and toasts adb-originated summaries while open, so
-  adb-driven token create/revoke, start/stop, leak-rotate, kill switch and
-  service changes show up without restart or manual refresh.
+  adb-driven token create/revoke, start/stop, leak-rotate, kill switch, route
+  rotation and service changes show up without restart or manual refresh.
+- Route rotation records `rotate-route` audit entries and Routes events; the
+  Routes screen list/detail refresh from the shared service snapshot live.
 
 ## Commands
 
@@ -49,6 +51,21 @@ List services and gadgets (requires running service; returns JSON arrays in
 
 ```sh
 adb shell content call --uri content://dev.mbanucu.phonerouter.control --method list
+```
+
+List configured routes (requires running service; returns a sorted `routes`
+JSON array of route config fields, never tokens):
+
+```sh
+adb shell content call --uri content://dev.mbanucu.phonerouter.control --method list-routes
+```
+
+Rotate one route's endpoint now (requires running service; phone-managed
+tunnels rotate immediately and agent-owned endpoints receive a `rotate-now`
+order; returns `route` and `result`):
+
+```sh
+adb shell content call --uri content://dev.mbanucu.phonerouter.control --method rotate --extra route:s:herdr
 ```
 
 Create a gadget token (returns plaintext `token` once in the adb result only;
@@ -113,15 +130,18 @@ adb shell am start-foreground-service -n dev.mbanucu.phonerouter/.RouterService 
 to clear the flag and start the directory. From a cold process `start` and
 `kill-switch-off` return `ok=false` telling you to use
 `am start-foreground-service` rather than crashing. Operations that need the
-shared running directory (`list`, `create-gadget`, `revoke-gadget`,
-`rotate-directory-token`, `leak-rotate`) return an error when the service is
-stopped. Every reply contains `ok=true` or `ok=false` plus `error` on failure.
+shared running directory (`list`, `list-routes`, `create-gadget`,
+`revoke-gadget`, `rotate-directory-token`, `rotate`, `leak-rotate`) return an
+error when the service is stopped. Every reply contains `ok=true` or `ok=false` plus `error` on failure.
 
 ## Results
 
 - `status`: `running=true|false`, `killSwitch=true|false`
 - `list`: `services` JSON array, `gadgets` JSON array of
   `{"name","provider","tokenActive"}`
+- `list-routes`: `routes` JSON array of route config fields sorted by name
+- `rotate`: `route`, `result` (`Rotated endpoint for <name>` or
+  `Ordered rotate-now for <name>`)
 - `create-gadget`: `gadgetName`, `provider`, `token` (plaintext once)
 - `revoke-gadget`: `gadgetName` (unknown gadget is `ok=false`)
 - `rotate-directory-token`: `token` (plaintext once)
@@ -132,8 +152,8 @@ stopped. Every reply contains `ok=true` or `ok=false` plus `error` on failure.
 Tests: `ShellControlTest` covers shell/root authorization and every operation
 with a fake port plus no-secret output; `AppStateStoreTest` covers adb create
 while UI is open (badge, recent event, no reveal, `actor=adb` audit),
-revoke/rotate/lifecycle and observer isolation; `TokenManagementViewModelTest`
-covers shared gadget state for adb/UI create/revoke; `AdbControlWiringTest`
-checks the manifest provider guard, provider UID check before dispatch,
-RouterService/MainActivity store and observer wiring plus these quoted commands.
-Decisions 0124, 0127.
+revoke/rotate/lifecycle/route-rotation and observer isolation;
+`TokenManagementViewModelTest` covers shared gadget state for adb/UI
+create/revoke; `AdbControlWiringTest` checks the manifest provider guard,
+provider UID check before dispatch, RouterService/MainActivity store and
+observer wiring plus these quoted commands. Decisions 0124, 0127, 0132.

@@ -10,6 +10,7 @@ public enum AuditAction {
   REVOKE("revoke"),
   IMPORT("import"),
   ROTATE_ALL("rotate-all"),
+  ROTATE_ROUTE("rotate-route"),
   KILL_SWITCH("kill-switch"),
   REENABLE("reenable"),
   CREATE_GADGET("create-gadget"),

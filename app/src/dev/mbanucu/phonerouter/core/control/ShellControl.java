@@ -1,11 +1,13 @@
 package dev.mbanucu.phonerouter.core.control;
 
 import dev.mbanucu.phonerouter.core.LeakRotation;
+import dev.mbanucu.phonerouter.core.RouteRotation;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
 import dev.mbanucu.phonerouter.core.json.Json;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
 import dev.mbanucu.phonerouter.core.registry.Provider;
+import dev.mbanucu.phonerouter.core.registry.Route;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -22,9 +24,11 @@ import java.util.TreeSet;
 public final class ShellControl {
   public static final String STATUS = "status";
   public static final String LIST = "list";
+  public static final String LIST_ROUTES = "list-routes";
   public static final String CREATE_GADGET = "create-gadget";
   public static final String REVOKE_GADGET = "revoke-gadget";
   public static final String ROTATE_DIRECTORY_TOKEN = "rotate-directory-token";
+  public static final String ROTATE = "rotate";
   public static final String START = "start";
   public static final String STOP = "stop";
   public static final String LEAK_ROTATE = "leak-rotate";
@@ -42,6 +46,10 @@ public final class ShellControl {
     List<String> serviceNames();
 
     List<GadgetSummary> gadgets();
+
+    List<Route> routes();
+
+    RouteRotation rotateRoute(String service);
 
     IssuedGadgetToken issueGadget(String name, Provider provider);
 
@@ -76,9 +84,11 @@ public final class ShellControl {
       return switch (method) {
         case STATUS -> status();
         case LIST -> list();
+        case LIST_ROUTES -> listRoutes();
         case CREATE_GADGET -> createGadget(argument, args);
         case REVOKE_GADGET -> revokeGadget(argument);
         case ROTATE_DIRECTORY_TOKEN -> rotateDirectoryToken();
+        case ROTATE -> rotate(args);
         case START -> start();
         case STOP -> stop();
         case LEAK_ROTATE -> leakRotate();
@@ -119,6 +129,46 @@ public final class ShellControl {
     Map<String, String> fields = new LinkedHashMap<>();
     fields.put("services", Json.stringify(services));
     fields.put("gadgets", Json.stringify(gadgetRecords));
+    return ControlReply.success(fields);
+  }
+
+  private ControlReply listRoutes() {
+    if (!operations.isRunning()) {
+      return ControlReply.failure(SERVICE_NOT_RUNNING);
+    }
+    List<Route> routes = new ArrayList<>(Objects.requireNonNull(operations.routes(), "routes"));
+    routes.sort(Comparator.comparing(Route::name));
+    List<Map<String, Object>> records = new ArrayList<>();
+    for (Route route : routes) {
+      Map<String, Object> record = new LinkedHashMap<>();
+      record.put("name", route.name());
+      record.put("publicPath", route.publicPath());
+      record.put("protocol", route.protocol().wireValue());
+      record.put("provider", route.provider().wireValue());
+      record.put("auth", route.auth().wireValue());
+      record.put("status", route.status().wireValue());
+      record.put("tunnelProvider", route.tunnelProvider().wireValue());
+      record.put("resolution", route.resolution().wireValue());
+      record.put("tunnelOwner", route.tunnelOwner().wireValue());
+      record.put("updateMode", route.updateMode().wireValue());
+      record.put("handoverMode", route.handoverMode().wireValue());
+      record.put("shortcutMode", route.shortcutMode().wireValue());
+      records.add(record);
+    }
+    return ControlReply.success(Map.of("routes", Json.stringify(records)));
+  }
+
+  private ControlReply rotate(Map<String, String> extras) {
+    if (!operations.isRunning()) {
+      return ControlReply.failure(SERVICE_NOT_RUNNING);
+    }
+    String route = text(extras.get("route"), "route required");
+    RouteRotation rotation =
+        Objects.requireNonNull(operations.rotateRoute(route), "rotate result must not be null");
+    String result = text(rotation.describe(), "rotate result missing");
+    Map<String, String> fields = new LinkedHashMap<>();
+    fields.put("route", route);
+    fields.put("result", result);
     return ControlReply.success(fields);
   }
 

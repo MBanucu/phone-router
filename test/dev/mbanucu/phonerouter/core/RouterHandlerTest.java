@@ -14,6 +14,7 @@ public final class RouterHandlerTest {
   public static void main(String[] args) throws Exception {
     healthEndpointReturnsJson();
     unknownPathReturnsNotFound();
+    rotateServiceRejectsBlankAndMissingRoutes();
     System.out.println("PASS RouterHandlerTest");
   }
 
@@ -38,6 +39,25 @@ public final class RouterHandlerTest {
     assertEquals(404, response.status());
     assertEquals("text/plain; charset=utf-8", response.headers().get("Content-Type"));
     assertEquals("Not Found", new String(response.body(), StandardCharsets.UTF_8));
+  }
+
+  private static void rotateServiceRejectsBlankAndMissingRoutes() {
+    RouterHandler handler = handler();
+    assertThrows(IllegalArgumentException.class, () -> handler.rotateService(" ", 1_000L, 2_000L));
+    assertThrows(
+        IllegalStateException.class, () -> handler.rotateService("missing", 1_000L, 2_000L));
+  }
+
+  private static <T extends RuntimeException> void assertThrows(Class<T> type, Runnable action) {
+    try {
+      action.run();
+    } catch (RuntimeException error) {
+      if (type.isInstance(error)) {
+        return;
+      }
+      throw new AssertionError("expected " + type.getSimpleName() + " but was " + error, error);
+    }
+    throw new AssertionError("expected " + type.getSimpleName() + " but nothing was thrown");
   }
 
   private static RouterHandler handler() {

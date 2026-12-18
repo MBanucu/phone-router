@@ -29,6 +29,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import dev.mbanucu.phonerouter.core.BatteryExemptionStatus;
 import dev.mbanucu.phonerouter.core.LeakRotation;
+import dev.mbanucu.phonerouter.core.RouteRotation;
 import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.ServiceState;
 import dev.mbanucu.phonerouter.core.registry.Provider;
@@ -42,7 +43,6 @@ import dev.mbanucu.phonerouter.core.ui.NavigationViewModel;
 import dev.mbanucu.phonerouter.core.ui.NgrokQuotaViewModel;
 import dev.mbanucu.phonerouter.core.ui.ProviderQuotaViewModel;
 import dev.mbanucu.phonerouter.core.ui.RouteEditorViewModel;
-import dev.mbanucu.phonerouter.core.ui.ServiceListViewModel;
 import dev.mbanucu.phonerouter.core.ui.StatusView;
 import dev.mbanucu.phonerouter.core.ui.StatusViewModel;
 import dev.mbanucu.phonerouter.core.ui.TokenManagementView;
@@ -61,7 +61,6 @@ public final class MainActivity extends Activity {
   private static final long REFRESH_INTERVAL_MS = 1000L;
   private static final String EXTRA_SCREEN = "dev.mbanucu.phonerouter.extra.SCREEN";
 
-  private final ServiceListViewModel serviceListViewModel = new ServiceListViewModel();
   private final ProviderQuotaViewModel quotaViewModel = new ProviderQuotaViewModel();
   private final NgrokQuotaViewModel ngrokQuotaViewModel = new NgrokQuotaViewModel();
   private final StatusViewModel statusViewModel = new StatusViewModel();
@@ -71,7 +70,7 @@ public final class MainActivity extends Activity {
   private RegistryDatabase registryDatabase;
   private KillSwitchStore killSwitchStore;
   private RouteEditorViewModel routeEditorViewModel;
-  private RouteEditorPanel routeEditorPanel;
+  private RoutesPanel routesPanel;
   private AuditLogViewModel auditLogViewModel;
   private AuditLogPanel auditLogPanel;
   private BottomNavigationBar navigationBar;
@@ -99,7 +98,6 @@ public final class MainActivity extends Activity {
   private TextView changeBadgeView;
   private TextView recentEventsView;
   private TextView batteryStatusView;
-  private TextView servicesView;
   private TextView tokensView;
   private EditText gadgetNameInput;
   private Spinner providerSpinner;
@@ -337,14 +335,8 @@ public final class MainActivity extends Activity {
 
   private View buildRoutesScreen() {
     LinearLayout content = createScreenContent();
-    LinearLayout servicesCard = AppTheme.card(this);
-    servicesCard.addView(AppTheme.sectionLabel(this, getString(R.string.routes_services_title)));
-    servicesView = AppTheme.body(this, "No services yet");
-    servicesView.setTextIsSelectable(true);
-    servicesCard.addView(servicesView);
-    content.addView(servicesCard);
-    routeEditorPanel = new RouteEditorPanel(this, routeEditorViewModel);
-    content.addView(routeEditorPanel);
+    routesPanel = new RoutesPanel(this, routeEditorViewModel, this::rotateEndpointFromDetail);
+    content.addView(routesPanel);
     return createScreen(content);
   }
 
@@ -515,10 +507,7 @@ public final class MainActivity extends Activity {
     navigationViewModel.select(screen);
     RouterService.markScreenSeen(screen);
     showScreen(screen);
-    if (screen == AppScreen.ROUTES) {
-      routeEditorViewModel.refresh();
-      routeEditorPanel.refresh();
-    } else if (screen == AppScreen.AUDIT) {
+    if (screen == AppScreen.AUDIT) {
       auditLogViewModel.refresh();
       auditLogPanel.refresh();
     }
@@ -669,8 +658,7 @@ public final class MainActivity extends Activity {
     reenableButton.setEnabled(killed);
     reenableButton.setVisibility(killed ? View.VISIBLE : View.GONE);
     refreshBatteryExemption();
-    serviceListViewModel.replace(snapshot.services());
-    servicesView.setText(serviceListViewModel.view(System.currentTimeMillis()).text());
+    routesPanel.refresh(snapshot, now);
     refreshTokenUi(snapshot);
     quotaViewModel.replace(snapshot.quota());
     quotaView.setText(quotaViewModel.view());
@@ -849,6 +837,19 @@ public final class MainActivity extends Activity {
     showMessage(R.string.message_token_copied);
   }
 
+  private String rotateEndpointFromDetail(String routeName) {
+    try {
+      Optional<RouteRotation> rotation = RouterService.rotateRoute(ChangeActor.UI, routeName);
+      if (rotation.isEmpty()) {
+        return getString(R.string.message_service_not_running);
+      }
+      return rotation.get().describe();
+    } catch (RuntimeException error) {
+      String message = error.getMessage();
+      return message == null || message.isBlank() ? "Rotate failed" : message;
+    }
+  }
+
   private void showMessage(int resource) {
     showMessage(getString(resource));
   }
@@ -877,8 +878,6 @@ public final class MainActivity extends Activity {
                 }
               }
             }));
-    routeEditorViewModel.refresh();
-    routeEditorPanel.refresh();
     auditLogViewModel.refresh();
     auditLogPanel.refresh();
     scheduleRefresh(REFRESH_INTERVAL_MS);

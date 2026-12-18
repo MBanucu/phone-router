@@ -18,6 +18,7 @@ import dev.mbanucu.phonerouter.core.BootRestart;
 import dev.mbanucu.phonerouter.core.ControlRecorder;
 import dev.mbanucu.phonerouter.core.KillSwitch;
 import dev.mbanucu.phonerouter.core.LeakRotation;
+import dev.mbanucu.phonerouter.core.RouteRotation;
 import dev.mbanucu.phonerouter.core.RouterHandler;
 import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.ServiceState;
@@ -200,6 +201,19 @@ public final class RouterService extends Service {
     } catch (RuntimeException error) {
       Log.w(TAG, "app state audit record failed", error);
     }
+  }
+
+  /** Rotates one route's endpoint now for UI or adb callers; empty when stopped. */
+  public static Optional<RouteRotation> rotateRoute(ChangeActor actor, String service) {
+    Objects.requireNonNull(actor, "actor");
+    RouterHandler handler = publishedHandler;
+    if (handler == null) {
+      return Optional.empty();
+    }
+    RouteRotation rotation =
+        handler.rotateService(service, System.currentTimeMillis(), COMMAND_DEADLINE_MILLIS);
+    STORE.recordRouteRotation(actor, rotation);
+    return Optional.of(rotation);
   }
 
   public static Optional<LeakRotation.Result> rotateAllOnLeak(ChangeActor actor) {

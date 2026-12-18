@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.state;
 
+import dev.mbanucu.phonerouter.core.RouteRotation;
 import dev.mbanucu.phonerouter.core.audit.AuditAction;
 import dev.mbanucu.phonerouter.core.audit.AuditEntry;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
@@ -39,6 +40,7 @@ public final class AppStateStoreTest {
       serviceAndQuotaUpdatesNotifyWithoutEventsOrBadges(directory.resolve("services.db"));
       detachTokensMakesOperationsUnavailable(directory.resolve("detach.db"));
       lifecycleChangesRecordActorBadgesAndAudit(directory.resolve("lifecycle.db"));
+      routeRotationRecordsRoutesEventBadgeAndAudit(directory.resolve("route-rotate.db"));
       observerFailuresDoNotBlockOthersAndCloseStopsNotifications(directory.resolve("observers.db"));
     } finally {
       deleteRecursively(directory);
@@ -258,6 +260,26 @@ public final class AppStateStoreTest {
     assertEquals("leak-rotate", leak.action());
     assertEquals(ChangeActor.ADB, leak.actor());
     assertContains("2", leak.summary());
+  }
+
+  private static void routeRotationRecordsRoutesEventBadgeAndAudit(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+
+    fixture.store.recordRouteRotation(ChangeActor.ADB, new RouteRotation("herdr", false, true));
+
+    AppStateSnapshot state = fixture.store.snapshot();
+    AppChange change = state.recentChanges().get(0);
+    assertEquals(ChangeActor.ADB, change.actor());
+    assertEquals(AppScreen.ROUTES, change.screen());
+    assertEquals("rotate-route", change.action());
+    assertContains("herdr", change.summary());
+    assertContains("rotate-now", change.summary());
+    assertEquals(1, state.unreadCount(AppScreen.ROUTES));
+    AuditEntry audit = lastAudit(fixture.auditLog);
+    assertEquals(AuditAction.ROTATE_ROUTE, audit.action());
+    assertEquals("herdr", audit.service());
+    assertEquals("adb", audit.actor());
+    assertEquals("agent-ordered", audit.reason());
   }
 
   private static void observerFailuresDoNotBlockOthersAndCloseStopsNotifications(

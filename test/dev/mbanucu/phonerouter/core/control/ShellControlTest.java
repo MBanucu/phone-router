@@ -1,11 +1,22 @@
 package dev.mbanucu.phonerouter.core.control;
 
 import dev.mbanucu.phonerouter.core.LeakRotation;
+import dev.mbanucu.phonerouter.core.RouteRotation;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
 import dev.mbanucu.phonerouter.core.json.Json;
+import dev.mbanucu.phonerouter.core.registry.AuthMode;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
+import dev.mbanucu.phonerouter.core.registry.HandoverMode;
+import dev.mbanucu.phonerouter.core.registry.Protocol;
 import dev.mbanucu.phonerouter.core.registry.Provider;
+import dev.mbanucu.phonerouter.core.registry.ResolutionMode;
+import dev.mbanucu.phonerouter.core.registry.Route;
+import dev.mbanucu.phonerouter.core.registry.RouteStatus;
+import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
+import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
+import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
+import dev.mbanucu.phonerouter.core.registry.UpdateMode;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -20,6 +31,8 @@ public final class ShellControlTest {
     onlyShellAndRootCallersAreAllowed();
     statusReportsRunningAndKillSwitch();
     listReturnsSortedServicesAndGadgetsWithoutHashes();
+    listRoutesReturnsSortedRouteConfigs();
+    rotateRequiresRunningRouteAndReturnsResult();
     createGadgetValidatesInputAndReturnsPlaintextOnce();
     revokeGadgetRequiresRunningAndReportsUnknown();
     rotateDirectoryTokenReturnsPlaintextOnlyWhenRunning();
@@ -82,6 +95,45 @@ public final class ShellControlTest {
       throw new AssertionError("gadgets must be sorted");
     }
     assertEquals(false, gadgets.contains("hash"));
+  }
+
+  private static void listRoutesReturnsSortedRouteConfigs() {
+    FakeOperations operations = new FakeOperations();
+    operations.routes = List.of(route("zeta"), route("alpha"));
+    ShellControl control = new ShellControl(operations);
+
+    ControlReply reply = control.execute(ShellControl.LIST_ROUTES, null, Map.of());
+
+    assertEquals(true, reply.ok());
+    String routes = reply.field("routes").orElseThrow();
+    assertContains(routes, "\"name\":\"alpha\"");
+    assertContains(routes, "\"publicPath\":\"/alpha\"");
+    assertContains(routes, "\"tunnelProvider\":\"pinggy\"");
+    assertEquals(true, routes.indexOf("\"name\":\"alpha\"") < routes.indexOf("\"name\":\"zeta\""));
+    operations.running = false;
+    assertEquals(false, control.execute(ShellControl.LIST_ROUTES, null, Map.of()).ok());
+  }
+
+  private static void rotateRequiresRunningRouteAndReturnsResult() {
+    FakeOperations operations = new FakeOperations();
+    ShellControl control = new ShellControl(operations);
+
+    ControlReply missing = control.execute(ShellControl.ROTATE, null, Map.of());
+    assertEquals(false, missing.ok());
+    assertEquals(true, missing.field("error").orElseThrow().contains("route"));
+    assertEquals(0, operations.routeRotateCalls);
+
+    ControlReply rotated = control.execute(ShellControl.ROTATE, null, Map.of("route", " herdr "));
+    assertEquals(true, rotated.ok());
+    assertEquals("herdr", rotated.field("route").orElseThrow());
+    assertEquals("Rotated endpoint for herdr", rotated.field("result").orElseThrow());
+    assertEquals(1, operations.routeRotateCalls);
+    assertEquals("herdr", operations.lastRotatedRoute);
+
+    operations.running = false;
+    ControlReply stopped = control.execute(ShellControl.ROTATE, null, Map.of("route", "herdr"));
+    assertEquals(false, stopped.ok());
+    assertEquals(1, operations.routeRotateCalls);
   }
 
   private static void createGadgetValidatesInputAndReturnsPlaintextOnce() {
@@ -270,12 +322,15 @@ public final class ShellControlTest {
     boolean killed;
     List<String> serviceNames = List.of();
     List<GadgetSummary> gadgets = List.of();
+    List<Route> routes = List.of();
     Optional<Gadget> revoked =
         Optional.of(new Gadget("laptop-agent", Provider.NIXOS, Optional.empty()));
     List<IssuedGadgetToken> issued = new ArrayList<>();
     int issueCalls;
     int revokeCalls;
     int rotateCalls;
+    int routeRotateCalls;
+    String lastRotatedRoute;
     int startCalls;
     int stopCalls;
     int leakCalls;
@@ -302,6 +357,19 @@ public final class ShellControlTest {
     @Override
     public List<GadgetSummary> gadgets() {
       return gadgets;
+    }
+
+    @Override
+    public List<Route> routes() {
+      return routes;
+    }
+
+    @Override
+    public RouteRotation rotateRoute(String service) {
+      calls.add("rotate-route");
+      routeRotateCalls++;
+      lastRotatedRoute = service;
+      return new RouteRotation(service, true, false);
     }
 
     @Override
@@ -358,6 +426,30 @@ public final class ShellControlTest {
     public void reenableDirectory() {
       calls.add("kill-off");
       reenableCalls++;
+    }
+  }
+
+  private static Route route(String name) {
+    return new Route(
+        name,
+        Provider.NIXOS,
+        Protocol.WEBSITE,
+        "/" + name,
+        "http://127.0.0.1:7681",
+        AuthMode.GATEWAY_LOGIN,
+        RouteStatus.ACTIVE,
+        TunnelProvider.PINGGY,
+        ResolutionMode.REDIRECT,
+        TunnelOwner.SERVICE,
+        UpdateMode.PUSH_PULL,
+        HandoverMode.ACK_BARRIER,
+        ShortcutMode.AUTO,
+        "ttyd");
+  }
+
+  private static void assertContains(String actual, String expectedPart) {
+    if (actual == null || !actual.contains(expectedPart)) {
+      throw new AssertionError("expected <" + actual + "> to contain <" + expectedPart + ">");
     }
   }
 

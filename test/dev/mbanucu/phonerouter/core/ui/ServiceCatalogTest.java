@@ -35,7 +35,7 @@ public final class ServiceCatalogTest {
       emptyDatabaseProducesEmptySnapshot(directory.resolve("empty.db"));
       collectsRoutesAndEndpointsSortedWithDefaults(directory.resolve("combined.db"));
       refreshesLiveRegistrationsAndGenerations(directory.resolve("live.db"));
-      catalogFeedsViewModelText(directory.resolve("view-model.db"));
+      catalogCarriesRouteDetailsForRoutesViewModel(directory.resolve("view-model.db"));
     } finally {
       deleteRecursively(directory);
     }
@@ -120,21 +120,23 @@ public final class ServiceCatalogTest {
     assertEquals("https://rotated.trycloudflare.com", rotated.endpoint().orElseThrow().endpoint());
   }
 
-  private static void catalogFeedsViewModelText(Path databaseFile) {
+  private static void catalogCarriesRouteDetailsForRoutesViewModel(Path databaseFile) {
     Fixture fixture = Fixture.open(databaseFile);
-    fixture.routes.create(route("herdr", ShortcutMode.LOCAL_ONLY));
+    fixture.routes.create(route("herdr", ShortcutMode.AUTO));
     fixture.endpoints.flip(endpoint("herdr", "gadget-one", 1));
-    ServiceListViewModel viewModel = new ServiceListViewModel();
+    ServiceListEntry entry = fixture.catalog.snapshot().entries().get(0);
 
-    viewModel.replace(fixture.catalog.snapshot());
-    String text = viewModel.view(ISSUED_AT).text();
-
-    assertContains("herdr", text);
-    assertContains("endpoint: https://herdr.trycloudflare.com", text);
-    assertContains("generation: 1", text);
-    assertContains("countdown: 5m 0s", text);
-    assertContains("health: healthy", text);
-    assertContains("shortcutMode: local-only", text);
+    assertEquals(true, entry.route().isPresent());
+    assertEquals("/herdr", entry.route().orElseThrow().publicPath());
+    RoutesViewModel viewModel = new RoutesViewModel();
+    viewModel.replace(fixture.catalog.snapshot(), fixture.routes.findAll());
+    RouteListTile tile = viewModel.list(ISSUED_AT).tiles().get(0);
+    assertContains("herdr", tile.summary());
+    assertContains("https://herdr.trycloudflare.com", tile.summary());
+    assertContains("gen 1", tile.summary());
+    assertEquals(RouteHealthState.HEALTHY, tile.health());
+    RouteDetailView detail = viewModel.detail("herdr", ISSUED_AT).orElseThrow();
+    assertContains("in 5m 0s", detail.expiry());
   }
 
   private static Route route(String name, ShortcutMode shortcutMode) {

@@ -229,19 +229,23 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   commands and examples are in [adb-control](adb-control.md). Covered by
   `ShellControlTest`, `TokenManagementViewModelTest` and
   `AdbControlWiringTest`.
-- Admin UI service list (#99, decision 0117): `core.ui.ServiceCatalog` joins
-  `SqliteRouteDao` routes and `SqliteEndpointDao` endpoints into a sorted
-  immutable snapshot (route-only services show no endpoint; endpoint-only
-  services default `shortcutMode` to `auto`), and `core.ui.ServiceListViewModel`
-  renders name, endpoint, generation, live expiry countdown (seconds/minutes/
-  hours, then `expired`), health and `shortcutMode`, with the `No services yet`
-  empty state and no gadget identity or tokens. `RouterService`'s existing 1 s
-  rotation thread publishes the snapshot into the shared `AppStateStore`
-  (`updateServices`), clearing it to empty on query failure and on
-  stop/destroy; `MainActivity` renders the store snapshot (and refreshes on
-  observation plus its one-second poll) into a single `TextView` while
-  resumed. Covered by `ServiceListViewModelTest`, `ServiceCatalogTest` and
-  `ServiceListWiringTest`.
+- Admin UI service list / Routes (#99/#271, decisions 0117/0132):
+  `core.ui.ServiceCatalog` joins `SqliteRouteDao` routes and `SqliteEndpointDao`
+  endpoints into a sorted immutable snapshot (route-only services show no
+  endpoint; endpoint-only services default `shortcutMode` to `auto`; entries
+  also carry the full `Optional<Route>` so the Routes screen can render config
+  and detail from the shared snapshot). `RouterService`'s existing 1 s rotation
+  thread publishes the snapshot into the shared `AppStateStore`
+  (`updateServices`), clearing it to empty on query failure and on stop/destroy;
+  `MainActivity` refreshes `RoutesPanel` from the store snapshot on observe,
+  resume and its one-second poll, and `core.ui.RoutesViewModel` renders
+  clickable list tiles (health dot/tag, path, provider, generation, endpoint;
+  local-only says `LAN shortcut · no public endpoint`), route detail with
+  ranked resolution candidates and expiry/health/provider, and a resolve
+  preview without gadget identity or tokens. Offline configured routes stay
+  visible while the directory is stopped. Covered by `RoutesViewModelTest`,
+  `RoutesNavigationTest`, `ServiceCatalogTest`, `ServiceListWiringTest` and
+  `RoutesScreenWiringTest`.
 - Admin UI quota meter + audit viewer/export (#102, decision 0097):
   `core.ui.ProviderQuotaCatalog` joins `TunnelProviderRegistry` capabilities
   with `SqliteEndpointDao` current endpoint counts; `ProviderQuotaViewModel`
@@ -271,14 +275,23 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   (fresh `RegistryDatabase` has no routes). `RouteEditorViewModel` validates
   conflicts (duplicate name/publicPath, renamed edit, missing edit/delete)
   and persists creates/edits/deletes through `SqliteRouteDao`.
-  `RouteEditorPanel` renders preset buttons, form inputs, route rows with
-  Edit and Delete behind an `AlertDialog` confirmation, and errors;
-  `MainActivity` owns `RegistryDatabase`/view model, refreshes on resume and
-  closes the DB on destroy. Changes commit through the DAO and the existing
-  1 s `RouterService` catalog refresh sees them on the next tick. Covered by
+  `RoutesPanel` drives list -> detail -> editor navigation
+  (`core.ui.RoutesNavigation`); list tiles are clickable-only (no row
+  buttons), detail shows endpoint/health/expiry/provider and ranked candidates
+  plus Edit / Rotate endpoint now / Test resolve, and `RouteEditorPanel`
+  groups the fields under Basics, Tunnel, Handover and Access cards with
+  presets shown only when creating (form-only, never seeded) and
+  `Delete route...` at the bottom behind an `AlertDialog` confirmation.
+  `MainActivity` owns `RegistryDatabase`/view model, refreshes through the
+  shared state snapshot and closes the DB on destroy. Changes commit through
+  the DAO and the existing 1 s `RouterService` catalog refresh sees them on the
+  next tick; per-route rotation (`RouterService.rotateRoute`,
+  `RouterHandler.rotateService`) rotates a managed tunnel or orders agent
+  `rotate-now` and records a `rotate-route` audit/event/badge (also exposed to
+  adb as `rotate`; `list-routes` lists route config JSON). Covered by
   `RouteFormValidatorTest`, `RouteTemplatesTest`,
-  `RouteEditorViewModelTest`, `RouteEditorWiringTest` and
-  `RouteUiWiringTest`.
+  `RouteEditorViewModelTest`, `RouteEditorWiringTest`, `RouteUiWiringTest`,
+  `RoutesScreenWiringTest`, `RouteRotationTest` and `ShellControlTest`.
 - Leak rotation and kill switch (#105, decision 0120):
   `core.LeakRotation` is the Android-free one-tap leak response: it calls
   `TunnelRotationLoop.rotateAllOnLeak` for every active managed tunnel (LEAK

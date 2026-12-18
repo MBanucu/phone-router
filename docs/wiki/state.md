@@ -54,6 +54,23 @@ Updated: 2026-12-18. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #271 Routes screen (decision 0132, this branch): `RoutesPanel` renders
+  clickable list tiles only (`core.ui.RoutesViewModel`/`RoutesListTile`),
+  detail with health/expiry/provider and ranked resolution candidates
+  (`RouteDetailView`/`CandidateMergeStrategy` filtered by shortcut mode), and
+  `RouteEditorPanel` grouped into Basics/Tunnel/Handover/Access cards with
+  form-only presets shown only when creating and confirmed delete at the
+  editor bottom; `core.ui.RoutesNavigation` owns list/detail/editor back
+  transitions; `ServiceCatalog` carries `Optional<Route>` so list/detail
+  refresh live from `AppStateStore` snapshots (offline configured routes stay
+  visible); `RoutesViewModel` resolve preview, `RouterService.rotateRoute`/
+  `RouterHandler.rotateService` per-route managed/agent rotation with
+  `rotate-route` audit/event/badge, and adb `list-routes` + `rotate` parity;
+  tests `RoutesViewModelTest`, `RoutesNavigationTest`,
+  `RoutesScreenWiringTest`, `RouteRotationTest`, updated `ServiceCatalogTest`,
+  `RouteUiWiringTest`, `ServiceListWiringTest`, `NavShellWiringTest`,
+  `ShellControlTest`, `AppStateStoreTest`, `AuditActionTest`,
+  `AdbControlWiringTest`.
 - #283 verify-script sleeps/timeouts audit (decision 0129, this branch):
   `RotationLiveVerify` forced lifetime 2m -> 5s (acquire 4.25s) with
   `elapsed >= dueAt - startedAt`; `verify-coverage-trend.sh` uses a

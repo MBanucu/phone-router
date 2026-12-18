@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.state;
 
+import dev.mbanucu.phonerouter.core.RouteRotation;
 import dev.mbanucu.phonerouter.core.audit.AuditAction;
 import dev.mbanucu.phonerouter.core.audit.AuditEntry;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
@@ -306,6 +307,25 @@ public final class AppStateStore {
       running = true;
     }
     recordChange(actor, AppScreen.STATUS, "reenable", "kill switch re-enabled");
+  }
+
+  /** Records a per-route rotation with the acting caller in audit, events and Route badges. */
+  public void recordRouteRotation(ChangeActor actor, RouteRotation rotation) {
+    Objects.requireNonNull(actor, "actor");
+    Objects.requireNonNull(rotation, "rotation");
+    recordAudit(
+        new AuditEntry(
+            clock.getAsLong(),
+            AuditAction.ROTATE_ROUTE,
+            rotation.route(),
+            actor.wireValue(),
+            0L,
+            rotation.managedRotated() ? "managed" : "agent-ordered"));
+    recordChange(
+        actor,
+        AppScreen.ROUTES,
+        "rotate-route",
+        rotation.route() + (rotation.managedRotated() ? " rotated" : " rotate-now ordered"));
   }
 
   /** Records one-tap leak rotation for the active caller. */

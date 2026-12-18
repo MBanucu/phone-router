@@ -9,6 +9,7 @@ public final class AuditActionTest {
 
   private static void emergencyActionsHaveStableWireValues() {
     assertEquals("rotate-all", AuditAction.ROTATE_ALL.wireValue());
+    assertEquals("rotate-route", AuditAction.ROTATE_ROUTE.wireValue());
     assertEquals("kill-switch", AuditAction.KILL_SWITCH.wireValue());
     assertEquals("reenable", AuditAction.REENABLE.wireValue());
     assertEquals("create-gadget", AuditAction.CREATE_GADGET.wireValue());
@@ -16,6 +17,7 @@ public final class AuditActionTest {
     assertEquals("start", AuditAction.START.wireValue());
     assertEquals("stop", AuditAction.STOP.wireValue());
     assertEquals(AuditAction.ROTATE_ALL, AuditAction.fromWire("rotate-all"));
+    assertEquals(AuditAction.ROTATE_ROUTE, AuditAction.fromWire("rotate-route"));
     assertEquals(AuditAction.KILL_SWITCH, AuditAction.fromWire("kill-switch"));
     assertEquals(AuditAction.REENABLE, AuditAction.fromWire("reenable"));
     assertEquals(AuditAction.CREATE_GADGET, AuditAction.fromWire("create-gadget"));

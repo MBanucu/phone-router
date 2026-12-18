@@ -31,12 +31,11 @@ public final class ServiceCatalog {
     names.addAll(endpointsByService.keySet());
     List<ServiceListEntry> entries = new ArrayList<>();
     for (String name : names) {
-      ShortcutMode mode =
-          Optional.ofNullable(routesByName.get(name))
-              .map(Route::shortcutMode)
-              .orElse(ShortcutMode.AUTO);
+      Optional<Route> route = Optional.ofNullable(routesByName.get(name));
+      ShortcutMode mode = route.map(Route::shortcutMode).orElse(ShortcutMode.AUTO);
       entries.add(
-          new ServiceListEntry(name, Optional.ofNullable(endpointsByService.get(name)), mode));
+          new ServiceListEntry(
+              name, Optional.ofNullable(endpointsByService.get(name)), mode, route));
     }
     return new ServiceListSnapshot(entries);
   }
