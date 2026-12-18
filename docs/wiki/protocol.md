@@ -37,12 +37,16 @@
   table in the flip transaction) for subscribed services with generation
   above the cursor, in `seq` order; no cursor entry means no replay, and
   events outside the subscription are never read. The log is bounded to
-  the latest 1000 events / 24 h; beyond that, snapshot fallback. A
-  committed flip also pushes its `endpoint.changed` event live to
-  subscribers of that service with the same wire fields (including `seq`);
-  a dead subscriber is dropped without blocking the others, and the live
-  subscription is registered before replay so no flip falls between
-  snapshot and subscribe. Then endpoint.prepared/changed/retired,
+  the latest 1000 events / 24 h, and each prune records the highest pruned
+  generation per service (`event_log_floor`); when a service's `since`
+  cursor is below that floor, its snapshot entry carries `resync: true`
+  and no replay events for it are sent, so the client takes the snapshot;
+  cursors at or above the floor and other subscribed services replay
+  normally. A committed flip also pushes its `endpoint.changed` event live
+  to subscribers of that service with the same wire fields (including
+  `seq`); a dead subscriber is dropped without blocking the others, and
+  the live subscription is registered before replay so no flip falls
+  between snapshot and subscribe. Then endpoint.prepared/changed/retired,
   service.offline; generation fencing, per-service ACL. Push + snapshot;
   pull-only/webhook allowed per service.
 - Handover: dual-serve; acquire replacement ~5 min before expiry (or
