@@ -16,6 +16,7 @@ jobs:
         with:
           go-version-file: agent/go.mod
           cache: true
+          cache-dependency-path: agent/go.sum
       - name: Vet, test, redacted print and cross-compile Go agent
         working-directory: agent
         run: |
