@@ -18,5 +18,6 @@
 - 2026-12-18 #19 endpoint schema + DAO: endpoints table, SqliteEndpointDao flip advances generation in one transaction, SqlDatabase.transaction port, RegistryDatabase v2.
 - 2026-12-18 #20 stale-generation fencing: flip rejects older proposal generation with StaleGenerationException, row and counter unchanged.
 - 2026-12-18 #21 admin routes API: /_admin/routes CRUD, RouterService RegistryDatabase wiring, JVM tests.
+- 2026-12-18 #22 registry export/import: GET /_admin/export + POST /_admin/import upsert in one transaction, endpoint restore preserves generation; M1.3 done.
 - 2026-12-18 #24 gadget tokens: SecureRandom token + SHA-256 hash at rest, constant-time verify.
 - 2026-12-18 #31 overlap response: OverlapResponse picks newer generation as primary, older as fallback, retireAfter = older expiry; JSON {primary, fallback, retireAfter}.

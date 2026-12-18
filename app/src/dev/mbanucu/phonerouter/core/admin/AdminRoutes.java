@@ -34,7 +34,7 @@ public final class AdminRoutes implements HttpServer.Handler {
   }
 
   private Response route(Request request) {
-    String path = pathOf(request.target());
+    String path = request.path();
     if (BASE_PATH.equals(path)) {
       return handleCollection(request);
     }
@@ -141,10 +141,5 @@ public final class AdminRoutes implements HttpServer.Handler {
 
   private static Response json(int status, String body) {
     return Response.text(status, JSON_TYPE, body);
-  }
-
-  private static String pathOf(String target) {
-    int queryStart = target.indexOf('?');
-    return queryStart < 0 ? target : target.substring(0, queryStart);
   }
 }

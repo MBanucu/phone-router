@@ -62,7 +62,10 @@ public record Route(
   }
 
   public static Route fromJson(String json) {
-    JsonObject object = JsonObject.parse(json);
+    return fromObject(JsonObject.parse(json));
+  }
+
+  public static Route fromObject(JsonObject object) {
     return new Route(
         object.requireString("name"),
         Provider.fromWire(object.requireString("provider")),

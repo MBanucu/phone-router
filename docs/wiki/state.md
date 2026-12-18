@@ -8,6 +8,9 @@ Updated: 2026-12-18. Update at every milestone boundary.
 - M1.2 tasks: HTTP/1.1 core (#10), RouterService foreground service (#11),
   Start/Stop UI (#12), server in service on 127.0.0.1:8787 (#13),
   GET /_health (#14), bind-address setting (#15), formatter gate (#122).
+- M1.3 Registry + persistence (#16): data classes (#17), SQLite route DAO
+  (#18), endpoint DAO with atomic generation flip (#19), stale-generation
+  fencing (#20), admin routes CRUD (#21), registry export/import (#22).
 - Process: protected main, conventional commits, TDD red-green, clean-code
   skill, native issue-status automation, quality gates
   (format/architecture/test-presence) required.
@@ -16,9 +19,9 @@ Updated: 2026-12-18. Update at every milestone boundary.
 - None.
 
 ## Next
-- M1.3 Registry + persistence (#16): data classes, SQLite DAO, endpoint
-  generations/fencing, admin CRUD, export/import.
-- Then M1.4 Auth (#23), M1.5 Resolution (#29), Epic 2 agent protocol.
+- M1.4 Auth (#23): gadget token hashing, token auth middleware for
+  /_admin, /_resolve, /_agent, /_events, revocation, login, rate limit.
+- Then M1.5 Resolution (#29), Epic 2 agent protocol.
 
 ## Blockers / open
 - Embedded ngrok termination is a spike (Epic 3); external ngrok agent in

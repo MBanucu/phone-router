@@ -40,6 +40,23 @@ public final class SqliteEndpointDao {
     return rows.isEmpty() ? Optional.empty() : Optional.of(endpointFrom(rows.get(0)));
   }
 
+  public List<Endpoint> findAll() {
+    return database.query(SELECT + " ORDER BY service", List.of()).stream()
+        .map(SqliteEndpointDao::endpointFrom)
+        .toList();
+  }
+
+  /** Writes an endpoint with its stored generation unchanged, for administrative restore. */
+  public Endpoint restore(Endpoint endpoint) {
+    Objects.requireNonNull(endpoint, "endpoint");
+    if (findByService(endpoint.service()).isPresent()) {
+      database.execute(UPDATE, updateArguments(endpoint));
+    } else {
+      database.execute(INSERT, insertArguments(endpoint));
+    }
+    return endpoint;
+  }
+
   /**
    * Makes the endpoint current for its service and advances the service generation by one in the
    * same transaction. The proposal's generation is not stored; the store assigns the next one, but

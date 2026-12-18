@@ -12,7 +12,6 @@ import dev.mbanucu.phonerouter.core.registry.ResolutionMode;
 import dev.mbanucu.phonerouter.core.registry.Route;
 import dev.mbanucu.phonerouter.core.registry.RouteStatus;
 import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
-import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
 import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
 import dev.mbanucu.phonerouter.core.registry.UpdateMode;
@@ -205,7 +204,7 @@ public final class AdminRoutesTest {
     for (String statement : RegistrySchema.CREATE_STATEMENTS) {
       database.execute(statement, Collections.emptyList());
     }
-    return new RouterHandler(new SqliteRouteDao(database));
+    return new RouterHandler(database);
   }
 
   private static Response send(RouterHandler handler, String method, String target, String body)

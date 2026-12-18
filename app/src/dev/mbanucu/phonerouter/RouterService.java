@@ -15,7 +15,6 @@ import dev.mbanucu.phonerouter.core.RouterHandler;
 import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.ServiceState;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
-import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.db.RegistryDatabase;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -82,7 +81,10 @@ public final class RouterService extends Service {
     String address = configuredBindMode().address();
     try {
       HttpServer server =
-          new HttpServer(InetAddress.getByName(address), port, new RouterHandler(routeDao()));
+          new HttpServer(
+              InetAddress.getByName(address),
+              port,
+              new RouterHandler(registryDatabase().database()));
       server.start();
       httpServer = server;
     } catch (IOException e) {
@@ -90,11 +92,11 @@ public final class RouterService extends Service {
     }
   }
 
-  private SqliteRouteDao routeDao() {
+  private RegistryDatabase registryDatabase() {
     if (registryDatabase == null) {
       registryDatabase = new RegistryDatabase(this);
     }
-    return registryDatabase.routes();
+    return registryDatabase;
   }
 
   private void stopHttpServer() {

@@ -65,7 +65,10 @@ public record Endpoint(
   }
 
   public static Endpoint fromJson(String json) {
-    JsonObject object = JsonObject.parse(json);
+    return fromObject(JsonObject.parse(json));
+  }
+
+  public static Endpoint fromObject(JsonObject object) {
     List<Candidate> candidates = new ArrayList<>();
     for (JsonObject item : object.requireObjectList("candidates")) {
       candidates.add(Candidate.fromObject(item));
