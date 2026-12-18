@@ -139,6 +139,10 @@ func validLeaseID(value string) bool {
 type serverAction struct {
 	stopService string
 	commandID   string
+	service     string
+	command     string
+	deadline    int64
+	providers   []string
 }
 
 func parseServerFrame(data []byte) (serverAction, error) {
@@ -198,11 +202,21 @@ func parseCommandFrame(data []byte) (serverAction, error) {
 	if err := validateCommandProviders(command, wire.Providers); err != nil {
 		return serverAction{}, err
 	}
+	action := serverAction{
+		commandID: *wire.CommandID,
+		service:   *wire.Service,
+		command:   command,
+		deadline:  *wire.Deadline,
+	}
+	if wire.Providers != nil {
+		action.providers = append([]string(nil), (*wire.Providers)...)
+	}
 	switch command {
 	case "rotate-now", "supervise":
-		return serverAction{}, nil
+		return action, nil
 	case "revoke", "teardown":
-		return serverAction{stopService: *wire.Service, commandID: *wire.CommandID}, nil
+		action.stopService = *wire.Service
+		return action, nil
 	default:
 		return serverAction{}, &ProtocolError{Reason: fmt.Sprintf("malformed command frame: unknown command %q", command)}
 	}
@@ -271,6 +285,43 @@ func encodeRegisterFrame(endpoint tunnel.Endpoint) ([]byte, error) {
 		return nil, fmt.Errorf("encode register frame for %s: %w", endpoint.Service, err)
 	}
 	return payload, nil
+}
+
+type heartbeatFrame struct {
+	Type       string `json:"type"`
+	Service    string `json:"service"`
+	Generation int64  `json:"generation"`
+	Health     string `json:"health"`
+}
+
+func encodeHeartbeat(service string, generation int64, health string) ([]byte, error) {
+	if err := config.ValidateServiceName(service); err != nil {
+		return nil, fmt.Errorf("invalid heartbeat service: %w", err)
+	}
+	if generation < 1 {
+		return nil, fmt.Errorf("invalid heartbeat generation: %d", generation)
+	}
+	if !validHealth(health) {
+		return nil, fmt.Errorf("invalid heartbeat health: %q", health)
+	}
+	payload, err := json.Marshal(heartbeatFrame{
+		Type:       "heartbeat",
+		Service:    service,
+		Generation: generation,
+		Health:     health,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("encode heartbeat for %s: %w", service, err)
+	}
+	return payload, nil
+}
+
+func validHealth(health string) bool {
+	switch health {
+	case "healthy", "unhealthy", "unknown":
+		return true
+	}
+	return false
 }
 
 type commandAckFrame struct {

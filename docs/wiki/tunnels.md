@@ -335,9 +335,24 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
   endpoint and restarts with 1 s→30 s exponential backoff+jitter. Shutdown,
   terminal protocol/auth failures and server `revoke`/`teardown` commands kill
   the process tree (`kill(-pgid, SIGKILL)`); revoke/teardown mark the service
-  disabled and send `command.ack`. Heartbeat/rotation/order execution is #91.
-  Decision 0087; `scripts/verify-agent-client.sh` checks resolve returns the
-  fake tunnel endpoint and shutdown kills the tunnel process tree.
+  disabled and send `command.ack`. Decision 0087;
+  `scripts/verify-agent-client.sh` checks resolve returns the fake tunnel
+  endpoint and shutdown kills the tunnel process tree.
+- Heartbeat/rotation/orders (#91, decision 0088): each admitted service
+  heartbeats every leaseWindow/3 (`rotateBy-now` capped at 24 h, else
+  `LeaseInterval` option, else 15 min; past/far `rotateBy` treated as clock
+  skew fallback). Heartbeat frames are `{type:"heartbeat", service,
+  generation, health}` (`healthy` with a registered endpoint, `unhealthy`
+  otherwise); the Java server sends no heartbeat ACK, so write/transport
+  failure or deadline-rotation failure triggers reconnect/re-admission and
+  live-tunnel re-registration without respawning. `rotate-now` and `rotateBy`
+  deadline create a replacement tunnel attempt; `supervise` walks the
+  provider order, skipping failed/unsupported providers before the command
+  deadline; the registered replacement is promoted, `command.ack` follows the
+  register frame for commands, then the old process tree is stopped. Failed
+  command rotations keep the old tunnel without ACK; failed deadline rotation
+  reconnects. Rotations are per-service serialized, keep no locks during I/O,
+  and use the client lifecycle context so promoted tunnels survive reconnect.
 
 ## ngrok control plane spike (T3.3.1)
 - Spike 2026-12-18 on this phone: Maven Central `com.ngrok:ngrok-java` 1.2.1
