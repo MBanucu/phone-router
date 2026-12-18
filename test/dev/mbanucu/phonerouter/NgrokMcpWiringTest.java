@@ -20,7 +20,11 @@ public final class NgrokMcpWiringTest {
     String rotationLoop = methodBody(service, "private void startRotationLoop()");
 
     assertContains(service, "new NgrokTokenStore(this)");
-    assertContains(service, "new OAuthQuotaSource()");
+    assertContains(service, "new NgrokOAuthTokenStore(this)");
+    assertContains(service, "new HttpsNgrokOAuthTransport()");
+    assertContains(service, "new NgrokOAuthClient(oauthTransport)");
+    assertContains(service, "new OAuthQuotaSource(");
+    assertContains(service, "ngrokOAuthClient::refresh");
     assertContains(service, "new PatQuotaSource(ngrokTokenStore::read, mcpClient::fetch)");
     assertContains(service, "new LocalQuotaSource(ngrokQuotaTracker::snapshot)");
     assertContains(service, "new QuotaSourceChain(quotaSources, quotaSourceSelection)");
@@ -36,6 +40,7 @@ public final class NgrokMcpWiringTest {
     assertContains(service, "private void scheduleNgrokAccountRefresh(long now)");
     assertContains(service, "ServerSettings.QUOTA_SOURCE_KEY");
     assertContains(service, "ngrokTokenUpdated(ChangeActor actor)");
+    assertContains(service, "NGROK_CREDENTIAL_GENERATION");
     assertContains(rotationLoop, "refreshNgrokQuota();");
   }
 
@@ -44,6 +49,8 @@ public final class NgrokMcpWiringTest {
     String panel = read("app/src/dev/mbanucu/phonerouter/SettingsPanel.java");
     String saveToken = methodBody(activity, "private boolean saveNgrokToken(String raw)");
     String clearToken = methodBody(activity, "private boolean clearNgrokToken()");
+    String connectOAuth = methodBody(activity, "private void connectNgrokOAuth()");
+    String revokeOAuth = methodBody(activity, "private void revokeNgrokOAuth()");
     String onCreate = methodBody(activity, "protected void onCreate(Bundle state)");
     String onResume = methodBody(activity, "protected void onResume()");
 
@@ -51,14 +58,24 @@ public final class NgrokMcpWiringTest {
     assertContains(onResume, "importNgrokTokenFile();");
     assertContains(activity, ".importPending()");
     assertContains(activity, "NgrokTokenImporter.Outcome");
+    assertContains(activity, "NgrokOAuthTokenStore");
+    assertContains(activity, "NgrokOAuthClient");
+    assertContains(activity, "HttpsNgrokOAuthTransport");
+    assertContains(activity, "NgrokOAuthFlow");
     assertContains(panel, "ngrokTokenInput");
     assertContains(panel, "saveNgrokTokenButton");
     assertContains(panel, "clearNgrokTokenButton");
     assertContains(panel, "ngrokTokenStatusView");
+    assertContains(panel, "ngrokOAuthStatusView");
+    assertContains(panel, "connectNgrokOAuthButton");
+    assertContains(panel, "revokeNgrokOAuthButton");
     assertContains(panel, "quotaSourceSpinner");
     assertContains(panel, "saveQuotaSourceButton");
     assertContains(panel, "R.string.settings_quota_source_hint");
+    assertContains(panel, "R.string.settings_ngrok_oauth_hint");
     assertContains(panel, "R.string.settings_ngrok_import_hint");
+    assertContains(panel, "actions.connectNgrokOAuth()");
+    assertContains(panel, "actions.revokeNgrokOAuth()");
     assertContains(panel, "ngrokTokenInput.setText(\"\")");
     assertContains(activity, "QuotaSourceSelection");
     assertContains(activity, "ServerSettings.QUOTA_SOURCE_KEY");
@@ -68,6 +85,14 @@ public final class NgrokMcpWiringTest {
     assertContains(saveToken, "RouterService.ngrokTokenUpdated(ChangeActor.UI)");
     assertContains(clearToken, "ngrokTokenStore.clear()");
     assertContains(clearToken, "new NgrokQuotaCacheStore(this).clear()");
+    assertContains(connectOAuth, "ngrokOAuthFlow.start()");
+    assertContains(connectOAuth, "pending.await(");
+    assertContains(connectOAuth, "new NgrokQuotaCacheStore(this).clear()");
+    assertContains(connectOAuth, "RouterService.ngrokTokenUpdated(ChangeActor.UI)");
+    assertContains(revokeOAuth, "ngrokOAuthClient.revoke(");
+    assertContains(revokeOAuth, "ngrokOAuthTokenStore.clear()");
+    assertContains(revokeOAuth, "new NgrokQuotaCacheStore(this).clear()");
+    assertContains(revokeOAuth, "RouterService.ngrokTokenUpdated(ChangeActor.UI)");
   }
 
   private static void statusShowsTcpAndPeriodMetersInline() throws IOException {
@@ -96,14 +121,24 @@ public final class NgrokMcpWiringTest {
     assertContains(strings, "ngrok:limits:read");
     assertContains(strings, "Auto falls back OAuth -&gt; scoped PAT -&gt; local counting");
     assertContains(strings, "no dashboard cookies");
+    assertContains(strings, "settings_ngrok_oauth_hint");
+    assertContains(strings, "action_connect_ngrok_oauth");
+    assertContains(strings, "action_revoke_ngrok_oauth");
   }
 
   private static void adaptersAndClientDoNotPrintOrLogTokens() throws IOException {
     String tokenStore = read("app/src/dev/mbanucu/phonerouter/NgrokTokenStore.java");
+    String oauthTokenStore = read("app/src/dev/mbanucu/phonerouter/NgrokOAuthTokenStore.java");
     String cacheStore = read("app/src/dev/mbanucu/phonerouter/NgrokQuotaCacheStore.java");
     String client = read("app/src/dev/mbanucu/phonerouter/core/ngrok/NgrokMcpClient.java");
     String transport =
         read("app/src/dev/mbanucu/phonerouter/core/ngrok/HttpsNgrokMcpTransport.java");
+    String oauthClient = read("app/src/dev/mbanucu/phonerouter/core/ngrok/NgrokOAuthClient.java");
+    String oauthDiscovery =
+        read("app/src/dev/mbanucu/phonerouter/core/ngrok/NgrokOAuthDiscovery.java");
+    String oauthTransport =
+        read("app/src/dev/mbanucu/phonerouter/core/ngrok/HttpsNgrokOAuthTransport.java");
+    String clientMetadata = read("config/ngrok-oauth-client.json");
 
     assertContains(tokenStore, "MODE_PRIVATE");
     assertContains(tokenStore, "getExternalFilesDir(null)");
@@ -125,6 +160,29 @@ public final class NgrokMcpWiringTest {
     assertContains(monitor, "withFailure");
     assertContains(monitor, "NgrokFailure");
     assertContains(stateStore, "AuditAction.NGROK_QUOTA_ERROR");
+    assertContains(oauthTokenStore, "MODE_PRIVATE");
+    assertContains(oauthTokenStore, "ServerSettings.NGROK_OAUTH_ACCESS_TOKEN_KEY");
+    assertContains(oauthTokenStore, "ServerSettings.NGROK_OAUTH_REFRESH_TOKEN_KEY");
+    assertContains(oauthTokenStore, "OAuthTokenStore");
+    assertContains(clientMetadata, "\"client_id\"");
+    assertContains(
+        clientMetadata,
+        "https://cdn.jsdelivr.net/gh/MBanucu/phone-router@main/config/ngrok-oauth-client.json");
+    assertContains(clientMetadata, "\"redirect_uris\"");
+    assertContains(clientMetadata, "http://127.0.0.1:18787/oauth/callback");
+    assertContains(clientMetadata, "\"token_endpoint_auth_method\": \"none\"");
+    assertContains(oauthClient, "https://mcp.ngrok.com/mcp");
+    assertContains(oauthClient, "code_challenge_method");
+    assertContains(oauthClient, "S256");
+    assertContains(oauthClient, "code_verifier");
+    assertContains(oauthClient, "refresh_token");
+    assertContains(oauthDiscovery, "revocation_endpoint");
+    assertContains(oauthDiscovery, "oauth-protected-resource");
+    assertContains(oauthTransport, "setInstanceFollowRedirects(false)");
+    assertNotContains(oauthClient, "dashboard.ngrok.com");
+    assertNotContains(oauthTransport, "Cookie");
+    assertNotContains(oauthTokenStore, "Log.");
+    assertNotContains(oauthTokenStore, "System.out");
     assertNotContains(tokenStore, "Log.");
     assertNotContains(tokenStore, "System.out");
     assertNotContains(cacheStore, "Log.");
