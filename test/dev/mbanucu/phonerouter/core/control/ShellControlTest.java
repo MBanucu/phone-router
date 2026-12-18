@@ -4,7 +4,10 @@ import dev.mbanucu.phonerouter.core.LeakRotation;
 import dev.mbanucu.phonerouter.core.RouteRotation;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
 import dev.mbanucu.phonerouter.core.json.Json;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.registry.AuthMode;
+import dev.mbanucu.phonerouter.core.registry.EndpointHealth;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
 import dev.mbanucu.phonerouter.core.registry.HandoverMode;
@@ -17,6 +20,7 @@ import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
 import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
 import dev.mbanucu.phonerouter.core.registry.UpdateMode;
+import dev.mbanucu.phonerouter.core.ui.ProviderQuotaEntry;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -30,6 +34,7 @@ public final class ShellControlTest {
   public static void main(String[] args) {
     onlyShellAndRootCallersAreAllowed();
     statusReportsRunningAndKillSwitch();
+    statusReportsProviderHealthAndNgrokQuota();
     listReturnsSortedServicesAndGadgetsWithoutHashes();
     listRoutesReturnsSortedRouteConfigs();
     rotateRequiresRunningRouteAndReturnsResult();
@@ -72,6 +77,39 @@ public final class ShellControlTest {
     ControlReply stopped = control.execute(ShellControl.STATUS, null, Map.of());
     assertEquals("false", stopped.field("running").orElseThrow());
     assertEquals("true", stopped.field("killSwitch").orElseThrow());
+  }
+
+  private static void statusReportsProviderHealthAndNgrokQuota() {
+    FakeOperations operations = new FakeOperations();
+    operations.providers =
+        List.of(
+            new ProviderQuotaEntry("pinggy", 1, Optional.empty(), EndpointHealth.HEALTHY),
+            new ProviderQuotaEntry(
+                "cloudflare-quick", 0, Optional.empty(), EndpointHealth.UNHEALTHY));
+    operations.ngrokQuota =
+        NgrokQuotaMeter.local(
+            new NgrokQuotaSnapshot(12L, 345L), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN);
+    ShellControl control = new ShellControl(operations);
+
+    ControlReply reply = control.execute(ShellControl.STATUS, null, Map.of());
+
+    assertEquals(true, reply.ok());
+    String providers = reply.field("providers").orElseThrow();
+    assertContains(providers, "\"provider\":\"cloudflare-quick\"");
+    assertContains(providers, "\"provider\":\"pinggy\"");
+    assertContains(providers, "\"active\":1");
+    assertContains(providers, "\"health\":\"unhealthy\"");
+    assertContains(providers, "\"quota\":\"unknown\"");
+    if (!(providers.indexOf("cloudflare-quick") < providers.indexOf("pinggy"))) {
+      throw new AssertionError("providers must be sorted by id");
+    }
+    String ngrok = reply.field("ngrokQuota").orElseThrow();
+    assertContains(ngrok, "\"source\":\"local_no_token\"");
+    assertContains(ngrok, "\"requests\":12");
+    assertContains(ngrok, "\"requestLimit\":20000");
+    assertContains(ngrok, "\"bytes\":345");
+    assertContains(ngrok, "\"byteLimit\":1000000000");
+    assertContains(ngrok, "\"status\":\"within quota\"");
   }
 
   private static void listReturnsSortedServicesAndGadgetsWithoutHashes() {
@@ -323,6 +361,10 @@ public final class ShellControlTest {
     List<String> serviceNames = List.of();
     List<GadgetSummary> gadgets = List.of();
     List<Route> routes = List.of();
+    List<ProviderQuotaEntry> providers = List.of();
+    NgrokQuotaMeter ngrokQuota =
+        NgrokQuotaMeter.local(
+            NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN);
     Optional<Gadget> revoked =
         Optional.of(new Gadget("laptop-agent", Provider.NIXOS, Optional.empty()));
     List<IssuedGadgetToken> issued = new ArrayList<>();
@@ -362,6 +404,16 @@ public final class ShellControlTest {
     @Override
     public List<Route> routes() {
       return routes;
+    }
+
+    @Override
+    public List<ProviderQuotaEntry> providers() {
+      return providers;
+    }
+
+    @Override
+    public NgrokQuotaMeter ngrokQuota() {
+      return ngrokQuota;
     }
 
     @Override

@@ -26,6 +26,7 @@ public final class ProviderQuotaCatalogTest {
     Path directory = Files.createTempDirectory("phone-router-quota-catalog-test");
     try {
       countsActiveEndpointsPerProviderAndMarksUnknowns(directory.resolve("quota.db"));
+      marksProviderHealthFromEndpoints(directory.resolve("health.db"));
       refreshesUsageWhenEndpointsChange(directory.resolve("live.db"));
     } finally {
       deleteRecursively(directory);
@@ -43,6 +44,7 @@ public final class ProviderQuotaCatalogTest {
 
     ProviderQuotaEntry cloudflare = entry(snapshot, "cloudflare-quick");
     assertEquals(2, cloudflare.activeServices());
+    assertEquals(EndpointHealth.HEALTHY, cloudflare.health());
     assertEquals(true, cloudflare.capabilities().isPresent());
     assertContains("no account", cloudflare.capabilities().orElseThrow().quotaNotes());
     ProviderQuotaEntry bore = entry(snapshot, "bore");
@@ -50,9 +52,20 @@ public final class ProviderQuotaCatalogTest {
     assertEquals(Optional.empty(), bore.capabilities());
     ProviderQuotaEntry zrok = entry(snapshot, "zrok");
     assertEquals(0, zrok.activeServices());
+    assertEquals(EndpointHealth.UNKNOWN, zrok.health());
     assertEquals(true, zrok.capabilities().isPresent());
     assertContains(
         "zrok", snapshot.entries().stream().map(ProviderQuotaEntry::provider).toList().toString());
+  }
+
+  private static void marksProviderHealthFromEndpoints(Path databaseFile) {
+    Fixture fixture = Fixture.open(databaseFile);
+    fixture.endpoints.flip(endpoint("herdr", TunnelProvider.CLOUDFLARE_QUICK, EndpointHealth.UNHEALTHY));
+
+    ProviderQuotaEntry cloudflare = entry(fixture.catalog.snapshot(), "cloudflare-quick");
+
+    assertEquals(1, cloudflare.activeServices());
+    assertEquals(EndpointHealth.UNHEALTHY, cloudflare.health());
   }
 
   private static void refreshesUsageWhenEndpointsChange(Path databaseFile) {
@@ -75,6 +88,11 @@ public final class ProviderQuotaCatalogTest {
   }
 
   private static Endpoint endpoint(String service, TunnelProvider provider) {
+    return endpoint(service, provider, EndpointHealth.HEALTHY);
+  }
+
+  private static Endpoint endpoint(
+      String service, TunnelProvider provider, EndpointHealth health) {
     return new Endpoint(
         service,
         "laptop-agent",
@@ -84,7 +102,7 @@ public final class ProviderQuotaCatalogTest {
         1,
         ISSUED_AT,
         EXPIRES_AT,
-        EndpointHealth.HEALTHY,
+        health,
         EXPIRES_AT,
         Optional.empty(),
         List.of());
