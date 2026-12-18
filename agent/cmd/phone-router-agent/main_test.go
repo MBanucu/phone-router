@@ -2,10 +2,15 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MBanucu/phone-router/agent/config"
 )
@@ -117,5 +122,287 @@ func TestRunReportsInvalidTokenWithoutLeakingIt(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "token") {
 		t.Errorf("stderr = %q, want token validation error", stderr.String())
+	}
+}
+
+const resolveConfigTemplate = `{
+  "directoryUrl": %q,
+  "gadgetId": "laptop-1",
+  "services": [{"name": "herdr", "localPort": 7681, "provider": "cloudflare-quick"}]
+}`
+
+func writeResolveConfig(t *testing.T, dir, directoryURL string) string {
+	t.Helper()
+	return writeCLIFile(t, dir, "agent.json", fmt.Sprintf(resolveConfigTemplate, directoryURL))
+}
+
+type seenRequest struct {
+	method string
+	path   string
+	auth   string
+}
+
+func lookupResponse(now time.Time, candidates []string) string {
+	expiresAt := now.Add(10*time.Minute + 30*time.Second).UnixMilli()
+	return fmt.Sprintf(
+		`{"service":"herdr","provider":"cloudflare-quick","endpoint":"https://tunnel.example.test",`+
+			`"generation":7,"issuedAt":%d,"expiresAt":%d,"health":"healthy","candidates":[%s]}`,
+		now.UnixMilli(), expiresAt, strings.Join(candidates, ","))
+}
+
+func candidateJSON(kind, address string, expiresAt int64) string {
+	return fmt.Sprintf(
+		`{"kind":%q,"address":%q,"ttl":300000,"expiresAt":%d}`, kind, address, expiresAt)
+}
+
+func TestRunResolvePrintsLookupCandidatesInOrderWithCountdown(t *testing.T) {
+	now := time.Now()
+	candidateExpires := now.Add(5*time.Minute + 30*time.Second).UnixMilli()
+	seen := make(chan seenRequest, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen <- seenRequest{method: r.Method, path: r.URL.Path, auth: r.Header.Get("Authorization")}
+		fmt.Fprint(w, lookupResponse(now, []string{
+			candidateJSON("lan", "http://192.168.1.20:7681", candidateExpires),
+			candidateJSON("tunnel", "https://tunnel.example.test", now.Add(10*time.Minute).UnixMilli()),
+		}))
+	}))
+	defer server.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, server.URL)
+	var stdout, stderr bytes.Buffer
+
+	code := run([]string{"--config", configPath, "resolve", "herdr"}, tokenEnv, &stdout, &stderr)
+
+	if code != 0 {
+		t.Fatalf("run exit code = %d, want 0; stderr: %s", code, stderr.String())
+	}
+	if stderr.Len() != 0 {
+		t.Errorf("stderr = %q, want empty", stderr.String())
+	}
+	request := <-seen
+	if request.method != http.MethodGet || request.path != "/_resolve/herdr" {
+		t.Errorf("request = %+v, want GET /_resolve/herdr", request)
+	}
+	if request.auth != "Bearer "+cliToken {
+		t.Errorf("Authorization header = %q, want bearer token", request.auth)
+	}
+	output := stdout.String()
+	if strings.Contains(output, cliToken) || strings.Contains(stderr.String(), cliToken) {
+		t.Fatalf("resolve output leaked the token:\n%s", output)
+	}
+	for _, expected := range []string{
+		"service: herdr",
+		"endpoint: https://tunnel.example.test",
+		"generation: 7",
+		"expires in: 10m",
+		"1. lan http://192.168.1.20:7681 (expires in 5m",
+		"2. tunnel https://tunnel.example.test (expires in 9m",
+	} {
+		if !strings.Contains(output, expected) {
+			t.Errorf("output missing %q:\n%s", expected, output)
+		}
+	}
+	first := strings.Index(output, "1. lan ")
+	second := strings.Index(output, "2. tunnel ")
+	if first < 0 || second < 0 || first >= second {
+		t.Errorf("candidates are not printed in returned rank order:\n%s", output)
+	}
+}
+
+func TestRunResolveJSONPrintsLookupDocument(t *testing.T) {
+	now := time.Now()
+	seen := make(chan seenRequest, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen <- seenRequest{method: r.Method, path: r.URL.Path, auth: r.Header.Get("Authorization")}
+		fmt.Fprint(w, lookupResponse(now, []string{
+			candidateJSON("tunnel", "https://tunnel.example.test", now.Add(10*time.Minute).UnixMilli()),
+			candidateJSON("lan", "http://192.168.1.20:7681", now.Add(5*time.Minute).UnixMilli()),
+		}))
+	}))
+	defer server.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, server.URL)
+	var stdout, stderr bytes.Buffer
+
+	code := run([]string{"--config", configPath, "resolve", "herdr", "--json"}, tokenEnv, &stdout, &stderr)
+
+	if code != 0 {
+		t.Fatalf("run exit code = %d, want 0; stderr: %s", code, stderr.String())
+	}
+	if stderr.Len() != 0 {
+		t.Errorf("stderr = %q, want empty", stderr.String())
+	}
+	if request := <-seen; request.path != "/_resolve/herdr" {
+		t.Errorf("request path = %q, want /_resolve/herdr", request.path)
+	}
+	var printed struct {
+		Service    string `json:"service"`
+		Endpoint   string `json:"endpoint"`
+		Generation int64  `json:"generation"`
+		Candidates []struct {
+			Kind    string `json:"kind"`
+			Address string `json:"address"`
+		} `json:"candidates"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &printed); err != nil {
+		t.Fatalf("resolve --json output is not valid JSON: %v\n%s", err, stdout.String())
+	}
+	if printed.Service != "herdr" || printed.Endpoint != "https://tunnel.example.test" || printed.Generation != 7 {
+		t.Errorf("printed lookup = %+v", printed)
+	}
+	if len(printed.Candidates) != 2 || printed.Candidates[0].Kind != "tunnel" || printed.Candidates[1].Kind != "lan" {
+		t.Errorf("candidates = %+v, want returned rank order preserved", printed.Candidates)
+	}
+	if strings.Contains(stdout.String(), cliToken) {
+		t.Fatalf("resolve --json leaked the token:\n%s", stdout.String())
+	}
+}
+
+func TestRunResolveExitsNotFoundOn404WithoutLeakingToken(t *testing.T) {
+	seen := make(chan seenRequest, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen <- seenRequest{method: r.Method, path: r.URL.Path, auth: r.Header.Get("Authorization")}
+		http.Error(w, "missing "+cliToken, http.StatusNotFound)
+	}))
+	defer server.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, server.URL)
+	var stdout, stderr bytes.Buffer
+
+	code := run([]string{"--config", configPath, "resolve", "herdr"}, tokenEnv, &stdout, &stderr)
+
+	if code != 3 {
+		t.Fatalf("run exit code = %d, want 3; stderr: %s", code, stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout = %q, want empty", stdout.String())
+	}
+	if request := <-seen; request.auth != "Bearer "+cliToken {
+		t.Errorf("Authorization header = %q, want bearer token", request.auth)
+	}
+	if !strings.Contains(stderr.String(), "not found") {
+		t.Errorf("stderr = %q, want not found message", stderr.String())
+	}
+	if strings.Contains(stderr.String(), cliToken) {
+		t.Fatalf("not-found error leaked the token:\n%s", stderr.String())
+	}
+}
+
+func TestRunResolveExitsAuthOnRejectedToken(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		t.Run(fmt.Sprintf("HTTP %d", status), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				http.Error(w, "rejected "+cliToken, status)
+			}))
+			defer server.Close()
+			dir := t.TempDir()
+			configPath := writeResolveConfig(t, dir, server.URL)
+			var stdout, stderr bytes.Buffer
+
+			code := run([]string{"--config", configPath, "resolve", "herdr"}, tokenEnv, &stdout, &stderr)
+
+			if code != 5 {
+				t.Fatalf("run exit code = %d, want 5; stderr: %s", code, stderr.String())
+			}
+			if stdout.Len() != 0 {
+				t.Errorf("stdout = %q, want empty", stdout.String())
+			}
+			if !strings.Contains(stderr.String(), "authentication") {
+				t.Errorf("stderr = %q, want authentication message", stderr.String())
+			}
+			if strings.Contains(stderr.String(), cliToken) {
+				t.Fatalf("auth error leaked the token:\n%s", stderr.String())
+			}
+		})
+	}
+}
+
+func TestRunResolveExitsUnreachableWhenDirectoryTimesOut(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, server.URL)
+	var stdout, stderr bytes.Buffer
+
+	code := run([]string{"--config", configPath, "resolve", "herdr"}, tokenEnv, &stdout, &stderr)
+
+	if code != 4 {
+		t.Fatalf("run exit code = %d, want 4; stderr: %s", code, stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout = %q, want empty", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "unreachable") {
+		t.Errorf("stderr = %q, want unreachable message", stderr.String())
+	}
+	if strings.Contains(stderr.String(), cliToken) {
+		t.Fatalf("timeout error leaked the token:\n%s", stderr.String())
+	}
+}
+
+func TestRunResolveExitsUnreachableWhenDirectoryRefusesConnection(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	address := server.URL
+	server.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, address)
+	var stdout, stderr bytes.Buffer
+
+	code := run([]string{"--config", configPath, "resolve", "herdr"}, tokenEnv, &stdout, &stderr)
+
+	if code != 4 {
+		t.Fatalf("run exit code = %d, want 4; stderr: %s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "unreachable") {
+		t.Errorf("stderr = %q, want unreachable message", stderr.String())
+	}
+}
+
+func TestRunResolveRejectsMalformedResponseWithoutLeakingBody(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"service":"herdr","endpoint":%q}`, cliToken)
+	}))
+	defer server.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, server.URL)
+	var stdout, stderr bytes.Buffer
+
+	code := run([]string{"--config", configPath, "resolve", "herdr"}, tokenEnv, &stdout, &stderr)
+
+	if code != 1 {
+		t.Fatalf("run exit code = %d, want 1; stderr: %s", code, stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout = %q, want empty", stdout.String())
+	}
+	if strings.Contains(stderr.String(), cliToken) {
+		t.Fatalf("malformed response error leaked response body:\n%s", stderr.String())
+	}
+}
+
+func TestRunResolveRejectsInvalidServiceBeforeRequest(t *testing.T) {
+	requests := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests <- struct{}{}
+	}))
+	defer server.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, server.URL)
+	var stdout, stderr bytes.Buffer
+
+	code := run([]string{"--config", configPath, "resolve", "../admin"}, tokenEnv, &stdout, &stderr)
+
+	if code != 2 {
+		t.Fatalf("run exit code = %d, want 2; stderr: %s", code, stderr.String())
+	}
+	select {
+	case <-requests:
+		t.Fatal("invalid service name triggered a directory request")
+	default:
+	}
+	if !strings.Contains(stderr.String(), "service") {
+		t.Errorf("stderr = %q, want service validation message", stderr.String())
 	}
 }
