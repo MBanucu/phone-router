@@ -16,7 +16,6 @@ import dev.mbanucu.phonerouter.core.ServiceState;
 /** Foreground service hosting the phone-router directory. */
 public final class RouterService extends Service {
     private static final ServiceState STATE = new ServiceState();
-    private NotificationManager notificationManager;
 
     public static boolean isRunning() {
         return STATE.isRunning();
@@ -25,13 +24,13 @@ public final class RouterService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        notificationManager = getSystemService(NotificationManager.class);
+        NotificationManager manager = getSystemService(NotificationManager.class);
         NotificationChannel channel = new NotificationChannel(
                 ServiceState.CHANNEL_ID,
                 STATE.title(),
                 NotificationManager.IMPORTANCE_LOW);
         channel.setDescription("phone-router directory service");
-        notificationManager.createNotificationChannel(channel);
+        manager.createNotificationChannel(channel);
     }
 
     @Override

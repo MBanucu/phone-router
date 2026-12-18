@@ -104,7 +104,8 @@ recorded here so any of them can be flipped deliberately later.
   and exposes `isRunning()`; the activity refreshes on `onResume()` and shortly
   after each button action. It keeps the automatic service start on launch.
   Start sends `ACTION_START` via `startForegroundService`, Stop sends
-  `ACTION_STOP` via `startService`.
+  `ACTION_STOP` via `startService`. A no-action-bar theme plus system-bar
+  insets keep the controls above system UI under targetSdk 35 edge-to-edge.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).

@@ -17,6 +17,8 @@ import dev.mbanucu.phonerouter.core.ServiceState;
 /** Main screen with service status and Start/Stop controls. */
 public final class MainActivity extends Activity {
     private static final int NOTIFICATION_PERMISSION_REQUEST = 1;
+    private static final int LAYOUT_PADDING_DP = 16;
+    private static final long REFRESH_DELAY_MS = 200;
 
     private final Runnable refreshTask = new Runnable() {
         @Override
@@ -31,8 +33,37 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        setContentView(createContentView());
+        requestNotificationPermission();
+        startRouter();
+    }
 
-        final int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+    private View createContentView() {
+        LinearLayout layout = createLayout();
+        TextView titleView = new TextView(this);
+        titleView.setText(R.string.app_name);
+        statusView = new TextView(this);
+        startButton = createButton(R.string.action_start, new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                startRouter();
+            }
+        });
+        stopButton = createButton(R.string.action_stop, new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                stopRouter();
+            }
+        });
+        layout.addView(titleView);
+        layout.addView(statusView);
+        layout.addView(startButton);
+        layout.addView(stopButton);
+        return layout;
+    }
+
+    private LinearLayout createLayout() {
+        final int pad = Math.round(LAYOUT_PADDING_DP * getResources().getDisplayMetrics().density);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(pad, pad, pad, pad);
@@ -46,57 +77,42 @@ public final class MainActivity extends Activity {
                 return insets;
             }
         });
+        return layout;
+    }
 
-        TextView titleView = new TextView(this);
-        titleView.setText(R.string.app_name);
-        statusView = new TextView(this);
-        startButton = new Button(this);
-        startButton.setText(R.string.action_start);
-        stopButton = new Button(this);
-        stopButton.setText(R.string.action_stop);
+    private Button createButton(int labelResource, View.OnClickListener listener) {
+        Button button = new Button(this);
+        button.setText(labelResource);
+        button.setOnClickListener(listener);
+        return button;
+    }
 
-        layout.addView(titleView);
-        layout.addView(statusView);
-        layout.addView(startButton);
-        layout.addView(stopButton);
-        setContentView(layout);
-
-        startButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                sendServiceIntent(ServiceState.ACTION_START, true);
-            }
-        });
-        stopButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                sendServiceIntent(ServiceState.ACTION_STOP, false);
-            }
-        });
-
+    private void requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                         != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS},
                     NOTIFICATION_PERMISSION_REQUEST);
         }
-
-        sendServiceIntent(ServiceState.ACTION_START, true);
     }
 
-    private void sendServiceIntent(String action, boolean foreground) {
-        Intent intent = new Intent(this, RouterService.class).setAction(action);
-        if (foreground) {
-            startForegroundService(intent);
-        } else {
-            startService(intent);
-        }
+    private void startRouter() {
+        startForegroundService(serviceIntent(ServiceState.ACTION_START));
         refreshSoon();
+    }
+
+    private void stopRouter() {
+        startService(serviceIntent(ServiceState.ACTION_STOP));
+        refreshSoon();
+    }
+
+    private Intent serviceIntent(String action) {
+        return new Intent(this, RouterService.class).setAction(action);
     }
 
     private void refreshSoon() {
         statusView.removeCallbacks(refreshTask);
-        statusView.postDelayed(refreshTask, 200);
+        statusView.postDelayed(refreshTask, REFRESH_DELAY_MS);
     }
 
     private void refreshUi() {
