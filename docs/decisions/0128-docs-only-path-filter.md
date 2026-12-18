@@ -1,0 +1,18 @@
+---
+title: Docs-only path filter with fail-closed CI gate (#282)
+description: "Run a SHA-pinned dorny/paths-filter changes job on every pull request, let docs/**-only PRs skip test, verify and build while required test/build jobs report success with skip steps, force full CI on non-PR events or filter failure, and enforce the wiring fail-closed in ci_wiring_check and verify-ci-gates."
+status: accepted
+date: 2026-12-18
+tags: [ci, workflows, performance, path-filter, fail-closed]
+type: decision
+---
+
+# Docs-only path filter with fail-closed CI gate (#282)
+
+`build.yml` now has a `changes` job that runs on every event. It checks out the repository, runs `dorny/paths-filter` pinned to commit `ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d` (v4.0.3) with `predicate-quantifier: some-with-excludes`, and evaluates a `code` filter of `'**'` excluding `'!docs/**'`. A small decision step sets the job output `code=false` only when the event is `pull_request` and the filter reports no non-`docs/` file changed; every other case (including `push` to `main` and `merge_group` if added later) sets `code=true`. The workflow grants `pull-requests: read` so the action can read the PR file list from the REST API.
+
+The required `test` and `build` jobs depend on `changes`, keep `if: ${{ always() }}` at job level, and gate every heavy step (checkout, tool setup, cache, test/build commands, artifacts, coverage publishing) on `needs.changes.outputs.code != 'false'`. A first step with `if: needs.changes.outputs.code == 'false'` prints a skip notice and succeeds, so the branch-protection required checks `test` and `build` report success (never pending) for a docs-only PR. The non-required `verify-classes` job uses `needs: changes` with `if: ${{ always() && needs.changes.outputs.code != 'false' }}`; `verify` keeps `needs: verify-classes` so it is skipped transitively. If the `changes` job fails, its output is empty, `!= 'false'` is true, so `test`, `build` and `verify-classes` all run the full checks: any filter failure fails closed to full CI. Only paths under `docs/` are skipped; changes to `.github/`, `scripts/`, `app/`, `agent/`, `test/`, `config/`, root files or any other path run the full workflow. The quality workflow (`format`, `architecture`, `test-presence`, `wiki`, `gates`, `agent`) stays unconditional so docs and decision records are still linted and self-tests still run.
+
+`scripts/ci_wiring_check.py` enforces the filter wiring fail-closed: the `changes` job must exist, use a 40-char SHA-pinned `dorny/paths-filter`, set `some-with-excludes`, include `'**'` and `'!docs/**'`, expose the `decision` output and contain the `pull_request`/`code=false`/`code=true` decision markers; `test`/`build` must depend on `changes`, keep `always()`, carry a skip notice, and gate their heavy commands on `code != 'false'`; `verify-classes` must depend on `changes` and gate with `always() && code != 'false'`. `scripts/verify-ci-gates.sh` self-tests each bad fixture (missing action, wrong exclusion, missing quantifier, missing dependency, dropped `always()`, ungated heavy steps, missing `verify-classes` gate).
+
+Alternatives rejected: workflow-level `on.pull_request.paths-ignore` (the workflow never starts, so required checks stay expected/pending forever); job-level `if` skip on the required `test`/`build` jobs (relies on skipped status being accepted by branch protection and hides the skip from the job log); skipping the quality workflow too (docs-only PRs must still pass `wiki_lint`, decision index and gate self-tests); reimplementing changed-file classification in a local shell script instead of the pinned action.
