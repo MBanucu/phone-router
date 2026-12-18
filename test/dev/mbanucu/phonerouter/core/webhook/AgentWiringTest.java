@@ -34,7 +34,7 @@ public final class AgentWiringTest {
   private static final String GADGET = "laptop-agent";
   private static final String SERVICE = "herdr";
   private static final String SECRET = "webhook-shared-secret";
-  private static final long NOW = 1_700_000_000_000L;
+  private static final long NOW = System.currentTimeMillis();
   private static final long LEASE_MILLIS = 60_000L;
   private static final long EXPIRES_AT = NOW + 300_000L;
 
@@ -124,6 +124,7 @@ public final class AgentWiringTest {
         JsonObject admission = sendManifest(socket, fixture, SERVICE);
         assertEquals(true, admission.optionalBoolean("admitted").orElse(false));
         sendRegister(socket, SERVICE, "https://herdr.example");
+        sendManifest(socket, fixture, "probe");
         awaitResolve(fixture.router, SERVICE, 200);
 
         String leaseJson = admission.optionalObject("lease").toString();
