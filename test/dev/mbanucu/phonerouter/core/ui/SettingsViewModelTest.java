@@ -17,6 +17,7 @@ public final class SettingsViewModelTest {
     directoryActionsFollowRunningAndKillSwitchState();
     dangerActionsRequireRunningAndAvailableTokens();
     configValuesFlowIntoView();
+    listTilesExposeEachSectionWithLiveSummary();
     adbCommandsExposeShellSurfaceExamples();
     rejectsInvalidInput();
     System.out.println("PASS SettingsViewModelTest");
@@ -39,7 +40,8 @@ public final class SettingsViewModelTest {
 
     viewModel.setBatteryStatus(BatteryExemptionStatus.EXEMPT);
     SettingsView exempt = viewModel.view(snapshot(true, false, false, Optional.empty()));
-    assertEquals("Granted \u2014 Android won't kill the directory in Doze.", exempt.batterySummary());
+    assertEquals(
+        "Granted \u2014 Android won't kill the directory in Doze.", exempt.batterySummary());
     assertEquals("granted", exempt.batteryPill());
     assertEquals(false, exempt.batteryRequestVisible());
 
@@ -115,6 +117,35 @@ public final class SettingsViewModelTest {
     assertEquals(QuotaSourceSelection.OAUTH, view.quotaSource());
   }
 
+  private static void listTilesExposeEachSectionWithLiveSummary() {
+    SettingsViewModel viewModel = new SettingsViewModel();
+    viewModel.setConfiguredDomain("router.example.test");
+    viewModel.setQuotaSource(QuotaSourceSelection.SCOPED_PAT);
+    viewModel.setNgrokTokenSaved(true);
+    viewModel.setBootRestartEnabled(false);
+    SettingsView view = viewModel.view(snapshot(true, false, true, Optional.empty()));
+
+    List<SettingsListTile> tiles = view.listTiles();
+
+    assertEquals(6, tiles.size());
+    assertEquals(SettingsNavigation.Page.RELIABILITY, tiles.get(0).page());
+    assertContains(tiles.get(0).summary(), "Restart on boot off");
+    assertEquals(SettingsNavigation.Page.ADB_SURFACE, tiles.get(1).page());
+    assertEquals(SettingsNavigation.Page.NGROK, tiles.get(2).page());
+    assertContains(tiles.get(2).summary(), "Scoped PAT");
+    assertContains(tiles.get(2).summary(), "token saved");
+    assertEquals(SettingsNavigation.Page.DOMAIN, tiles.get(3).page());
+    assertEquals("router.example.test", tiles.get(3).summary());
+    assertEquals(SettingsNavigation.Page.LIFECYCLE, tiles.get(4).page());
+    assertContains(tiles.get(4).summary(), "Running");
+    assertEquals(SettingsNavigation.Page.DANGER, tiles.get(5).page());
+    assertContains(tiles.get(5).summary(), "Directory token");
+    assertEquals("Danger zone", tiles.get(5).page().label());
+
+    SettingsView stopped = viewModel.view(snapshot(false, true, false, Optional.empty()));
+    assertContains(stopped.listTiles().get(4).summary(), "Kill switch engaged");
+  }
+
   private static void adbCommandsExposeShellSurfaceExamples() {
     SettingsViewModel viewModel = new SettingsViewModel();
     SettingsView view = viewModel.view(snapshot(true, false, false, Optional.empty()));
@@ -139,6 +170,7 @@ public final class SettingsViewModelTest {
     assertThrows(NullPointerException.class, () -> viewModel.view(null));
     assertThrows(NullPointerException.class, () -> viewModel.setBatteryStatus(null));
     assertThrows(NullPointerException.class, () -> viewModel.setQuotaSource(null));
+    assertThrows(NullPointerException.class, () -> viewModel.setConfiguredDomain(null));
   }
 
   private static AppStateSnapshot snapshot(

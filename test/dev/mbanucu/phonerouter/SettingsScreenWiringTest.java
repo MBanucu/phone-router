@@ -12,6 +12,8 @@ import java.util.Locale;
 public final class SettingsScreenWiringTest {
   public static void main(String[] args) throws IOException {
     mainActivityHostsSettingsPanelRefreshedFromSharedState();
+    listPageRendersClickableSectionTilesOnly();
+    subpagesProvideBackAndResetScroll();
     reliabilityShowsBatteryBootRestartAndForegroundNotification();
     bootRestartPreferenceIsPersistedAndGatesBootReceiver();
     adbSurfaceExplainsGuardAndCopiesExactCommands();
@@ -38,6 +40,45 @@ public final class SettingsScreenWiringTest {
     assertContains(activity, "RouterService.observeChanges(");
   }
 
+  private static void listPageRendersClickableSectionTilesOnly() throws IOException {
+    String panel = read("app/src/dev/mbanucu/phonerouter/SettingsPanel.java");
+    String list = methodBody(panel, "private void renderList(SettingsView view)");
+
+    assertContains(panel, "new SettingsNavigation()");
+    assertContains(list, "view.listTiles()");
+    assertContains(list, "tile.setOnClickListener(");
+    assertContains(list, "scroll.scrollTo(0, 0)");
+    assertContains(list, "navigation.open(");
+    assertContains(list, "tile.page().label()");
+    assertNotContains(list, "AppTheme.button(");
+    assertNotContains(list, "AlertDialog");
+    assertNotContains(list, "new Switch(");
+    assertNotContains(list, "Spinner");
+    assertNotContains(list, "EditText");
+    assertNotContains(list, "actions.");
+    assertNotContains(list, "batteryStatusView");
+    assertNotContains(list, "ngrokTokenInput");
+  }
+
+  private static void subpagesProvideBackAndResetScroll() throws IOException {
+    String panel = read("app/src/dev/mbanucu/phonerouter/SettingsPanel.java");
+    String back = methodBody(panel, "private void addBackLink()");
+    String rebuild = methodBody(panel, "private void rebuildSubpage()");
+
+    assertContains(back, "\"\u2039 Settings\"");
+    assertContains(back, "navigation.back()");
+    assertContains(back, "scroll.scrollTo(0, 0)");
+    assertContains(back, "renderList(");
+    assertContains(rebuild, "addBackLink()");
+    assertContains(rebuild, "navigation.page()");
+    assertContains(rebuild, "buildReliabilityPage()");
+    assertContains(rebuild, "buildAdbPage()");
+    assertContains(rebuild, "buildNgrokPage()");
+    assertContains(rebuild, "buildDomainPage()");
+    assertContains(rebuild, "buildLifecyclePage()");
+    assertContains(rebuild, "buildDangerPage()");
+  }
+
   private static void reliabilityShowsBatteryBootRestartAndForegroundNotification()
       throws IOException {
     String activity = read("app/src/dev/mbanucu/phonerouter/MainActivity.java");
@@ -46,8 +87,7 @@ public final class SettingsScreenWiringTest {
     assertContains(panel, "\"Battery exemption\"");
     assertContains(panel, "batteryStatusView.setText(view.batterySummary())");
     assertContains(panel, "batteryPillView.setText(view.batteryPill())");
-    assertContains(
-        panel, "requestBatteryExemptionButton.setEnabled(view.batteryRequestVisible())");
+    assertContains(panel, "requestBatteryExemptionButton.setEnabled(view.batteryRequestVisible())");
     assertContains(panel, "requestBatteryExemptionButton.setVisibility(");
     assertContains(panel, "batteryStatusView.setTextColor(");
     assertContains(panel, "\"Restart on boot\"");
@@ -75,8 +115,8 @@ public final class SettingsScreenWiringTest {
     String receiver = read("app/src/dev/mbanucu/phonerouter/BootReceiver.java");
     String settings = read("app/src/dev/mbanucu/phonerouter/core/ServerSettings.java");
 
-    assertContains(store, "implements BootRestart.Store");
-    assertContains(store, "implements BootRestartPreference.Store");
+    assertContains(store, "BootRestart.Store");
+    assertContains(store, "BootRestartPreference.Store");
     assertContains(store, "ServerSettings.BOOT_RESTART_ENABLED_KEY");
     assertContains(store, "commit()");
     assertContains(store, "getBoolean(");
@@ -98,7 +138,8 @@ public final class SettingsScreenWiringTest {
     assertContains(panel, "SettingsViewModel.adbCommands()");
     assertContains(panel, "action_copy_commands");
     assertContains(panel, "actions.copyCommands(");
-    assertContains(viewModel, "adb shell content call --uri content://dev.mbanucu.phonerouter.control");
+    assertContains(
+        viewModel, "adb shell content call --uri content://dev.mbanucu.phonerouter.control");
     assertContains(strings, "settings_adb_section_title");
     assertContains(strings, "action_copy_commands");
     assertContains(strings, "message_commands_copied");
@@ -158,10 +199,9 @@ public final class SettingsScreenWiringTest {
 
     assertContains(panel, "settings_danger_title");
     assertContains(panel, "\"Directory token\"");
-    assertContains(
-        panel,
-        "\"Rotating invalidates every resolve client until they re-enroll. Leak-rotate also revokes"
-            + " all gadget tokens.\"");
+    assertContains(panel, "Rotating invalidates every resolve client until they re-enroll.");
+    assertContains(panel, "Leak-rotate also");
+    assertContains(panel, "revokes all gadget tokens.");
     assertContains(panel, "copyDirectoryTokenButton");
     assertContains(panel, "rotateDirectoryTokenButton");
     assertContains(panel, "rotateAllButton");
@@ -190,24 +230,32 @@ public final class SettingsScreenWiringTest {
     assertContains(strings, "confirm_kill_message");
   }
 
-  private static void adbSyncRefreshesSettingsControlsAndCopiesWithoutSecrets()
-      throws IOException {
+  private static void adbSyncRefreshesSettingsControlsAndCopiesWithoutSecrets() throws IOException {
     String activity = read("app/src/dev/mbanucu/phonerouter/MainActivity.java");
     String panel = read("app/src/dev/mbanucu/phonerouter/SettingsPanel.java");
     String refresh = methodBody(panel, "void refresh(AppStateSnapshot snapshot)");
-    String settings = read("app/src/dev/mbanucu/phonerouter/SettingsViewModel.java");
+    String reliability = methodBody(panel, "private void updateReliability(SettingsView view)");
+    String ngrok = methodBody(panel, "private void updateNgrok(SettingsView view)");
+    String danger = methodBody(panel, "private void updateDanger(SettingsView view)");
 
     assertContains(refresh, "viewModel.view(snapshot)");
-    assertContains(refresh, "startButton.setEnabled(view.canStart())");
-    assertContains(refresh, "stopButton.setEnabled(view.canStop())");
-    assertContains(refresh, "rotateAllButton.setEnabled(view.canRotateAllTunnels())");
-    assertContains(refresh, "copyDirectoryTokenButton.setEnabled(view.canCopyDirectoryToken())");
-    assertContains(refresh, "rotateDirectoryTokenButton.setEnabled(view.canRotateDirectoryToken())");
-    assertContains(refresh, "killSwitchButton.setEnabled(view.canKillSwitch())");
-    assertContains(refresh, "reenableButton.setEnabled(view.canReenable())");
-    assertContains(refresh, "reenableButton.setVisibility(");
+    assertContains(refresh, "navigation.page() == SettingsNavigation.Page.LIST");
+    assertContains(refresh, "renderList(view)");
+    assertContains(refresh, "updateSubpage(view)");
     assertContains(refresh, "actions.batteryStatus()");
     assertContains(refresh, "actions.ngrokTokenSaved()");
+    assertContains(refresh, "viewModel.setConfiguredDomain(");
+    assertContains(danger, "startButton.setEnabled(view.canStart())");
+    assertContains(danger, "stopButton.setEnabled(view.canStop())");
+    assertContains(danger, "rotateAllButton.setEnabled(view.canRotateAllTunnels())");
+    assertContains(danger, "copyDirectoryTokenButton.setEnabled(view.canCopyDirectoryToken())");
+    assertContains(danger, "rotateDirectoryTokenButton.setEnabled(view.canRotateDirectoryToken())");
+    assertContains(danger, "killSwitchButton.setEnabled(view.canKillSwitch())");
+    assertContains(danger, "reenableButton.setEnabled(view.canReenable())");
+    assertContains(danger, "reenableButton.setVisibility(");
+    assertContains(reliability, "batteryStatusView.setText(view.batterySummary())");
+    assertContains(reliability, "requestBatteryExemptionButton.setVisibility(");
+    assertContains(ngrok, "clearNgrokTokenButton.setEnabled(view.ngrokTokenSaved())");
     assertContains(activity, "private SettingsPanel settingsPanel;");
     assertContains(activity, "RouterService.observeChanges(");
     assertContains(panel, "new AlertDialog.Builder(getContext())");
