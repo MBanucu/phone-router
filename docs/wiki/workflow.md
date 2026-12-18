@@ -13,20 +13,31 @@
   `test(<scope>): … (#<issue#>)`, then implement. Load the clean-code-tdd
   skill before coding.
 - Core logic: JVM tests via `./test.sh` (plain `javac`/`java`, no JUnit, no
-  external dependencies). `./test.sh` also measures JaCoCo coverage into
-  `out/coverage/`, prints a summary with a mermaid bar chart and per-package
-  table, and fails when line coverage is below 85% or branch coverage is
-  below 70% (`scripts/coverage_gate.py`; thresholds ratchet up as coverage
-  improves). The gate fails closed on empty/header-only CSV, missing required
-  columns, negative counts or zero totals. CI publishes the summary and
-  uploads the `coverage-report` artifact. Main pushes append a row to
-  `history.csv` on the orphan `coverage-history` branch; append validates the
-  new report and existing history before an atomic replace, dedupes by commit,
-  and the summary shows a mermaid line trend of the last 30 points and PRs
-  show delta vs latest main (#192). Android/UI behavior: adb smoke verify
-  (install, launch, dumpsys, curl), quoted the same way. Docs/tooling tasks
-  with no testable behavior say so in the PR and get the `no-test-required`
-  label.
+  external dependencies). `test.sh` runs selected `*Test.java` mains in one JVM
+  through `TestRunner` after an isolation audit and incremental content-hash
+  compile cache under `out/test-cache/`; local default skips coverage, while
+  `--fast` is explicit, `--only <pattern>` and `--affected` select partial
+  classes/packages/globs or git-diff-mapped tests fail-closed (no match or
+  unmapped code exits non-zero), and `--parallel [N]` / `--jobs N` runs N
+  single-JVM shards. Partial modes refuse `--coverage`. Coverage is opt-in
+  locally with `./test.sh --coverage` and the CI default (`CI=true` or explicit
+  `./test.sh --coverage` in the workflow/verify script): pinned JaCoCo writes
+  into `out/coverage/`, prints a summary with a mermaid bar chart and
+  per-package table, and fails when line coverage is below 85% or branch
+  coverage is below 70% (`scripts/coverage_gate.py`; thresholds ratchet up as
+  coverage improves). Parallel coverage shards merge exec files through the
+  pinned JaCoCo CLI and fail closed on missing shard data. The gate fails
+  closed on empty/header-only CSV, missing required columns, negative counts
+  or zero totals; `ci_wiring_check.py` enforces `./test.sh --coverage` in CI
+  and `verify-coverage.sh`. CI publishes the summary and uploads the
+  `coverage-report` artifact. Main pushes append a row to `history.csv` on the
+  orphan `coverage-history` branch; append validates the new report and
+  existing history before an atomic replace, dedupes by commit, and the
+  summary shows a mermaid line trend of the last 30 points and PRs show delta
+  vs latest main (#192). Use the `fast-tests` skill for focused iteration; run
+  the full suite before a PR. Android/UI behavior: adb smoke verify (install,
+  launch, dumpsys, curl), quoted the same way. Docs/tooling tasks with no
+  testable behavior say so in the PR and get the `no-test-required` label.
 - main protected: PR-only, no direct pushes, no force-push, squash merge;
   strict required checks: conventional-commits, build, test, format,
   architecture, test-presence, wiki (branch up to date with main). Push the

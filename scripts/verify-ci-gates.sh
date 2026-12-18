@@ -759,7 +759,10 @@ JAVA
     expect_fail_contains "fast tests parallel invalid" "parallel" \
         env -u CI -u GITHUB_ACTIONS "$repo/test.sh" --fast --parallel 0
 
-    git -C "$repo" checkout -q -- test/dev/mbanucu/phonerouter/core/BetaTest.java
+    sed -i '/touched beta test/d' \
+        "$repo/test/dev/mbanucu/phonerouter/core/BetaTest.java"
+    expect_ok "fast tests restore cache baseline" \
+        env -u CI -u GITHUB_ACTIONS "$repo/test.sh" --fast --only BetaTest
     git init -q -b main "$repo"
     git -C "$repo" config user.email test@example.com
     git -C "$repo" config user.name Test

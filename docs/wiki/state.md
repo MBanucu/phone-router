@@ -54,6 +54,18 @@ Updated: 2026-12-18. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #303 fast iterative test.sh (decision 0139, this branch): single-JVM
+  `TestRunner` through reflection with single-JVM isolation audit
+  (`test_isolation_audit.py`), content-hash incremental compile cache under
+  `out/test-cache/` (`test_compile.py`), fail-closed `--only`/`--affected`
+  test selection (`test_selector.py`), `--fast` (no JaCoCo/report/gate) and
+  `--parallel [N]`/`--jobs N` single-JVM shards with merged JaCoCo execs;
+  local default skips coverage, `--coverage` opts in and CI default/workflow/
+  `verify-coverage.sh` keeps the line >= 85% / branch >= 70% gate enforced by
+  `ci_wiring_check.py`; `fast-tests` skill added and routed from `AGENTS.md`;
+  phone timings 691 s baseline -> 279 s fresh default (1 s focused `--only`,
+  122 s parallel coverage), tests in `scripts/verify-ci-gates.sh` plus
+  `ProcessRunnerTest` pid-file race fix.
 - #273 Providers + Audit screen (decision 0136, this branch):
   `ProvidersPanel` renders clickable provider tiles only (active/degraded/
   standby/not configured, lifetime/protocols/account summary, active endpoints

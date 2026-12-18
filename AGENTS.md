@@ -26,12 +26,13 @@ at a time; `main` is PR-only, Muse reviews and merges.
 - GitHub issues — epic → milestone → task split (old list archived in
   [docs/_archive/](docs/_archive/))
 - [docs/CLEAN_CODE.md](docs/CLEAN_CODE.md) — clean code review rules
-- `.agents/skills/` — `clean-code-tdd`, `production-wiring`, `llm-wiki`, `icm-architect`
+- `.agents/skills/` — `clean-code-tdd`, `fast-tests`, `production-wiring`, `llm-wiki`, `icm-architect`
 
 ## Where to go for task X
 | Task | Go to |
 |------|-------|
 | Implement an issue | `clean-code-tdd` + `llm-wiki` skills (+ `production-wiring` for DeepSeek V4.1), wiki `index.md`, `state.md`, `workflow.md` |
+| Fast partial test iteration | `fast-tests` skill (`.agents/skills/fast-tests/SKILL.md`), `./test.sh --fast --only/--affected` |
 | Open a PR, update wiki | `llm-wiki` skill, wiki `workflow.md`, `docs/wiki/log/` shelf |
 | Build, install, stack rules | wiki `architecture.md`; `./build.sh`, `./install.sh` |
 | Write or review code | `docs/CLEAN_CODE.md`; `./format.sh`; wiki `workflow.md` |

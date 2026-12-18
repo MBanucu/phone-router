@@ -71,7 +71,7 @@ jobs:
 
       - name: Run JVM tests
         if: ${{ needs.changes.outputs.code != 'false' }}
-        run: ./test.sh
+        run: ./test.sh --coverage
 
       - name: Fetch coverage history
         if: ${{ always() && needs.changes.outputs.code != 'false' }}

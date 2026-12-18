@@ -7,7 +7,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here"
 
 rm -rf out/coverage
-./test.sh
+./test.sh --coverage
 
 for artifact in \
     out/coverage/jacoco.exec \
