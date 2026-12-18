@@ -14,7 +14,8 @@ exercise phone-router; no product code.
   contracts), `wiki_log_index.py` (generate/check gitignored log index).
 - Quality gates: `architecture_check.py` (core Android-free),
   `test_presence.py` (same-package substantive test for app/src changes),
-  `ci_wiring_check.py` (pinned workflow actions, verifier wiring/exclusions).
+  `ci_wiring_check.py` (pinned workflow actions, verifier wiring/exclusions,
+  fail-closed docs-only path filter gating and required-check skip notices).
 - Coverage: `coverage_gate.py`, `coverage_summary.py`, `coverage_history.py`
   for `../test.sh`, CI history branch and summaries.
 - Verifiers: `verify-*.sh` + `verify-*.py`; deterministic ones run in CI

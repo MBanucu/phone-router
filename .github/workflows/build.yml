@@ -7,30 +7,74 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
-  test:
+  changes:
     runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.decision.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Detect docs-only pull request
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            code:
+              - '**'
+              - '!docs/**'
+
+      - name: Decide whether code checks run
+        id: decision
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CODE_CHANGED: ${{ steps.filter.outputs.code }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$CODE_CHANGED" = "false" ]; then
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "docs-only PR: skipping test/verify/build"
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "code changes or non-PR event: running test/verify/build"
+          fi
+
+  test:
+    needs: changes
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skip docs-only pull request
+        if: ${{ needs.changes.outputs.code == 'false' }}
+        run: |
+          echo "docs-only PR: test skipped; required check stays success"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: ${{ needs.changes.outputs.code != 'false' }}
+
       - name: Set up JDK 17
+        if: ${{ needs.changes.outputs.code != 'false' }}
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Cache JaCoCo jars
+        if: ${{ needs.changes.outputs.code != 'false' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/phone-router
           key: phone-router-jacoco-${{ runner.os }}-0.8.16-37ae2f374ad77e85c59c6e5b46565226c3ac3cb460ac19de0bcb844ac2f43e33-1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a
 
       - name: Run JVM tests
+        if: ${{ needs.changes.outputs.code != 'false' }}
         run: ./test.sh
 
       - name: Fetch coverage history
-        if: always()
+        if: ${{ always() && needs.changes.outputs.code != 'false' }}
         run: |
           mkdir -p out/coverage
           if git fetch --depth=1 origin coverage-history 2>/dev/null; then
@@ -38,7 +82,7 @@ jobs:
           fi
 
       - name: Publish coverage summary
-        if: always()
+        if: ${{ always() && needs.changes.outputs.code != 'false' }}
         run: |
           set -euo pipefail
           [ -f out/coverage/jacoco.csv ] || exit 0
@@ -55,7 +99,7 @@ jobs:
           cat out/coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload coverage report
-        if: always()
+        if: ${{ always() && needs.changes.outputs.code != 'false' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: coverage-report
@@ -63,6 +107,8 @@ jobs:
           if-no-files-found: warn
 
   verify-classes:
+    needs: changes
+    if: ${{ always() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -222,14 +268,23 @@ jobs:
           git -C "$dir" push origin coverage-history
 
   build:
+    needs: changes
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     env:
       ANDROID_API: "35"
       BUILD_TOOLS: "35.0.0"
     steps:
+      - name: Skip docs-only pull request
+        if: ${{ needs.changes.outputs.code == 'false' }}
+        run: |
+          echo "docs-only PR: build skipped; required check stays success"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: ${{ needs.changes.outputs.code != 'false' }}
 
       - name: Set up JDK 17
+        if: ${{ needs.changes.outputs.code != 'false' }}
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
@@ -240,6 +295,7 @@ jobs:
       # so install only the missing platform and build-tools through the SDK the
       # image provides.
       - name: Set up Android SDK
+        if: ${{ needs.changes.outputs.code != 'false' }}
         run: |
           set -euo pipefail
           sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}
@@ -253,12 +309,14 @@ jobs:
           "$manager" --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build and verify APK variants
+        if: ${{ needs.changes.outputs.code != 'false' }}
         run: |
           set -euo pipefail
           bin/apkbuild doctor
           ./scripts/verify-release-variant.sh
 
       - name: Upload APK
+        if: ${{ always() && needs.changes.outputs.code != 'false' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: phone-router-apk

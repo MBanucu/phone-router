@@ -51,6 +51,14 @@
   cached by pinned actions keyed by version+sha, enforced by
   `scripts/ci_wiring_check.py`, and `scripts/verify-ci-gates.sh` self-tests the
   gates with bad inputs (decision 0126).
+- Docs-only PRs (`docs/**` only) skip heavy CI work via a SHA-pinned
+  `dorny/paths-filter` `changes` job with `predicate-quantifier:
+  some-with-excludes` and a `'**'`/`'!docs/**'` code filter; required `test`
+  and `build` jobs stay `always()` and run skip-with-success notice steps
+  (never pending), non-required `verify-classes`/`verify` are job-skipped,
+  and filter failure or any non-`docs/` path runs full CI fail-closed
+  (decision 0128). `scripts/ci_wiring_check.py` enforces the wiring and
+  `scripts/verify-ci-gates.sh` self-tests bad fixtures.
 - Deterministic verifiers run in CI `verify` matrix shards (`local`,
   `coverage`, `coverage-trend`, `rotation`) after the `verify-classes` job
   compiles core Java once and uploads `verify-classes`

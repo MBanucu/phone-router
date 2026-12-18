@@ -54,6 +54,14 @@ Updated: 2026-12-18. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #282 docs-only path filter (decision 0128, this branch): `build.yml`
+  `changes` job uses SHA-pinned `dorny/paths-filter` with
+  `some-with-excludes` and `'**'`/`'!docs/**'` so `docs/**`-only PRs print
+  skip notices and skip `test`/`verify-classes`/`verify`/`build`; required
+  `test` and `build` jobs remain `always()` and report success, every
+  non-`docs/` path or filter failure runs full CI, quality jobs stay
+  unconditional; `scripts/ci_wiring_check.py` and `verify-ci-gates.sh` enforce
+  and self-test the wiring.
 - #280 parallel verify shards with shared compiled core classes (decision 0125,
   this branch): `verify-classes` compiles core once to `out/verify-classes`
   and uploads `verify-classes`; the `verify` matrix shards (`local`,
