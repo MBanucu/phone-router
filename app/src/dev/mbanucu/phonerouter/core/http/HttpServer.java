@@ -40,6 +40,7 @@ public final class HttpServer implements AutoCloseable {
   public static final int WEBSOCKET_IDLE_TIMEOUT_MS = 30_000;
 
   private static final long WORKER_KEEP_ALIVE_SECONDS = 30;
+  private static final long ACCEPT_CLOSE_JOIN_MILLIS = 1000L;
 
   private final ServerSocket serverSocket;
   private final Handler handler;
@@ -116,12 +117,24 @@ public final class HttpServer implements AutoCloseable {
   }
 
   private void acceptLoop() {
-    while (true) {
-      try {
-        dispatch(serverSocket.accept());
-      } catch (IOException e) {
-        return;
+    try {
+      while (true) {
+        try {
+          dispatch(serverSocket.accept());
+        } catch (IOException e) {
+          return;
+        }
       }
+    } finally {
+      closeSocketQuietly();
+    }
+  }
+
+  private void closeSocketQuietly() {
+    try {
+      serverSocket.close();
+    } catch (IOException ignored) {
+      // Already closed.
     }
   }
 
@@ -295,7 +308,20 @@ public final class HttpServer implements AutoCloseable {
     try {
       serverSocket.close();
     } finally {
+      awaitAcceptThread();
       connectionExecutor.shutdownNow();
+    }
+  }
+
+  /** Waits for the blocked accept thread to release the socket so close() is fail-closed. */
+  private void awaitAcceptThread() {
+    if (acceptThread == Thread.currentThread()) {
+      return;
+    }
+    try {
+      acceptThread.join(ACCEPT_CLOSE_JOIN_MILLIS);
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
     }
   }
 

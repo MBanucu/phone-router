@@ -26,7 +26,11 @@ cellular addresses are refused and logged once per transition. Interface
 enumeration failure closes every LAN listener (fail closed). A bind failure logs
 once per address, retries on a later tick, and never falls back to a wildcard bind.
 `LanDirectoryConfig` validates the port (1..65535), handler and log at the boundary.
-`close()` stops every LAN listener and is idempotent.
+`close()` stops every LAN listener and is idempotent. To make unbind fail closed,
+`HttpServer.close()` also joins its accept thread (bounded 1 s) after closing the
+server socket, so the blocked accept releases the socket before `tick()`/`close()`
+returns instead of leaving a short window where a new connection can still be
+accepted.
 
 Auth rules are unchanged because every listener, loopback included, uses the same
 handler instance: `TokenAuth` (`/_admin` bearer) -> `LoginPage` (`/_login`) ->

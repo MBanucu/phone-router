@@ -87,6 +87,8 @@ Authorized clients only; per-service shortcutMode auto/never/local-only.
   Enumeration failure closes every LAN listener; bind failures log once,
   retry next tick and never fall back to a wildcard bind. `LanDirectoryConfig`
   validates port/handler/log; `close()` stops listeners and is idempotent.
+  `HttpServer.close()` joins its accept thread (bounded 1 s) so the socket is
+  released before the close returns.
 - The base directory server stays on `127.0.0.1`; `ServerSettings.BindMode`
   `lan`/`hotspot` no longer map to `0.0.0.0` and report the loopback address
   for stored-preference compatibility. `RouterHandler.lanDirectory(...)`
