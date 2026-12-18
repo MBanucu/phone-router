@@ -99,7 +99,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   other endpoint surfaces stay outside directory `TokenAuth`: `/_agent` and
   `/_events` enforce per-gadget tokens themselves, and `/_resolve` follows the
   wiki contract (unauthenticated filtered lookup, directory or gadget bearer
-  authorizes local candidates). Decision 0075. Failed directory admin auth
+  authorizes local candidates). Decision 0076. Failed directory admin auth
   attempts are throttled by `core.rate.FailedAuthThrottle` (global plus
   per-identity buckets, 429 + `Retry-After`; successful tokens never consume or
   are blocked by failure budgets). `TokenAuth` takes a `TokenVerifier` port;

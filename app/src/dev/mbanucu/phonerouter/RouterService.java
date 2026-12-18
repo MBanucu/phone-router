@@ -26,6 +26,7 @@ import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.rate.FailedAuthThrottle;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
+import dev.mbanucu.phonerouter.core.shortcut.InterfaceEnumerator;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.tunnel.CloudflaredRunner;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
@@ -43,6 +44,7 @@ public final class RouterService extends Service {
   private static final Duration FAILOVER_MONITOR_INTERVAL = Duration.ofSeconds(1);
   private static final ServiceState STATE = new ServiceState();
 
+  private final InterfaceEnumerator interfaceEnumerator = new InterfaceEnumerator();
   private HttpServer httpServer;
   private RegistryDatabase registryDatabase;
   private RouterHandler routerHandler;
@@ -73,6 +75,7 @@ public final class RouterService extends Service {
 
     STATE.start();
     enterForeground(buildNotification());
+    logLocalInterfaces();
     try {
       startHttpServer();
     } catch (IOException e) {
@@ -91,6 +94,14 @@ public final class RouterService extends Service {
           ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
     } else {
       startForeground(ServiceState.NOTIFICATION_ID, notification);
+    }
+  }
+
+  private void logLocalInterfaces() {
+    try {
+      Log.i(TAG, interfaceEnumerator.describe());
+    } catch (IOException error) {
+      Log.w(TAG, "local interface enumeration failed", error);
     }
   }
 
