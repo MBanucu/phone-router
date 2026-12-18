@@ -8,7 +8,6 @@ import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.HexFormat;
-import java.util.function.LongSupplier;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -32,7 +31,8 @@ public final class WebhookHmacTest {
     try (HttpServer server = receiverServer(receiver)) {
       WebhookPoster poster = new WebhookPoster(() -> FIXED_TIMESTAMP);
 
-      WebhookResult result = poster.post("http://127.0.0.1:" + server.port() + "/hook", SECRET, EVENT_JSON);
+      WebhookResult result =
+          poster.post("http://127.0.0.1:" + server.port() + "/hook", SECRET, EVENT_JSON);
 
       assertTrue(result.accepted(), "2xx response must be accepted: " + result.status());
       assertEquals(200, result.status());
@@ -78,7 +78,8 @@ public final class WebhookHmacTest {
     try (HttpServer server = receiverServer(receiver)) {
       WebhookPoster poster = new WebhookPoster(() -> FIXED_TIMESTAMP);
 
-      WebhookResult result = poster.post("http://127.0.0.1:" + server.port() + "/hook", SECRET, EVENT_JSON);
+      WebhookResult result =
+          poster.post("http://127.0.0.1:" + server.port() + "/hook", SECRET, EVENT_JSON);
 
       assertTrue(!result.accepted(), "non-2xx response must not be accepted");
       assertEquals(503, result.status());
@@ -87,8 +88,7 @@ public final class WebhookHmacTest {
   }
 
   private static HttpServer receiverServer(Receiver receiver) throws IOException {
-    HttpServer server =
-        new HttpServer(InetAddress.getLoopbackAddress(), 0, receiver);
+    HttpServer server = new HttpServer(InetAddress.getLoopbackAddress(), 0, receiver);
     server.start();
     return server;
   }
@@ -150,8 +150,7 @@ public final class WebhookHmacTest {
     try {
       Mac mac = Mac.getInstance("HmacSHA256");
       mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-      return HexFormat.of()
-          .formatHex(mac.doFinal(message.getBytes(StandardCharsets.UTF_8)));
+      return HexFormat.of().formatHex(mac.doFinal(message.getBytes(StandardCharsets.UTF_8)));
     } catch (GeneralSecurityException e) {
       throw new AssertionError("HmacSHA256 must be available", e);
     }
