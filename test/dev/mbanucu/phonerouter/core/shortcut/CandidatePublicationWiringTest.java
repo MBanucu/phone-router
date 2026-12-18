@@ -55,7 +55,7 @@ import java.util.Set;
 
 /** JVM wiring test: RouterService's 1s tick publishes shortcut candidates into resolve output. */
 public final class CandidatePublicationWiringTest {
-  private static final long NOW = 1_700_000_000_000L;
+  private static final long NOW = 4_000_000_000_000L;
   private static final long ENDPOINT_EXPIRES_AT = NOW + 3_600_000L;
   private static final String TOKEN = "wiring-token";
   private static final Candidate TUNNEL =

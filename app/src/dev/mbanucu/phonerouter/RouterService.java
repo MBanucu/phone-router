@@ -150,6 +150,11 @@ public final class RouterService extends Service {
                   }
                 }
                 try {
+                  routerHandler.withdrawExpiredLeases();
+                } catch (RuntimeException error) {
+                  Log.w(TAG, "lease expiry tick failed", error);
+                }
+                try {
                   Thread.sleep(ROTATION_TICK_MILLIS);
                 } catch (InterruptedException interrupted) {
                   Thread.currentThread().interrupt();

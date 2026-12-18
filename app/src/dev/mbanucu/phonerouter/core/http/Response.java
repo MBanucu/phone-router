@@ -36,7 +36,11 @@ public final class Response {
     }
     this.status = status;
     Map<String, String> copy = new LinkedHashMap<>();
-    copy.putAll(Objects.requireNonNull(headers, "headers"));
+    for (Map.Entry<String, String> header : Objects.requireNonNull(headers, "headers").entrySet()) {
+      requireHeaderText(header.getKey(), "header name");
+      requireHeaderText(header.getValue(), "header value");
+      copy.put(header.getKey(), header.getValue());
+    }
     this.headers = Collections.unmodifiableMap(copy);
     this.body = Objects.requireNonNull(body, "body").clone();
     this.webSocketHandler = webSocketHandler;
@@ -91,6 +95,18 @@ public final class Response {
     headers.put("Content-Type", "text/plain; charset=utf-8");
     headers.put("Allow", allow);
     return new Response(405, headers, "Method Not Allowed".getBytes(StandardCharsets.UTF_8));
+  }
+
+  private static void requireHeaderText(String value, String fieldName) {
+    if (value == null || value.isEmpty()) {
+      throw new IllegalArgumentException(fieldName + " must not be empty");
+    }
+    for (int index = 0; index < value.length(); index++) {
+      char character = value.charAt(index);
+      if (character == '\r' || character == '\n' || character == 0) {
+        throw new IllegalArgumentException(fieldName + " must not contain CR/LF/NUL");
+      }
+    }
   }
 
   public static Response text(int status, String text) {

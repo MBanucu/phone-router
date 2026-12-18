@@ -30,9 +30,13 @@ public final class BrowserAuth implements HttpServer.Handler {
   }
 
   private boolean isOpen(Request request) {
-    Optional<AuthMode> authMode = routes.authForPath(servicePath(request.path()));
-    if (authMode.isEmpty()) {
+    String path = request.path();
+    if (path.startsWith("/_")) {
       return true;
+    }
+    Optional<AuthMode> authMode = routes.authForPath(servicePath(path));
+    if (authMode.isEmpty()) {
+      return false;
     }
     if (authMode.get() == AuthMode.PUBLIC) {
       return true;

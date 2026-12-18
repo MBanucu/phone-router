@@ -4,13 +4,23 @@ import dev.mbanucu.phonerouter.core.RouterHandler;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
 import dev.mbanucu.phonerouter.core.json.Json;
+import dev.mbanucu.phonerouter.core.registry.AuthMode;
 import dev.mbanucu.phonerouter.core.registry.Candidate;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.EndpointHealth;
+import dev.mbanucu.phonerouter.core.registry.HandoverMode;
+import dev.mbanucu.phonerouter.core.registry.Protocol;
+import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
+import dev.mbanucu.phonerouter.core.registry.ResolutionMode;
+import dev.mbanucu.phonerouter.core.registry.Route;
+import dev.mbanucu.phonerouter.core.registry.RouteStatus;
+import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
+import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
 import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
+import dev.mbanucu.phonerouter.core.registry.UpdateMode;
 import dev.mbanucu.phonerouter.core.sql.SqliteCliDatabase;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -37,6 +47,9 @@ public final class RedirectRoutesTest {
       redirectDeepPathAppendsPathToEndpoint(directory);
       redirectDeepPathPreservesQueryString(directory);
       redirectUnknownDeepPathReturnsNotFound(directory);
+      redirectWithoutRouteReturnsNotFound(directory);
+      redirectPausedRouteReturnsNotFound(directory);
+      redirectExpiredLeaseReturnsNotFound(directory);
     } finally {
       deleteRecursively(directory);
     }
@@ -121,8 +134,47 @@ public final class RedirectRoutesTest {
     assertEquals(404, response.status());
   }
 
+  private static void redirectWithoutRouteReturnsNotFound(Path directory) throws Exception {
+    SqliteCliDatabase database = database(directory.resolve("no-route.db"));
+    new SqliteEndpointDao(database).flip(endpoint());
+    RouterHandler handler = new RouterHandler(database);
+
+    Response response = send(handler, "GET", "/herdr");
+
+    assertEquals(404, response.status());
+    assertEquals("Not Found", bodyText(response));
+  }
+
+  private static void redirectPausedRouteReturnsNotFound(Path directory) throws Exception {
+    RouterHandler handler =
+        handlerWithRoute(directory.resolve("paused.db"), route(RouteStatus.PAUSED));
+
+    Response response = send(handler, "GET", "/herdr");
+
+    assertEquals(404, response.status());
+    assertEquals("Not Found", bodyText(response));
+  }
+
+  private static void redirectExpiredLeaseReturnsNotFound(Path directory) throws Exception {
+    SqliteCliDatabase database = database(directory.resolve("expired.db"));
+    new SqliteRouteDao(database).create(route(RouteStatus.ACTIVE));
+    long now = System.currentTimeMillis();
+    new SqliteEndpointDao(database).flip(endpoint(now - 120_000L, now - 60_000L, now + 3_600_000L));
+    RouterHandler handler = new RouterHandler(database);
+
+    Response response = send(handler, "GET", "/herdr");
+
+    assertEquals(404, response.status());
+    assertEquals("Not Found", bodyText(response));
+  }
+
   private static RouterHandler handlerWithEndpoint(Path databaseFile) {
+    return handlerWithRoute(databaseFile, route(RouteStatus.ACTIVE));
+  }
+
+  private static RouterHandler handlerWithRoute(Path databaseFile, Route route) {
     SqliteCliDatabase database = database(databaseFile);
+    new SqliteRouteDao(database).create(route);
     new SqliteEndpointDao(database).flip(endpoint());
     return new RouterHandler(database);
   }
@@ -150,6 +202,10 @@ public final class RedirectRoutesTest {
   }
 
   private static Endpoint endpoint() {
+    return endpoint(4_000_000_000_000L, 4_000_000_100_000L, 4_000_000_300_000L);
+  }
+
+  private static Endpoint endpoint(long issuedAt, long leaseExpiresAt, long expiresAt) {
     return new Endpoint(
         "herdr",
         "laptop-agent",
@@ -157,12 +213,30 @@ public final class RedirectRoutesTest {
         TunnelOwner.SUPERVISED,
         "https://one.example",
         1,
-        1_700_000_000_000L,
-        1_700_000_300_000L,
+        issuedAt,
+        expiresAt,
         EndpointHealth.HEALTHY,
-        1_700_000_100_000L,
+        leaseExpiresAt,
         Optional.empty(),
         List.<Candidate>of());
+  }
+
+  private static Route route(RouteStatus status) {
+    return new Route(
+        "herdr",
+        Provider.NIXOS,
+        Protocol.WEBSITE,
+        "/herdr",
+        "http://127.0.0.1:7681",
+        AuthMode.GATEWAY_LOGIN,
+        status,
+        TunnelProvider.CLOUDFLARE_QUICK,
+        ResolutionMode.REDIRECT,
+        TunnelOwner.SUPERVISED,
+        UpdateMode.PUSH_PULL,
+        HandoverMode.ACK_BARRIER,
+        ShortcutMode.AUTO,
+        "");
   }
 
   private static void deleteRecursively(Path directory) throws IOException {

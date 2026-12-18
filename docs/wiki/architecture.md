@@ -82,9 +82,13 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   column); `flip` replaces it and increments the service generation in one
   atomic transaction (new service starts at generation 1). A proposal with a
   generation older than the stored one is rejected with
-  `StaleGenerationException` (fencing) and leaves the row unchanged.
-  `SqliteEndpointDao` also lists all endpoints by service and restores an
-  endpoint with its stored generation for import. `SqliteRouteDao` also
+  `StaleGenerationException` (fencing) and leaves the row unchanged; a
+  proposal or adopt claim from a different gadget than the stored owner is
+  rejected with `OwnershipConflictException`. Addresses (endpoint, fallback,
+  candidates) must be `http(s)://host[:port]` or `host:port` TCP with no
+  whitespace/control/CR/LF. `SqliteEndpointDao` also lists all endpoints by
+  service and restores an endpoint with its stored generation for the
+  explicit administrative import path (bypassing ownership). `SqliteRouteDao` also
   looks up routes by unique `public_path` for admin conflict checks. Android adapters
   (`db.RegistryDatabase` version 3, `db.AndroidSqlDatabase`; additive
   `IF NOT EXISTS` upgrade) bind the port to Android SQLite. JVM tests drive
@@ -114,9 +118,11 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   token hash and withdraws every endpoint owned by that gadget in one
   transaction (`SqliteEndpointDao.withdrawByGadget` deletes its endpoint
   rows). Admin endpoint `POST /_admin/gadgets/<name>/revoke` returns the
-  revoked gadget JSON (tokenHash omitted); unknown gadget 404, other methods
-  405 (`Allow: POST`). Withdrawing deletes the row, so a re-registration starts
-  again at generation 1 (safe while the revoked token cannot authenticate).
+  revoked gadget JSON (tokenHash omitted, and `Gadget.toJson` never emits
+  tokenHash); unknown gadget 404, other methods 405 (`Allow: POST`).
+  Revocation audits `revoke`/`withdraw` and publishes `endpoint.retired`
+  events; withdrawing deletes the rows, so a re-registration starts again at
+  generation 1 (safe while the revoked token cannot authenticate).
 - Directory login (T1.4.4): `RouterService` wraps the directory handler as
   `TokenAuth(LoginPage(BrowserAuth(RouterHandler)))`. `core.auth.LoginPage`
   serves `GET /_login` (HTML token form with a safe `next` field) and
@@ -130,10 +136,13 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   buckets are exhausted. `core.auth.SessionStore` keeps random
   32-byte URL-safe sessions in memory with a 12 h default lifetime (reset on
   service restart). `core.auth.BrowserAuth` looks up the route auth mode by
-  the first path segment, so deep paths share the guard: `public` routes
-  pass, unknown paths reach the handler (404), and other routes without a
-  valid session cookie get the same plain `404 Not Found`; query strings do
-  not bypass the guard.
+  the first path segment, so deep paths share the guard: internal `/_...`
+  paths pass to their own guards, `public` routes pass without a session,
+  unknown paths and routes without a valid session cookie get the same plain
+  `404 Not Found` (fail-closed; no delegate call); query strings do not
+  bypass the guard. `Route.publicPath` must be a single `/<segment>` that does
+  not start with `_` and contains no whitespace/control/query characters.
+  Decision 0077.
 - Agent shortcut candidates (#78): `core.shortcut.AgentCandidatePublisher`
   publishes agent-registered LAN/overlay candidates (via `AgentCandidateSource`
   + `CandidatePublisher`) into the current endpoint's candidate list with
@@ -147,29 +156,39 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   authorized callers (valid `Authorization: Bearer` directory or per-gadget
   token via `TokenVerifier`) get all candidates, unauthorized callers get only
   non-local candidates (`tunnel`, `proxy-fallback`), local ones (`loopback`,
-  `lan`, `hotspot`, `usb`, `overlay`) are filtered out. Unknown service 404,
-  non-GET 405.
+  `lan`, `hotspot`, `usb`, `overlay`) are filtered out. Unknown service or an
+  endpoint whose lease or expiry is at or before now returns 404; expired
+  candidates are omitted. Non-GET 405.
 - Resolution overlap (T1.5.2): `core.resolution.OverlapResponse` builds the
   `{primary, fallback, retireAfter}` answer from two endpoint generations of
   one service: newer generation is primary, older is fallback, and the older
   endpoint's expiry is `retireAfter`.
 - Redirect route (T1.5.3): `core.resolution.RedirectRoutes` serves
   `GET /<service>` for one top-level segment that does not start with `/_`.
-  It returns `302 Found` with `Location` set to the current endpoint from
-  `SqliteEndpointDao`; a request query string is kept on the `Location`.
-  Unknown service 404, non-GET 405 with `Allow: GET`. Deep paths map
-  (`/herdr/docs/guide` → `<endpoint>/docs/guide`) with the query string kept
-  (T1.5.4, #33); the service is the first segment. Browser access is
-  guarded by directory login (T1.4.4) unless the route auth is `public`.
+  It fails closed with 404 unless a route exists with `publicPath=/<service>`,
+  status `active`, resolution `redirect`, and shortcut mode not `local-only`,
+  and the current endpoint is present, unexpired (lease and endpoint expiry
+  checked at read) and an http(s) URL. It returns `302 Found` with `Location`
+  set to the current endpoint from `SqliteEndpointDao`; a request query string
+  is kept on the `Location`. Unknown service 404, non-GET 405 with
+  `Allow: GET`. Deep paths map (`/herdr/docs/guide` →
+  `<endpoint>/docs/guide`) with the query string kept (T1.5.4, #33); the
+  service is the first segment. Browser access is guarded by directory login
+  (T1.4.4) unless the route auth is `public`.
 - Audit log (T1.5.5): `core.audit` holds `AuditAction`
-  (`resolve|redirect|register`), `AuditEntry`, and `SqliteAuditDao` over the
-  append-only `audit_log` table (`RegistryDatabase` v3).
-  `SqliteEndpointDao.flip` writes a `register` row in the same transaction
-  (actor = gadget, generation = stored generation); `restore` is not audited.
-  `ResolutionRoutes` and `RedirectRoutes` write a `resolve` or `redirect`
-  row with the request peer address as actor and the endpoint generation.
-  `GET /_admin/audit` returns rows as a JSON array in append order (405 for
-  other methods).
+  (`resolve|redirect|register|select-provider|withdraw|revoke|import`),
+  `AuditEntry`, and `SqliteAuditDao` over the `audit_log` table
+  (`RegistryDatabase` v3). `SqliteEndpointDao.flip` writes a `register` row
+  in the same transaction (actor = gadget, generation = stored generation).
+  Withdrawals by service/gadget/expiry write `withdraw` rows and
+  `endpoint.retired` events; revocation writes `revoke`; registry import
+  writes `import` rows and `endpoint.changed` events (published after
+  commit). `ResolutionRoutes` and `RedirectRoutes` write `resolve`/`redirect`
+  rows with the request peer address as actor and the endpoint generation.
+  The log retains at most 1000 rows (oldest pruned on append). `GET
+  /_admin/audit` returns rows as a JSON array in append order with validated
+  `limit` (default 100, max 1000) and `offset` query pagination; malformed
+  page parameters return 400, non-GET 405. Decision 0077.
 - Agent WebSocket upgrade (T2.1.1): `core.http.WebSocketHandshake` validates
   RFC 6455 upgrade requests and computes `Sec-WebSocket-Accept`; a valid
   request gets `101 Switching Protocols` whose `Response` carries a
@@ -212,8 +231,10 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   one fenced SQL update via `core.registry.LeaseUpdate`). `core.agent.LeaseExpiry`
   withdraws endpoints whose lease expired at or before now
   (`SqliteEndpointDao.withdrawExpired`), so `/_resolve/<service>` returns 404
-  after expiry even if the tunnel is still up. Transport-free core; WSS
-  message wiring follows.
+  after expiry even if the tunnel is still up. Reads fail closed immediately
+  when the lease/endpoint is expired, and `RouterService`'s existing 1 s tick
+  runs `RouterHandler.withdrawExpiredLeases()` so rows are withdrawn on time.
+  Transport-free core; WSS message wiring follows.
 - Agent reconnect reconciliation (T2.1.5): `core.agent.ReconnectReconciler`
   reconciles a re-registration (`RegisterEndpointMessage` plus the existing
   `AdmittedAgent` lease) on reconnect. `ReconcileOutcome` is `EndpointKept`
@@ -446,7 +467,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   sync every 5 s for running managed services and phone-local route upstreams,
   withdraw via `TunnelSupervisor` stop listeners); sources come from
   `ShortcutCandidateSources.system(InterfaceEnumerator)` (interface + USB over
-  the #76 enumeration). Decision 0077; `scripts/verify-candidates.sh` toggles a
+  the #76 enumeration). Decision 0078; `scripts/verify-candidates.sh` toggles a
   fake hotspot and shows resolve before/after plus the events;
   `CandidatePublicationWiringTest` proves the tick wiring.
 - Health probes (#194): `core.health.HealthProbe` SPI (kinds http, tcp,

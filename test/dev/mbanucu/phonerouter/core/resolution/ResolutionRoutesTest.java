@@ -29,21 +29,21 @@ public final class ResolutionRoutesTest {
   private static final String AUTHORIZED_JSON =
       "{\"service\":\"herdr\",\"provider\":\"cloudflare-quick\","
           + "\"endpoint\":\"https://one.example\",\"generation\":1,"
-          + "\"issuedAt\":1700000000000,\"expiresAt\":1700000300000,\"health\":\"healthy\","
+          + "\"issuedAt\":4000000000000,\"expiresAt\":4000000300000,\"health\":\"healthy\","
           + "\"fallback\":\"https://fallback.example\","
           + "\"candidates\":["
           + "{\"kind\":\"loopback\",\"address\":\"127.0.0.1:7681\",\"ttl\":60,"
-          + "\"expiresAt\":1700000300000},"
+          + "\"expiresAt\":4000000300000},"
           + "{\"kind\":\"tunnel\",\"address\":\"https://tunnel.example\",\"ttl\":60,"
-          + "\"expiresAt\":1700000300000}]}";
+          + "\"expiresAt\":4000000300000}]}";
   private static final String UNAUTHORIZED_JSON =
       "{\"service\":\"herdr\",\"provider\":\"cloudflare-quick\","
           + "\"endpoint\":\"https://one.example\",\"generation\":1,"
-          + "\"issuedAt\":1700000000000,\"expiresAt\":1700000300000,\"health\":\"healthy\","
+          + "\"issuedAt\":4000000000000,\"expiresAt\":4000000300000,\"health\":\"healthy\","
           + "\"fallback\":\"https://fallback.example\","
           + "\"candidates\":["
           + "{\"kind\":\"tunnel\",\"address\":\"https://tunnel.example\",\"ttl\":60,"
-          + "\"expiresAt\":1700000300000}]}";
+          + "\"expiresAt\":4000000300000}]}";
 
   public static void main(String[] args) throws Exception {
     Path directory = Files.createTempDirectory("phone-router-resolution-test");
@@ -55,6 +55,8 @@ public final class ResolutionRoutesTest {
       resolveWithoutServiceReturnsNotFound(directory);
       resolveRejectsUnsupportedMethod(directory);
       resolveIgnoresQueryString(directory);
+      expiredLeaseResolveReturnsNotFound(directory);
+      expiredCandidateIsOmitted(directory);
     } finally {
       deleteRecursively(directory);
     }
@@ -143,6 +145,49 @@ public final class ResolutionRoutesTest {
     assertEquals(AUTHORIZED_JSON, bodyText(response));
   }
 
+  private static void expiredLeaseResolveReturnsNotFound(Path directory) throws Exception {
+    Fixture fixture = fixture(directory.resolve("expired-lease.db"));
+    long now = System.currentTimeMillis();
+    fixture.endpoints.flip(endpoint(now - 120_000L, now - 60_000L, now + 3_600_000L));
+
+    Response response =
+        send(fixture.handler, "GET", "/_resolve/herdr", Map.of("Authorization", "Bearer " + TOKEN));
+
+    assertEquals(404, response.status());
+    assertEquals("Not Found", bodyText(response));
+  }
+
+  private static void expiredCandidateIsOmitted(Path directory) throws Exception {
+    Fixture fixture = fixture(directory.resolve("expired-candidate.db"));
+    long now = System.currentTimeMillis();
+    Endpoint base = endpoint(now - 1_000L, now + 600_000L, now + 3_600_000L);
+    Endpoint withExpiredCandidate =
+        new Endpoint(
+            base.service(),
+            base.gadget(),
+            base.provider(),
+            base.tunnelOwner(),
+            base.endpoint(),
+            base.generation(),
+            base.issuedAt(),
+            base.expiresAt(),
+            base.health(),
+            base.leaseExpiresAt(),
+            base.fallback(),
+            List.of(
+                new Candidate(CandidateKind.TUNNEL, "https://fresh.example", 60, now + 60_000L),
+                new Candidate(CandidateKind.LOOPBACK, "127.0.0.1:7681", 60, now - 1_000L)));
+    fixture.endpoints.flip(withExpiredCandidate);
+
+    Response response =
+        send(fixture.handler, "GET", "/_resolve/herdr", Map.of("Authorization", "Bearer " + TOKEN));
+
+    assertEquals(200, response.status());
+    String body = bodyText(response);
+    assertEquals(true, body.contains("https://fresh.example"));
+    assertEquals(false, body.contains("127.0.0.1:7681"));
+  }
+
   private static final class Fixture {
     final RouterHandler handler;
     final SqliteEndpointDao endpoints;
@@ -173,6 +218,10 @@ public final class ResolutionRoutesTest {
   }
 
   private static Endpoint endpoint() {
+    return endpoint(4_000_000_000_000L, 4_000_000_100_000L, 4_000_000_300_000L);
+  }
+
+  private static Endpoint endpoint(long issuedAt, long leaseExpiresAt, long expiresAt) {
     return new Endpoint(
         "herdr",
         "laptop-agent",
@@ -180,14 +229,14 @@ public final class ResolutionRoutesTest {
         TunnelOwner.SUPERVISED,
         "https://one.example",
         1,
-        1_700_000_000_000L,
-        1_700_000_300_000L,
+        issuedAt,
+        expiresAt,
         EndpointHealth.HEALTHY,
-        1_700_000_100_000L,
+        leaseExpiresAt,
         Optional.of("https://fallback.example"),
         List.of(
-            new Candidate(CandidateKind.LOOPBACK, "127.0.0.1:7681", 60, 1_700_000_300_000L),
-            new Candidate(CandidateKind.TUNNEL, "https://tunnel.example", 60, 1_700_000_300_000L)));
+            new Candidate(CandidateKind.LOOPBACK, "127.0.0.1:7681", 60, expiresAt),
+            new Candidate(CandidateKind.TUNNEL, "https://tunnel.example", 60, expiresAt)));
   }
 
   private static void deleteRecursively(Path directory) throws IOException {

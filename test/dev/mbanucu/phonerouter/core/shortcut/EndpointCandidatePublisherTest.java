@@ -29,7 +29,7 @@ import java.util.Set;
 
 /** JVM tests for publishing TTL shortcut candidates into endpoint records and events. */
 public final class EndpointCandidatePublisherTest {
-  private static final long NOW = 1_700_000_000_000L;
+  private static final long NOW = 4_000_000_000_000L;
   private static final long ENDPOINT_EXPIRES_AT = NOW + 3_600_000L;
   private static final String TOKEN = "verify-candidates-token";
   private static final Candidate TUNNEL =

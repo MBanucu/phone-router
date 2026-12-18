@@ -67,12 +67,17 @@ Updated: 2026-12-18. Update at every milestone boundary.
   #76 local interface enumeration (hotspot/Wi-Fi/USB) + service log line merged
   (#223, decision 0075); #77 endpoint candidate publication with TTL,
   withdrawal, `candidates.changed` events and RouterService tick wiring in
-  review (decision 0077).
+  review (decision 0078).
 - Auth wiring fix (#216): directory token provisioned on first start (hash at
   rest, plaintext logged once), `/_admin`-only directory TokenAuth with
   per-gadget auth on `/_agent`/`/_events` and filtered public `/_resolve`,
   unknown gadget close 1008, gadget+deadline-bound command ACKs, and global
   plus per-identity failed-auth throttling (decision 0076).
+- Resolution safety (#219): fail-closed redirects and auth, read-time expiry
+  with 1 s withdrawal tick, address/publicPath validation, HTTP header CR/LF
+  rejection, endpoint ownership fencing, withdraw/revoke/import audit+events,
+  bounded paginated audit log, and tokenHash-free Gadget JSON; decision 0077,
+  in review.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 

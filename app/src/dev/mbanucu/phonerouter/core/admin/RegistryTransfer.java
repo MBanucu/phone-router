@@ -1,5 +1,11 @@
 package dev.mbanucu.phonerouter.core.admin;
 
+import dev.mbanucu.phonerouter.core.audit.AuditAction;
+import dev.mbanucu.phonerouter.core.audit.AuditEntry;
+import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
+import dev.mbanucu.phonerouter.core.events.EndpointEvent;
+import dev.mbanucu.phonerouter.core.events.EndpointEventPublisher;
+import dev.mbanucu.phonerouter.core.events.SqliteEventLog;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
@@ -22,11 +28,21 @@ public final class RegistryTransfer implements HttpServer.Handler {
   private final SqlDatabase database;
   private final SqliteRouteDao routes;
   private final SqliteEndpointDao endpoints;
+  private final SqliteAuditDao auditLog;
+  private final SqliteEventLog eventLog;
+  private final EndpointEventPublisher eventPublisher;
 
   public RegistryTransfer(SqlDatabase database) {
+    this(database, event -> {});
+  }
+
+  public RegistryTransfer(SqlDatabase database, EndpointEventPublisher eventPublisher) {
     this.database = Objects.requireNonNull(database, "database");
     this.routes = new SqliteRouteDao(database);
-    this.endpoints = new SqliteEndpointDao(database);
+    this.endpoints = new SqliteEndpointDao(database, eventPublisher);
+    this.auditLog = new SqliteAuditDao(database);
+    this.eventLog = new SqliteEventLog(database);
+    this.eventPublisher = Objects.requireNonNull(eventPublisher, "eventPublisher");
   }
 
   @Override
@@ -103,15 +119,31 @@ public final class RegistryTransfer implements HttpServer.Handler {
   }
 
   private void saveAll(List<Route> incomingRoutes, List<Endpoint> incomingEndpoints) {
-    database.transaction(() -> {
-      for (Route route : incomingRoutes) {
-        saveRoute(route);
-      }
-      for (Endpoint endpoint : incomingEndpoints) {
-        endpoints.restore(endpoint);
-      }
-      return null;
-    });
+    List<EndpointEvent> events =
+        database.transaction(() -> saveAllInTransaction(incomingRoutes, incomingEndpoints));
+    events.forEach(eventPublisher::publish);
+  }
+
+  private List<EndpointEvent> saveAllInTransaction(
+      List<Route> incomingRoutes, List<Endpoint> incomingEndpoints) {
+    List<EndpointEvent> events = new ArrayList<>();
+    long now = System.currentTimeMillis();
+    for (Route route : incomingRoutes) {
+      saveRoute(route);
+      recordImport(route.name(), 0L, now);
+    }
+    for (Endpoint endpoint : incomingEndpoints) {
+      endpoints.restore(endpoint);
+      recordImport(endpoint.service(), endpoint.generation(), now);
+      events.add(eventLog.recordEndpointChanged(endpoint, now));
+    }
+    return List.copyOf(events);
+  }
+
+  private void recordImport(String service, long generation, long occurredAt) {
+    auditLog.record(
+        new AuditEntry(
+            occurredAt, AuditAction.IMPORT, service, "admin", generation, "registry import"));
   }
 
   private void saveRoute(Route route) {

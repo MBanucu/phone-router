@@ -162,6 +162,9 @@ public final class HttpServer implements AutoCloseable {
               || "Connection".equalsIgnoreCase(header.getKey()))) {
         continue;
       }
+      if (containsHeaderBreak(header.getKey()) || containsHeaderBreak(header.getValue())) {
+        throw new IOException("response header contains CR/LF");
+      }
       head.append(header.getKey()).append(": ").append(header.getValue()).append("\r\n");
     }
     if (bodyless) {
@@ -175,6 +178,10 @@ public final class HttpServer implements AutoCloseable {
       out.write(body);
     }
     out.flush();
+  }
+
+  private static boolean containsHeaderBreak(String value) {
+    return value != null && (value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0);
   }
 
   private static String reasonPhrase(int status) {

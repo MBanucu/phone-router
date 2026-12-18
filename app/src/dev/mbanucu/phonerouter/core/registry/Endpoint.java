@@ -28,7 +28,7 @@ public record Endpoint(
     RegistryValidation.requireText(gadget, "gadget");
     RegistryValidation.requirePresent(provider, "provider");
     RegistryValidation.requirePresent(tunnelOwner, "tunnelOwner");
-    RegistryValidation.requireText(endpoint, "endpoint");
+    RegistryValidation.requireAddress(endpoint, "endpoint");
     if (generation < 1) {
       throw new IllegalArgumentException("generation must be at least 1: " + generation);
     }
@@ -39,7 +39,7 @@ public record Endpoint(
     RegistryValidation.requirePresent(health, "health");
     RegistryValidation.requireNonNegative(leaseExpiresAt, "leaseExpiresAt");
     RegistryValidation.requirePresent(fallback, "fallback");
-    fallback.ifPresent(value -> RegistryValidation.requireText(value, "fallback"));
+    fallback.ifPresent(value -> RegistryValidation.requireAddress(value, "fallback"));
     RegistryValidation.requirePresent(candidates, "candidates");
     for (Candidate candidate : candidates) {
       RegistryValidation.requirePresent(candidate, "candidate");

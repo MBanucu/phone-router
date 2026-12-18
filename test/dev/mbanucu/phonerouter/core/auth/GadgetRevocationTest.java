@@ -1,6 +1,7 @@
 package dev.mbanucu.phonerouter.core.auth;
 
 import dev.mbanucu.phonerouter.core.RouterHandler;
+import dev.mbanucu.phonerouter.core.events.EventHub;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
@@ -37,6 +38,7 @@ public final class GadgetRevocationTest {
       revokeMissingGadgetReturnsNotFound(directory.resolve("missing.db"));
       revokeRejectsUnsupportedMethod(directory.resolve("method.db"));
       revokeRollsBackTokenHashWhenWithdrawFails(directory.resolve("rollback.db"));
+      revokePublishesRetiredEventAndAudit(directory.resolve("events.db"));
     } finally {
       deleteRecursively(directory);
     }
@@ -137,6 +139,41 @@ public final class GadgetRevocationTest {
     assertEquals(
         Optional.of(endpoint("herdr", "laptop-agent", "https://one.example")),
         registry.endpoints.findByService("herdr"));
+  }
+
+  private static void revokePublishesRetiredEventAndAudit(Path databaseFile) throws Exception {
+    SqliteCliDatabase database = new SqliteCliDatabase(databaseFile);
+    for (String statement : RegistrySchema.CREATE_STATEMENTS) {
+      database.execute(statement, Collections.emptyList());
+    }
+    EventHub hub = new EventHub();
+    List<String> events = new java.util.ArrayList<>();
+    hub.subscribe(java.util.Set.of("herdr"), events::add);
+    RouterHandler handler =
+        new RouterHandler(
+            database,
+            new dev.mbanucu.phonerouter.core.rate.TokenBucketRateLimiter(
+                1000, 1000.0, System::nanoTime),
+            token -> false,
+            hub);
+    SqliteGadgetDao gadgets = new SqliteGadgetDao(database);
+    SqliteEndpointDao endpoints = new SqliteEndpointDao(database);
+    gadgets.create(
+        new Gadget(
+            "laptop-agent", Provider.NIXOS, Optional.of(GadgetToken.generate().tokenHash())));
+    endpoints.flip(endpoint("herdr", "laptop-agent", "https://one.example"));
+
+    Response response = send(handler, "POST", "/_admin/gadgets/laptop-agent/revoke", "");
+
+    assertEquals(200, response.status());
+    assertEquals(1, events.size());
+    Map<?, ?> event = (Map<?, ?>) dev.mbanucu.phonerouter.core.json.Json.parse(events.get(0));
+    assertEquals("endpoint.retired", event.get("type"));
+    assertEquals("herdr", event.get("service"));
+    Response audit = send(handler, "GET", "/_admin/audit", "");
+    String auditBody = bodyText(audit);
+    assertEquals(true, auditBody.contains("\"action\":\"revoke\""));
+    assertEquals(true, auditBody.contains("\"action\":\"withdraw\""));
   }
 
   private static void rejectEndpointDeletes(SqlDatabase database, String gadget) {

@@ -7,6 +7,7 @@ import dev.mbanucu.phonerouter.core.admin.AdminServices;
 import dev.mbanucu.phonerouter.core.admin.RegistryTransfer;
 import dev.mbanucu.phonerouter.core.agent.AgentCommandChannel;
 import dev.mbanucu.phonerouter.core.agent.AgentEndpoint;
+import dev.mbanucu.phonerouter.core.agent.LeaseExpiry;
 import dev.mbanucu.phonerouter.core.agent.TokenGadgetLookup;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
@@ -70,6 +71,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private final TunnelRotationLoop rotationLoop;
   private final SqliteEndpointDao endpoints;
   private final SqliteRouteDao routeDao;
+  private final LeaseExpiry leaseExpiry;
 
   public RouterHandler(SqlDatabase database) {
     this(
@@ -171,12 +173,13 @@ public final class RouterHandler implements HttpServer.Handler {
     this.endpoints = endpoints;
     this.routeDao = routeDao;
     this.adminRoutes = new AdminRoutes(routeDao);
-    this.adminGadgets = new AdminGadgets(required);
-    this.registryTransfer = new RegistryTransfer(required);
+    this.adminGadgets = new AdminGadgets(required, requiredHub);
+    this.registryTransfer = new RegistryTransfer(required, requiredHub);
     this.rateLimiter = Objects.requireNonNull(rateLimiter, "rateLimiter");
     this.resolutionRoutes = new ResolutionRoutes(endpoints, requiredVerifier, auditLog);
-    this.redirectRoutes = new RedirectRoutes(endpoints, auditLog);
+    this.redirectRoutes = new RedirectRoutes(endpoints, routeDao, auditLog);
     this.adminAudit = new AdminAudit(auditLog);
+    this.leaseExpiry = new LeaseExpiry(endpoints);
     this.agentEndpoint =
         new AgentEndpoint(new AgentCommandChannel(endpoints), new TokenGadgetLookup(required));
     SqliteEventLog eventLog = new SqliteEventLog(required);
@@ -218,6 +221,11 @@ public final class RouterHandler implements HttpServer.Handler {
   /** Rotation loop that renews phone-managed tunnels before their provider lifetime ends. */
   public TunnelRotationLoop rotation() {
     return rotationLoop;
+  }
+
+  /** Withdraws endpoints whose tunnel lease has expired; called from the 1 s service tick. */
+  public int withdrawExpiredLeases() {
+    return leaseExpiry.withdrawExpired();
   }
 
   /** Candidate publication loop wired with real sources, endpoint/route DAOs and the supervisor. */
