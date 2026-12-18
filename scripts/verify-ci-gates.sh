@@ -726,6 +726,62 @@ check_ci_wiring() {
         python3 scripts/ci_wiring_check.py "$repo"
     cp .github/workflows/quality.yml "$repo/.github/workflows/quality.yml"
 
+    sed '/dorny\/paths-filter@/d' \
+        "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring missing docs path filter action" "dorny/paths-filter" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    sed "s|- '!docs/\*\*'|- '!doc/**'|" \
+        "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring docs path filter wrong exclusion" "code filter must match" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    sed '/predicate-quantifier:/d' \
+        "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring docs path filter quantifier" "predicate-quantifier" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    sed '0,/^    needs: changes$/s///' \
+        "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring test job skips path filter dependency" "test job must depend on changes" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    sed '0,/^    if: \${{ always() }}$/s///' \
+        "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring required job may hang when changes fails" "must keep running" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    sed 's|if: \${{ needs.changes.outputs.code != '\''false'\'' }}|if: false|' \
+        "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring heavy steps run unconditionally" "run heavy steps when code != 'false'" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    sed '/if: \${{ always() && needs.changes.outputs.code != '\''false'\'' }}/d' \
+        "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring verify-classes ignores docs filter" "verify-classes job must gate with always()" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    sed '/^  verify-classes:/,/^  verify:/s/^    needs: changes$//' \
+        "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring verify-classes missing path filter dependency" "verify-classes job must depend on changes" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
     printf 'final class UnwiredVerify {}\n' > "$repo/test/dev/mbanucu/phonerouter/core/UnwiredVerify.java"
     expect_fail_contains "ci wiring unclassified Verify class" "UnwiredVerify" \
         python3 scripts/ci_wiring_check.py "$repo"
