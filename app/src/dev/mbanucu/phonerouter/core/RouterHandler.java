@@ -6,8 +6,14 @@ import dev.mbanucu.phonerouter.core.http.Response;
 
 /** Routes directory requests; unknown paths return 404 until routes land. */
 public final class RouterHandler implements HttpServer.Handler {
+  private static final String HEALTH_PATH = "/_health";
+  private static final String HEALTH_JSON = "{\"ok\":true,\"version\":\"" + AppInfo.VERSION + "\"}";
+
   @Override
   public Response handle(Request request) {
+    if ("GET".equals(request.method()) && HEALTH_PATH.equals(request.target())) {
+      return Response.text(200, "application/json; charset=utf-8", HEALTH_JSON);
+    }
     return Response.text(404, "Not Found");
   }
 }

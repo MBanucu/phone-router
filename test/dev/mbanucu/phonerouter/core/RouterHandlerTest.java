@@ -8,8 +8,21 @@ import java.util.Collections;
 /** JVM test for the directory request handler. */
 public final class RouterHandlerTest {
   public static void main(String[] args) throws Exception {
+    healthEndpointReturnsJson();
     unknownPathReturnsNotFound();
     System.out.println("PASS RouterHandlerTest");
+  }
+
+  private static void healthEndpointReturnsJson() throws Exception {
+    RouterHandler handler = new RouterHandler();
+    Request request = new Request("GET", "/_health", Collections.emptyMap(), new byte[0]);
+
+    Response response = handler.handle(request);
+
+    assertEquals(200, response.status());
+    assertEquals("application/json; charset=utf-8", response.headers().get("Content-Type"));
+    assertEquals(
+        "{\"ok\":true,\"version\":\"1.0\"}", new String(response.body(), StandardCharsets.UTF_8));
   }
 
   private static void unknownPathReturnsNotFound() throws Exception {
