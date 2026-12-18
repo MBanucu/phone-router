@@ -18,8 +18,8 @@ Updated: 2026-12-18. Update at every milestone boundary.
 ## In flight
 - M1.4 Auth (#23): #24 token hashing, #25 middleware, #26 revoke,
   #28 rate limit merged; #27 directory login in progress (paused WIP).
-- M1.5 Resolution (#29): #31 overlap merged; #30 /_resolve and
-  #34 audit log PRs in merge sequence; #32 redirect, #33 deep-path next.
+- M1.5 Resolution (#29): #31 overlap, #30 /_resolve and #34 audit log
+  merged; #32 redirect in review; #33 deep-path next.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 

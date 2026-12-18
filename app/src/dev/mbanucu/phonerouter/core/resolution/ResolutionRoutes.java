@@ -12,7 +12,6 @@ import dev.mbanucu.phonerouter.core.json.Json;
 import dev.mbanucu.phonerouter.core.registry.Candidate;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
-import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,7 +46,7 @@ public final class ResolutionRoutes implements HttpServer.Handler {
       return Response.text(404, NOT_FOUND);
     }
     if (!"GET".equals(request.method())) {
-      return methodNotAllowed();
+      return Response.methodNotAllowed("GET");
     }
     Optional<Endpoint> found = endpoints.findByService(service);
     if (found.isEmpty()) {
@@ -103,13 +102,6 @@ public final class ResolutionRoutes implements HttpServer.Handler {
       return candidates;
     }
     return candidates.stream().filter(candidate -> !candidate.kind().isLocal()).toList();
-  }
-
-  private static Response methodNotAllowed() {
-    Map<String, String> headers = new LinkedHashMap<>();
-    headers.put("Content-Type", "text/plain; charset=utf-8");
-    headers.put("Allow", "GET");
-    return new Response(405, headers, "Method Not Allowed".getBytes(StandardCharsets.UTF_8));
   }
 
   private static Response json(int status, String body) {

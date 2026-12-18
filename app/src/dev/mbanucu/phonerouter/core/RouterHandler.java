@@ -12,6 +12,7 @@ import dev.mbanucu.phonerouter.core.http.Response;
 import dev.mbanucu.phonerouter.core.rate.TokenBucketRateLimiter;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
+import dev.mbanucu.phonerouter.core.resolution.RedirectRoutes;
 import dev.mbanucu.phonerouter.core.resolution.ResolutionRoutes;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import java.nio.charset.StandardCharsets;
@@ -32,6 +33,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private final RegistryTransfer registryTransfer;
   private final TokenBucketRateLimiter rateLimiter;
   private final ResolutionRoutes resolutionRoutes;
+  private final RedirectRoutes redirectRoutes;
   private final AdminAudit adminAudit;
 
   public RouterHandler(SqlDatabase database) {
@@ -51,12 +53,13 @@ public final class RouterHandler implements HttpServer.Handler {
     SqlDatabase required = Objects.requireNonNull(database, "database");
     TokenVerifier requiredVerifier = Objects.requireNonNull(verifier, "verifier");
     SqliteAuditDao auditLog = new SqliteAuditDao(required);
+    SqliteEndpointDao endpoints = new SqliteEndpointDao(required);
     this.adminRoutes = new AdminRoutes(new SqliteRouteDao(required));
     this.adminGadgets = new AdminGadgets(required);
     this.registryTransfer = new RegistryTransfer(required);
     this.rateLimiter = Objects.requireNonNull(rateLimiter, "rateLimiter");
-    this.resolutionRoutes =
-        new ResolutionRoutes(new SqliteEndpointDao(required), requiredVerifier, auditLog);
+    this.resolutionRoutes = new ResolutionRoutes(endpoints, requiredVerifier, auditLog);
+    this.redirectRoutes = new RedirectRoutes(endpoints, auditLog);
     this.adminAudit = new AdminAudit(auditLog);
   }
 
@@ -83,6 +86,9 @@ public final class RouterHandler implements HttpServer.Handler {
     }
     if (ResolutionRoutes.handles(request.path())) {
       return resolutionRoutes.handle(request);
+    }
+    if (RedirectRoutes.handles(request.path())) {
+      return redirectRoutes.handle(request);
     }
     return adminRoutes.handle(request);
   }

@@ -35,6 +35,13 @@ public final class Response {
     return body.clone();
   }
 
+  public static Response methodNotAllowed(String allow) {
+    Map<String, String> headers = new LinkedHashMap<>();
+    headers.put("Content-Type", "text/plain; charset=utf-8");
+    headers.put("Allow", allow);
+    return new Response(405, headers, "Method Not Allowed".getBytes(StandardCharsets.UTF_8));
+  }
+
   public static Response text(int status, String text) {
     return text(status, "text/plain; charset=utf-8", text);
   }
