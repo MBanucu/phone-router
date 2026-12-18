@@ -22,6 +22,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** JVM tests for wiring the handover state machine to registry flips, retirement, and events. */
@@ -39,6 +41,7 @@ public final class HandoverCoordinatorTest {
     overlapTimerRetiresAtDeadline();
     pullOnlySubscriberDoesNotBlock();
     unknownOrMismatchedAckIsIgnored();
+    ackAndSweepRaceRetiresExactlyOnce();
     System.out.println("PASS HandoverCoordinatorTest");
   }
 
@@ -288,6 +291,78 @@ public final class HandoverCoordinatorTest {
               subscription.id(),
               new EndpointAck(started.handoverId(), "herdr", 0),
               STARTED_AT + 2_000L));
+    }
+  }
+
+  private static void ackAndSweepRaceRetiresExactlyOnce() throws Exception {
+    try (Fixture fixture = new Fixture()) {
+      List<String> events = new CopyOnWriteArrayList<>();
+      EventHub.Subscription subscription = fixture.hub.subscribe(Set.of("herdr"), events::add);
+      AtomicInteger retirements = new AtomicInteger();
+      fixture.coordinator.addRetirementListener(retirement -> retirements.incrementAndGet());
+      int rounds = 10;
+      long sweepAt = STARTED_AT + DRAIN_GRACE;
+      AtomicInteger unexpected = new AtomicInteger();
+      for (int round = 0; round < rounds; round++) {
+        HandoverRequest request =
+            new HandoverRequest(
+                "herdr",
+                endpoint("herdr", "https://herdr-race-" + round + ".example"),
+                HandoverReason.ROTATION,
+                HandoverMode.ACK_BARRIER,
+                sweepAt,
+                DRAIN_GRACE);
+        HandoverStarted started = fixture.coordinator.start(request, STARTED_AT);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(2);
+        Thread ackThread =
+            new Thread(() -> {
+              try {
+                start.await();
+                fixture.coordinator.acknowledge(
+                    subscription.id(), new EndpointAck(started.handoverId(), "herdr", 1), sweepAt);
+              } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                unexpected.incrementAndGet();
+              } catch (RuntimeException error) {
+                unexpected.incrementAndGet();
+              } finally {
+                done.countDown();
+              }
+            });
+        Thread sweepThread =
+            new Thread(() -> {
+              try {
+                start.await();
+                fixture.coordinator.sweep(sweepAt);
+              } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                unexpected.incrementAndGet();
+              } catch (RuntimeException error) {
+                unexpected.incrementAndGet();
+              } finally {
+                done.countDown();
+              }
+            });
+        ackThread.start();
+        sweepThread.start();
+        start.countDown();
+        assertTrue(done.await(5, TimeUnit.SECONDS), "handover race threads did not finish");
+        ackThread.join();
+        sweepThread.join();
+      }
+
+      assertEquals(0, unexpected.get());
+      assertEquals(rounds, retirements.get());
+      long retiredEvents =
+          events.stream()
+              .filter(
+                  json -> "endpoint.retired".equals(JsonObject.parse(json).requireString("type")))
+              .count();
+      assertEquals((long) rounds, retiredEvents);
+      assertTrue(
+          fixture.endpoints.findByService("herdr").orElseThrow().fallback().isEmpty(),
+          "retirement must clear the old endpoint fallback exactly once");
     }
   }
 
