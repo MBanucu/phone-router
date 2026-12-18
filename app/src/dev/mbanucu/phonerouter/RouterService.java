@@ -16,7 +16,6 @@ import android.util.Log;
 import dev.mbanucu.phonerouter.core.RouterHandler;
 import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.ServiceState;
-import dev.mbanucu.phonerouter.core.agent.TokenGadgetLookup;
 import dev.mbanucu.phonerouter.core.auth.BrowserAuth;
 import dev.mbanucu.phonerouter.core.auth.DirectoryTokenProvisioner;
 import dev.mbanucu.phonerouter.core.auth.GadgetToken;
@@ -244,10 +243,8 @@ public final class RouterService extends Service {
     SessionStore sessions = new SessionStore();
     SqlDatabase database = registryDatabase().database();
     SqliteRouteDao routes = new SqliteRouteDao(database);
-    TokenGadgetLookup gadgets = new TokenGadgetLookup(database);
-    TokenVerifier resolutionVerifier =
-        candidate -> isConfiguredToken(candidate) || gadgets.gadgetFor(candidate).isPresent();
-    RouterHandler routing = new RouterHandler(database, resolutionVerifier, tunnelProviders());
+    RouterHandler routing =
+        new RouterHandler(database, directoryVerifier, tunnelProviders(), sessions);
     routerHandler = routing;
     routing.tunnels().startMonitoring(FAILOVER_MONITOR_INTERVAL);
     candidatePublication =

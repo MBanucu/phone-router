@@ -131,9 +131,11 @@
   enforce per-gadget bearer tokens themselves (`/_agent` closes 1008 for an
   unknown gadget, `/_events` refuses unauthorized services 1008 with 401
   before upgrade when no bearer is present). `/_resolve` is reachable without
-  directory auth: unauthenticated callers get local candidates filtered, and
-  a directory or per-gadget bearer authorizes the full lookup. The directory
-  token is provisioned on first start (32 bytes SecureRandom; only its SHA-256
+  directory auth: unauthenticated callers and other-gadget tokens get local
+  candidates, private fallbacks and private endpoint addresses filtered (a
+  private endpoint returns 404 fail-closed), while the directory bearer, the
+  gadget that owns the endpoint or a valid browser session gets the full view
+  (#85, decision 0083). The directory token is provisioned on first start (32 bytes SecureRandom; only its SHA-256
   hash is stored and the plaintext surfaces once). Unauthenticated callers
   learn nothing, including existence, except public routes. Browser redirects
   need a session cookie issued by `GET /_login` (token form; 12 h in-memory
@@ -169,10 +171,14 @@
   deep paths map (`/site/docs` → `<endpoint>/docs`), query string kept,
   `redirect` audited, unknown/paused/unrouted/expired service 404. Programs
   get JSON from `GET /_resolve/<service>` (endpoint minus internals).
-  Unauthorized callers never see local candidates (loopback/LAN/hotspot/USB/
-  overlay), only tunnel/proxy-fallback candidates; expired candidates are
-  omitted and unknown/expired services return 404. Response headers reject
-  CR/LF to prevent response splitting.
+  Unauthorized callers and other gadgets never see local candidates
+  (loopback/LAN/hotspot/USB/overlay) or private/local candidate, fallback or
+  endpoint addresses, only public tunnel/proxy-fallback paths; a private
+  endpoint returns 404 fail-closed. Directory, owning-gadget and valid-session
+  callers keep the full view. Browser redirects to a private endpoint likewise
+  return 404 unless authorized. Expired candidates are omitted and
+  unknown/expired services return 404. Response headers reject CR/LF to prevent
+  response splitting.
   During overlap the lookup returns `{primary, fallback, retireAfter}`: the
   higher endpoint generation is primary, the older one is fallback, and
   `retireAfter` is the older endpoint's expiry in epoch ms.

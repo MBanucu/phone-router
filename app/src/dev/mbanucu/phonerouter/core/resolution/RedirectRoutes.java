@@ -3,9 +3,11 @@ package dev.mbanucu.phonerouter.core.resolution;
 import dev.mbanucu.phonerouter.core.audit.AuditAction;
 import dev.mbanucu.phonerouter.core.audit.AuditEntry;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
+import dev.mbanucu.phonerouter.core.auth.EndpointAuthorizer;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
+import dev.mbanucu.phonerouter.core.registry.AddressPrivacy;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.ResolutionMode;
 import dev.mbanucu.phonerouter.core.registry.Route;
@@ -26,11 +28,12 @@ public final class RedirectRoutes implements HttpServer.Handler {
   private final SqliteEndpointDao endpoints;
   private final SqliteRouteDao routes;
   private final SqliteAuditDao auditLog;
+  private final EndpointAuthorizer authorizer;
   private final LongSupplier clock;
 
   public RedirectRoutes(
       SqliteEndpointDao endpoints, SqliteRouteDao routes, SqliteAuditDao auditLog) {
-    this(endpoints, routes, auditLog, System::currentTimeMillis);
+    this(endpoints, routes, auditLog, (request, endpoint) -> false, System::currentTimeMillis);
   }
 
   public RedirectRoutes(
@@ -38,9 +41,27 @@ public final class RedirectRoutes implements HttpServer.Handler {
       SqliteRouteDao routes,
       SqliteAuditDao auditLog,
       LongSupplier clock) {
+    this(endpoints, routes, auditLog, (request, endpoint) -> false, clock);
+  }
+
+  public RedirectRoutes(
+      SqliteEndpointDao endpoints,
+      SqliteRouteDao routes,
+      SqliteAuditDao auditLog,
+      EndpointAuthorizer authorizer) {
+    this(endpoints, routes, auditLog, authorizer, System::currentTimeMillis);
+  }
+
+  public RedirectRoutes(
+      SqliteEndpointDao endpoints,
+      SqliteRouteDao routes,
+      SqliteAuditDao auditLog,
+      EndpointAuthorizer authorizer,
+      LongSupplier clock) {
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
     this.routes = Objects.requireNonNull(routes, "routes");
     this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
+    this.authorizer = Objects.requireNonNull(authorizer, "authorizer");
     this.clock = Objects.requireNonNull(clock, "clock");
   }
 
@@ -78,6 +99,10 @@ public final class RedirectRoutes implements HttpServer.Handler {
       return Response.text(404, NOT_FOUND);
     }
     Endpoint endpoint = found.get();
+    if (AddressPrivacy.isLocalAddress(endpoint.endpoint())
+        && !authorizer.maySeeLocal(request, endpoint)) {
+      return Response.text(404, NOT_FOUND);
+    }
     String pathTail = path.substring(1 + service.get().length());
     String location = location(endpoint.endpoint(), pathTail, request.target());
     if (!isSafeHttpLocation(location)) {

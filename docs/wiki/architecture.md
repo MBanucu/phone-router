@@ -581,6 +581,23 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `HealthProbeEvaluator` evaluate first-success or all-must-pass per
   service; built-in probes use a 2 s default timeout. Decision 0068;
   details in [health](health.md).
+- Private address visibility (#85, decision 0083): `core.registry.AddressPrivacy`
+  classifies loopback/RFC1918/CGNAT/link-local/ULA/multicast/unspecified,
+  IPv4-mapped private, localhost/`.local`/single-label hosts and malformed
+  numeric literals fail-closed; candidate filtering checks both `CandidateKind`
+  and address host. `core.auth.TokenEndpointAuthorizer` grants the full local
+  view only to the directory bearer, the endpoint's owning gadget bearer, or a
+  valid browser session cookie; `RouterHandler` shares the production
+  `SessionStore` with `RouterService` so sessions authorize private redirects.
+  `ResolutionRoutes`/`RedirectRoutes` redact candidates and fallback addresses
+  and return 404 for unauthorized private endpoints; `/_events` and
+  `/_events/sse` keep the full view only for the ACL-authorized owning gadget
+  (anonymous/directory/other gadgets refused before data); webhook payloads use
+  `EndpointEvent.publicJson()` and skip private-endpoint events; admin APIs
+  stay directory-bearer only with full export. Login/error/gadget JSON bodies
+  carry no private addresses or token hashes. mDNS TXT (`ServiceAdvertisement`)
+  carries only `role`/`service` attributes (no addresses, tokens or upstreams),
+  and mDNS hostnames flow as LAN candidates through the same filter.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).

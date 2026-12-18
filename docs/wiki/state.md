@@ -31,6 +31,12 @@ Updated: 2026-12-18. Update at every milestone boundary.
 - Coverage trend (#192): main pushes append coverage rows to `history.csv`
   on the orphan `coverage-history` branch; the step summary shows a mermaid
   line trend of the last 30 points and PRs show delta vs latest main.
+- Private address visibility (#85): central `AddressPrivacy` host+kind
+  classification, `TokenEndpointAuthorizer` (directory bearer, owning gadget
+  bearer or valid session gets full view; anon/other gadget filtered fail-closed),
+  filtered `/_resolve` fallback/candidates and 404 private endpoints, private
+  redirect gating with shared session store, owner-only events/SSE full view,
+  public-only webhook payloads skipping private endpoints; decision 0083.
 
 ## In flight
 - M2.1 Agent WSS (#36): #37 WSS upgrade/echo, #38 manifest admission/lease,

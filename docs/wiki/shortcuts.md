@@ -3,6 +3,13 @@
 Ranked candidate list, client probes: loopback -> hotspot/LAN -> USB
 tethering -> overlay -> ephemeral tunnel -> proxy fallback.
 Authorized clients only; per-service shortcutMode auto/never/local-only.
+Privacy (#85, decision 0083): `/_resolve`, redirects, events/SSE and webhook
+payloads classify local/private hosts fail-closed (`AddressPrivacy`); anonymous
+and other-gadget callers get public-only candidates/fallbacks and 404 for a
+private endpoint, while the directory, owning gadget and valid browser session
+keep the full local view. Candidates are filtered by both kind and address host
+so a mislabeled private literal cannot leak; mDNS hostnames such as `.local`
+are treated as local.
 
 - Example: laptop on phone hotspot resolves herdr and gets the phone's
   local hotspot IP instead of the public tunnel URL.

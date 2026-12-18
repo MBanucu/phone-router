@@ -4,11 +4,13 @@ import dev.mbanucu.phonerouter.core.audit.AuditAction;
 import dev.mbanucu.phonerouter.core.audit.AuditEntry;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.BearerToken;
+import dev.mbanucu.phonerouter.core.auth.EndpointAuthorizer;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
 import dev.mbanucu.phonerouter.core.json.Json;
+import dev.mbanucu.phonerouter.core.registry.AddressPrivacy;
 import dev.mbanucu.phonerouter.core.registry.Candidate;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
@@ -26,7 +28,7 @@ public final class ResolutionRoutes implements HttpServer.Handler {
   private static final String NOT_FOUND = "Not Found";
 
   private final SqliteEndpointDao endpoints;
-  private final TokenVerifier verifier;
+  private final EndpointAuthorizer authorizer;
   private final SqliteAuditDao auditLog;
   private final LongSupplier clock;
 
@@ -40,10 +42,28 @@ public final class ResolutionRoutes implements HttpServer.Handler {
       TokenVerifier verifier,
       SqliteAuditDao auditLog,
       LongSupplier clock) {
+    this(
+        endpoints, bearerAuthorizer(Objects.requireNonNull(verifier, "verifier")), auditLog, clock);
+  }
+
+  public ResolutionRoutes(
+      SqliteEndpointDao endpoints, EndpointAuthorizer authorizer, SqliteAuditDao auditLog) {
+    this(endpoints, authorizer, auditLog, System::currentTimeMillis);
+  }
+
+  public ResolutionRoutes(
+      SqliteEndpointDao endpoints,
+      EndpointAuthorizer authorizer,
+      SqliteAuditDao auditLog,
+      LongSupplier clock) {
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
-    this.verifier = Objects.requireNonNull(verifier, "verifier");
+    this.authorizer = Objects.requireNonNull(authorizer, "authorizer");
     this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
     this.clock = Objects.requireNonNull(clock, "clock");
+  }
+
+  private static EndpointAuthorizer bearerAuthorizer(TokenVerifier verifier) {
+    return (request, endpoint) -> BearerToken.from(request).map(verifier::verify).orElse(false);
   }
 
   public static boolean handles(String path) {
@@ -65,8 +85,12 @@ public final class ResolutionRoutes implements HttpServer.Handler {
       return Response.text(404, NOT_FOUND);
     }
     Endpoint endpoint = found.get();
+    boolean fullView = authorizer.maySeeLocal(request, endpoint);
+    if (!fullView && AddressPrivacy.isLocalAddress(endpoint.endpoint())) {
+      return Response.text(404, NOT_FOUND);
+    }
     recordResolve(request, endpoint);
-    return json(200, lookupJson(endpoint, isAuthorized(request), now));
+    return json(200, lookupJson(endpoint, fullView, now));
   }
 
   private void recordResolve(Request request, Endpoint endpoint) {
@@ -87,11 +111,7 @@ public final class ResolutionRoutes implements HttpServer.Handler {
     return service.contains("/") ? "" : service;
   }
 
-  private boolean isAuthorized(Request request) {
-    return BearerToken.from(request).map(verifier::verify).orElse(false);
-  }
-
-  private static String lookupJson(Endpoint endpoint, boolean authorized, long now) {
+  private static String lookupJson(Endpoint endpoint, boolean fullView, long now) {
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("service", endpoint.service());
     fields.put("provider", endpoint.provider().wireValue());
@@ -100,21 +120,22 @@ public final class ResolutionRoutes implements HttpServer.Handler {
     fields.put("issuedAt", endpoint.issuedAt());
     fields.put("expiresAt", endpoint.expiresAt());
     fields.put("health", endpoint.health().wireValue());
-    endpoint.fallback().ifPresent(value -> fields.put("fallback", value));
+    Optional<String> fallback =
+        fullView ? endpoint.fallback() : AddressPrivacy.withoutLocalFallback(endpoint.fallback());
+    fallback.ifPresent(value -> fields.put("fallback", value));
     fields.put(
         "candidates",
-        visibleCandidates(endpoint.candidates(), authorized, now).stream()
+        visibleCandidates(endpoint.candidates(), fullView, now).stream()
             .map(Candidate::toFields)
             .toList());
     return Json.stringify(fields);
   }
 
   private static List<Candidate> visibleCandidates(
-      List<Candidate> candidates, boolean authorized, long now) {
-    return candidates.stream()
-        .filter(candidate -> candidate.expiresAt() > now)
-        .filter(candidate -> authorized || !candidate.kind().isLocal())
-        .toList();
+      List<Candidate> candidates, boolean fullView, long now) {
+    List<Candidate> fresh =
+        candidates.stream().filter(candidate -> candidate.expiresAt() > now).toList();
+    return fullView ? fresh : AddressPrivacy.withoutLocalCandidates(fresh);
   }
 
   private static Response json(int status, String body) {
