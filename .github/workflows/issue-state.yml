@@ -1,0 +1,77 @@
+name: issue-state
+on:
+  push:
+    branches: ["task/**"]
+  pull_request:
+    types: [opened, reopened, ready_for_review, closed]
+  issues:
+    types: [closed]
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+jobs:
+  issue-state:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update issue labels from branch / PR / closure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          REF: ${{ github.ref_name }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_MERGED: ${{ github.event.pull_request.merged }}
+          CLOSED_ISSUE: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          set_status() {
+            issue=$1; status=$2
+            for label in status:in-progress status:in-review; do
+              if [ "$label" != "$status" ]; then
+                gh issue edit "$issue" -R "$REPO" --remove-label "$label" >/dev/null 2>&1 || true
+              fi
+            done
+            if [ -n "$status" ]; then
+              gh issue edit "$issue" -R "$REPO" --add-label "$status" >/dev/null
+            fi
+            echo "issue #$issue -> ${status:-no status label}"
+          }
+          issues_from_pr_body() {
+            printf '%s' "$PR_BODY" | grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]]+#[0-9]+' \
+              | grep -oE '[0-9]+' | sort -u || true
+          }
+          case "$EVENT" in
+            push)
+              issue=$(printf '%s' "$REF" | sed -nE 's|^task/([0-9]+)-.*|\1|p')
+              [ -n "$issue" ] && set_status "$issue" "status:in-progress"
+              ;;
+            pull_request)
+              for issue in $(issues_from_pr_body); do
+                if [ "$ACTION" = "closed" ]; then
+                  # Merged PRs close the issue via Closes #n; just clean labels.
+                  set_status "$issue" ""
+                else
+                  set_status "$issue" "status:in-review"
+                fi
+              done
+              ;;
+            issues)
+              set_status "$CLOSED_ISSUE" ""
+              # Close parent (milestone/epic) when all its sub-issues are closed.
+              parent=$(gh api "repos/$REPO/issues/$CLOSED_ISSUE/parent" --jq '.number' 2>/dev/null || true)
+              while [ -n "$parent" ] && [ "$parent" != "null" ]; do
+                open=$(gh api "repos/$REPO/issues/$parent/sub_issues" \
+                  --jq '[.[] | select(.state=="open")] | length')
+                if [ "$open" != "0" ]; then
+                  echo "parent #$parent still has $open open sub-issue(s)"
+                  break
+                fi
+                echo "closing parent #$parent: all sub-issues closed"
+                gh issue close "$parent" -R "$REPO" --reason completed \
+                  --comment "All sub-issues closed; auto-closed by issue-state workflow."
+                parent=$(gh api "repos/$REPO/issues/$parent/parent" --jq '.number' 2>/dev/null || true)
+              done
+              ;;
+          esac

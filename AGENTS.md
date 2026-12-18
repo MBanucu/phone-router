@@ -7,7 +7,11 @@ split), docs/CLEAN_CODE.md (clean code rules).
 ## Workflow
 - Load the `clean-code-tdd` skill (.agents/skills/clean-code-tdd) before
   implementing any issue; it is the step-by-step procedure.
-- One GitHub issue at a time, in order. Mark it `status:in-progress`.
+- One GitHub issue at a time, in order. Issue state is automated
+  (.github/workflows/issue-state.yml): pushing `task/<n>-<slug>` labels the
+  issue `status:in-progress`, opening its PR labels `status:in-review`,
+  merging closes it, and a milestone/epic auto-closes when all its
+  sub-issues are closed. Do not hand-edit status labels.
 - `main` is protected: **PRs only**, no direct pushes, no force-push.
   Branch `task/<issue#>-<slug>`, push branch, open PR, stop; Muse reviews
   and merges. Required checks: conventional-commits, build, test (strict:
