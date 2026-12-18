@@ -216,7 +216,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   whose generation is above the client's cursor, in `seq` order; a service
   with no cursor entry replays nothing. Replayed frames carry type/service/
   generation/endpoint/provider/issuedAt/expiresAt/health/fallback?/
-  candidates/seq and omit internals. `RegistryDatabase` is version 4.
+  candidates/seq and omit internals. `RegistryDatabase` is version 5.
 - Events push (T2.2.3): `core.events.EventHub` fans out committed
   `EndpointEvent`s per service to subscriptions created by `EventsEndpoint`
   after the snapshot; it implements `EndpointEventPublisher` and drops a
@@ -231,6 +231,12 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `scripts/verify-events-push.sh` subscribes with
   `scripts/verify-events-push.py`, triggers a local flip, and the script
   receives `endpoint.changed` (generation 2) after the snapshot.
+- Events snapshot fallback (T2.2.5): prune raises a per-service
+  `event_log_floor` to the highest pruned generation; a `since` cursor
+  below that floor returns no events for the service and marks its
+  snapshot entry `resync: true`, while in-window and other services
+  replay normally. `RegistryDatabase` is version 5. `EventReplayLogTest`
+  and `EventsReplayTest` cover the fallback.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).

@@ -27,12 +27,13 @@ Updated: 2026-12-18. Update at every milestone boundary.
   reconciliation merged (M2.1 done).
 - M2.2 Events (#42): #43 `/_events` subscribe with per-service ACL merged;
   #44 snapshot on subscribe merged; #46 replay log + `since` resume merged;
-  #45 endpoint.changed push in review.
+  #45 endpoint.changed push merged; #47 snapshot fallback beyond the replay
+  window in review.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 
 ## Next
-- M2.2 next: #47 snapshot fallback, #48 SSE variant.
+- M2.2 next: #48 SSE variant.
 
 ## Blockers / open
 - Embedded ngrok termination is a spike (Epic 3); external ngrok agent in

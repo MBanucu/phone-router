@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 
 /** Snapshot of current endpoints sent first to a subscribed events client. */
@@ -27,10 +28,22 @@ public record EventSnapshot(List<ServiceSnapshot> services) {
    * current endpoint is reported with generation 0 so clients can drop stale cached endpoints.
    */
   public static EventSnapshot current(SqliteEndpointDao endpoints, Collection<String> services) {
+    return current(endpoints, services, Set.of());
+  }
+
+  /**
+   * Builds the snapshot and marks services whose replay cursor fell out of the replay window with
+   * `resync: true`, so the client uses this snapshot instead of missed events.
+   */
+  public static EventSnapshot current(
+      SqliteEndpointDao endpoints, Collection<String> services, Set<String> resyncServices) {
     Objects.requireNonNull(endpoints, "endpoints");
+    Objects.requireNonNull(resyncServices, "resyncServices");
     List<ServiceSnapshot> entries = new ArrayList<>();
     for (String service : requestedServices(services)) {
-      entries.add(new ServiceSnapshot(service, endpoints.findByService(service)));
+      entries.add(
+          new ServiceSnapshot(
+              service, endpoints.findByService(service), resyncServices.contains(service)));
     }
     return new EventSnapshot(entries);
   }

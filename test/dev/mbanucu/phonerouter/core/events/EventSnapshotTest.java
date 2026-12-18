@@ -16,6 +16,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /** JVM tests for the events snapshot sent first on subscribe. */
 public final class EventSnapshotTest {
@@ -44,6 +45,7 @@ public final class EventSnapshotTest {
       snapshotSortsAndDeduplicatesServices(directory.resolve("ordered.db"));
       snapshotReflectsLatestFlip(directory.resolve("latest.db"));
       snapshotOmitsInternalEndpointFields(directory.resolve("internals.db"));
+      snapshotMarksResyncServicesForFallback(directory.resolve("resync.db"));
       snapshotRejectsEmptySubscriptions(directory.resolve("empty.db"));
       snapshotRejectsBlankService(directory.resolve("blank.db"));
     } finally {
@@ -123,6 +125,16 @@ public final class EventSnapshotTest {
     assertTrue(!json.contains("tunnelOwner"), "snapshot exposed tunnelOwner");
     assertTrue(!json.contains("leaseExpiresAt"), "snapshot exposed leaseExpiresAt");
     assertTrue(!json.contains("laptop-agent"), "snapshot exposed gadget name");
+  }
+
+  private static void snapshotMarksResyncServicesForFallback(Path databaseFile) {
+    SqliteEndpointDao endpoints = openDao(databaseFile);
+    endpoints.flip(herdrEndpoint("https://herdr.example"));
+
+    EventSnapshot snapshot = EventSnapshot.current(endpoints, List.of("herdr"), Set.of("herdr"));
+
+    assertTrue(snapshot.toJson().contains("\"resync\":true"), "resync flag missing");
+    assertTrue(snapshot.services().get(0).resync(), "service entry must carry resync");
   }
 
   private static void snapshotRejectsEmptySubscriptions(Path databaseFile) {
