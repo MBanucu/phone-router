@@ -58,7 +58,14 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   (CI architecture gate enforces: no `android.*` imports or fully-qualified
   references in core/).
 - Gadget agent/helpers (Epic 5): Go single binary; `coder/websocket` the one
-  allowed dependency.
+  allowed dependency. Skeleton (#88): `agent/` Go module (`go 1.23`) with a
+  strict fail-closed JSON config (`directoryUrl`, `gadgetId`, optional
+  `tokenFile`, non-empty unique `services` with `localPort` and concrete
+  provider), token only from `PHONE_ROUTER_AGENT_TOKEN` or `tokenFile` (never
+  argv/log), and `--print-config` printing `"token": "[REDACTED]"`; CI `agent`
+  job runs gofmt/vet/test and linux amd64+arm64 cross-compiles with
+  `CGO_ENABLED=0`. No network or
+  tunnel loop yet (#89/#90); decision 0083.
 - Phone: Blackview XPLORE 2, Android 15, arm64, Termux; JDK 21, Go, adb, gh.
 
 ## Components

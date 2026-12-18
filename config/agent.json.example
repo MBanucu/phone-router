@@ -1,0 +1,17 @@
+{
+  "directoryUrl": "https://replace-with-your-dev-domain.ngrok-free.app",
+  "gadgetId": "nixos-laptop",
+  "tokenFile": "agent.token",
+  "services": [
+    {
+      "name": "herdr",
+      "localPort": 7681,
+      "provider": "cloudflare-quick"
+    },
+    {
+      "name": "ssh",
+      "localPort": 22,
+      "provider": "pinggy"
+    }
+  ]
+}
