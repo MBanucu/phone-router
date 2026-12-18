@@ -24,7 +24,9 @@
   withdraws its endpoints in one transaction (`POST
   /_admin/gadgets/<name>/revoke`).
 - Resolution: browsers get 302 to ephemeral origin; programs get JSON
-  from /_resolve/<service>. During overlap the lookup returns
-  `{primary, fallback, retireAfter}`: the higher endpoint generation is
-  primary, the older one is fallback, and `retireAfter` is the older
-  endpoint's expiry in epoch ms.
+  from `GET /_resolve/<service>` (endpoint minus internals). Unauthorized
+  callers never see local candidates (loopback/LAN/hotspot/USB/overlay),
+  only tunnel/proxy-fallback candidates; unknown services return 404.
+  During overlap the lookup returns `{primary, fallback, retireAfter}`: the
+  higher endpoint generation is primary, the older one is fallback, and
+  `retireAfter` is the older endpoint's expiry in epoch ms.

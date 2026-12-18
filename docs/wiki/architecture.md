@@ -78,6 +78,13 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   revoked gadget JSON (tokenHash omitted); unknown gadget 404, other methods
   405 (`Allow: POST`). Withdrawing deletes the row, so a re-registration starts
   again at generation 1 (safe while the revoked token cannot authenticate).
+- Resolution lookup (T1.5.1): `core.resolution.ResolutionRoutes` serves
+  `GET /_resolve/<service>` with the endpoint JSON minus internals (`gadget`,
+  `tunnelOwner`, `leaseExpiresAt`). Authorized callers (valid
+  `Authorization: Bearer` token via `TokenVerifier`) get all candidates;
+  unauthorized callers get only non-local candidates (`tunnel`,
+  `proxy-fallback`), local ones (`loopback`, `lan`, `hotspot`, `usb`,
+  `overlay`) are filtered out. Unknown service 404, non-GET 405.
 - Resolution overlap (T1.5.2): `core.resolution.OverlapResponse` builds the
   `{primary, fallback, retireAfter}` answer from two endpoint generations of
   one service: newer generation is primary, older is fallback, and the older
