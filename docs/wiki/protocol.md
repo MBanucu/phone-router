@@ -17,12 +17,13 @@
   Tunnel owner per service: supervised (default) / service / phone.
 - Auth: per-gadget tokens (hashed at rest) + directory login + service's
   own auth. Unauthenticated callers learn nothing, including existence,
-  except public routes. Revoking a gadget withdraws its endpoints.
-- Rate limit: directory/redirect requests use a per-IP token bucket
-  (429 + Retry-After on empty bucket); /_health and /_admin are exempt.
-  except public routes. Revoking a gadget clears its token hash and
+  except public routes. Browser redirects need a session cookie issued by
+  `GET /_login` (token form; 12 h in-memory session); protected and unknown
+  paths return the same 404. Revoking a gadget clears its token hash and
   withdraws its endpoints in one transaction (`POST
   /_admin/gadgets/<name>/revoke`).
+- Rate limit: directory/redirect requests use a per-IP token bucket
+  (429 + Retry-After on empty bucket); /_health and /_admin are exempt.
 - Resolution: browsers get `GET /<service>` → 302 with `Location` set to the
   current tunnel endpoint; deep paths map (`/site/docs` → `<endpoint>/docs`),
   query string kept, `redirect` audited, unknown service 404. Programs get JSON

@@ -81,6 +81,20 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   revoked gadget JSON (tokenHash omitted); unknown gadget 404, other methods
   405 (`Allow: POST`). Withdrawing deletes the row, so a re-registration starts
   again at generation 1 (safe while the revoked token cannot authenticate).
+- Directory login (T1.4.4): `RouterService` wraps the directory handler as
+  `TokenAuth(LoginPage(BrowserAuth(RouterHandler)))`. `core.auth.LoginPage`
+  serves `GET /_login` (HTML token form with a safe `next` field) and
+  `POST /_login` (form field `token` checked by `TokenVerifier`; success is
+  `303 See Other` to `next` with `Set-Cookie: phone_router_session=...;
+  Path=/; HttpOnly; SameSite=Lax; Max-Age=43200`; a wrong or missing token
+  returns 401 with the form and no cookie; malformed body 400; other
+  methods 405 `Allow: GET, POST`). `core.auth.SessionStore` keeps random
+  32-byte URL-safe sessions in memory with a 12 h default lifetime (reset on
+  service restart). `core.auth.BrowserAuth` looks up the route auth mode by
+  the first path segment, so deep paths share the guard: `public` routes
+  pass, unknown paths reach the handler (404), and other routes without a
+  valid session cookie get the same plain `404 Not Found`; query strings do
+  not bypass the guard.
 - Resolution lookup (T1.5.1): `core.resolution.ResolutionRoutes` serves
   `GET /_resolve/<service>` with the endpoint JSON minus internals (`gadget`,
   `tunnelOwner`, `leaseExpiresAt`). Authorized callers (valid
@@ -98,8 +112,8 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `SqliteEndpointDao`; a request query string is kept on the `Location`.
   Unknown service 404, non-GET 405 with `Allow: GET`. Deep paths map
   (`/herdr/docs/guide` → `<endpoint>/docs/guide`) with the query string kept
-  (T1.5.4, #33); the service is the first segment. The route stays public
-  until directory login (T1.4.4).
+  (T1.5.4, #33); the service is the first segment. Browser access is
+  guarded by directory login (T1.4.4) unless the route auth is `public`.
 - Audit log (T1.5.5): `core.audit` holds `AuditAction`
   (`resolve|redirect|register`), `AuditEntry`, and `SqliteAuditDao` over the
   append-only `audit_log` table (`RegistryDatabase` v3).

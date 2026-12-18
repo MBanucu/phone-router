@@ -14,10 +14,15 @@ import android.util.Log;
 import dev.mbanucu.phonerouter.core.RouterHandler;
 import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.ServiceState;
+import dev.mbanucu.phonerouter.core.auth.BrowserAuth;
 import dev.mbanucu.phonerouter.core.auth.GadgetToken;
+import dev.mbanucu.phonerouter.core.auth.LoginPage;
+import dev.mbanucu.phonerouter.core.auth.SessionStore;
 import dev.mbanucu.phonerouter.core.auth.TokenAuth;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
+import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
+import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.db.RegistryDatabase;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -94,7 +99,16 @@ public final class RouterService extends Service {
 
   private HttpServer.Handler authenticatedRouterHandler() {
     TokenVerifier verifier = this::isConfiguredToken;
-    return new TokenAuth(new RouterHandler(registryDatabase().database(), verifier), verifier);
+    SessionStore sessions = new SessionStore();
+    SqlDatabase database = registryDatabase().database();
+    SqliteRouteDao routes = new SqliteRouteDao(database);
+    HttpServer.Handler browserGuard =
+        new BrowserAuth(
+            new RouterHandler(database, verifier),
+            path -> routes.findByPublicPath(path).map(route -> route.auth()),
+            sessions);
+    HttpServer.Handler loginPage = new LoginPage(browserGuard, verifier, sessions);
+    return new TokenAuth(loginPage, verifier);
   }
 
   private boolean isConfiguredToken(String candidate) {

@@ -134,6 +134,8 @@ public final class HttpServer implements AutoCloseable {
         return "Moved Permanently";
       case 302:
         return "Found";
+      case 303:
+        return "See Other";
       case 304:
         return "Not Modified";
       case 400:
