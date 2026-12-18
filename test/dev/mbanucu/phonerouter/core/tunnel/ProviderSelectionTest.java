@@ -220,9 +220,7 @@ public final class ProviderSelectionTest {
 
     assertEquals(Optional.of(TunnelProvider.PINGGY), selection.chosen());
     assertEquals("selected pinggy; skipped cloudflare-quick (failed)", selection.reason());
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> selector.select("api", strategy, NOW, null));
+    assertThrows(IllegalArgumentException.class, () -> selector.select("api", strategy, NOW, null));
   }
 
   private static void noViableProviderLogsReason(Path databaseFile) {

@@ -43,8 +43,7 @@ public final class TunnelSupervisorTest {
       restartFailureWithdrawsEndpoint(directory.resolve("restart-failure.db"));
       stopStopsPluginAndWithdrawsEndpoint(directory.resolve("stop.db"));
       stopAllStopsEveryActiveTunnel(directory.resolve("stop-all.db"));
-      failoverOnEarlyDeathStartsNextProviderKeepingServiceName(
-          directory.resolve("early-death.db"));
+      failoverOnEarlyDeathStartsNextProviderKeepingServiceName(directory.resolve("early-death.db"));
       failoverUnhealthyLeavesHealthyTunnelsAlone(directory.resolve("healthy-sweep.db"));
       monitorFailsOverUnhealthyTunnelAutomatically(directory.resolve("monitor.db"));
       failoverWithNoNextProviderWithdrawsEndpoint(directory.resolve("no-next.db"));
@@ -166,8 +165,7 @@ public final class TunnelSupervisorTest {
     assertEquals(Optional.of(endpoint), fixture.endpoints.findByService("herdr"));
   }
 
-  private static void startFailsOverToNextProviderWhenFirstEndpointIsUnhealthy(
-      Path databaseFile) {
+  private static void startFailsOverToNextProviderWhenFirstEndpointIsUnhealthy(Path databaseFile) {
     Fixture fixture = fixture(databaseFile);
     FakePlugin cloudflare =
         fixture.register(TunnelProvider.CLOUDFLARE_QUICK, cloudflareCapabilities());
@@ -325,8 +323,7 @@ public final class TunnelSupervisorTest {
     assertEquals(Optional.empty(), fixture.endpoints.findByService("api"));
   }
 
-  private static void failoverOnEarlyDeathStartsNextProviderKeepingServiceName(
-      Path databaseFile) {
+  private static void failoverOnEarlyDeathStartsNextProviderKeepingServiceName(Path databaseFile) {
     Fixture fixture = fixture(databaseFile);
     FakePlugin cloudflare =
         fixture.register(TunnelProvider.CLOUDFLARE_QUICK, cloudflareCapabilities());
@@ -375,20 +372,18 @@ public final class TunnelSupervisorTest {
     cloudflare.setHealth(EndpointHealth.UNHEALTHY);
     try {
       assertTrue(
-          waitUntil(
-              () -> {
-                synchronized (fixture.supervisor) {
-                  return fixture
-                      .endpoints
-                      .findByService("herdr")
-                      .map(
-                          endpoint ->
-                              endpoint.provider() == TunnelProvider.PINGGY
-                                  && endpoint.generation() == 2L
-                                  && "herdr".equals(endpoint.service()))
-                      .orElse(false);
-                }
-              }),
+          waitUntil(() -> {
+            synchronized (fixture.supervisor) {
+              return fixture
+                  .endpoints
+                  .findByService("herdr")
+                  .map(endpoint ->
+                      endpoint.provider() == TunnelProvider.PINGGY
+                          && endpoint.generation() == 2L
+                          && "herdr".equals(endpoint.service()))
+                  .orElse(false);
+            }
+          }),
           "monitor fails over dead tunnel to next provider");
     } finally {
       fixture.supervisor.stopMonitoring();
