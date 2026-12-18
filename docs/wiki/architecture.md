@@ -172,6 +172,25 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `RouteFormValidatorTest`, `RouteTemplatesTest`,
   `RouteEditorViewModelTest`, `RouteEditorWiringTest` and
   `RouteUiWiringTest`.
+- Admin UI token management (#101, decision 0095): `core.auth.GadgetTokens`
+  is the shared gadget token service for HTTP admin revocation and the UI:
+  lists hash-free `GadgetSummary` entries, issues a `GadgetToken` whose
+  plaintext is returned once (`IssuedGadgetToken`, redacted `toString`) and
+  stores only its hash, revokes an old token's live sessions before replacing
+  it, and revokes gadgets through `GadgetRevocation`, event-hub socket closure
+  and agent revocation. `core.ui.TokenManagementViewModel` owns gadget
+  create/list/revoke/dismiss state plus directory token provisioning and
+  rotation, keeping newly shown plaintext only in memory; `RouterService`
+  publishes it through `tokenManagementViewModel()` and static create/revoke/
+  rotate/dismiss actions, refreshing on the 1 s tick and clearing it on stop.
+  Directory token plaintext is shown once in the UI and is no longer logged.
+  `MainActivity` renders the token text with gadget name input, provider
+  spinner, create/revoke/copy/dismiss/rotate buttons, an `AlertDialog` revoke
+  confirmation warning that endpoints and live sessions terminate, and
+  clipboard copy via `ClipboardManager`. Covered by `GadgetTokensTest`,
+  `SqliteGadgetDaoTest`, `AdminGadgetsTest`, `GadgetTokensHandlerTest`,
+  `DirectoryTokenProvisionerTest`, `TokenManagementViewModelTest` and
+  `TokenManagementWiringTest`.
 - RouterService: foreground service hosting HttpServer. Port and bind mode
   come from `settings` SharedPreferences and apply on restart: `bind_mode`
   defaults to `loopback` (`127.0.0.1`); `lan` and `hotspot` no longer bind
@@ -257,10 +276,13 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `RouterService` verifies via `GadgetToken.verify` against the SHA-256 hash in
   `settings` prefs key `auth_token_hash` (missing/blank hash fails closed).
   `core.auth.DirectoryTokenProvisioner` provisions that hash on first start
-  (32-byte SecureRandom token, hash only stored, plaintext logged once by
-  `RouterService`, never reissued while the hash exists). `SqliteGadgetDao`
+  (32-byte SecureRandom token, hash only stored, plaintext shown once in the
+  token management UI, never logged, never reissued while the hash exists);
+  `DirectoryTokenProvisioner.rotate` generates a fresh hash/token pair for
+  the UI rotate action, invalidating the old token. `SqliteGadgetDao`
   persists gadgets in the `gadgets` table (`name`, `provider`, `token_hash`;
-  empty string when absent); `RegistryDatabase` is version 3.
+  empty string when absent) and supports sorted listing and upsert-by-name;
+  `RegistryDatabase` is version 3.
 - Gadget revocation (T1.4.3, #220): `core.auth.GadgetRevocation` clears a
   gadget's token hash and withdraws every endpoint owned by that gadget in one
   transaction (`SqliteEndpointDao.withdrawByGadget` deletes its endpoint

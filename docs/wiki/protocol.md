@@ -223,8 +223,10 @@
   candidates, private fallbacks and private endpoint addresses filtered (a
   private endpoint returns 404 fail-closed), while the directory bearer, the
   gadget that owns the endpoint or a valid browser session gets the full view
-  (#85, decision 0083). The directory token is provisioned on first start (32 bytes SecureRandom; only its SHA-256
-  hash is stored and the plaintext surfaces once). Unauthenticated callers
+  (#85, decision 0083). The directory token is provisioned on first start (32
+  bytes SecureRandom; only its SHA-256 hash is stored and the plaintext
+  surfaces once in the in-app token management UI, never in logs; the UI can
+  rotate it to reveal a fresh token, decision 0095). Unauthenticated callers
   learn nothing, including existence, except public routes. Browser redirects
   need a session cookie issued by `GET /_login` (token form; 12 h in-memory
   session); protected and unknown paths return the same 404. The session
@@ -234,8 +236,11 @@
   trusted for public reads only, with the HTTPS tunnel for authenticated/admin
   access (#81, decision 0081). Revoking a gadget
   clears its token hash, withdraws its endpoints in one transaction and
-  closes its live event SSE/WebSocket sockets (`POST
-  /_admin/gadgets/<name>/revoke`).
+  closes its live event SSE/WebSocket sockets; both the admin endpoint (`POST
+  /_admin/gadgets/<name>/revoke`) and the app UI go through the shared
+  `GadgetTokens` service, and creating gadget tokens from the UI shows the
+  plaintext once for clipboard copy while storing only its hash (#101,
+  decision 0095).
 - Auth provider SPI (#198, decision 0091): `core.auth.AuthProvider` exposes
   `kind()` (`basic`, `bearer`, `directory-login`, `mtls`, `tailscale-identity`),
   `capabilities {available, interactive, description}`, `authenticate(AuthRequest

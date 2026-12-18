@@ -23,6 +23,7 @@ import dev.mbanucu.phonerouter.core.auth.AuthSelectionConfig;
 import dev.mbanucu.phonerouter.core.auth.AuthStrategy;
 import dev.mbanucu.phonerouter.core.auth.AuthSurface;
 import dev.mbanucu.phonerouter.core.auth.BuiltInAuthProviders;
+import dev.mbanucu.phonerouter.core.auth.GadgetTokens;
 import dev.mbanucu.phonerouter.core.auth.SessionStore;
 import dev.mbanucu.phonerouter.core.auth.TokenEndpointAuthorizer;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
@@ -103,6 +104,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private static final long COMMAND_DEADLINE_MILLIS = 15_000L;
 
   private final AdminRoutes adminRoutes;
+  private final GadgetTokens gadgetTokens;
   private final AdminGadgets adminGadgets;
   private final AdminServices adminServices;
   private final RegistryTransfer registryTransfer;
@@ -646,8 +648,8 @@ public final class RouterHandler implements HttpServer.Handler {
         start -> alertHandover(start, requiredClock.getAsLong()));
     this.adminRoutes = new AdminRoutes(routeDao);
     SqliteGadgetDao gadgetDao = new SqliteGadgetDao(required);
-    this.adminGadgets =
-        new AdminGadgets(
+    this.gadgetTokens =
+        new GadgetTokens(
             required,
             publisher,
             gadget -> {
@@ -658,6 +660,7 @@ public final class RouterHandler implements HttpServer.Handler {
               agentService.revokeGadget(
                   gadget, requiredClock.getAsLong() + COMMAND_DEADLINE_MILLIS);
             });
+    this.adminGadgets = new AdminGadgets(this.gadgetTokens);
     this.registryTransfer = new RegistryTransfer(required, publisher);
     ServiceAcl serviceAcl = new GadgetServiceAcl(required);
     this.eventsEndpoint =
@@ -798,6 +801,11 @@ public final class RouterHandler implements HttpServer.Handler {
   /** Agent protocol services wired into the directory. */
   public AgentService agents() {
     return agentService;
+  }
+
+  /** Shared gadget token administration used by the admin API and the app UI. */
+  public GadgetTokens gadgetTokens() {
+    return gadgetTokens;
   }
 
   /** One server tick: handovers/rotations plus agent command and lease deadline sweeps. */

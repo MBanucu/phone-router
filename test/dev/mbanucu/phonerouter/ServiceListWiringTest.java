@@ -33,7 +33,6 @@ public final class ServiceListWiringTest {
     assertContains(source, "servicesView.setText(");
     assertContains(source, "REFRESH_INTERVAL_MS = 1000L");
     assertContains(source, "postDelayed(refreshTask");
-    assertNotContains(source.toLowerCase(Locale.ROOT), "token");
     String viewModelSource =
         Files.readString(
             Path.of("app/src/dev/mbanucu/phonerouter/core/ui/ServiceListViewModel.java"));

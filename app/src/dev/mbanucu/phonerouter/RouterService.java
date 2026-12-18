@@ -26,6 +26,7 @@ import dev.mbanucu.phonerouter.core.auth.BrowserAuth;
 import dev.mbanucu.phonerouter.core.auth.BuiltInAuthProviders;
 import dev.mbanucu.phonerouter.core.auth.DirectoryTokenProvisioner;
 import dev.mbanucu.phonerouter.core.auth.GadgetToken;
+import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
 import dev.mbanucu.phonerouter.core.auth.LoginPage;
 import dev.mbanucu.phonerouter.core.auth.SessionStore;
 import dev.mbanucu.phonerouter.core.auth.TokenAuth;
@@ -37,6 +38,8 @@ import dev.mbanucu.phonerouter.core.events.BuiltInEventTransports;
 import dev.mbanucu.phonerouter.core.events.EventTransportRegistry;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.rate.FailedAuthThrottle;
+import dev.mbanucu.phonerouter.core.registry.Gadget;
+import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.shortcut.AdvertisementLog;
@@ -53,6 +56,7 @@ import dev.mbanucu.phonerouter.core.tunnel.BuiltInTunnelProviders;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
 import dev.mbanucu.phonerouter.core.ui.ServiceCatalog;
 import dev.mbanucu.phonerouter.core.ui.ServiceListSnapshot;
+import dev.mbanucu.phonerouter.core.ui.TokenManagementViewModel;
 import dev.mbanucu.phonerouter.db.RegistryDatabase;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -66,12 +70,14 @@ public final class RouterService extends Service {
   private static final Duration FAILOVER_MONITOR_INTERVAL = Duration.ofSeconds(1);
   private static final ServiceState STATE = new ServiceState();
   private static volatile ServiceListSnapshot publishedServiceList = ServiceListSnapshot.empty();
+  private static volatile TokenManagementViewModel publishedTokenManagement;
 
   private final InterfaceEnumerator interfaceEnumerator = new InterfaceEnumerator();
   private HttpServer httpServer;
   private RegistryDatabase registryDatabase;
   private RouterHandler routerHandler;
   private ServiceCatalog serviceCatalog;
+  private TokenManagementViewModel tokenViewModel;
   private CandidatePublicationLoop candidatePublication;
   private LanForwarder lanForwarder;
   private LanDirectoryServer lanDirectory;
@@ -85,6 +91,34 @@ public final class RouterService extends Service {
 
   public static ServiceListSnapshot serviceListSnapshot() {
     return publishedServiceList;
+  }
+
+  public static TokenManagementViewModel tokenManagementViewModel() {
+    return publishedTokenManagement;
+  }
+
+  public static Optional<IssuedGadgetToken> createGadgetToken(String name, Provider provider) {
+    TokenManagementViewModel tokens = publishedTokenManagement;
+    return tokens == null
+        ? Optional.empty()
+        : Optional.of(tokens.createGadgetToken(name, provider));
+  }
+
+  public static Optional<Gadget> revokeGadgetToken(String name) {
+    TokenManagementViewModel tokens = publishedTokenManagement;
+    return tokens == null ? Optional.empty() : tokens.revokeGadget(name);
+  }
+
+  public static Optional<String> rotateDirectoryToken() {
+    TokenManagementViewModel tokens = publishedTokenManagement;
+    return tokens == null ? Optional.empty() : Optional.of(tokens.rotateDirectoryToken());
+  }
+
+  public static void dismissRevealedGadgetToken() {
+    TokenManagementViewModel tokens = publishedTokenManagement;
+    if (tokens != null) {
+      tokens.dismissRevealedGadgetToken();
+    }
   }
 
   @Override
@@ -144,10 +178,10 @@ public final class RouterService extends Service {
     if (httpServer != null) {
       return;
     }
-    provisionDirectoryToken();
     int port = configuredPort();
     String address = configuredBindMode().address();
     HttpServer.Handler directoryHandler = authenticatedRouterHandler(port);
+    startTokenManagement();
     try {
       HttpServer server = new HttpServer(InetAddress.getByName(address), port, directoryHandler);
       server.start();
@@ -178,6 +212,7 @@ public final class RouterService extends Service {
                   Log.w(TAG, "server tick failed", error);
                 }
                 refreshServiceList();
+                refreshTokenManagement();
                 CandidatePublicationLoop publication = candidatePublication;
                 if (publication != null) {
                   try {
@@ -237,6 +272,18 @@ public final class RouterService extends Service {
     }
   }
 
+  private void refreshTokenManagement() {
+    TokenManagementViewModel tokens = tokenViewModel;
+    if (tokens == null) {
+      return;
+    }
+    try {
+      tokens.refresh();
+    } catch (RuntimeException error) {
+      Log.w(TAG, "token management refresh failed", error);
+    }
+  }
+
   private void stopRotationLoop() {
     Thread thread = rotationThread;
     rotationThread = null;
@@ -251,29 +298,31 @@ public final class RouterService extends Service {
     }
   }
 
-  private void provisionDirectoryToken() {
+  private void startTokenManagement() {
+    TokenManagementViewModel tokens =
+        new TokenManagementViewModel(routerHandler.gadgetTokens(), directoryTokenStore());
+    tokens.refresh();
+    tokens.provisionDirectoryTokenIfMissing();
+    tokenViewModel = tokens;
+    publishedTokenManagement = tokens;
+  }
+
+  private DirectoryTokenProvisioner.TokenHashStore directoryTokenStore() {
     SharedPreferences preferences =
         getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE);
-    DirectoryTokenProvisioner.TokenHashStore store =
-        new DirectoryTokenProvisioner.TokenHashStore() {
-          @Override
-          public Optional<String> readTokenHash() {
-            return Optional.ofNullable(
-                preferences.getString(ServerSettings.AUTH_TOKEN_HASH_KEY, ""));
-          }
+    return new DirectoryTokenProvisioner.TokenHashStore() {
+      @Override
+      public Optional<String> readTokenHash() {
+        return Optional.ofNullable(preferences.getString(ServerSettings.AUTH_TOKEN_HASH_KEY, ""));
+      }
 
-          @Override
-          public void writeTokenHash(String tokenHash) {
-            if (!preferences
-                .edit()
-                .putString(ServerSettings.AUTH_TOKEN_HASH_KEY, tokenHash)
-                .commit()) {
-              throw new IllegalStateException("failed to persist directory token hash");
-            }
-          }
-        };
-    DirectoryTokenProvisioner.provisionIfMissing(store)
-        .ifPresent(token -> Log.i(TAG, "Provisioned directory token (shown once): " + token));
+      @Override
+      public void writeTokenHash(String tokenHash) {
+        if (!preferences.edit().putString(ServerSettings.AUTH_TOKEN_HASH_KEY, tokenHash).commit()) {
+          throw new IllegalStateException("failed to persist directory token hash");
+        }
+      }
+    };
   }
 
   private HttpServer.Handler authenticatedRouterHandler(int directoryPort) {
@@ -427,6 +476,8 @@ public final class RouterService extends Service {
     }
     serviceCatalog = null;
     publishedServiceList = ServiceListSnapshot.empty();
+    tokenViewModel = null;
+    publishedTokenManagement = null;
   }
 
   private void closeLanForwarder() {
