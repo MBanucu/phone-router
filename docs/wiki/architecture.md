@@ -89,6 +89,14 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `{primary, fallback, retireAfter}` answer from two endpoint generations of
   one service: newer generation is primary, older is fallback, and the older
   endpoint's expiry is `retireAfter`.
+- Audit log (T1.5.5): `core.audit` holds `AuditAction`
+  (`resolve|redirect|register`), `AuditEntry`, and `SqliteAuditDao` over the
+  append-only `audit_log` table (`RegistryDatabase` v3).
+  `SqliteEndpointDao.flip` writes a `register` row in the same transaction
+  (actor = gadget, generation = stored generation); `restore` is not audited.
+  `GET /_admin/audit` returns rows as a JSON array in append order (405 for
+  other methods). Resolve/redirect handlers call `SqliteAuditDao.record` when
+  they land.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).

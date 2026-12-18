@@ -1,8 +1,10 @@
 package dev.mbanucu.phonerouter.core;
 
+import dev.mbanucu.phonerouter.core.admin.AdminAudit;
 import dev.mbanucu.phonerouter.core.admin.AdminGadgets;
 import dev.mbanucu.phonerouter.core.admin.AdminRoutes;
 import dev.mbanucu.phonerouter.core.admin.RegistryTransfer;
+import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
@@ -30,6 +32,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private final RegistryTransfer registryTransfer;
   private final TokenBucketRateLimiter rateLimiter;
   private final ResolutionRoutes resolutionRoutes;
+  private final AdminAudit adminAudit;
 
   public RouterHandler(SqlDatabase database) {
     this(database, defaultRateLimiter(), candidateToken -> false);
@@ -47,11 +50,13 @@ public final class RouterHandler implements HttpServer.Handler {
       SqlDatabase database, TokenBucketRateLimiter rateLimiter, TokenVerifier verifier) {
     SqlDatabase required = Objects.requireNonNull(database, "database");
     TokenVerifier requiredVerifier = Objects.requireNonNull(verifier, "verifier");
+    SqliteAuditDao auditLog = new SqliteAuditDao(required);
     this.adminRoutes = new AdminRoutes(new SqliteRouteDao(required));
     this.adminGadgets = new AdminGadgets(required);
     this.registryTransfer = new RegistryTransfer(required);
     this.rateLimiter = Objects.requireNonNull(rateLimiter, "rateLimiter");
     this.resolutionRoutes = new ResolutionRoutes(new SqliteEndpointDao(required), requiredVerifier);
+    this.adminAudit = new AdminAudit(auditLog);
   }
 
   @Override
@@ -71,6 +76,9 @@ public final class RouterHandler implements HttpServer.Handler {
     }
     if (AdminGadgets.matchesPath(request.path())) {
       return adminGadgets.handle(request);
+    }
+    if (AdminAudit.PATH.equals(request.path())) {
+      return adminAudit.handle(request);
     }
     if (ResolutionRoutes.handles(request.path())) {
       return resolutionRoutes.handle(request);

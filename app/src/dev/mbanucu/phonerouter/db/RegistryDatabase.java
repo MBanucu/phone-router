@@ -3,6 +3,7 @@ package dev.mbanucu.phonerouter.db;
 import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
@@ -40,5 +41,9 @@ public final class RegistryDatabase extends SQLiteOpenHelper {
 
   public SqliteEndpointDao endpoints() {
     return new SqliteEndpointDao(database());
+  }
+
+  public SqliteAuditDao auditLog() {
+    return new SqliteAuditDao(database());
   }
 }

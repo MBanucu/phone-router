@@ -1,5 +1,8 @@
 package dev.mbanucu.phonerouter.core.registry;
 
+import dev.mbanucu.phonerouter.core.audit.AuditAction;
+import dev.mbanucu.phonerouter.core.audit.AuditEntry;
+import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.sql.SqlRow;
 import java.util.ArrayList;
@@ -31,9 +34,11 @@ public final class SqliteEndpointDao {
   private static final String ABSENT_FALLBACK = "";
 
   private final SqlDatabase database;
+  private final SqliteAuditDao auditLog;
 
   public SqliteEndpointDao(SqlDatabase database) {
     this.database = Objects.requireNonNull(database, "database");
+    this.auditLog = new SqliteAuditDao(this.database);
   }
 
   public Optional<Endpoint> findByService(String service) {
@@ -86,6 +91,13 @@ public final class SqliteEndpointDao {
     } else {
       database.execute(INSERT, insertArguments(stored));
     }
+    auditLog.record(
+        new AuditEntry(
+            System.currentTimeMillis(),
+            AuditAction.REGISTER,
+            stored.service(),
+            stored.gadget(),
+            stored.generation()));
     return stored;
   }
 
