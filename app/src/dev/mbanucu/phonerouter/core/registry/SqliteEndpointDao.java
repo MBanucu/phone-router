@@ -44,6 +44,8 @@ public final class SqliteEndpointDao {
           + RegistrySchema.ENDPOINTS_TABLE
           + " SET health = ?, lease_expires_at = ?"
           + " WHERE service = ? AND generation = ? AND lease_expires_at > ?";
+  private static final String UPDATE_CANDIDATES =
+      "UPDATE " + RegistrySchema.ENDPOINTS_TABLE + " SET candidates = ?" + " WHERE service = ?";
   private static final String CLEAR_FALLBACK =
       "UPDATE "
           + RegistrySchema.ENDPOINTS_TABLE
@@ -101,6 +103,26 @@ public final class SqliteEndpointDao {
                 requiredService,
                 Long.toString(generation),
                 Long.toString(update.now())));
+    return changed == 0 ? Optional.empty() : findByService(requiredService);
+  }
+
+  /** Replaces the stored candidates for one service without advancing its generation. */
+  public Optional<Endpoint> updateCandidates(String service, List<Candidate> candidates) {
+    String requiredService = requireService(service);
+    if (candidates == null) {
+      throw new IllegalArgumentException("candidates must not be null");
+    }
+    List<Candidate> checked = new ArrayList<>(candidates.size());
+    for (Candidate candidate : candidates) {
+      if (candidate == null) {
+        throw new IllegalArgumentException("candidate must not be null");
+      }
+      checked.add(candidate);
+    }
+    int changed =
+        database.execute(
+            UPDATE_CANDIDATES,
+            List.of(Candidate.listToJson(List.copyOf(checked)), requiredService));
     return changed == 0 ? Optional.empty() : findByService(requiredService);
   }
 

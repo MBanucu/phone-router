@@ -31,5 +31,17 @@ Authorized clients only; per-service shortcutMode auto/never/local-only.
   tunnel → proxy fallback (then address/kind). `CandidatePublisher` stores
   offers per source/service with TTL (`refresh`/`refreshAll`/`publish`),
   supports `withdraw`/`withdrawAll` and returns merged ranked `candidates`.
-- Not wired into endpoint publishing/events or resolution yet; those land with
-  M4.1 tasks #76-#78 and #82. Decision 0072.
+
+## Agent-registered candidates (#78)
+- `AgentCandidatePublisher` registers agent-supplied LAN/overlay candidates
+  for an existing endpoint: it validates local kinds via `AgentCandidateSource`,
+  publishes remaining-TTL offers through `CandidatePublisher` (`agent` source)
+  and writes the merged ranked list to the endpoint record with
+  `SqliteEndpointDao.updateCandidates` without advancing the generation.
+  Other sources' candidates are preserved; re-registering replaces only the
+  previous agent candidates; `withdraw` removes them. `GET /_resolve/<service>`
+  returns them to authorized callers only. Decision 0074;
+  `scripts/verify-agent-candidates.sh` drives a fake agent registration and
+  checks resolve.
+- Phone-side candidate publishing into endpoint records/events and shortcut
+  modes are still landing with M4.1 tasks #76-#77 and M4.3 #84. Decision 0072.
