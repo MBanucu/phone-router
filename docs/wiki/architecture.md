@@ -161,6 +161,16 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `rotateBy`, health `unknown`) and calls `SqliteEndpointDao.flip`, so
   `/_resolve/<service>` returns the registered endpoint and a stale lease
   is rejected with `StaleGenerationException`.
+- Agent heartbeat and lease expiry (T2.1.4): `core.agent.HeartbeatMessage`
+  parses `{service, generation, health}`. `core.agent.LeaseHeartbeat` extends
+  the current generation's lease from now for the 15 min window and records
+  health; unknown services, stale generations, and expired leases return
+  `Optional.empty` without changing the row (`SqliteEndpointDao.renewLease`,
+  one fenced SQL update via `core.registry.LeaseUpdate`). `core.agent.LeaseExpiry`
+  withdraws endpoints whose lease expired at or before now
+  (`SqliteEndpointDao.withdrawExpired`), so `/_resolve/<service>` returns 404
+  after expiry even if the tunnel is still up. Transport-free core; WSS
+  message wiring follows.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).
