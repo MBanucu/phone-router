@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.handover;
 
+import dev.mbanucu.phonerouter.core.registry.HandoverMode;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -14,12 +15,16 @@ public final class HandoverStateMachine {
   private final Set<String> requiredSubscribers;
   private final Map<String, Acknowledgement> acknowledgements = new LinkedHashMap<>();
   private final boolean barrierSkipped;
+  private final boolean fixedOverlap;
 
   public HandoverStateMachine(HandoverStart start) {
     this.start = HandoverValidation.requirePresent(start, "start");
     this.requiredSubscribers = snapshotRequired(start.subscribers());
     this.barrierSkipped =
-        start.reason() == HandoverReason.LEAK || start.reason() == HandoverReason.REVOKE;
+        start.reason() == HandoverReason.LEAK
+            || start.reason() == HandoverReason.REVOKE
+            || start.mode() == HandoverMode.IMMEDIATE;
+    this.fixedOverlap = start.mode() == HandoverMode.OVERLAP_TIMER;
   }
 
   public Set<String> requiredSubscribers() {
@@ -34,6 +39,9 @@ public final class HandoverStateMachine {
     requireNotBeforeStart(now);
     if (barrierSkipped) {
       return HandoverState.RETIRED;
+    }
+    if (fixedOverlap) {
+      return now >= start.ackDeadline() ? HandoverState.RETIRED : HandoverState.DRAINING;
     }
     if (acknowledgements.keySet().containsAll(requiredSubscribers)) {
       return now >= retirementTime() ? HandoverState.RETIRED : HandoverState.DRAINING;
@@ -88,6 +96,9 @@ public final class HandoverStateMachine {
   private long retirementTime() {
     if (barrierSkipped) {
       return start.startedAt();
+    }
+    if (fixedOverlap) {
+      return start.ackDeadline();
     }
     if (acknowledgements.keySet().containsAll(requiredSubscribers)) {
       long lastAckAt =
