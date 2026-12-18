@@ -7,6 +7,8 @@ set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here"
 
+. scripts/verify-java.sh
+
 work=$(mktemp -d "${TMPDIR:-/tmp}/phone-router-lan-directory.XXXXXX")
 server_pid=
 cleanup() {
@@ -18,16 +20,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir -p "$work/classes"
-
-core_sources=$(find app/src/dev/mbanucu/phonerouter/core -name '*.java' -type f | sort)
 verify_sources="test/dev/mbanucu/phonerouter/core/sql/SqliteCliDatabase.java
 test/dev/mbanucu/phonerouter/core/shortcut/LanDirectoryVerify.java"
 
+load_core_classes "$work"
 # shellcheck disable=SC2086
-javac --release 17 -d "$work/classes" $core_sources $verify_sources
+compile_verify_sources "$work" $verify_sources
 
-java -cp "$work/classes" dev.mbanucu.phonerouter.core.shortcut.LanDirectoryVerify \
+java -cp "$classpath" dev.mbanucu.phonerouter.core.shortcut.LanDirectoryVerify \
   > "$work/server.out" 2> "$work/server.err" &
 server_pid=$!
 

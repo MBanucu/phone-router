@@ -10,17 +10,18 @@ set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here"
 
+. scripts/verify-java.sh
+
 work=$(mktemp -d "${TMPDIR:-/tmp}/phone-router-mdns.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/classes"
 
-core_sources=$(find app/src/dev/mbanucu/phonerouter/core -name '*.java' -type f | sort)
 verify_sources="test/dev/mbanucu/phonerouter/core/shortcut/MdnsAdvertisementTestSupport.java
 test/dev/mbanucu/phonerouter/core/shortcut/MdnsAdvertisementVerify.java"
 
+load_core_classes "$work"
 # shellcheck disable=SC2086
-javac --release 17 -d "$work/classes" $core_sources $verify_sources
-java -cp "$work/classes" dev.mbanucu.phonerouter.core.shortcut.MdnsAdvertisementVerify \
+compile_verify_sources "$work" $verify_sources
+java -cp "$classpath" dev.mbanucu.phonerouter.core.shortcut.MdnsAdvertisementVerify \
   | tee "$work/verify.out"
 
 grep -q '^registered _phone-router._tcp instance=phone-router port=8787 txt={role=directory}' \

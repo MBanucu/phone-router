@@ -54,6 +54,14 @@ Updated: 2026-12-18. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #280 parallel verify shards with shared compiled core classes (decision 0125,
+  this branch): `verify-classes` compiles core once to `out/verify-classes`
+  and uploads `verify-classes`; the `verify` matrix shards (`local`,
+  `coverage`, `coverage-trend`, `rotation`) consume it through
+  `PHONE_ROUTER_CORE_CLASSES`; `scripts/verify-java.sh` validates prebuilt
+  classes fail-closed and compiles only fixture sources; explicit live
+  exclusions and `ci_wiring_check.py` shard/artifact/direct-javac checks
+  updated.
 - #266 shell-only adb control surface (decision 0124, this branch): exported
   `ShellControlProvider` guarded by `android.permission.DUMP` and
   `Binder.getCallingUid()` shell/root check dispatches `status`, `list`,

@@ -48,16 +48,24 @@
   PRs; an unrelated test or `*Verify.java` fixture does not satisfy it). Run
   `./format.sh` before committing Java. Workflow actions are pinned to commit
   SHAs; `scripts/verify-ci-gates.sh` self-tests the gates with bad inputs.
-- Deterministic verifiers run in the CI `verify` job (`verify-coverage`,
-  `verify-coverage-trend`, `verify-ngrok-agent`, `verify-smoke`, and the local
-  fixture verifiers for candidates, agent candidates, command channel, events
-  push, failover, handover, LAN forwarder, reconnect, rotation and supervised
-  mode). Live-network/external-binary scripts (`verify-cloudflared`,
-  `verify-supervisor`, `verify-ssh-runners`, `verify-tailscale-serve`,
-  `verify-zrok`, `verify-events-sse`) are excluded explicitly; scripts that
-  skip because a binary is absent exit 77, never 0. `scripts/ci_wiring_check.py`
-  fails on unpinned actions, unwired deterministic scripts, or an
-  unclassified `*Verify.java` class.
+- Deterministic verifiers run in CI `verify` matrix shards (`local`,
+  `coverage`, `coverage-trend`, `rotation`) after the `verify-classes` job
+  compiles core Java once and uploads `verify-classes`
+  (`out/verify-classes`); each shard downloads the artifact into
+  `out/verify-classes`, sets `PHONE_ROUTER_CORE_CLASSES`, and runs its grouped
+  scripts fail-closed (empty shard, unexpected path, missing file or nonzero
+  script exit fails). Verify scripts source `scripts/verify-java.sh`, which
+  validates prebuilt core classes (must contain `RouterHandler.class`, no
+  silent recompile) or compiles core locally when the env var is unset, and
+  compiles only fixture sources; no verify script calls `javac` directly
+  (decision 0125). Live-network/external-binary scripts
+  (`verify-cloudflared`, `verify-supervisor`, `verify-ssh-runners`,
+  `verify-tailscale-serve`, `verify-zrok`, `verify-events-sse`) are excluded
+  explicitly in the workflow comment; scripts that skip because a binary is
+  absent exit 77, never 0. `scripts/ci_wiring_check.py` fails on unpinned
+  actions, a deterministic script not assigned exactly once to a verify shard,
+  an active excluded live script, missing compile/artifact/env wiring, direct
+  `javac` in a verify script, or an unclassified `*Verify.java` class.
 - Every PR updates touched wiki page(s) + adds one log entry file
   `docs/wiki/log/<date>-<pr>.md` (never append to a shared log file; run
   `python3 scripts/wiki_log_index.py` to refresh the gitignored index). CI

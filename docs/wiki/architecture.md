@@ -53,11 +53,19 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   CI's wiki job runs it. `format.sh` rejects unknown arguments
   with exit 2 before downloading or rewriting; `test.sh` and `format.sh` retry
   jar downloads with curl. `scripts/verify-ci-gates.sh` exercises every gate
-  with bad and good inputs. The CI `verify` job runs all deterministic
-  `verify-*.sh` scripts (and their `*Verify.java` fixtures); live-network /
-  external-binary verifiers are excluded explicitly and exit 77 when their
-  binary is absent. `scripts/ci_wiring_check.py` enforces action pins, wiring
-  and explicit exclusion of every `*Verify.java` class; decision 0111.
+  with bad and good inputs. CI compiles core Java once in `verify-classes`
+  (`scripts/verify-compile-core.sh`), uploads the `verify-classes` artifact and
+  runs deterministic `verify-*.sh` scripts in parallel matrix shards (`local`,
+  `coverage`, `coverage-trend`, `rotation`) that consume the prebuilt classes
+  through `PHONE_ROUTER_CORE_CLASSES`; `scripts/verify-java.sh` validates the
+  prebuilt directory fail-closed (or compiles locally when unset) and compiles
+  only fixture sources, so each script no longer recompiles all core Java
+  (decision 0125). Live-network / external-binary verifiers are excluded
+  explicitly and exit 77 when their binary is absent.
+  `scripts/ci_wiring_check.py` enforces action pins, exactly-once shard
+  assignment, exclusion of every live script and explicit comment,
+  compile/artifact/env wiring, no direct `javac` in verify scripts, and
+  explicit classification of every `*Verify.java` class; decision 0111.
 - Foreground service type specialUse; HTTP/1.1 + WebSocket + SSE server
   written in-repo (`core/http` etc.). Android built-in org.json + SQLite.
   Core logic Android-free under core/ so JVM tests run without an emulator
