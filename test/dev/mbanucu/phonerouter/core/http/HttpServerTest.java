@@ -83,7 +83,52 @@ public final class HttpServerTest {
           "oversized body status: " + firstLine(tooBig));
     }
     capsConcurrentConnections();
+    capsConnectionsPerIdentity();
     System.out.println("PASS HttpServerTest");
+  }
+
+  private static void capsConnectionsPerIdentity() throws Exception {
+    int cap = 16;
+    CountDownLatch busy = new CountDownLatch(cap);
+    CountDownLatch release = new CountDownLatch(1);
+    HttpServer.Handler handler =
+        request -> {
+          if ("/block".equals(request.target())) {
+            busy.countDown();
+            release.await();
+            return Response.text(200, "released");
+          }
+          return Response.text(200, "ok");
+        };
+    try (HttpServer server = new HttpServer(InetAddress.getLoopbackAddress(), 0, handler)) {
+      server.start();
+      int port = server.port();
+      List<Socket> held = new ArrayList<>();
+      try {
+        for (int i = 0; i < cap; i++) {
+          held.add(
+              open(
+                  port,
+                  "GET /block HTTP/1.1\r\nHost: localhost\r\nX-Forwarded-For: 10.9.0.1\r\n\r\n"));
+        }
+        assertTrue(busy.await(5, TimeUnit.SECONDS), "identity connection cap reached");
+        String rejected =
+            send(port, "GET /ok HTTP/1.1\r\nHost: localhost\r\nX-Forwarded-For: 10.9.0.1\r\n\r\n");
+        assertTrue(
+            rejected.startsWith("HTTP/1.1 503 Service Unavailable\r\n"),
+            "over-identity-cap status: " + firstLine(rejected));
+        String allowed =
+            send(port, "GET /ok HTTP/1.1\r\nHost: localhost\r\nX-Forwarded-For: 10.9.0.2\r\n\r\n");
+        assertTrue(
+            allowed.startsWith("HTTP/1.1 200 OK\r\n"),
+            "other identity status: " + firstLine(allowed));
+      } finally {
+        release.countDown();
+        for (Socket socket : held) {
+          socket.close();
+        }
+      }
+    }
   }
 
   private static void capsConcurrentConnections() throws Exception {
@@ -105,7 +150,12 @@ public final class HttpServerTest {
       List<Socket> held = new ArrayList<>();
       try {
         for (int i = 0; i < cap; i++) {
-          held.add(open(port, "GET /block HTTP/1.1\r\nHost: localhost\r\n\r\n"));
+          held.add(
+              open(
+                  port,
+                  "GET /block HTTP/1.1\r\nHost: localhost\r\nX-Forwarded-For: 10.0.0."
+                      + (i + 1)
+                      + "\r\n\r\n"));
         }
         assertTrue(busy.await(5, TimeUnit.SECONDS), "all connection slots busy");
         String rejected = send(port, "GET /ok HTTP/1.1\r\nHost: localhost\r\n\r\n");

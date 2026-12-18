@@ -71,6 +71,7 @@ public final class LoginPageTest {
     assertContains(setCookie, SessionCookie.NAME + "=");
     assertContains(setCookie, "Path=/");
     assertContains(setCookie, "HttpOnly");
+    assertContains(setCookie, "Secure");
     assertContains(setCookie, "SameSite=Lax");
     assertContains(setCookie, "Max-Age=" + fixture.sessions().lifetimeSeconds());
     assertTrue(fixture.sessions().isValid(sessionTokenFrom(setCookie)));
