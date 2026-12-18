@@ -1,7 +1,7 @@
 # Tunnels
 
 Hardening decisions for provider wiring, protocol variants, rotation safety and process
-lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
+lifecycle: [0109](../decisions/0109-tunnel-runtime-hardening.md).
 
 ## Provider plugin SPI (T3.1.0)
 - `core.tunnel.TunnelProviderPlugin` is the one SPI every provider implements:
@@ -85,7 +85,7 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
   launch, fails over on a launch exception, returns the started provider, and
   throws `SupervisedOrderException` when the deadline passes or every provider
   fails. The Epic 5 Go agent implements the same wire contract (`supervise`
-  in `agent/client`, #91, decision 0088). Decision 0070; verify with
+  in `agent/client`, #91, decision 0115). Decision 0107; verify with
   `scripts/verify-supervised-mode.sh`.
 
 ## Provider lifetimes and rotation timing (T3.2.1)
@@ -107,7 +107,7 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
   the tunnel reaches the service), while 5xx, errors, timeouts and malformed
   addresses are unhealthy. For `tcp://host:port` endpoints it opens a TCP
   connection with the same timeout/retry loop; a refused, malformed or
-  port-less tcp address is unhealthy. Decision 0068, extended in 0078.
+  port-less tcp address is unhealthy. Decision 0068, extended in 0109.
   `RegistryValidation` accepts `tcp://host:port` endpoint/fallback/candidate
   addresses alongside http(s) URLs and host:port.
 - `TunnelSupervisor.start` probes the plugin's endpoint before `flip`; an
@@ -121,7 +121,7 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
   `HealthProbeTunnelProbe.production()`, accepts an injected
   `TunnelHealthProbe` for tests, and `TunnelSupervisor.healthProbe()` exposes
   the installed probe. The legacy `HttpTunnelHealthProbe` remains tested but
-  is no longer used by production. Decision 0095; `ProviderSelector` health
+  is no longer used by production. Decision 0118; `ProviderSelector` health
   filtering stays separate.
 
 ## Rotation loop (T3.2.3)
@@ -236,7 +236,7 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
   `awaitReady(timeout)` waits for the state to leave `STARTING`.
 - Tests in `ProcessRunnerTest` use fake `sh` scripts for spawn, endpoint
   parsing (stdout and stderr), kill, restart-on-death, restart cap,
-  bounded output and binary-missing state; decision 0064.
+  bounded output and binary-missing state; decision 0104.
 
 ## Pinggy runner (T3.1.4)
 - `core.tunnel.PinggyRunner` implements the SPI for `pinggy` in HTTP and TCP
@@ -256,7 +256,7 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
 - Endpoints expire 60 minutes after start. Startup waits up to 30s; a missing
   ssh binary, timeout or early exit fails fast with the captured output and
   stops the process. Health is healthy while `RUNNING`, unhealthy once the
-  process exits, unknown before start and after stop. Decision 0065;
+  process exits, unknown before start and after stop. Decision 0105;
   deduplicated in 0078.
 
 ## localhost.run and Serveo runners (T3.1.5)
@@ -349,7 +349,7 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
   disabled and send `command.ack`. Decision 0087;
   `scripts/verify-agent-client.sh` checks resolve returns the fake tunnel
   endpoint and shutdown kills the tunnel process tree.
-- Heartbeat/rotation/orders (#91, decision 0088): each admitted service
+- Heartbeat/rotation/orders (#91, decision 0115): each admitted service
   heartbeats every leaseWindow/3 (`rotateBy-now` capped at 24 h, else
   `LeaseInterval` option, else 15 min; past/far `rotateBy` treated as clock
   skew fallback). Heartbeat frames are `{type:"heartbeat", service,
@@ -364,7 +364,7 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
   command rotations keep the old tunnel without ACK; failed deadline rotation
   reconnects. Rotations are per-service serialized, keep no locks during I/O,
   and use the client lifecycle context so promoted tunnels survive reconnect.
-  Phone-unreachable behavior (#92, decision 0090): per-service rotation
+  Phone-unreachable behavior (#92, decision 0116): per-service rotation
   deadlines live on the client lifecycle seeded by the last admitted
   `rotateBy`/lease policy, so an outage does not stop deadline rotation; the
   replacement endpoint is queued as current and the old tunnel retired offline,
@@ -441,7 +441,7 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
 
 ## Providers
 - HTTP: Cloudflare Quick primary; Pinggy/localhost.run/Serveo/zrok failover
-  (all wired through `BuiltInTunnelProviders`, #218/decision 0078).
+  (all wired through `BuiltInTunnelProviders`, #218/decision 0109).
 - SSH: bore.pub DNS verified dead 2026-12-18 (REFUSED) — not usable; #61 was
   repurposed to the Tailscale serve runner and zrok evaluation. Pinggy TCP
   (60-min expiry) and Tailscale serve remain available runners, and

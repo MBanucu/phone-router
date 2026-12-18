@@ -9,6 +9,8 @@ type: decision
 
 # No private or LAN addresses to unauthorized callers (#85)
 
+History: number `0083` was also used by [Gadget agent skeleton and config (#88)](0112-agent-skeleton.md), recorded alongside this decision; that record was renumbered to `0112` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `core.registry.AddressPrivacy` classifies addresses as local/private fail-closed:
 loopback and unspecified ranges, RFC 1918 networks, CGNAT/overlay `100.64/10`,
 link-local, multicast/broadcast, IPv6 ULA/link-local/site-local, IPv4-mapped or

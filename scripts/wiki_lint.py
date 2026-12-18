@@ -9,7 +9,8 @@ Checks:
   does not keep merged work marked "in review".
 - every decision record matches NNNN-slug.md, has valid frontmatter (title,
   description, status accepted|open, real calendar date, tags, type decision),
-  an H1 and a link from docs/decisions/_index.md; index links resolve.
+  an H1 and a link from docs/decisions/_index.md; index links resolve; no two
+  records share a number.
 """
 import re
 import sys
@@ -208,13 +209,22 @@ def check_decisions(root, errors):
                     errors.append(f"docs/decisions/_index.md: broken link {match.group(1)}")
                 index_targets.add(target)
     numbers = set()
+    first_record_for_number = {}
     for record in records:
         rel = record.relative_to(root)
         match = DECISION_FILE.match(record.name)
         if not match:
             errors.append(f"{rel}: filename must match NNNN-slug.md")
         else:
-            numbers.add(match.group(1))
+            number = match.group(1)
+            numbers.add(number)
+            if number in first_record_for_number:
+                errors.append(
+                    f"{rel}: duplicate decision number {number} "
+                    f"(also {first_record_for_number[number].relative_to(root)})"
+                )
+            else:
+                first_record_for_number[number] = record
         text = read_text(record, errors)
         if text is None:
             continue

@@ -9,6 +9,8 @@ type: decision
 
 # External ngrok agent path (T3.3.2)
 
+History: number `0072` was also used by [CandidateSource SPI, built-in shortcut sources and merge ranking (#195)](0108-candidate-source-spi.md), recorded alongside this decision; that record was renumbered to `0108` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 The current control-plane path is the external ngrok agent in Termux (decision 0071), forwarding the configured public base URL to the phone-router directory port: `ngrok http --url=<BASE_URL> --log=stdout http://127.0.0.1:<DIRECTORY_PORT>`. The base URL is configuration, not code (decision 0010), so moving to an own domain later only changes config.
 
 `scripts/ngrok-agent.sh` reads `$HOME/.config/phone-router/ngrok-agent.conf` by default (template: `config/ngrok-agent.conf.example`; override with `--config FILE` or `NGROK_AGENT_CONFIG`). Config keys are `BASE_URL` (required, an `https://` origin with a public DNS host and no path, query, fragment or userinfo) and `DIRECTORY_PORT` (optional, default 8787, matching the app). Environment variables `PHONE_ROUTER_BASE_URL` and `PHONE_ROUTER_DIRECTORY_PORT` override the file values. Unknown or duplicate keys, malformed lines, invalid URLs and invalid ports fail fast. The ngrok authtoken never appears in this config, the repo or script output; ngrok reads it from its own config or `NGROK_AUTHTOKEN`.

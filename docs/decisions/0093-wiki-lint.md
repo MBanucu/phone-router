@@ -44,3 +44,8 @@ failing on legacy duplicate decision numbers immediately (rejected temporarily:
 existing collisions need a separate renumber and reference migration, filed
 as an ICM audit issue); rewriting historical log entries to remove stale
 claims (rejected: log shelf is append-only PR history).
+
+Update (#252): `scripts/wiki_lint.py` now rejects duplicate decision record
+numbers fail-closed. Legacy collisions were renumbered to `0098`-`0118` with
+history notes; see [0119](0119-duplicate-decision-numbers.md). Historical wiki
+log entries stay append-only.

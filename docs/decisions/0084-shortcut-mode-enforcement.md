@@ -9,6 +9,8 @@ type: decision
 
 # Enforce shortcutMode across every surface (#84)
 
+History: number `0084` was also used by [Agent resolve lookup CLI (#94)](0113-agent-resolve-cli.md), recorded alongside this decision; that record was renumbered to `0113` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `ShortcutMode` is the single policy source: `allowsTunnel()` is true for `auto`
 and `never`, and `allowsLocalExposure()` is true for `auto` and `local-only`.
 Routes updated at runtime are read on the next 1 s tick/request; no cached mode

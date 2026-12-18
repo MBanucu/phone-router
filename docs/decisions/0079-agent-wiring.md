@@ -9,6 +9,8 @@ type: decision
 
 # Agent protocol, webhook and command wiring (#217)
 
+History: number `0079` was also used by [LAN shortcut TCP forwarder (T4.2.1)](0110-lan-forwarder.md), recorded alongside this decision; that record was renumbered to `0110` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `AgentEndpoint /_agent` no longer echoes agent frames. After per-gadget bearer auth (unknown
 gadget still closes 1008), each text frame is parsed by `type` in `core.agent.AgentSession`:
 `manifest` parses `AgentManifest`, runs `ManifestAdmission` against the service's current

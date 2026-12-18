@@ -9,6 +9,8 @@ type: decision
 
 # Agent candidate probing and short negative cache (#95)
 
+History: number `0086` was also used by [EventTransport SPI, built-in transport plugins and per-subscription selection (#196)](0114-event-transport-spi.md), recorded alongside this decision; that record was renumbered to `0114` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `phone-router-agent resolve <service> --probe` keeps the #94 lookup step and
 then probes the validated `candidates[]` list with `agent/resolve.Prober`.
 Candidates are tried sequentially in the exact order returned by the directory

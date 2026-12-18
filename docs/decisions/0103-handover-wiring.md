@@ -9,6 +9,8 @@ type: decision
 
 # Handover wiring to events and registry flip/retire (T2.3.3)
 
+History: originally recorded as decision `0062` (duplicate number shared with [Coverage gate in test.sh and CI (#189)](0062-coverage-gate.md)); renumbered to `0103` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `core.handover.HandoverCoordinator` wires the pure `HandoverStateMachine` to the registry and events. `start(HandoverRequest, now)` snapshots the connected subscribers for the service from `EventHub` (`subscribersFor`), flips `SqliteEndpointDao` to the replacement endpoint at `current + 1` with the old endpoint as `fallback`, and publishes the committed `endpoint.changed` event with `handoverId`, `reason`, `ackRequired` (true only when retirement waits for the ACK barrier) and `ackDeadline`. `HandoverRequest` carries service, replacement endpoint, reason, mode, ack deadline and drain grace.
 
 Subscribers ACK over their `/_events` WebSocket: `EventsEndpoint` records each connection's `EventHub` subscription id and kind (`ACK_CAPABLE` for events sockets, `PULL_ONLY` for SSE), accepts `{"type":"endpoint.ack","handoverId","service","activeSessionsOnOld"}` (`EndpointAck`) text frames after subscribe, and routes them to `HandoverCoordinator.acknowledge(subscriberId, ack, now)`. Stale or mismatched handover ids and services are ignored. Pull-only subscribers are in the snapshot but never required.

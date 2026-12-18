@@ -9,7 +9,9 @@ type: decision
 
 # Per-service handover mode (T2.3.4)
 
-`HandoverStart` carries the service route's `HandoverMode` (`ACK_BARRIER`, `OVERLAP_TIMER`, `IMMEDIATE` from `core.registry.HandoverMode`), so the pure `core.handover.HandoverStateMachine` applies the policy per service. This extends [0055](0055-handover-state-machine.md).
+History: number `0056` was also used by [HMAC-signed webhook event POST (T2.4.1)](0102-webhook-hmac.md), recorded alongside this decision; that record was renumbered to `0102` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
+`HandoverStart` carries the service route's `HandoverMode` (`ACK_BARRIER`, `OVERLAP_TIMER`, `IMMEDIATE` from `core.registry.HandoverMode`), so the pure `core.handover.HandoverStateMachine` applies the policy per service. This extends [0101](0101-handover-state-machine.md).
 
 - `ACK_BARRIER`: the existing barrier. The old endpoint dual-serves until all required subscribers ACK, then retires at `min(lastAck + drainGrace, ackDeadline)`, or at `ackDeadline` with the missing subscribers listed.
 - `OVERLAP_TIMER`: the old endpoint dual-serves for a fixed window and retires at `ackDeadline` regardless of ACKs. ACKs sent during the window are still recorded for `activeSessionsOnOld` and missing-subscriber reporting, but they never shorten the overlap.

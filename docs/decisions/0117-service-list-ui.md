@@ -9,6 +9,8 @@ type: decision
 
 # App service list UI from RouterService snapshot (#99)
 
+History: originally recorded as decision `0091` (duplicate number shared with [AuthProvider SPI, built-in bearer/login providers, unavailable stubs and per-surface selection (#198)](0091-auth-provider-spi.md)); renumbered to `0117` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `core.ui.ServiceCatalog` reads `SqliteRouteDao.findAll()` and
 `SqliteEndpointDao.findAll()` and joins them into one immutable,
 name-sorted `ServiceListSnapshot`. The union is intentional: a route without

@@ -9,6 +9,8 @@ type: decision
 
 # Bounded HTTP connection threads
 
+History: originally recorded as decision `0047` (duplicate number shared with [Agent WSS upgrade + echo (T2.1.1)](0047-agent-wss-upgrade.md)); renumbered to `0099` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `core.http.HttpServer` uses a `ThreadPoolExecutor` with `MAX_CONNECTIONS = 64`
 worker threads, a `SynchronousQueue`, daemon `http-connection-N` threads, and a
 30 s idle timeout (`allowCoreThreadTimeOut`). Connections accepted beyond the

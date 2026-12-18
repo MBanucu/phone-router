@@ -9,6 +9,8 @@ type: decision
 
 # Register endpoint message flips the registry (T2.1.3)
 
+History: originally recorded as decision `0047` (duplicate number shared with [Agent WSS upgrade + echo (T2.1.1)](0047-agent-wss-upgrade.md)); renumbered to `0100` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `core.agent.RegisterEndpointMessage` parses the agent message `{service, provider, endpoint, expiresAt, candidates[]}`. Service and endpoint must be non-blank, `provider` must be a known `TunnelProvider` wire value, `expiresAt` must be positive, and `candidates` is required (may be empty); every candidate uses the existing `Candidate` record (`Candidate.fromObject` is now public). `toJson` writes the same fields in the same order.
 
 `core.agent.AdmittedAgent` groups what admission already established for a connection: `{gadget, tunnelOwner, lease}`. `core.agent.EndpointRegistrar` takes a `RegisterEndpointMessage` plus an `AdmittedAgent`, builds an `Endpoint` proposal, and calls `SqliteEndpointDao.flip`, which assigns the next generation and writes the `register` audit row in the same transaction.

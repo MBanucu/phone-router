@@ -9,6 +9,8 @@ type: decision
 
 # Token management UI create/revoke gadgets and directory token display/rotate (#101)
 
+History: number `0095` was also used by [Wire HealthProbe SPI into tunnel health checks (#254)](0118-health-probe-wiring.md), recorded alongside this decision; that record was renumbered to `0118` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `core.auth.GadgetTokens` is the shared gadget token administration used by
 both `AdminGadgets` (`POST /_admin/gadgets/<name>/revoke`) and the app UI.
 It lists `core.registry.GadgetSummary {name, provider, tokenActive}` values

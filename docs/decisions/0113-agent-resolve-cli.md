@@ -9,6 +9,8 @@ type: decision
 
 # Agent resolve lookup CLI (#94)
 
+History: originally recorded as decision `0084` (duplicate number shared with [Enforce shortcutMode across every surface (#84)](0084-shortcut-mode-enforcement.md)); renumbered to `0113` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `agent/resolve` implements the lookup client used by `phone-router-agent
 resolve <service> [--json]`. Directory origin and bearer token come only from
 the existing config (`--config FILE`) and `PHONE_ROUTER_AGENT_TOKEN`/`tokenFile`

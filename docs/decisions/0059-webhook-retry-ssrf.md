@@ -9,7 +9,7 @@ type: decision
 
 # Webhook retry cap, backoff and SSRF guard (T2.4.2)
 
-This extends [0056](0056-webhook-hmac.md). `core.webhook.WebhookTransport` is the one-method POST port; `WebhookPoster` implements it.
+This extends [0102](0102-webhook-hmac.md). `core.webhook.WebhookTransport` is the one-method POST port; `WebhookPoster` implements it.
 
 `core.webhook.WebhookRetryPolicy` defaults to 4 total attempts (1 initial + 3 retries) with exponential backoff 1 s, 2 s, 4 s, capped at 30 s. Only 429, 5xx and network failures (`IOException`) retry; other statuses return at once. `delayMillisBeforeRetry(failedAttempt)` takes the 1-based failed attempt and caps the doubled delay at the configured maximum.
 

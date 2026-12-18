@@ -42,16 +42,16 @@ Updated: 2026-12-18. Update at every milestone boundary.
   CI gates and deterministic verifiers (#221, PR #233), coverage
   measurement/gate/trend (#165/#189/#192), AuthProvider SPI (#198, PR #248,
   decision 0091), ControlPlaneTransport SPI (#197, PR #243, decision 0089),
-  EventTransport SPI (#196, PR #241, decision 0086), HealthProbe SPI
-  (#194/PR #208, decision 0068) wired into production tunnel checks via
-  `HealthProbeTunnelProbe` (#254, decision 0095),
-  service list UI (#99, PR #249, decision 0091) and parallel worktree
+  EventTransport SPI (#196, PR #241, decision 0114), HealthProbe SPI
+  (#194/PR #208, decision 0106) wired into production tunnel checks via
+  `HealthProbeTunnelProbe` (#254, decision 0118),
+  service list UI (#99, PR #249, decision 0117) and parallel worktree
   driving.
 - Wiki lint adoption (#173): `scripts/wiki_lint.py` fails closed on broken
   links, orphan wiki pages, invalid state checkpoint structure/stale Done
-  markers, invalid/unindexed decision records and missing decision
-  references; CI `wiki` job runs it alongside the log-index check;
-  `llm-wiki` skill carries the epic-boundary checklist.
+  markers, invalid/unindexed decision records, duplicate decision numbers
+  and missing decision references; CI `wiki` job runs it alongside the
+  log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
 - #102 quota meter + audit viewer/export (decision 0097, this branch):
@@ -78,21 +78,21 @@ Updated: 2026-12-18. Update at every milestone boundary.
   restart on tunnel death, process-group tree kill on shutdown/revoke/teardown;
   heartbeat/rotation/ACK (#91) next.
 - M5.2 Resolver (#93): #94 lookup CLI and #95 candidate probing merged
-  (decisions 0084/0086); #96 subscriber daemon + atomic 0600 token-free
+  (decisions 0113/0086); #96 subscriber daemon + atomic 0600 token-free
   cache file + post-fsync `endpoint.ack` + generation-monotonic apply +
   reconnect snapshot reconcile + stale-cache age warning + pull fallback
   polling in review (decision 0088); #97 SSH ProxyCommand subcommand (`ssh-proxy`,
   TCP candidates only, Go pipe, fail closed exit 4) + pinned host key docs,
-  example `ssh_config` and `verify-ssh-proxy.sh` in review (decision 0091).
+  example `ssh_config` and `verify-ssh-proxy.sh` in review (decision 0090).
   restart on tunnel death, process-group tree kill on shutdown/revoke/teardown.
   polling in review (decision 0088).
-  #91 Go heartbeat/rotation/orders in review (decision 0088): heartbeats at
+  #91 Go heartbeat/rotation/orders in review (decision 0115): heartbeats at
   leaseWindow/3, clock-skew fallback, reconnect + live tunnel re-registration
   on heartbeat/transport/deadline-rotation failure, `rotate-now`/deadline
   replacement with ACK after register and old process-tree retirement,
   `supervise` ordered provider failover and per-service serialized rotation on
   the lifecycle context.
-  #92 Go phone-unreachable behavior in review (decision 0090): lifecycle-owned
+  #92 Go phone-unreachable behavior in review (decision 0116): lifecycle-owned
   deadline rotation keeps tunnels serving and rotates offline on the last
   `rotateBy`/lease policy, queues endpoint changes and offline rotations without
   error, re-registers only the current endpoint after reconnect, and keeps
@@ -126,12 +126,12 @@ Updated: 2026-12-18. Update at every milestone boundary.
   (1.2.1 loads on phone Termux JVM; no session started; decision 0071);
   external agent path #73 merged (#213, decision 0072).
 - M4.1 Candidate publisher (Epic 4): #195 CandidateSource SPI/sources/merge/
-  publisher merged (#215, decision 0072); #78 agent-registered LAN/overlay
+  publisher merged (#215, decision 0108); #78 agent-registered LAN/overlay
   candidates stored in endpoint record and returned by resolve (decision 0074);
   #76 local interface enumeration (hotspot/Wi-Fi/USB) + service log line merged
   (#223, decision 0075); #77 endpoint candidate publication with TTL,
   withdrawal, `candidates.changed` events and RouterService tick wiring in
-  review (decision 0078).
+  review (decision 0109).
 - Auth wiring fix (#216): directory token provisioned on first start (hash at
   rest, plaintext logged once), `/_admin`-only directory TokenAuth with
   per-gadget auth on `/_agent`/`/_events` and filtered public `/_resolve`,
@@ -154,7 +154,7 @@ Updated: 2026-12-18. Update at every milestone boundary.
   addresses only, forwards TCP to loopback upstreams for authorized
   managed/registered services, follows the 1 s interface tick, caps workers,
   closes idle connections and fails closed on bind/SSRF checks; decision
-  0079.
+  0110.
 - Server hardening (#220): JSON depth cap 64, bounded async event subscriber
   queues with deferred subscribe-before-replay dedupe and revocation socket
   closure, async bounded webhook delivery, atomic event-log sequence insert,
@@ -216,7 +216,7 @@ Updated: 2026-12-18. Update at every milestone boundary.
   timeout, no redirects, strict validated response; prints endpoint,
   generation, expiry countdown and candidates in returned rank order (or
   JSON), never the token, with distinct exit codes 3 not found / 4
-  unreachable / 5 auth; decision 0084, in review.
+  unreachable / 5 auth; decision 0113, in review.
 - Resolver candidate probing (#95): `resolve <service> --probe` walks
   returned candidates best-first with TCP-connect/HTTP-HEAD probes, 500 ms
   per-candidate and 2 s overall deadlines, no bearer/redirects/out-of-list
@@ -226,14 +226,16 @@ Updated: 2026-12-18. Update at every milestone boundary.
   expiry, generation change invalidates); decision 0086, in review.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
-- Epic 6 (#98): #99 service list UI (PR #249, decision 0091), #100 route
+- Epic 6 (#98): #99 service list UI (PR #249, decision 0117), #100 route
   editor UI (PR #255, decision 0094), #101 token management UI (PR #257,
   decision 0095), #103 battery exemption + boot restart (PR #260,
   decision 0096), #199 AlertChannel SPI (PR #250, decision 0092), #254
-  health probe wiring (PR #259, decision 0095) and #173 wiki lint pass
+  health probe wiring (PR #259, decision 0118) and #173 wiki lint pass
   (PR #253, decision 0093) are merged; #102 quota meter + audit viewer/export
   is on this branch (decision 0097).
-- #173 wiki lint follow-ups: ICM structural issues #251/#252 open.
+- #173 wiki lint follow-ups: #252 duplicate decision numbers renumbered
+  (0098-0118 with history notes) and gated by `wiki_lint.py` on this branch;
+  #251 missing folder contracts open.
 
 ## Next
 - Epic 6 (#98) remaining: #104 network-change reconnect, #105 leak-rotation
@@ -251,16 +253,16 @@ Updated: 2026-12-18. Update at every milestone boundary.
   1.2.1 loads on the phone Termux JVM but live session/listener/SSE and APK
   packaging remain unverified. External ngrok agent in Termux (#73, decision
   0072) is the current control-plane path/fallback.
-- HealthProbe SPI (#194, decision 0068) is wired into production tunnel
+- HealthProbe SPI (#194, decision 0106) is wired into production tunnel
   checks through `HealthProbeTunnelProbe`, `BuiltInHealthProbes` and
-  `TunnelHealthStrategies` (#254, decision 0095); `HttpTunnelHealthProbe`
+  `TunnelHealthStrategies` (#254, decision 0118); `HttpTunnelHealthProbe`
   remains tested compatibility code only.
 - SSH data plane: bore.pub DNS dead (2026-12-18 REFUSED); #61 repurposed to
   Tailscale serve + zrok; `ssh-proxy` (#97, decision 0090) covers direct TCP
   candidates with pinned host keys; no single remote SSH provider replacement
   is chosen yet.
-- ICM structural findings tracked as follow-up issues: duplicate decision
-  record numbers across `docs/decisions/` (#252) and missing `CONTEXT.md`
-  contracts for working folders beyond the decisions/log shelves (#251).
+- ICM structural finding #251: missing `CONTEXT.md` contracts for working
+  folders beyond the decisions/log shelves. Duplicate decision record numbers
+  (#252) are renumbered and gated by `wiki_lint.py`.
 - Parallel driving: up to 3 freebuff sessions, one worktree per issue; check
   open PRs before allocating the next decision number to avoid collisions.

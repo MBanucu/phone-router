@@ -65,9 +65,10 @@
   names and invalid calendar dates fail. CI's `wiki` job also runs
   `python3 scripts/wiki_lint.py`: missing/empty wiki files, unlinked topic
   pages, broken relative links, bad state sections or Done claims still
-  marked "in review", missing decision references, and invalid or unindexed
-  decision records fail closed. At epic boundaries run the `llm-wiki` lint
-  checklist and file the report as the PR log entry; report ICM structural
+  marked "in review", missing decision references, invalid or unindexed
+  decision records and duplicate decision numbers fail closed. At epic
+  boundaries run the `llm-wiki` lint checklist and file the report as the PR
+  log entry; report ICM structural
   findings as issues. Every choice is recorded as a numbered record in
   docs/decisions/ (catalog: DECISIONS.md) in the same PR. Never commit
   secrets or tokens; tokens are generated on-device at runtime.

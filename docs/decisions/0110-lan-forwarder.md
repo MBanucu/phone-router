@@ -9,6 +9,8 @@ type: decision
 
 # LAN shortcut TCP forwarder (T4.2.1)
 
+History: originally recorded as decision `0079` (duplicate number shared with [Agent protocol, webhook and command wiring (#217)](0079-agent-wiring.md)); renumbered to `0110` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `core.shortcut.LanForwarder` exposes phone-local services on the hotspot/LAN address so a client on the same network reaches a service that listens only on loopback. Every listener is bound to one explicit interface address and service port, never to `0.0.0.0` or `::`. The listener relays raw TCP bytes to the service's loopback upstream (`127.0.0.1`, `::1` or `localhost`) on the same port. A laptop on the phone hotspot reaches `http://<hotspot-ip>:<port>/` while the phone service itself stays on `127.0.0.1:<port>`.
 
 Bind addresses come from `InterfaceEnumerator` (hotspot, Wi-Fi, USB; cellular interfaces are skipped by kind) and pass `BindAddressPolicy`: only private IP literals in 10/8, 172.16/12, 192.168/16, 100.64/10 (CGNAT), IPv6 ULA `fc00::/7` or site-local are allowed. Wildcard, loopback, link-local, multicast, hostname and public addresses are refused and logged once per transition. Upstreams pass `LoopbackUpstream.parse`, which accepts only loopback literals or `localhost` with an explicit port; a non-loopback route upstream is never forwarded, closing the SSRF path. `CandidatePublicationLoop` now shares that parser for candidate port discovery instead of keeping its own copy.

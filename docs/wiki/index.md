@@ -20,7 +20,9 @@ task list archived in `docs/_archive/`).
 ## Maintenance rules
 - Every PR updates the wiki page(s) it touches and adds one log entry file
   in `docs/wiki/log/` (never append to a shared log file).
-- Decisions go to docs/decisions/NNNN-slug.md (catalog: DECISIONS.md); the wiki page summarizes and links.
+- Decisions go to docs/decisions/NNNN-slug.md (unique number, catalog:
+  DECISIONS.md); collisions are renumbered above the high-water mark with a
+  history note; the wiki page summarizes and links.
 - Do not restate code; record behavior, rationale, and current state.
 - Keep pages small enough to read in one context slice.
 - CI runs `python3 scripts/wiki_lint.py` and the wiki log-index check. At epic
