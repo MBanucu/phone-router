@@ -191,6 +191,30 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `RouteFormValidatorTest`, `RouteTemplatesTest`,
   `RouteEditorViewModelTest`, `RouteEditorWiringTest` and
   `RouteUiWiringTest`.
+- Leak rotation and kill switch (#105, decision 0120):
+  `core.LeakRotation` is the Android-free one-tap leak response: it calls
+  `TunnelRotationLoop.rotateAllOnLeak` for every active managed tunnel (LEAK
+  handovers retire old endpoints immediately, isolated per service) and
+  `AgentService.rotateAll` to order `rotate-now` to every agent-owned
+  endpoint, then audits `rotate-all` per service and fires a critical `leak`
+  alert (`directory`, `leak-rotate-all`). `core.KillSwitch` persists the
+  engaged flag first through its `Store` port, stops phone-managed tunnels
+  and withdraws endpoints, orders `teardown` to agent-owned endpoints and
+  withdraws them (`AgentService.teardownAll`), stops directory listeners,
+  audits `kill-switch` and fires a critical `leak` alert (`kill-switch-engaged`);
+  `reenable` clears the flag, audits `reenable` and fires an info `rotation`
+  alert (`kill-switch-reenabled`). `KillSwitch.shouldRestartOnBoot` requires
+  the service to have been running and the kill flag off. `RouterHandler`
+  exposes `rotateAllOnLeak(now)` and `killSwitch(store, stopDirectoryListeners)`
+  wired to supervisor, agents, audit, alerts and the listener hook;
+  `RouterService` publishes the handler for `rotateAllOnLeak()`, handles
+  `ACTION_KILL` and `ACTION_REENABLE`, refuses starts while killed, and
+  `KillSwitchStore` persists `kill_switch_engaged` in settings preferences
+  with synchronous fail-closed commit; `BootReceiver` honors it.
+  `MainActivity` adds confirmed rotate-all and kill-switch buttons plus
+  re-enable, disabling Start while killed. Covered by `LeakRotationTest`,
+  `KillSwitchTest`, `EmergencyAgentOrdersTest`, `TunnelRotationLoopTest`,
+  `AuditActionTest`, `EmergencyControlsWiringTest` and `KillSwitchWiringTest`.
 - Service boot restart and battery exemption (#103, decision 0096):
   `core.BootRestart` persists a `service_was_running` flag through a `Store`
   port; `RouterService` records started after successful server startup and

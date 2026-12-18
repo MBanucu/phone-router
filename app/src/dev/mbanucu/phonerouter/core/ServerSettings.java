@@ -7,6 +7,7 @@ public final class ServerSettings {
   public static final String BIND_MODE_KEY = "bind_mode";
   public static final String AUTH_TOKEN_HASH_KEY = "auth_token_hash";
   public static final String SERVICE_WAS_RUNNING_KEY = "service_was_running";
+  public static final String KILL_SWITCH_KEY = "kill_switch_engaged";
   public static final int DEFAULT_PORT = 8787;
   public static final BindMode DEFAULT_BIND_MODE = BindMode.LOOPBACK;
   private static final int MIN_PORT = 1;

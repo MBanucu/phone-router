@@ -24,6 +24,7 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 import dev.mbanucu.phonerouter.core.BatteryExemptionStatus;
+import dev.mbanucu.phonerouter.core.LeakRotation;
 import dev.mbanucu.phonerouter.core.ServiceState;
 import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.ui.AuditLogViewModel;
@@ -45,6 +46,7 @@ public final class MainActivity extends Activity {
   private final ServiceListViewModel serviceListViewModel = new ServiceListViewModel();
   private final ProviderQuotaViewModel quotaViewModel = new ProviderQuotaViewModel();
   private RegistryDatabase registryDatabase;
+  private KillSwitchStore killSwitchStore;
   private RouteEditorViewModel routeEditorViewModel;
   private RouteEditorPanel routeEditorPanel;
   private AuditLogViewModel auditLogViewModel;
@@ -69,6 +71,9 @@ public final class MainActivity extends Activity {
   private TextView quotaView;
   private Button startButton;
   private Button stopButton;
+  private Button rotateAllButton;
+  private Button killSwitchButton;
+  private Button reenableButton;
   private Button requestBatteryExemptionButton;
   private Button createTokenButton;
   private Button revokeTokenButton;
@@ -83,11 +88,14 @@ public final class MainActivity extends Activity {
   protected void onCreate(Bundle state) {
     super.onCreate(state);
     registryDatabase = new RegistryDatabase(this);
+    killSwitchStore = new KillSwitchStore(this);
     routeEditorViewModel = new RouteEditorViewModel(registryDatabase.routes());
     auditLogViewModel = new AuditLogViewModel(registryDatabase.auditLog());
     setContentView(createContentView());
     requestNotificationPermission();
-    startRouter();
+    if (!killSwitchStore.isEngaged()) {
+      startRouter();
+    }
   }
 
   private View createContentView() {
@@ -119,6 +127,33 @@ public final class MainActivity extends Activity {
               @Override
               public void onClick(View view) {
                 stopRouter();
+              }
+            });
+    rotateAllButton =
+        createButton(
+            R.string.action_rotate_all,
+            new View.OnClickListener() {
+              @Override
+              public void onClick(View view) {
+                confirmRotateAll();
+              }
+            });
+    killSwitchButton =
+        createButton(
+            R.string.action_kill_switch,
+            new View.OnClickListener() {
+              @Override
+              public void onClick(View view) {
+                confirmKillSwitch();
+              }
+            });
+    reenableButton =
+        createButton(
+            R.string.action_reenable,
+            new View.OnClickListener() {
+              @Override
+              public void onClick(View view) {
+                reenableRouter();
               }
             });
     requestBatteryExemptionButton =
@@ -205,6 +240,9 @@ public final class MainActivity extends Activity {
     layout.addView(quotaView);
     layout.addView(startButton);
     layout.addView(stopButton);
+    layout.addView(rotateAllButton);
+    layout.addView(killSwitchButton);
+    layout.addView(reenableButton);
     routeEditorPanel = new RouteEditorPanel(this, routeEditorViewModel);
     layout.addView(routeEditorPanel);
     auditLogPanel = new AuditLogPanel(this, auditLogViewModel);
@@ -266,12 +304,58 @@ public final class MainActivity extends Activity {
   }
 
   private void startRouter() {
+    if (killSwitchStore != null && killSwitchStore.isEngaged()) {
+      return;
+    }
     startForegroundService(serviceIntent(ServiceState.ACTION_START));
     scheduleRefresh(REFRESH_INITIAL_DELAY_MS);
   }
 
   private void stopRouter() {
     startService(serviceIntent(ServiceState.ACTION_STOP));
+    scheduleRefresh(REFRESH_INITIAL_DELAY_MS);
+  }
+
+  private void confirmRotateAll() {
+    new AlertDialog.Builder(this)
+        .setTitle(R.string.confirm_rotate_all_title)
+        .setMessage(R.string.confirm_rotate_all_message)
+        .setPositiveButton(R.string.action_rotate_all, (dialog, which) -> rotateAllOnLeak())
+        .setNegativeButton(android.R.string.cancel, null)
+        .show();
+  }
+
+  private void rotateAllOnLeak() {
+    try {
+      Optional<LeakRotation.Result> result = RouterService.rotateAllOnLeak();
+      if (result.isEmpty()) {
+        showMessage(R.string.message_service_not_running);
+      } else {
+        int count = result.get().rotatedManaged().size() + result.get().rotatedAgents().size();
+        showMessage(getString(R.string.message_rotated_services, count));
+      }
+    } catch (RuntimeException error) {
+      showMessage(error.getMessage());
+    }
+    refreshUi();
+  }
+
+  private void confirmKillSwitch() {
+    new AlertDialog.Builder(this)
+        .setTitle(R.string.confirm_kill_title)
+        .setMessage(R.string.confirm_kill_message)
+        .setPositiveButton(R.string.action_kill_switch, (dialog, which) -> engageKillSwitch())
+        .setNegativeButton(android.R.string.cancel, null)
+        .show();
+  }
+
+  private void engageKillSwitch() {
+    startService(serviceIntent(ServiceState.ACTION_KILL));
+    scheduleRefresh(REFRESH_INITIAL_DELAY_MS);
+  }
+
+  private void reenableRouter() {
+    startForegroundService(serviceIntent(ServiceState.ACTION_REENABLE));
     scheduleRefresh(REFRESH_INITIAL_DELAY_MS);
   }
 
@@ -305,8 +389,12 @@ public final class MainActivity extends Activity {
       state.start();
     }
     statusView.setText(state.text());
-    startButton.setEnabled(state.startEnabled());
+    boolean killed = killSwitchStore.isEngaged();
+    startButton.setEnabled(state.startEnabled() && !killed);
     stopButton.setEnabled(state.stopEnabled());
+    rotateAllButton.setEnabled(RouterService.isRunning());
+    killSwitchButton.setEnabled(!killed);
+    reenableButton.setEnabled(killed);
     refreshBatteryExemption();
     serviceListViewModel.replace(RouterService.serviceListSnapshot());
     servicesView.setText(serviceListViewModel.view(System.currentTimeMillis()).text());

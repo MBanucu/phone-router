@@ -3,6 +3,14 @@
     <string name="app_name">phone-router</string>
     <string name="action_start">Start</string>
     <string name="action_stop">Stop</string>
+    <string name="action_rotate_all">Rotate all tunnels</string>
+    <string name="confirm_rotate_all_title">Rotate all tunnels</string>
+    <string name="confirm_rotate_all_message">Leak suspected? Rotate every tunnel now. Old endpoints will be retired immediately.</string>
+    <string name="action_kill_switch">Kill switch</string>
+    <string name="confirm_kill_title">Engage kill switch</string>
+    <string name="confirm_kill_message">Stop all tunnels, signal agents to tear down, and stop the directory? It will not restart on boot until you re-enable it.</string>
+    <string name="action_reenable">Re-enable directory</string>
+    <string name="message_rotated_services">Rotated %1$d service(s)</string>
     <string name="tokens_title">Gadgets &amp; tokens</string>
     <string name="gadget_name_hint">Gadget name</string>
     <string name="action_create_token">Create gadget token</string>

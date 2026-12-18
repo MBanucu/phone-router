@@ -120,6 +120,31 @@ public final class TunnelRotationLoop {
 
   /** Acquires and flips one replacement for a running service now; false when it is not running. */
   public synchronized boolean rotate(String service, long now) {
+    return rotateWithReason(service, now, HandoverReason.ROTATION);
+  }
+
+  /**
+   * Rotates every active managed tunnel immediately because a leak is suspected: each replacement
+   * retires its old tunnel without waiting for subscriber ACKs, and one failure does not block the
+   * other services.
+   */
+  public synchronized List<String> rotateAllOnLeak(long now) {
+    List<String> rotated = new ArrayList<>();
+    for (ManagedService service : supervisor.activeServices()) {
+      String name = service.service();
+      try {
+        if (rotateWithReason(name, now, HandoverReason.LEAK)) {
+          rotated.add(name);
+          retries.remove(name);
+        }
+      } catch (RuntimeException error) {
+        // rotateWithReason recorded the failure and backoff; continue with the other services.
+      }
+    }
+    return List.copyOf(rotated);
+  }
+
+  private boolean rotateWithReason(String service, long now, HandoverReason reason) {
     Objects.requireNonNull(service, "service");
     Optional<TunnelSupervisor.RotationTarget> target = supervisor.findRotationTarget(service);
     if (target.isEmpty()) {
@@ -140,7 +165,7 @@ public final class TunnelRotationLoop {
             new HandoverRequest(
                 service,
                 acquired.proposal(),
-                HandoverReason.ROTATION,
+                reason,
                 handoverModes.apply(service),
                 ackDeadline(now, current.endpoint().expiresAt()),
                 DRAIN_GRACE.toMillis());

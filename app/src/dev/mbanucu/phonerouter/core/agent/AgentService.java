@@ -161,6 +161,34 @@ public final class AgentService {
             endpoint -> commands.order(endpoint.gadget(), service, CommandType.TEARDOWN, deadline));
   }
 
+  /** Orders a rotate-now command to every agent-owned endpoint for one-tap leak rotation. */
+  public List<AgentCommand> rotateAll(long deadline) {
+    return orderAgentOwned(CommandType.ROTATE_NOW, deadline);
+  }
+
+  /**
+   * Orders teardown to every agent-owned endpoint and withdraws its directory endpoint so a kill
+   * switch cannot leave a dead tunnel resolvable.
+   */
+  public List<AgentCommand> teardownAll(long deadline) {
+    List<AgentCommand> ordered = orderAgentOwned(CommandType.TEARDOWN, deadline);
+    for (AgentCommand command : ordered) {
+      endpoints.withdrawByService(command.service());
+    }
+    return ordered;
+  }
+
+  private List<AgentCommand> orderAgentOwned(CommandType type, long deadline) {
+    List<AgentCommand> ordered = new ArrayList<>();
+    for (Endpoint endpoint : endpoints.findAll()) {
+      if (PHONE_GADGET.equals(endpoint.gadget())) {
+        continue;
+      }
+      ordered.add(commands.order(endpoint.gadget(), endpoint.service(), type, deadline));
+    }
+    return List.copyOf(ordered);
+  }
+
   /** Orders a command directly to one gadget; used by handover paths with a known owner. */
   public AgentCommand orderForGadget(
       String gadget, String service, CommandType type, long deadline) {

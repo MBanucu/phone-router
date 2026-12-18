@@ -15,6 +15,8 @@ import dev.mbanucu.phonerouter.core.alert.AlertEvent;
 import dev.mbanucu.phonerouter.core.alert.AlertService;
 import dev.mbanucu.phonerouter.core.alert.AlertStrategy;
 import dev.mbanucu.phonerouter.core.alert.BuiltInAlertChannels;
+import dev.mbanucu.phonerouter.core.audit.AuditAction;
+import dev.mbanucu.phonerouter.core.audit.AuditEntry;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.AuthProviderRegistry;
 import dev.mbanucu.phonerouter.core.auth.AuthProviderSelector;
@@ -91,6 +93,7 @@ import dev.mbanucu.phonerouter.core.tunnel.TunnelRotationLoop;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelSupervisor;
 import dev.mbanucu.phonerouter.core.webhook.WebhookDelivery;
 import dev.mbanucu.phonerouter.core.webhook.WebhookNotifier;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.LongSupplier;
 
@@ -135,6 +138,9 @@ public final class RouterHandler implements HttpServer.Handler {
   private final AlertChannelRegistry alertChannelRegistry;
   private final AlertStrategy alertStrategy;
   private final AlertService alertService;
+  private final LongSupplier clock;
+  private final ControlRecorder controlRecorder;
+  private final LeakRotation leakRotation;
 
   public RouterHandler(SqlDatabase database) {
     this(
@@ -617,6 +623,7 @@ public final class RouterHandler implements HttpServer.Handler {
     this.eventsAuthStrategy = this.authSelectionConfig.strategyFor(AuthSurface.EVENTS);
     this.alertChannelRegistry = Objects.requireNonNull(alertChannels, "alertChannels");
     this.alertStrategy = Objects.requireNonNull(alertStrategy, "alertStrategy");
+    this.clock = requiredClock;
     this.alertService =
         new AlertService(this.alertChannelRegistry, this.alertStrategy, requiredClock);
     SqliteAuditDao auditLog = new SqliteAuditDao(required);
@@ -698,6 +705,34 @@ public final class RouterHandler implements HttpServer.Handler {
                     .orElse(HandoverMode.ACK_BARRIER));
     this.rotationLoop.addFailureListener(
         (service, reason) -> alertFailure(service, reason, requiredClock.getAsLong()));
+    this.controlRecorder =
+        new ControlRecorder() {
+          @Override
+          public void recordAudit(long now, AuditAction action, String service, String reason) {
+            auditLog.record(new AuditEntry(now, action, service, "ui", 0L, reason));
+          }
+
+          @Override
+          public void fireAlert(AlertEvent event) {
+            alertService.fire(event);
+          }
+        };
+    this.leakRotation =
+        new LeakRotation(
+            new LeakRotation.Targets() {
+              @Override
+              public List<String> rotateManagedTunnels(long now) {
+                return rotationLoop.rotateAllOnLeak(now);
+              }
+
+              @Override
+              public List<String> rotateAgentEndpoints(long deadline) {
+                return agentService.rotateAll(deadline).stream()
+                    .map(command -> command.service())
+                    .toList();
+              }
+            },
+            controlRecorder);
   }
 
   private void alertHandover(HandoverStart start, long now) {
@@ -766,6 +801,45 @@ public final class RouterHandler implements HttpServer.Handler {
   /** Alert dispatcher wired into supervisor and handover paths. */
   public AlertService alerts() {
     return alertService;
+  }
+
+  /** Rotates every managed tunnel and orders agent rotations for one-tap leak response. */
+  public LeakRotation.Result rotateAllOnLeak(long now) {
+    return leakRotation.rotateAll(now, now + COMMAND_DEADLINE_MILLIS);
+  }
+
+  /** Control event recorder shared with emergency controls for audit and alert events. */
+  public ControlRecorder controlRecorder() {
+    return controlRecorder;
+  }
+
+  /** Builds a persisted kill switch wired to tunnels, agents, alerts and directory listeners. */
+  public KillSwitch killSwitch(KillSwitch.Store store, Runnable stopDirectoryListeners) {
+    Objects.requireNonNull(store, "store");
+    Objects.requireNonNull(stopDirectoryListeners, "stopDirectoryListeners");
+    return new KillSwitch(
+        store,
+        new KillSwitch.Operations() {
+          @Override
+          public List<String> stopTunnels() {
+            return tunnelSupervisor.stopAll();
+          }
+
+          @Override
+          public List<String> teardownAgents(long deadline) {
+            return agentService.teardownAll(deadline).stream()
+                .map(command -> command.service())
+                .toList();
+          }
+
+          @Override
+          public void stopDirectoryListeners() {
+            stopDirectoryListeners.run();
+          }
+        },
+        controlRecorder,
+        clock,
+        COMMAND_DEADLINE_MILLIS);
   }
 
   /** Alert channel registry installed for this directory. */
