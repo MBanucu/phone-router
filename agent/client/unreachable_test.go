@@ -369,4 +369,3 @@ func TestRunCapsReconnectBackoffAcrossLongOutageAndRecovers(t *testing.T) {
 	}
 	waitPIDGone(t, pid)
 }
-

@@ -60,12 +60,18 @@ Updated: 2026-12-18. Update at every milestone boundary.
   TCP candidates only, Go pipe, fail closed exit 4) + pinned host key docs,
   example `ssh_config` and `verify-ssh-proxy.sh` in review (decision 0090).
   restart on tunnel death, process-group tree kill on shutdown/revoke/teardown.
+  polling in review (decision 0088).
   #91 Go heartbeat/rotation/orders in review (decision 0088): heartbeats at
   leaseWindow/3, clock-skew fallback, reconnect + live tunnel re-registration
   on heartbeat/transport/deadline-rotation failure, `rotate-now`/deadline
   replacement with ACK after register and old process-tree retirement,
   `supervise` ordered provider failover and per-service serialized rotation on
   the lifecycle context.
+  #92 Go phone-unreachable behavior in review (decision 0090): lifecycle-owned
+  deadline rotation keeps tunnels serving and rotates offline on the last
+  `rotateBy`/lease policy, queues endpoint changes and offline rotations without
+  error, re-registers only the current endpoint after reconnect, and keeps
+  reconnect retries/logs on the capped 1 s→30 s cadence.
 - M2.1 Agent WSS (#36): #37 WSS upgrade/echo, #38 manifest admission/lease,
   #39 register endpoint, #40 heartbeat/lease expiry, and #41 reconnect
   reconciliation merged (M2.1 done).

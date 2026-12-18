@@ -75,6 +75,18 @@ type registeredEndpoint struct {
 	token    uint64
 }
 
+type rotationDeadline struct {
+	timing  leaseTiming
+	due     time.Time
+	version uint64
+	active  bool
+}
+
+var (
+	errNoActiveSession = errors.New("no active agent session")
+	errStaleEndpoint   = errors.New("stale endpoint registration")
+)
+
 // Client holds one gadget's authenticated WSS control connection.
 type Client struct {
 	services        []config.Service
@@ -106,6 +118,8 @@ type Client struct {
 	current        map[string]*tunnelAttempt
 	serviceConfigs map[string]config.Service
 	rotateLocks    map[string]*sync.Mutex
+	deadlines      map[string]*rotationDeadline
+	deadlineWakes  map[string]chan struct{}
 	nextToken      uint64
 }
 
@@ -196,10 +210,14 @@ func New(cfg config.Config, opts Options) (*Client, error) {
 		current:         make(map[string]*tunnelAttempt),
 		serviceConfigs:  make(map[string]config.Service, len(cfg.Services)),
 		rotateLocks:     make(map[string]*sync.Mutex, len(cfg.Services)),
+		deadlines:       make(map[string]*rotationDeadline, len(cfg.Services)),
+		deadlineWakes:   make(map[string]chan struct{}, len(cfg.Services)),
 	}
 	for _, service := range client.services {
 		client.serviceConfigs[service.Name] = service
 		client.rotateLocks[service.Name] = &sync.Mutex{}
+		client.deadlines[service.Name] = &rotationDeadline{}
+		client.deadlineWakes[service.Name] = make(chan struct{}, 1)
 	}
 	for _, service := range client.services {
 		if _, err := client.newAttempt(service, false); err != nil {
@@ -258,8 +276,18 @@ func (c *Client) Run(ctx context.Context) error {
 	c.mu.Lock()
 	c.lifecycleCtx = runCtx
 	c.mu.Unlock()
+	var rotationLoops sync.WaitGroup
+	for _, service := range c.services {
+		name := service.Name
+		rotationLoops.Add(1)
+		go func() {
+			defer rotationLoops.Done()
+			c.rotationLoop(runCtx, name)
+		}()
+	}
 	defer func() {
 		cancel()
+		rotationLoops.Wait()
 		c.stopAllTunnels()
 	}()
 	attempt := 0
@@ -305,7 +333,9 @@ func (c *Client) runOnce(ctx context.Context) (bool, error) {
 	now := c.clock()
 	timings := make(map[string]leaseTiming, len(leases))
 	for serviceName, lease := range leases {
-		timings[serviceName] = c.leaseTimingFor(lease, now)
+		timing := c.leaseTimingFor(lease, now)
+		timings[serviceName] = timing
+		c.setRotationDeadline(serviceName, timing)
 	}
 	session := &connectionSession{
 		conn:       conn,
@@ -442,14 +472,10 @@ func (c *Client) serve(ctx context.Context, session *connectionSession) error {
 			continue
 		}
 		timing := session.timings[name]
-		wg.Add(2)
+		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			c.heartbeatLoop(runCtx, session, name, lease, timing, reportFailure)
-		}()
-		go func() {
-			defer wg.Done()
-			c.deadlineLoop(runCtx, session, name, timing, reportFailure)
 		}()
 	}
 	for {
@@ -549,6 +575,12 @@ func (c *Client) isDisabled(service string) bool {
 	return c.disabled[service]
 }
 
+func (c *Client) hasActiveSession() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.session != nil
+}
+
 func (c *Client) stopServiceAndAcknowledge(
 	ctx context.Context,
 	session *connectionSession,
@@ -558,6 +590,10 @@ func (c *Client) stopServiceAndAcknowledge(
 	delete(c.endpoints, action.stopService)
 	delete(c.endpointTokens, action.stopService)
 	delete(c.current, action.stopService)
+	if deadline := c.deadlines[action.stopService]; deadline != nil {
+		deadline.active = false
+		deadline.version++
+	}
 	if c.session == session {
 		delete(session.registered, action.stopService)
 	}
@@ -569,6 +605,7 @@ func (c *Client) stopServiceAndAcknowledge(
 		}
 	}
 	c.mu.Unlock()
+	c.wakeDeadline(action.stopService)
 	for _, attempt := range stopping {
 		if attempt.pending {
 			attempt.signalReady(errors.New("service revoked"))
@@ -596,13 +633,24 @@ func (c *Client) onAttemptEndpoint(token uint64, ctx context.Context, endpoint t
 	attempt.endpoint = endpoint
 	attempt.hasEndpoint = true
 	pending := attempt.pending
+	online := c.session != nil
 	if !pending {
 		c.endpoints[endpoint.Service] = endpoint
 		c.endpointTokens[endpoint.Service] = token
 	}
 	c.mu.Unlock()
 
+	if !online {
+		if pending {
+			attempt.signalReady(nil)
+		}
+		return
+	}
 	err := c.registerEndpoint(ctx, endpoint.Service, endpoint, token)
+	if errors.Is(err, errNoActiveSession) || errors.Is(err, errStaleEndpoint) ||
+		(err != nil && !c.hasActiveSession()) {
+		err = nil
+	}
 	if err == nil && pending {
 		c.mu.Lock()
 		if _, ok := c.attempts[token]; ok && !c.disabled[endpoint.Service] {
@@ -612,10 +660,15 @@ func (c *Client) onAttemptEndpoint(token uint64, ctx context.Context, endpoint t
 		c.mu.Unlock()
 	}
 	if err != nil {
+		if pending {
+			attempt.signalReady(err)
+			return
+		}
 		c.reportTunnelError(endpoint.Service, err)
+		return
 	}
 	if pending {
-		attempt.signalReady(err)
+		attempt.signalReady(nil)
 	}
 }
 
@@ -659,15 +712,21 @@ func (c *Client) onAttemptRetry(
 }
 
 func (c *Client) registerCurrentService(ctx context.Context, service string) error {
-	c.mu.Lock()
-	endpoint, ok := c.endpoints[service]
-	token := c.endpointTokens[service]
-	session := c.session
-	c.mu.Unlock()
-	if !ok || session == nil {
-		return nil
+	for {
+		c.mu.Lock()
+		endpoint, ok := c.endpoints[service]
+		token := c.endpointTokens[service]
+		session := c.session
+		c.mu.Unlock()
+		if !ok || session == nil {
+			return nil
+		}
+		err := c.registerEndpoint(ctx, service, endpoint, token)
+		if errors.Is(err, errStaleEndpoint) {
+			continue
+		}
+		return err
 	}
-	return c.registerEndpoint(ctx, service, endpoint, token)
 }
 
 func (c *Client) registerEndpoint(
@@ -679,7 +738,7 @@ func (c *Client) registerEndpoint(
 	session := c.session
 	if session == nil || c.disabled[service] {
 		c.mu.Unlock()
-		return fmt.Errorf("no active agent session for %s", service)
+		return fmt.Errorf("%w for %s", errNoActiveSession, service)
 	}
 	if _, ok := c.attempts[token]; !ok {
 		c.mu.Unlock()
@@ -692,11 +751,16 @@ func (c *Client) registerEndpoint(
 	c.mu.Lock()
 	if c.session != session || c.disabled[service] {
 		c.mu.Unlock()
-		return fmt.Errorf("no active agent session for %s", service)
+		return fmt.Errorf("%w for %s", errNoActiveSession, service)
 	}
-	if _, ok := c.attempts[token]; !ok {
+	attempt, ok := c.attempts[token]
+	if !ok {
 		c.mu.Unlock()
 		return fmt.Errorf("tunnel attempt for %s was retired", service)
+	}
+	if !attempt.pending && (c.endpointTokens[service] != token || c.endpoints[service] != endpoint) {
+		c.mu.Unlock()
+		return errStaleEndpoint
 	}
 	if previous, done := session.registered[service]; done && previous.endpoint == endpoint && previous.token == token {
 		c.mu.Unlock()

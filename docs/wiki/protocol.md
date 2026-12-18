@@ -83,6 +83,16 @@
   sends no ACK; a failed deadline rotation reconnects. Rotations are serialized
   per service, use the client lifecycle context (replacement survives later
   reconnects), and do not hold locks across I/O.
+  Phone-unreachable behavior (#92, decision 0090): after admission per-service
+  deadlines are seeded from the last `rotateBy`/lease timing and run on the
+  client lifecycle, not the WSS session. While the directory is down tunnels
+  keep serving, the lease deadline still triggers make-before-break rotation
+  offline, and endpoint updates/rotations are queued as the current endpoint
+  without a registration error. On reconnect the agent re-declares manifests
+  and registers only the current queued endpoint per service (never a stale
+  retired one) without respawning live tunnels; reconnect/retry logs follow the
+  capped 1 s→30 s backoff cadence. Online deadline-rotation failures still
+  close the session and reconnect.
   Verified against the real Java fixture by `scripts/verify-agent-client.sh`
   (resolve returns the fake tunnel endpoint; shutdown kills the tunnel).
 - Subscriber daemon cache (#96, decision 0088): `agent/subscriber` /

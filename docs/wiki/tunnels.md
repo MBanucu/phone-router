@@ -353,6 +353,13 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
   command rotations keep the old tunnel without ACK; failed deadline rotation
   reconnects. Rotations are per-service serialized, keep no locks during I/O,
   and use the client lifecycle context so promoted tunnels survive reconnect.
+  Phone-unreachable behavior (#92, decision 0090): per-service rotation
+  deadlines live on the client lifecycle seeded by the last admitted
+  `rotateBy`/lease policy, so an outage does not stop deadline rotation; the
+  replacement endpoint is queued as current and the old tunnel retired offline,
+  offline endpoint changes queue without error, and reconnect re-admits
+  manifests then registers only the current endpoint per service (no stale
+  replay). Retry/health logs stay on the capped 1 s→30 s backoff cadence.
 
 ## ngrok control plane spike (T3.3.1)
 - Spike 2026-12-18 on this phone: Maven Central `com.ngrok:ngrok-java` 1.2.1
