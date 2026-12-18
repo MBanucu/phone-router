@@ -16,6 +16,8 @@ at a time; `main` is PR-only, Muse reviews and merges.
   (`.agents/skills/production-wiring/SKILL.md`).
 
 ## Where everything lives
+- [CONTEXT.md](CONTEXT.md) — root contract: pipeline, factory/product split,
+  shelf contracts, generated indexes and check commands
 - [docs/wiki/](docs/wiki/index.md) — compiled project knowledge (topic
   pages: state, architecture, protocol, tunnels, shortcuts, workflow; log
   shelf in `docs/wiki/log/`)

@@ -45,9 +45,11 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `scripts/wiki_log_index.py --check` fails when `docs/wiki/log/_index.md`
   is missing, stale, malformed or carries an invalid calendar date; CI
   generates the index before checking. `scripts/wiki_lint.py` fails closed on
-  missing wiki/index/state/log files, unlinked topic pages, broken relative
-  links, invalid state sections or Done claims still marked "in review",
-  missing decision references, invalid or unindexed decision records and duplicate decision numbers;
+  missing/empty/oversized or unlinked folder `CONTEXT.md` contracts, missing
+  wiki/index/state/log files, unlinked topic pages, broken relative links,
+  invalid state sections or Done claims still marked "in review", missing
+  decision references, invalid or unindexed decision records and duplicate
+  decision numbers;
   CI's wiki job runs it. `format.sh` rejects unknown arguments
   with exit 2 before downloading or rewriting; `test.sh` and `format.sh` retry
   jar downloads with curl. `scripts/verify-ci-gates.sh` exercises every gate
