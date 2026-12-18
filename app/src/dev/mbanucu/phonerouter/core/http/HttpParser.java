@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /** Parses one HTTP/1.x request from a stream. */
@@ -35,6 +36,7 @@ final class HttpParser {
 
     Map<String, String> headers = new LinkedHashMap<>();
     long contentLength = 0;
+    boolean contentLengthSeen = false;
     String line;
     while ((line = lines.readLine()) != null) {
       if (line.isEmpty()) {
@@ -44,32 +46,29 @@ final class HttpParser {
       if (colon <= 0) {
         throw new HttpProtocolException(400, "Malformed header line");
       }
-      String name = line.substring(0, colon).trim();
+      String rawName = line.substring(0, colon);
+      validateHeaderName(rawName);
+      String name = rawName.toLowerCase(Locale.ROOT);
       String value = line.substring(colon + 1).trim();
-      if (name.isEmpty()) {
-        throw new HttpProtocolException(400, "Malformed header name");
+      validateHeaderValue(value);
+      if ("transfer-encoding".equals(name)) {
+        throw new HttpProtocolException(501, "Transfer-Encoding not supported");
       }
-      if ("Content-Length".equalsIgnoreCase(name)) {
-        long length;
-        try {
-          length = Long.parseLong(value);
-        } catch (NumberFormatException e) {
-          throw new HttpProtocolException(400, "Invalid Content-Length");
+      if ("content-length".equals(name)) {
+        if (contentLengthSeen) {
+          throw new HttpProtocolException(400, "Duplicate Content-Length");
         }
-        if (length < 0) {
-          throw new HttpProtocolException(400, "Invalid Content-Length");
-        }
+        contentLengthSeen = true;
+        long length = parseContentLength(value);
         if (length > maxBodyBytes) {
           throw new HttpProtocolException(413, "Payload too large");
-        }
-        String previous = headers.get(name);
-        if (previous != null && !previous.equals(value)) {
-          throw new HttpProtocolException(400, "Conflicting Content-Length");
         }
         contentLength = length;
       }
       String previous = headers.get(name);
-      if (previous != null && !"Content-Length".equalsIgnoreCase(name)) {
+      if ("content-length".equals(name)) {
+        headers.put(name, value);
+      } else if (previous != null) {
         headers.put(name, previous + ", " + value);
       } else {
         headers.put(name, value);
@@ -86,6 +85,54 @@ final class HttpParser {
       read += n;
     }
     return new Request(method, target, headers, body);
+  }
+
+  private static long parseContentLength(String value) throws HttpProtocolException {
+    if (value.isEmpty()) {
+      throw new HttpProtocolException(400, "Invalid Content-Length");
+    }
+    for (int index = 0; index < value.length(); index++) {
+      char c = value.charAt(index);
+      if (c < '0' || c > '9') {
+        throw new HttpProtocolException(400, "Invalid Content-Length");
+      }
+    }
+    try {
+      long length = Long.parseLong(value);
+      if (length < 0) {
+        throw new HttpProtocolException(400, "Invalid Content-Length");
+      }
+      return length;
+    } catch (NumberFormatException e) {
+      throw new HttpProtocolException(400, "Invalid Content-Length");
+    }
+  }
+
+  private static void validateHeaderName(String name) throws HttpProtocolException {
+    if (name.isEmpty()) {
+      throw new HttpProtocolException(400, "Malformed header name");
+    }
+    for (int index = 0; index < name.length(); index++) {
+      if (!isTokenCharacter(name.charAt(index))) {
+        throw new HttpProtocolException(400, "Malformed header name");
+      }
+    }
+  }
+
+  private static void validateHeaderValue(String value) throws HttpProtocolException {
+    for (int index = 0; index < value.length(); index++) {
+      char c = value.charAt(index);
+      if ((c < 0x20 && c != '\t') || c == 0x7f) {
+        throw new HttpProtocolException(400, "Malformed header value");
+      }
+    }
+  }
+
+  private static boolean isTokenCharacter(char c) {
+    if (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
+      return true;
+    }
+    return "!#$%&'*+-.^_`|~".indexOf(c) >= 0;
   }
 
   private static final class LineReader {

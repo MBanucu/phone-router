@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.events;
 
+import dev.mbanucu.phonerouter.core.auth.GadgetToken;
 import dev.mbanucu.phonerouter.core.auth.UnauthorizedResponse;
 import dev.mbanucu.phonerouter.core.handover.SubscriberKind;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
@@ -10,6 +11,7 @@ import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -51,18 +53,19 @@ public final class SseEndpoint implements HttpServer.Handler {
     } catch (IllegalArgumentException e) {
       return Response.text(400, e.getMessage());
     }
-    Optional<String> bearer = tickets.redeem(subscription.ticket());
-    if (bearer.isEmpty()) {
+    Optional<String> redeemed = tickets.redeem(subscription.ticket());
+    if (redeemed.isEmpty()) {
       return UnauthorizedResponse.create();
     }
-    if (!isAllowed(subscription.subscribe(), bearer.get())) {
+    String bearer = redeemed.get();
+    if (!isAllowed(subscription.subscribe(), bearer)) {
       return Response.text(403, "Forbidden");
     }
     Map<String, String> headers = new LinkedHashMap<>();
     headers.put("Content-Type", "text/event-stream; charset=utf-8");
     headers.put("Cache-Control", "no-cache");
     headers.put("X-Accel-Buffering", "no");
-    return Response.streaming(200, headers, out -> stream(out, subscription.subscribe()));
+    return Response.streaming(200, headers, out -> stream(out, subscription.subscribe(), bearer));
   }
 
   private boolean isAllowed(SubscribeMessage subscribe, String bearerToken) {
@@ -75,21 +78,47 @@ public final class SseEndpoint implements HttpServer.Handler {
     return true;
   }
 
-  private void stream(OutputStream out, SubscribeMessage subscribe) throws IOException {
-    ReplayResult replay = eventReplay.replay(subscribe.services(), subscribe.since());
-    EventSnapshot snapshot =
-        EventSnapshot.current(endpoints, subscribe.services(), replay.resyncServices());
-    writeFrame(out, sseEvent("", EventSnapshot.TYPE, snapshot.toJson()));
+  private void stream(OutputStream out, SubscribeMessage subscribe, String bearerToken)
+      throws IOException {
+    Object keepAliveMonitor = new Object();
     EventHub.Subscription subscription =
-        hub.subscribe(
+        hub.subscribeDeferred(
             Set.copyOf(subscribe.services()),
             SubscriberKind.PULL_ONLY,
-            json -> sendLive(out, json));
+            json -> sendLive(out, json),
+            GadgetToken.hash(bearerToken),
+            () -> {
+              closeQuietly(out);
+              synchronized (keepAliveMonitor) {
+                keepAliveMonitor.notifyAll();
+              }
+            });
     try {
+      ReplayResult replay = eventReplay.replay(subscribe.services(), subscribe.since());
+      EventSnapshot snapshot =
+          EventSnapshot.current(endpoints, subscribe.services(), replay.resyncServices());
+      writeFrame(out, sseEvent("", EventSnapshot.TYPE, snapshot.toJson()));
       replayEvents(out, replay);
-      keepAlive(out);
+      subscription.activate(replayedSequences(replay));
+      keepAlive(out, subscription, keepAliveMonitor);
     } finally {
       subscription.close();
+    }
+  }
+
+  private static Set<Long> replayedSequences(ReplayResult replay) {
+    Set<Long> sequences = new HashSet<>();
+    for (EndpointEvent event : replay.events()) {
+      sequences.add(event.seq());
+    }
+    return sequences;
+  }
+
+  private static void closeQuietly(OutputStream out) {
+    try {
+      out.close();
+    } catch (IOException ignored) {
+      // The peer may already have closed its side.
     }
   }
 
@@ -122,19 +151,24 @@ public final class SseEndpoint implements HttpServer.Handler {
     }
   }
 
-  private static void keepAlive(OutputStream out) throws IOException {
-    while (pause()) {
+  private static void keepAlive(
+      OutputStream out, EventHub.Subscription subscription, Object monitor) throws IOException {
+    while (!subscription.isClosed()) {
+      synchronized (monitor) {
+        if (subscription.isClosed()) {
+          return;
+        }
+        try {
+          monitor.wait(KEEP_ALIVE_MILLIS);
+        } catch (InterruptedException interrupted) {
+          Thread.currentThread().interrupt();
+          return;
+        }
+      }
+      if (subscription.isClosed()) {
+        return;
+      }
       writeFrame(out, ": keep-alive\n\n");
-    }
-  }
-
-  private static boolean pause() {
-    try {
-      Thread.sleep(KEEP_ALIVE_MILLIS);
-      return true;
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      return false;
     }
   }
 }

@@ -118,7 +118,9 @@ public final class WebhookTargetGuardTest {
           "2001:db8::1",
           "100::1",
           "64:ff9b::1",
-          "2002::1"
+          "2002::1",
+          "::ffff:0:127.0.0.1",
+          "::ffff:0:93.184.216.34"
         };
     for (String address : forbidden) {
       assertRejected(guardResolvingTo(address), "http://example.com/hook");

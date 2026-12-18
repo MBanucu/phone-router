@@ -7,6 +7,8 @@ import java.util.Map;
 
 /** Zero-dependency JSON reader and writer for small registry documents. */
 public final class Json {
+  public static final int MAX_DEPTH = 64;
+
   private Json() {}
 
   public static Object parse(String text) {
@@ -14,7 +16,7 @@ public final class Json {
       throw new JsonException("JSON text must not be null");
     }
     Parser parser = new Parser(text);
-    Object value = parser.parseValue();
+    Object value = parser.parseValue(0);
     parser.skipWhitespace();
     if (!parser.atEnd()) {
       throw parser.error("unexpected trailing content");
@@ -128,7 +130,7 @@ public final class Json {
       this.text = text;
     }
 
-    Object parseValue() {
+    Object parseValue(int depth) {
       skipWhitespace();
       if (atEnd()) {
         throw error("expected value");
@@ -136,9 +138,9 @@ public final class Json {
       char c = text.charAt(index);
       switch (c) {
         case '{':
-          return parseObject();
+          return parseObject(depth + 1);
         case '[':
-          return parseArray();
+          return parseArray(depth + 1);
         case '"':
           return parseString();
         case 't':
@@ -155,7 +157,8 @@ public final class Json {
       }
     }
 
-    private Map<String, Object> parseObject() {
+    private Map<String, Object> parseObject(int depth) {
+      requireDepth(depth);
       expect('{');
       Map<String, Object> object = new LinkedHashMap<>();
       skipWhitespace();
@@ -171,7 +174,7 @@ public final class Json {
         String key = parseString();
         skipWhitespace();
         expect(':');
-        Object value = parseValue();
+        Object value = parseValue(depth);
         object.put(key, value);
         skipWhitespace();
         if (peek(',')) {
@@ -183,7 +186,8 @@ public final class Json {
       }
     }
 
-    private List<Object> parseArray() {
+    private List<Object> parseArray(int depth) {
+      requireDepth(depth);
       expect('[');
       List<Object> array = new ArrayList<>();
       skipWhitespace();
@@ -192,7 +196,7 @@ public final class Json {
         return array;
       }
       while (true) {
-        array.add(parseValue());
+        array.add(parseValue(depth));
         skipWhitespace();
         if (peek(',')) {
           index++;
@@ -200,6 +204,12 @@ public final class Json {
         }
         expect(']');
         return array;
+      }
+    }
+
+    private void requireDepth(int depth) {
+      if (depth > MAX_DEPTH) {
+        throw error("JSON nesting too deep (max " + MAX_DEPTH + ")");
       }
     }
 

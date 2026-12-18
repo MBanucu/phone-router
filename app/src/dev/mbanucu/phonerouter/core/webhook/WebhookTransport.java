@@ -6,4 +6,10 @@ import java.io.IOException;
 @FunctionalInterface
 public interface WebhookTransport {
   WebhookResult post(String url, String secret, String eventJson) throws IOException;
+
+  /** Posts to a resolved, pinned target; custom transports may keep using the URL overload. */
+  default WebhookResult post(
+      WebhookTargetGuard.AllowedTarget target, String secret, String eventJson) throws IOException {
+    return post(target.url(), secret, eventJson);
+  }
 }

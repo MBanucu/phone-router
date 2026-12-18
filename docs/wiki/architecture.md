@@ -45,12 +45,25 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   for now (interface-specific binding in Epic 4); invalid values fall back
   to `loopback`. The debug variant is debuggable so `adb run-as` can set
   prefs; the release APK is not debuggable (#164).
-- HTTP connection limits (#163): `HttpServer` worker threads are capped at
-  `MAX_CONNECTIONS = 64` by a `ThreadPoolExecutor` over a `SynchronousQueue`
-  (daemon `http-connection-N` threads, 30 s idle timeout). An over-cap
-  connection gets `503 Service Unavailable` and closes. `scripts/load_test.sh`
-  holds 80 slow connections against the phone and verifies worker threads
-  stay at or below 64 and the over-cap request gets 503.
+- HTTP connection limits (#163, #220): `HttpServer` worker threads are capped
+  at `MAX_CONNECTIONS = 64` by a `ThreadPoolExecutor` over a `SynchronousQueue`
+  (daemon `http-connection-N` threads, 30 s idle timeout) and each client
+  identity (`ClientIdentity.of`, first `X-Forwarded-For` behind loopback else
+  peer) is capped at 16 active connections. Connections beyond either cap get
+  `503 Service Unavailable` and close. Request reads enforce the 5 s per-read
+  socket timeout plus an absolute 5 s `DeadlineInputStream` request deadline so
+  trickled headers cannot hold a worker (slowloris). The HTTP parser rejects
+  `Transfer-Encoding` (501) rather than ignoring chunked bodies, rejects
+  duplicate `Content-Length` headers even when case differs (400), validates
+  header names as tokens and values as control-free, and normalizes names to
+  lowercase. `scripts/load_test.sh` holds 80 slow connections against the phone
+  and verifies worker threads stay at or below 64 and the over-cap request gets
+  503. The same `BufferedInputStream` used for parsing is passed to
+  `WebSocketConnection` after 101 so bytes coalesced with the upgrade request
+  are not lost; WebSockets use a 30 s idle timeout that sends a ping and closes
+  1001 when no pong/frame arrives.
+- JSON parsing (`core.json`): nesting is capped at 64 containers; deeper input
+  throws `JsonException` instead of recursing into `StackOverflowError`.
 - core.RouterHandler: routes GET /_health, delegates /_admin/export and
   /_admin/import to core.admin.RegistryTransfer, rate limits the
   directory/redirect surface per client identity (`ClientIdentity.of`: first
@@ -114,21 +127,24 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `RouterService`, never reissued while the hash exists). `SqliteGadgetDao`
   persists gadgets in the `gadgets` table (`name`, `provider`, `token_hash`;
   empty string when absent); `RegistryDatabase` is version 3.
-- Gadget revocation (T1.4.3): `core.auth.GadgetRevocation` clears a gadget's
-  token hash and withdraws every endpoint owned by that gadget in one
+- Gadget revocation (T1.4.3, #220): `core.auth.GadgetRevocation` clears a
+  gadget's token hash and withdraws every endpoint owned by that gadget in one
   transaction (`SqliteEndpointDao.withdrawByGadget` deletes its endpoint
   rows). Admin endpoint `POST /_admin/gadgets/<name>/revoke` returns the
   revoked gadget JSON (tokenHash omitted, and `Gadget.toJson` never emits
   tokenHash); unknown gadget 404, other methods 405 (`Allow: POST`).
-  Revocation audits `revoke`/`withdraw` and publishes `endpoint.retired`
-  events; withdrawing deletes the rows, so a re-registration starts again at
-  generation 1 (safe while the revoked token cannot authenticate).
+  Revocation audits `revoke`/`withdraw`, publishes `endpoint.retired`
+  events, and closes every live `/_events` WebSocket and `/_events/sse`
+  subscription owned by the revoked token hash (closing the underlying socket
+  and waking SSE keep-alive); withdrawing deletes the rows, so a re-registration
+  starts again at generation 1 (safe while the revoked token cannot
+  authenticate).
 - Directory login (T1.4.4): `RouterService` wraps the directory handler as
   `TokenAuth(LoginPage(BrowserAuth(RouterHandler)))`. `core.auth.LoginPage`
   serves `GET /_login` (HTML token form with a safe `next` field) and
   `POST /_login` (form field `token` checked by `TokenVerifier`; success is
   `303 See Other` to `next` with `Set-Cookie: phone_router_session=...;
-  Path=/; HttpOnly; SameSite=Lax; Max-Age=43200`; a wrong or missing token
+  Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=43200`; a wrong or missing token
   returns 401 with the form and no cookie; malformed body 400; other
   methods 405 `Allow: GET, POST`). Failed token submissions consume the shared
   `FailedAuthThrottle` and return 429 with `Retry-After` once the global or
@@ -276,7 +292,8 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
 - Events replay (T2.2.4): `SqliteEndpointDao.flip` records one
   `endpoint.changed` entry in the `event_log` table in the same transaction.
   `core.events.SqliteEventLog` implements the `EventReplay` port, uses the
-  autoincrement id as `seq`, and keeps the latest 1000 events within 24 h
+  autoincrement id returned by `INSERT ... RETURNING id` as `seq` (no racy
+  follow-up lookup), and keeps the latest 1000 events within 24 h
   (pruned on each append). Subscribe accepts optional
   `since:{service:generation}` (non-blank names, non-negative integers;
   malformed gets `bad_request` + close 1002). After the `subscribed` ack and
@@ -285,27 +302,30 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   with no cursor entry replays nothing. Replayed frames carry type/service/
   generation/endpoint/provider/issuedAt/expiresAt/health/fallback?/
   candidates/seq and omit internals. `RegistryDatabase` is version 5.
-- Events push (T2.2.3): `core.events.EventHub` fans out committed
+- Events push (T2.2.3, #220): `core.events.EventHub` fans out committed
   `EndpointEvent`s per service to subscriptions created by `EventsEndpoint`
-  after the snapshot; it implements `EndpointEventPublisher` and drops a
-  dead sink without blocking the others. `SqliteEndpointDao` takes an
-  optional `EndpointEventPublisher` and publishes the event recorded by the
-  flip transaction only after commit (stale or rolled-back flips do not
-  notify); `SqliteEventLog.recordEndpointChanged` returns the stored event
-  with its `seq`. `EventsEndpoint` registers the live subscription before
-  replaying missed events so a flip cannot fall between snapshot and
-  subscribe; live frames match replayed `EndpointEvent` JSON. `RouterHandler`
-  shares one hub between its endpoint DAO and `EventsEndpoint`.
-  `scripts/verify-events-push.sh` subscribes with
-  `scripts/verify-events-push.py`, triggers a local flip, and the script
-  receives `endpoint.changed` (generation 2) after the snapshot.
+  after the snapshot; it implements `EndpointEventPublisher`, gives each
+  subscriber a bounded queue (64 pending events, drop on overflow) with its own
+  daemon writer thread, and drops a dead sink without blocking the others or
+  holding the publisher beyond a short 100 ms fast-delivery wait. `SqliteEndpointDao`
+  takes an optional `EndpointEventPublisher` and publishes the event recorded
+  by the flip transaction only after commit (stale or rolled-back flips do not
+  notify). `EventsEndpoint` registers the deferred live subscription before
+  replaying missed events and activates it after ack/snapshot/replay, dropping
+  queued live frames whose `seq` was already replayed, so a flip cannot fall
+  between snapshot and subscribe or duplicate. Subscription creation records
+  the owner gadget token hash so revocation closes its live socket.
+  `RouterHandler` shares one hub between its endpoint DAO and `EventsEndpoint`.
+  `scripts/verify-events-push.sh` subscribes with `scripts/verify-events-push.py`,
+  triggers a local flip, and the script receives `endpoint.changed`
+  (generation 2) after the snapshot.
 - Events snapshot fallback (T2.2.5): prune raises a per-service
   `event_log_floor` to the highest pruned generation; a `since` cursor
   below that floor returns no events for the service and marks its
   snapshot entry `resync: true`, while in-window and other services
   replay normally. `RegistryDatabase` is version 5. `EventReplayLogTest`
   and `EventsReplayTest` cover the fallback.
-- Events SSE variant (T2.2.6): `POST /_events/ticket` behind the bearer
+- Events SSE variant (T2.2.6, #220): `POST /_events/ticket` behind the bearer
   token issues a random single-use ticket bound to the token for 60 s
   (`core.events.SseTicketStore`, in memory) as `{ticket, expiresAt}` with
   `Cache-Control: no-store`. `GET /_events/sse` takes `ticket`, repeated
@@ -315,12 +335,15 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   (400) and enforces the same per-service ACL (403). A successful request
   returns `text/event-stream` written without `Content-Length` or
   `Connection: close` through `core.http.StreamHandler` and
-  `Response.streaming`. The stream sends `event: snapshot` first (marked
-  `resync: true` when the replay cursor fell out of the window), subscribes
-  to the shared `EventHub`, replays missed events as `id`/`event`/`data`
-  frames, and keeps `: keep-alive` comments every 15 s.
-  `scripts/verify-events-sse.sh` issues a ticket with curl, streams with
-  `curl -N` and asserts snapshot plus `endpoint.changed`.
+  `Response.streaming`. The stream registers its deferred `EventHub`
+  subscription before replay, sends `event: snapshot` first (marked
+  `resync: true` when the replay cursor fell out of the window), replays
+  missed events as `id`/`event`/`data` frames, activates live delivery with
+  replayed `seq` dedupe, and keeps `: keep-alive` comments every 15 s.
+  Revocation closes the subscription, closes the output stream and wakes the
+  keep-alive wait so the worker exits. `scripts/verify-events-sse.sh` issues a
+  ticket with curl, streams with `curl -N` and asserts snapshot plus
+  `endpoint.changed`.
 - Webhook event POST (T2.4.1): `core.webhook.WebhookPoster` POSTs event JSON
   with `Content-Type: application/json; charset=utf-8`,
   `X-Phone-Router-Timestamp` (epoch seconds) and
@@ -330,25 +353,35 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   status is accepted (`WebhookResult.accepted`), and network errors throw
   `IOException`. `WebhookHmacTest` drives a receiver double that recomputes
   the HMAC independently.
-- Webhook retry and SSRF guard (T2.4.2): `core.webhook.WebhookTargetGuard`
+- Webhook retry and SSRF guard (T2.4.2, #220): `core.webhook.WebhookTargetGuard`
   rejects non-http(s), malformed, unresolvable and hostless targets and any
   target whose resolved addresses are loopback, unspecified, private or
-  site-local, link-local, multicast, CGNAT (`100.64/10`), IPv6 unique-local
-  (`fc00::/7`) or IPv4-mapped/compatible with a forbidden address; every
-  resolved address is checked. `core.webhook.WebhookRetryPolicy` defaults to
+  site-local, link-local, multicast, documentation/reserved/benchmarking
+  (`192.0.0.0/24`, `192.0.2.0/24`, `198.18.0.0/15`, `198.51.100.0/24`,
+  `192.88.99.0/24`, `203.0.113.0/24`), CGNAT (`100.64/10`), IPv6 unique-local
+  (`fc00::/7`), link/site-local, multicast, documentation/NAT64/discard/6to4
+  (`2001:db8::/32`, `64:ff9b::/96`, `100::/64`, `2002::/16`), Teredo
+  (`2001::/32`) or IPv4-mapped/compatible/translated with a forbidden
+  address; every resolved address is checked. `resolveAllowed` returns an
+  `AllowedTarget` resolved once, and `WebhookPoster` connects sockets directly
+  to that pinned address (with Host/SNI/hostname verification for HTTPS),
+  reading only the response status so redirects are never followed.
+  `core.webhook.WebhookRetryPolicy` defaults to
   4 total attempts with exponential backoff 1 s, 2 s, 4 s capped at 30 s and
   retries only 429, 5xx and network `IOException`. `WebhookTransport` is the
   POST port implemented by `WebhookPoster`. `core.webhook.WebhookDelivery`
-  wraps a transport, guard, policy and sleeper: it re-checks the target
-  before every attempt, returns the last result after the cap, rethrows the
-  last network failure, and restores the interrupt flag when the backoff
+  wraps a transport, guard, policy and sleeper: it resolves/checks the target
+  once before the attempt loop, returns the last result after the cap, rethrows
+  the last network failure, and restores the interrupt flag when the backoff
   wait is interrupted. `WebhookNotifier` subscribes to the committed event
   publisher beside `EventHub`, looks up a per-service `WebhookSubscription
-  {service, url, secret}` (in memory via `RouterHandler.webhooks()`), posts
-  through `WebhookDelivery` with the production SSRF guard unchanged, and
+  {service, url, secret}` (in memory via `RouterHandler.webhooks()`), and
+  enqueues delivery on a bounded daemon worker pool (4 workers, 64 queued
+  tasks, drop on overflow) so a slow receiver cannot block flips/handovers,
   logs delivery failures without breaking the flip. Tests
-  `WebhookTargetGuardTest`, `WebhookRetryPolicyTest`, `WebhookRetryTest`
-  and `AgentWiringTest`; decision 0059/0079.
+  `WebhookTargetGuardTest`, `WebhookRetryPolicyTest`, `WebhookRetryTest`,
+  `WebhookRedirectTest`, `WebhookNotifierSlowTest` and `AgentWiringTest`;
+  decision 0059/0079/0080.
 - Agent command channel (T2.3.1): `core.agent.AgentCommandChannel` tracks
   pending commands (`AgentCommand {commandId, service, type, deadline}`,
   `CommandAck {commandId, service}`) bound to their target gadget and socket:
