@@ -40,7 +40,7 @@ Updated: 2026-12-18. Update at every milestone boundary.
 
 ## In flight
 - M5.1 Agent (#87): #88 Go agent skeleton merged (#237); #89 Go WSS client
-  in review (decision 0084) — connects `/_agent` with the gadget bearer,
+  in review (decision 0085) — connects `/_agent` with the gadget bearer,
   declares supervised per-service manifests, strictly parses
   admission/lease, fails closed on error/malformed frames, 1008/protocol
   closes and 4xx handshakes, reconnects transport drops with 1 s→30 s

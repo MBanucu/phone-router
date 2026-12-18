@@ -57,7 +57,7 @@
   exponential backoff 1 s→30 s and jitter, answering server pings and sending
   periodic client pings. Context cancellation stops the client promptly.
   Tunnel spawn (#90) and heartbeat/rotation/ACK (#91) are not wired yet;
-  decision 0084, verified against the real Java fixture by
+  decision 0085, verified against the real Java fixture by
   `scripts/verify-agent-client.sh`.
 - Events (T2.2.1): `GET /_events` upgrades with the bearer token; the first
   text frame `{services:[...]}` is authorized per service (a gadget token
