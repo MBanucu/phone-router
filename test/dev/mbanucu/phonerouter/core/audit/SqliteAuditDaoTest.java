@@ -17,6 +17,7 @@ public final class SqliteAuditDaoTest {
       findAllReturnsEntriesInAppendOrder(directory);
       entryRejectsInvalidFields();
       jsonUsesCamelCaseFieldsAndWireAction();
+      reasonRoundTripsAndAppearsInJson(directory);
       actionParsesWireValues();
     } finally {
       deleteRecursively(directory);
@@ -72,10 +73,35 @@ public final class SqliteAuditDaoTest {
         entry.toJson());
   }
 
+  private static void reasonRoundTripsAndAppearsInJson(Path directory) {
+    SqliteAuditDao dao = openDao(directory.resolve("reason.db"));
+    AuditEntry entry =
+        new AuditEntry(
+            1_700_000_000_000L,
+            AuditAction.SELECT_PROVIDER,
+            "herdr",
+            "phone",
+            0L,
+            "selected pinggy; skipped serveo (quota exhausted)");
+
+    dao.record(entry);
+
+    assertEquals(List.of(entry), dao.findAll());
+    assertEquals(
+        "{\"occurredAt\":1700000000000,\"action\":\"select-provider\",\"service\":\"herdr\","
+            + "\"actor\":\"phone\",\"generation\":0,"
+            + "\"reason\":\"selected pinggy; skipped serveo (quota exhausted)\"}",
+        entry.toJson());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new AuditEntry(1L, AuditAction.RESOLVE, "herdr", "phone", 1L, null));
+  }
+
   private static void actionParsesWireValues() {
     assertEquals(AuditAction.RESOLVE, AuditAction.fromWire("resolve"));
     assertEquals(AuditAction.REDIRECT, AuditAction.fromWire("redirect"));
     assertEquals(AuditAction.REGISTER, AuditAction.fromWire("register"));
+    assertEquals(AuditAction.SELECT_PROVIDER, AuditAction.fromWire("select-provider"));
     assertThrows(IllegalArgumentException.class, () -> AuditAction.fromWire("bogus"));
   }
 

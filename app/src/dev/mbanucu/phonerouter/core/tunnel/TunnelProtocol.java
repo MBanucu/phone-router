@@ -15,4 +15,16 @@ public enum TunnelProtocol {
   public String wireValue() {
     return wireValue;
   }
+
+  public static TunnelProtocol fromWire(String wireValue) {
+    if (wireValue == null) {
+      throw new IllegalArgumentException("protocol must not be null");
+    }
+    for (TunnelProtocol protocol : values()) {
+      if (protocol.wireValue.equals(wireValue)) {
+        return protocol;
+      }
+    }
+    throw new IllegalArgumentException("unknown protocol wire value: " + wireValue);
+  }
 }

@@ -15,6 +15,23 @@
   renders a markdown capability table from the descriptors (`CapabilityTable`).
   Runners #60-#63 implement the SPI; decision 0060.
 
+## Provider selection (T3.2.0)
+- A service declares `ProviderStrategy`: ordered concrete `preferences`
+  (never `auto`, no duplicates) plus `ProviderConstraints` (protocol,
+  optional required lifetime, no-interstitial for browsers), or auto (empty
+  list). JSON `{prefer:[...], constraints:{protocol,
+  requiredLifetimeSeconds?, noInterstitial?}}`.
+- `ProviderSelector` walks preferences in order (auto: registered providers
+  by id) and skips unregistered providers, capability mismatches (protocol,
+  fixed lifetime shorter than required, browser interstitial when
+  forbidden), `unhealthy` health and exhausted quota. No fixed lifetime
+  satisfies any lifetime need; `unknown` health is viable. It picks the
+  first viable provider and returns the ordered viable list for failover
+  (#69).
+- Each decision is logged to the audit log as `select-provider` (actor
+  `phone`, generation 0) with a reason naming the pick and skipped
+  providers; decision 0063.
+
 ## Providers
 - HTTP: Cloudflare Quick primary; Pinggy/localhost.run/Serveo/zrok failover.
 - SSH: bore.pub DNS verified dead 2026-12-18 (REFUSED) — not usable;

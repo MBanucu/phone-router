@@ -13,6 +13,13 @@ public final class JsonObject {
     this.fields = fields;
   }
 
+  public static JsonObject of(Map<String, Object> fields) {
+    if (fields == null) {
+      throw new IllegalArgumentException("fields must not be null");
+    }
+    return new JsonObject(fields);
+  }
+
   public static JsonObject parse(String text) {
     Object parsed = Json.parse(text);
     if (!(parsed instanceof Map)) {
@@ -46,6 +53,28 @@ public final class JsonObject {
       throw new IllegalArgumentException(name + " must be an integer");
     }
     return (Long) value;
+  }
+
+  public Optional<Long> optionalLong(String name) {
+    if (!fields.containsKey(name) || fields.get(name) == null) {
+      return Optional.empty();
+    }
+    Object value = fields.get(name);
+    if (!(value instanceof Long)) {
+      throw new IllegalArgumentException(name + " must be an integer");
+    }
+    return Optional.of((Long) value);
+  }
+
+  public Optional<Boolean> optionalBoolean(String name) {
+    if (!fields.containsKey(name) || fields.get(name) == null) {
+      return Optional.empty();
+    }
+    Object value = fields.get(name);
+    if (!(value instanceof Boolean)) {
+      throw new IllegalArgumentException(name + " must be a boolean");
+    }
+    return Optional.of((Boolean) value);
   }
 
   public List<String> requireStringList(String name) {
