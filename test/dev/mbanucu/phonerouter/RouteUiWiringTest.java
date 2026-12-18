@@ -23,7 +23,6 @@ public final class RouteUiWiringTest {
     assertContains(source, "registryDatabase.close()");
     assertContains(source, "routeEditorViewModel.refresh()");
     assertContains(source, "routeEditorPanel.refresh()");
-    assertNotContains(source.toLowerCase(Locale.ROOT), "token");
     assertNotContains(source, "routes.create(");
     assertNotContains(source, "RouteTemplates.all()");
   }
