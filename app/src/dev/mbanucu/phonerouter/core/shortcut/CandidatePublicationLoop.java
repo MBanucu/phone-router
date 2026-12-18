@@ -1,7 +1,6 @@
 package dev.mbanucu.phonerouter.core.shortcut;
 
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
-import dev.mbanucu.phonerouter.core.registry.Route;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.tunnel.ManagedService;
@@ -9,13 +8,11 @@ import dev.mbanucu.phonerouter.core.tunnel.TunnelSupervisor;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.LongSupplier;
-import java.util.regex.Pattern;
 
 /**
  * Drives shortcut candidate publication from the router service tick: sweeps expired candidates on
@@ -24,7 +21,6 @@ import java.util.regex.Pattern;
  */
 public final class CandidatePublicationLoop {
   public static final long DEFAULT_SYNC_INTERVAL_MILLIS = 5000L;
-  private static final Pattern LOOPBACK_IPV4 = Pattern.compile("^127(\\.\\d{1,3}){3}$");
 
   private final EndpointCandidatePublisher publisher;
   private final SqliteEndpointDao endpoints;
@@ -154,68 +150,10 @@ public final class CandidatePublicationLoop {
   }
 
   private OptionalInt localPortFor(String service) {
-    Optional<Route> route = routes.findByName(service);
-    if (route.isEmpty()) {
-      return OptionalInt.empty();
-    }
-    return phoneLocalPort(route.get().upstream());
-  }
-
-  private static OptionalInt phoneLocalPort(String upstream) {
-    String authority = stripScheme(upstream);
-    authority = stripPathAndQuery(authority);
-    int userInfoEnd = authority.lastIndexOf('@');
-    if (userInfoEnd >= 0) {
-      authority = authority.substring(userInfoEnd + 1);
-    }
-    String host;
-    String portText;
-    if (authority.startsWith("[")) {
-      int closingBracket = authority.indexOf(']');
-      if (closingBracket < 0) {
-        return OptionalInt.empty();
-      }
-      host = authority.substring(1, closingBracket).toLowerCase(Locale.ROOT);
-      int colon = authority.indexOf(':', closingBracket);
-      portText = colon < 0 ? "" : authority.substring(colon + 1);
-    } else {
-      int colon = authority.lastIndexOf(':');
-      boolean singleColon = colon >= 0 && authority.indexOf(':') == colon;
-      if (singleColon) {
-        host = authority.substring(0, colon).toLowerCase(Locale.ROOT);
-        portText = authority.substring(colon + 1);
-      } else {
-        host = authority.toLowerCase(Locale.ROOT);
-        portText = "";
-      }
-    }
-    if (!isPhoneLocal(host) || portText.isEmpty()) {
-      return OptionalInt.empty();
-    }
-    try {
-      int port = Integer.parseInt(portText);
-      return port >= 1 && port <= 65_535 ? OptionalInt.of(port) : OptionalInt.empty();
-    } catch (NumberFormatException error) {
-      return OptionalInt.empty();
-    }
-  }
-
-  private static String stripScheme(String authority) {
-    int schemeEnd = authority.indexOf("://");
-    return schemeEnd < 0 ? authority : authority.substring(schemeEnd + 3);
-  }
-
-  private static String stripPathAndQuery(String authority) {
-    for (int i = 0; i < authority.length(); i++) {
-      char current = authority.charAt(i);
-      if (current == '/' || current == '?' || current == '#') {
-        return authority.substring(0, i);
-      }
-    }
-    return authority;
-  }
-
-  private static boolean isPhoneLocal(String host) {
-    return host.equals("localhost") || host.equals("::1") || LOOPBACK_IPV4.matcher(host).matches();
+    return routes
+        .findByName(service)
+        .flatMap(route -> LoopbackUpstream.parse(route.upstream()))
+        .map(upstream -> OptionalInt.of(upstream.port()))
+        .orElse(OptionalInt.empty());
   }
 }

@@ -45,6 +45,36 @@ Authorized clients only; per-service shortcutMode auto/never/local-only.
   checks resolve.
 - Shortcut modes and their enforcement remain in M4.3 #84. Decision 0072.
 
+## LAN forwarder (T4.2.1, #80)
+- `core.shortcut.LanForwarder` binds one TCP listener per (hotspot/Wi-Fi/USB
+  address, service port) and relays bytes to the service's loopback upstream
+  (`127.0.0.1`, `::1` or `localhost`) on the same port. Each tick reconciles
+  listeners with the current interfaces and targets: new addresses/services
+  bind, removed ones close, existing listeners stay.
+- Bind addresses come from `InterfaceEnumerator` (cellular interfaces are
+  skipped by kind) and `BindAddressPolicy` allows only private IP literals
+  (10/8, 172.16/12, 192.168/16, 100.64/10, IPv6 ULA/site-local); wildcard,
+  loopback, link-local, multicast, hostname and public addresses are refused.
+  `LoopbackUpstream.parse` is the SSRF guard shared with
+  `CandidatePublicationLoop`: routes with a non-loopback upstream never
+  produce a forward target.
+- Targets come from `ShortcutForwardTargets`: running managed services
+  (`TunnelSupervisor.activeServices` → `127.0.0.1:localPort`) and registered
+  endpoints whose route is active, `shortcutMode` is not `never`, and upstream
+  is loopback (`auto` and `local-only` forward).
+- Bounded and fail-closed: a semaphore caps connections
+  (`ForwarderConfig.maxConnections`, default 16), a fixed daemon worker pool
+  has twice that many threads, idle sockets close after the idle timeout
+  (default 60 s), bind failures log a warning and retry without wildcard
+  fallback, and connection cap overflow closes the socket. `ForwarderLog`
+  records started/stopped/refused/bind-failed transitions.
+- Wiring: `RouterHandler.localForwarder(InterfaceEnumerator, ForwarderLog)`
+  builds it from the shared DAOs and supervisor; `RouterService` ticks it on
+  the existing 1 s rotation thread after candidate publication and closes it
+  on shutdown. Decision 0079; `scripts/verify-lan-forwarder.sh` reaches a
+  dummy loopback service through the hotspot address and shows the port
+  closed after hotspot off.
+
 ## Interface enumeration (T4.1.1, #76)
 - `core.shortcut.InterfaceEnumerator` enumerates up interfaces via
   `java.net.NetworkInterface` and keeps hotspot (`ap*`, `ap_br_ap*`,

@@ -482,6 +482,15 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   the #76 enumeration). Decision 0078; `scripts/verify-candidates.sh` toggles a
   fake hotspot and shows resolve before/after plus the events;
   `CandidatePublicationWiringTest` proves the tick wiring.
+- LAN forwarder (T4.2.1): `core.shortcut.LanForwarder` binds TCP listeners on
+  enumerated hotspot/Wi-Fi/USB private addresses (never wildcard, cellular or
+  public) and relays to loopback upstreams for active `shortcutMode` managed
+  and registered services via `ShortcutForwardTargets`; non-loopback upstreams
+  are refused by `LoopbackUpstream.parse`. Bounded worker pool, idle timeout,
+  fail-closed binds, transition logs via `ForwarderLog`. `RouterHandler`
+  builds it (`localForwarder`), `RouterService` ticks it on the 1 s rotation
+  thread and closes it on shutdown. Decision 0079;
+  `scripts/verify-lan-forwarder.sh`.
 - Health probes (#194): `core.health.HealthProbe` SPI (kinds http, tcp,
   ssh-banner, websocket, process-alive, script) with a capability descriptor,
   `HealthProbeRegistry` and markdown capability table; typed `HealthTarget`

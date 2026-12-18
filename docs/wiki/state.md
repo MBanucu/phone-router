@@ -86,6 +86,11 @@ Updated: 2026-12-18. Update at every milestone boundary.
   `WebhookNotifier` delivers `WebhookDelivery`/`WebhookPoster` events on
   flips/retirements with the production SSRF guard, end-to-end
   `AgentWiringTest` covers the fake-gadget socket flow (decision 0079).
+- M4.2 LAN door (#80): `LanForwarder` binds hotspot/Wi-Fi/USB private
+  addresses only, forwards TCP to loopback upstreams for authorized
+  managed/registered services, follows the 1 s interface tick, caps workers,
+  closes idle connections and fails closed on bind/SSRF checks; decision
+  0079.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 
