@@ -2,7 +2,6 @@ package dev.mbanucu.phonerouter;
 
 import dev.mbanucu.phonerouter.core.RouterHandler;
 import dev.mbanucu.phonerouter.core.auth.SessionStore;
-import dev.mbanucu.phonerouter.core.controlplane.BuiltInControlPlaneTransports;
 import dev.mbanucu.phonerouter.core.controlplane.ControlPlaneStatusEndpoint;
 import dev.mbanucu.phonerouter.core.controlplane.ControlPlaneTransport;
 import dev.mbanucu.phonerouter.core.controlplane.ControlPlaneTransportKind;
@@ -82,16 +81,13 @@ public final class ControlPlaneWiringTest {
         "wired registry renders the built-in control-plane capabilities");
 
     Response response =
-        router.handle(
-            new Request(
-                "GET", ControlPlaneStatusEndpoint.PATH, Map.of(), new byte[0]));
+        router.handle(new Request("GET", ControlPlaneStatusEndpoint.PATH, Map.of(), new byte[0]));
     assertEquals(200, response.status());
     JsonObject body = JsonObject.parse(new String(response.body(), StandardCharsets.UTF_8));
     assertEquals(
         List.of("ngrok", "cloudflare-quick", "tailscale-serve", "direct-lan"),
         body.requireStringList("strategy"));
-    assertEquals(
-        java.util.Optional.of("ngrok"), body.optionalString("selected"));
+    assertEquals(java.util.Optional.of("ngrok"), body.optionalString("selected"));
     assertEquals(4, body.requireObjectList("transports").size());
   }
 

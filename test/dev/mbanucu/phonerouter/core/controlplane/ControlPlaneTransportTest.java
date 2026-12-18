@@ -73,7 +73,8 @@ public final class ControlPlaneTransportTest {
 
   private static void registryRejectsInvalidAndDuplicateTransports() {
     ControlPlaneTransportRegistry registry = new ControlPlaneTransportRegistry();
-    FakeTransport ngrok = new FakeTransport(ControlPlaneTransportKind.NGROK, internetCapabilities());
+    FakeTransport ngrok =
+        new FakeTransport(ControlPlaneTransportKind.NGROK, internetCapabilities());
     registry.register(ngrok);
 
     IllegalArgumentException duplicate =
@@ -81,8 +82,7 @@ public final class ControlPlaneTransportTest {
             IllegalArgumentException.class,
             () ->
                 registry.register(
-                    new FakeTransport(
-                        ControlPlaneTransportKind.NGROK, internetCapabilities())));
+                    new FakeTransport(ControlPlaneTransportKind.NGROK, internetCapabilities())));
     assertContains(duplicate.getMessage(), "already registered");
 
     assertThrows(IllegalArgumentException.class, () -> registry.register(null));
@@ -117,8 +117,7 @@ public final class ControlPlaneTransportTest {
     assertEquals(
         List.of(ControlPlaneTransportKind.TAILSCALE_SERVE, ControlPlaneTransportKind.DIRECT_LAN),
         configured.transports());
-    assertEquals(
-        "{\"transports\":[\"tailscale-serve\",\"direct-lan\"]}", configured.toJson());
+    assertEquals("{\"transports\":[\"tailscale-serve\",\"direct-lan\"]}", configured.toJson());
     assertEquals(
         List.of(ControlPlaneTransportKind.CLOUDFLARE_QUICK, ControlPlaneTransportKind.NGROK),
         ControlPlaneTransportStrategy.fromWireValues(List.of("cloudflare-quick", "ngrok"))
@@ -136,8 +135,7 @@ public final class ControlPlaneTransportTest {
             IllegalArgumentException.class,
             () ->
                 new ControlPlaneTransportStrategy(
-                    List.of(
-                        ControlPlaneTransportKind.NGROK, ControlPlaneTransportKind.NGROK)));
+                    List.of(ControlPlaneTransportKind.NGROK, ControlPlaneTransportKind.NGROK)));
     assertContains(duplicate.getMessage(), "duplicate");
 
     assertThrows(
@@ -147,12 +145,10 @@ public final class ControlPlaneTransportTest {
         IllegalArgumentException.class,
         () -> ControlPlaneTransportStrategy.fromJson("{\"transports\":[]}"));
     assertThrows(
-        IllegalArgumentException.class,
-        () -> ControlPlaneTransportStrategy.fromWireValues(null));
+        IllegalArgumentException.class, () -> ControlPlaneTransportStrategy.fromWireValues(null));
     assertThrows(IllegalArgumentException.class, () -> ControlPlaneTransportKind.fromWire(null));
     assertThrows(
-        IllegalArgumentException.class,
-        () -> ControlPlaneTransportKind.fromWire("carrier-pigeon"));
+        IllegalArgumentException.class, () -> ControlPlaneTransportKind.fromWire("carrier-pigeon"));
   }
 
   private static void selectorPicksConfiguredAndFallsBackFailClosed() {
@@ -194,7 +190,8 @@ public final class ControlPlaneTransportTest {
     ControlPlaneTransportSelection stablePublic =
         selector.select(
             new ControlPlaneTransportStrategy(
-                List.of(ControlPlaneTransportKind.CLOUDFLARE_QUICK, ControlPlaneTransportKind.NGROK)),
+                List.of(
+                    ControlPlaneTransportKind.CLOUDFLARE_QUICK, ControlPlaneTransportKind.NGROK)),
             ControlPlaneTransportRequest.stablePublic());
     assertEquals(
         Optional.of(ControlPlaneTransportKind.NGROK),
@@ -228,7 +225,8 @@ public final class ControlPlaneTransportTest {
 
     ControlPlaneTransportSelection missing =
         new ControlPlaneTransportSelector(new ControlPlaneTransportRegistry())
-            .select(ControlPlaneTransportStrategy.defaults(), ControlPlaneTransportRequest.standard());
+            .select(
+                ControlPlaneTransportStrategy.defaults(), ControlPlaneTransportRequest.standard());
     assertTrue(missing.chosen().isEmpty(), "empty registry must fail closed");
     assertContains(missing.reason(), "ngrok (not registered)");
 
@@ -245,7 +243,12 @@ public final class ControlPlaneTransportTest {
             ControlPlaneTransportStatus.healthy("running")));
     ControlPlaneTransportSelection skippedUnhealthy =
         new ControlPlaneTransportSelector(fallbacks)
-            .select(ControlPlaneTransportStrategy.defaults(), ControlPlaneTransportRequest.standard());
+            .select(
+                new ControlPlaneTransportStrategy(
+                    List.of(
+                        ControlPlaneTransportKind.NGROK,
+                        ControlPlaneTransportKind.CLOUDFLARE_QUICK)),
+                ControlPlaneTransportRequest.standard());
     assertEquals(
         Optional.of(ControlPlaneTransportKind.CLOUDFLARE_QUICK),
         skippedUnhealthy.chosen().map(ControlPlaneTransport::kind));
@@ -333,8 +336,7 @@ public final class ControlPlaneTransportTest {
     assertEquals(ControlPlaneReachability.INTERNET, capabilities.reachability());
     assertThrows(
         IllegalArgumentException.class,
-        () ->
-            new ControlPlaneTransportCapabilities(null, true, true, false, "desc"));
+        () -> new ControlPlaneTransportCapabilities(null, true, true, false, "desc"));
     assertThrows(
         IllegalArgumentException.class,
         () ->
@@ -342,18 +344,14 @@ public final class ControlPlaneTransportTest {
                 ControlPlaneReachability.LAN, true, true, false, " "));
 
     assertEquals(
-        ControlPlaneTransportRequest.standard(),
-        new ControlPlaneTransportRequest(false, false));
+        ControlPlaneTransportRequest.standard(), new ControlPlaneTransportRequest(false, false));
     assertTrue(!ControlPlaneTransportRequest.standard().requirePublic(), "standard public");
-    assertTrue(
-        !ControlPlaneTransportRequest.standard().requireStableAddress(), "standard stable");
+    assertTrue(!ControlPlaneTransportRequest.standard().requireStableAddress(), "standard stable");
     assertTrue(ControlPlaneTransportRequest.publicReachable().requirePublic(), "public");
-    assertTrue(
-        ControlPlaneTransportRequest.stablePublic().requireStableAddress(), "stable public");
+    assertTrue(ControlPlaneTransportRequest.stablePublic().requireStableAddress(), "stable public");
 
     assertThrows(
-        IllegalArgumentException.class,
-        () -> new ControlPlaneTransportStatus(null, "detail"));
+        IllegalArgumentException.class, () -> new ControlPlaneTransportStatus(null, "detail"));
     assertThrows(
         IllegalArgumentException.class,
         () -> new ControlPlaneTransportStatus(EndpointHealth.HEALTHY, " "));
@@ -372,8 +370,7 @@ public final class ControlPlaneTransportTest {
     assertTrue(
         publicTransport.rejection(ControlPlaneTransportRequest.standard()).isEmpty(),
         "standard request accepts internet transport");
-    assertThrows(
-        IllegalArgumentException.class, () -> publicTransport.rejection(null));
+    assertThrows(IllegalArgumentException.class, () -> publicTransport.rejection(null));
   }
 
   private static void builtInsReportStatusWithoutStartingTunnels() {
@@ -423,29 +420,24 @@ public final class ControlPlaneTransportTest {
         new DirectLanControlPlaneTransport(
             () -> ControlPlaneTransportStatus.healthy("listening on 1 private address"));
     assertEquals(
-        ControlPlaneTransportStatus.healthy("listening on 1 private address"),
-        directLan.status());
+        ControlPlaneTransportStatus.healthy("listening on 1 private address"), directLan.status());
 
-    DirectLanControlPlaneTransport brokenDirectLan =
-        new DirectLanControlPlaneTransport(() -> null);
+    DirectLanControlPlaneTransport brokenDirectLan = new DirectLanControlPlaneTransport(() -> null);
     assertThrows(IllegalStateException.class, brokenDirectLan::status);
     assertThrows(
         IllegalArgumentException.class, () -> BuiltInControlPlaneTransports.registry(null));
+    assertThrows(IllegalArgumentException.class, () -> new NgrokControlPlaneTransport(null));
     assertThrows(
-        IllegalArgumentException.class, () -> new NgrokControlPlaneTransport(null));
+        IllegalArgumentException.class, () -> new CloudflareQuickControlPlaneTransport(null));
     assertThrows(
-        IllegalArgumentException.class,
-        () -> new CloudflareQuickControlPlaneTransport(null));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new TailscaleServeControlPlaneTransport(null));
-    assertThrows(
-        IllegalArgumentException.class, () -> new DirectLanControlPlaneTransport(null));
+        IllegalArgumentException.class, () -> new TailscaleServeControlPlaneTransport(null));
+    assertThrows(IllegalArgumentException.class, () -> new DirectLanControlPlaneTransport(null));
   }
 
   private static void statusEndpointReportsSelectionAndFailsClosed() {
-    ControlPlaneTransportRegistry registry = BuiltInControlPlaneTransports.registry(
-        () -> ControlPlaneTransportStatus.unhealthy("no LAN listeners bound"));
+    ControlPlaneTransportRegistry registry =
+        BuiltInControlPlaneTransports.registry(
+            () -> ControlPlaneTransportStatus.unhealthy("no LAN listeners bound"));
     ControlPlaneStatusEndpoint endpoint =
         new ControlPlaneStatusEndpoint(registry, ControlPlaneTransportStrategy.defaults());
 
@@ -457,13 +449,16 @@ public final class ControlPlaneTransportTest {
         List.of("ngrok", "cloudflare-quick", "tailscale-serve", "direct-lan"),
         body.requireStringList("strategy"));
     assertEquals(Optional.of("ngrok"), body.optionalString("selected"));
-    assertEquals("selected ngrok", body.requireString("reason"));
+    assertEquals(
+        "selected ngrok; skipped direct-lan (unhealthy: no LAN listeners bound)",
+        body.requireString("reason"));
     List<JsonObject> transports = body.requireObjectList("transports");
     assertEquals(4, transports.size());
     assertEquals("cloudflare-quick", transports.get(0).requireString("kind"));
     assertEquals("internet", transports.get(0).requireString("reachability"));
     assertEquals(Boolean.FALSE, transports.get(0).optionalBoolean("stableAddress").orElseThrow());
-    assertEquals(Boolean.TRUE, transports.get(0).optionalBoolean("dnsPointerRequired").orElseThrow());
+    assertEquals(
+        Boolean.TRUE, transports.get(0).optionalBoolean("dnsPointerRequired").orElseThrow());
     assertEquals("unknown", transports.get(0).requireString("health"));
     assertEquals("direct-lan", transports.get(1).requireString("kind"));
     assertEquals("unhealthy", transports.get(1).requireString("health"));
@@ -512,13 +507,12 @@ public final class ControlPlaneTransportTest {
         ControlPlaneReachability.INTERNET, true, true, false, "internet");
   }
 
-  private static final class FakeTransport implements ControlPlaneTransport {
+  private static class FakeTransport implements ControlPlaneTransport {
     private final ControlPlaneTransportKind kind;
     private final ControlPlaneTransportCapabilities capabilities;
     private final ControlPlaneTransportStatus status;
 
-    FakeTransport(
-        ControlPlaneTransportKind kind, ControlPlaneTransportCapabilities capabilities) {
+    FakeTransport(ControlPlaneTransportKind kind, ControlPlaneTransportCapabilities capabilities) {
       this(kind, capabilities, ControlPlaneTransportStatus.unknown("not started"));
     }
 

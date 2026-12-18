@@ -150,7 +150,8 @@ public final class LanDirectoryServer implements AutoCloseable {
     active.clear();
   }
 
-  synchronized int bindingCount() {
+  /** Number of active private-address listeners; used for control-plane status reporting. */
+  public synchronized int bindingCount() {
     return active.size();
   }
 }

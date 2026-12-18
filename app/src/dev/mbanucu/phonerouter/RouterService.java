@@ -23,6 +23,9 @@ import dev.mbanucu.phonerouter.core.auth.LoginPage;
 import dev.mbanucu.phonerouter.core.auth.SessionStore;
 import dev.mbanucu.phonerouter.core.auth.TokenAuth;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
+import dev.mbanucu.phonerouter.core.controlplane.BuiltInControlPlaneTransports;
+import dev.mbanucu.phonerouter.core.controlplane.ControlPlaneTransportRegistry;
+import dev.mbanucu.phonerouter.core.controlplane.ControlPlaneTransportStatus;
 import dev.mbanucu.phonerouter.core.events.BuiltInEventTransports;
 import dev.mbanucu.phonerouter.core.events.EventTransportRegistry;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
@@ -246,9 +249,15 @@ public final class RouterService extends Service {
     SqlDatabase database = registryDatabase().database();
     SqliteRouteDao routes = new SqliteRouteDao(database);
     EventTransportRegistry eventTransports = BuiltInEventTransports.registry();
+    ControlPlaneTransportRegistry controlPlaneTransports = controlPlaneTransports();
     RouterHandler routing =
         new RouterHandler(
-            database, directoryVerifier, tunnelProviders(), sessions, eventTransports);
+            database,
+            directoryVerifier,
+            tunnelProviders(),
+            sessions,
+            eventTransports,
+            controlPlaneTransports);
     routerHandler = routing;
     routing.tunnels().startMonitoring(FAILOVER_MONITOR_INTERVAL);
     candidatePublication =
@@ -313,6 +322,23 @@ public final class RouterService extends Service {
   private TunnelProviderRegistry tunnelProviders() {
     return BuiltInTunnelProviders.registry(
         getFilesDir().toPath().resolve("ssh").resolve("known_hosts"));
+  }
+
+  private ControlPlaneTransportRegistry controlPlaneTransports() {
+    return BuiltInControlPlaneTransports.registry(this::lanDirectoryStatus);
+  }
+
+  private ControlPlaneTransportStatus lanDirectoryStatus() {
+    LanDirectoryServer directory = lanDirectory;
+    if (directory == null) {
+      return ControlPlaneTransportStatus.unhealthy("LAN directory not started");
+    }
+    int listeners = directory.bindingCount();
+    if (listeners == 0) {
+      return ControlPlaneTransportStatus.unhealthy("no LAN directory listeners bound");
+    }
+    return ControlPlaneTransportStatus.healthy(
+        "LAN directory listening on " + listeners + " private address(es)");
   }
 
   private boolean isConfiguredToken(String candidate) {
