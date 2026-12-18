@@ -824,8 +824,8 @@ check_ci_wiring() {
         python3 scripts/ci_wiring_check.py "$repo"
     cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
 
-    sed '/^    needs: verify-classes$/d' "$repo/.github/workflows/build.yml" \
-        > "$repo/.github/workflows/build.yml.tmp"
+    sed 's|needs: \[changes, verify-classes\]|needs: changes|' \
+        "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
     mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
     expect_fail_contains "ci wiring verify job without classes dependency" "verify-classes" \
         python3 scripts/ci_wiring_check.py "$repo"
@@ -942,19 +942,82 @@ check_ci_wiring() {
         python3 scripts/ci_wiring_check.py "$repo"
     cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
 
-    sed '/if: \${{ always() && needs.changes.outputs.code != '\''false'\'' }}/d' \
+    sed '/^  verify-classes:/,/^  verify:/{/^    if: \${{ always() }}$/d}' \
         "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
     mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
     expect_fail_contains "ci wiring verify-classes ignores docs filter" "verify-classes job must gate with always()" \
         python3 scripts/ci_wiring_check.py "$repo"
     cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
 
-    sed '/^  verify-classes:/,/^  verify:/s/^    needs: changes$//' \
+    sed '/^  verify-classes:/,/^  verify:/{/^    needs: changes$/d}' \
         "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
     mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
     expect_fail_contains "ci wiring verify-classes missing path filter dependency" "verify-classes job must depend on changes" \
         python3 scripts/ci_wiring_check.py "$repo"
     cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    sed '/^  merge_group:$/d' "$repo/.github/workflows/build.yml" \
+        > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring build missing merge_group trigger" "merge_group" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    sed '/^  merge_group:$/d' "$repo/.github/workflows/quality.yml" \
+        > "$repo/.github/workflows/quality.yml.tmp"
+    mv "$repo/.github/workflows/quality.yml.tmp" "$repo/.github/workflows/quality.yml"
+    expect_fail_contains "ci wiring quality missing merge_group trigger" "merge_group" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/quality.yml "$repo/.github/workflows/quality.yml"
+
+    sed '/^  merge_group:$/d' "$repo/.github/workflows/conventional-commits.yml" \
+        > "$repo/.github/workflows/conventional-commits.yml.tmp"
+    mv "$repo/.github/workflows/conventional-commits.yml.tmp" "$repo/.github/workflows/conventional-commits.yml"
+    expect_fail_contains "ci wiring conventional missing merge_group trigger" "merge_group" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/conventional-commits.yml "$repo/.github/workflows/conventional-commits.yml"
+
+    sed 's|name: verify (\${{ matrix.shard }})|name: verify|' \
+        "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring verify job lacks stable shard check name" "stable required check name" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    sed '/^  verify-classes:/,/^  verify:/{/if: \${{ needs.changes.outputs.code == '\''false'\'' }}/d}' \
+        "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring verify-classes missing docs-only skip" "verify-classes job must report success" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    sed '/^  verify:/,/^  coverage-history:/{/if: \${{ needs.changes.outputs.code == '\''false'\'' }}/d}' \
+        "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring verify shards missing docs-only skip" "verify job must report success" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    sed '/^  verify:/,/^  coverage-history:/{/needs.changes.outputs.code != '\''false'\''/d}' \
+        "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring verify shard heavy steps ungated" "verify job must run heavy steps when code != 'false'" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    sed 's|github.event_name == '\''merge_group'\''|false|' \
+        "$repo/.github/workflows/quality.yml" > "$repo/.github/workflows/quality.yml.tmp"
+    mv "$repo/.github/workflows/quality.yml.tmp" "$repo/.github/workflows/quality.yml"
+    expect_fail_contains "ci wiring test-presence skips merge_group" "test-presence" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/quality.yml "$repo/.github/workflows/quality.yml"
+
+    sed '/if \[ "\$EVENT_NAME" = "merge_group" \]; then/,+3d' \
+        "$repo/.github/workflows/conventional-commits.yml" > "$repo/.github/workflows/conventional-commits.yml.tmp"
+    mv "$repo/.github/workflows/conventional-commits.yml.tmp" "$repo/.github/workflows/conventional-commits.yml"
+    expect_fail_contains "ci wiring conventional merge_group does not report success" "conventional-commits" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/conventional-commits.yml "$repo/.github/workflows/conventional-commits.yml"
 
     printf 'final class UnwiredVerify {}\n' > "$repo/test/dev/mbanucu/phonerouter/core/UnwiredVerify.java"
     expect_fail_contains "ci wiring unclassified Verify class" "UnwiredVerify" \
