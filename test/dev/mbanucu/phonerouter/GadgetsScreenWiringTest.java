@@ -12,7 +12,8 @@ import java.nio.file.Path;
 public final class GadgetsScreenWiringTest {
   public static void main(String[] args) throws IOException {
     mainActivityHostsGadgetsPanelRefreshedFromSharedState();
-    listUsesClickableTilesAndAddTileWithoutButtons();
+    listUsesClickableTilesWithoutButtons();
+    addGadgetFooterIsPinnedOutsideScrollAndOnlyVisibleOnList();
     detailShowsConnectionTokenRoutesEndpointAndActions();
     createFlowValidatesFormAndRevealsTokenOnce();
     adbSyncUpdatesPresenceAndRevealsLive();
@@ -27,6 +28,8 @@ public final class GadgetsScreenWiringTest {
 
     assertContains(activity, "new GadgetsPanel(");
     assertContains(gadgets, "gadgetsPanel");
+    assertContains(gadgets, "return gadgetsPanel;");
+    assertNotContains(gadgets, "createScreen(");
     assertNotContains(gadgets, "tokensView");
     assertNotContains(gadgets, "gadgetNameInput");
     assertNotContains(gadgets, "providerSpinner");
@@ -41,22 +44,51 @@ public final class GadgetsScreenWiringTest {
     assertContains(activity, "registryDatabase.auditLog().findAll()");
   }
 
-  private static void listUsesClickableTilesAndAddTileWithoutButtons() throws IOException {
+  private static void listUsesClickableTilesWithoutButtons() throws IOException {
     String panel = read("app/src/dev/mbanucu/phonerouter/GadgetsPanel.java");
     String list = methodBody(panel, "private void renderList(long now)");
 
     assertContains(list, "viewModel.list(now)");
     assertContains(list, "tile.setOnClickListener(");
     assertContains(list, "navigation.showDetail(");
-    assertContains(list, "\"Add gadget\"");
-    assertContains(list, "\"Create a token for a new machine\"");
-    assertContains(list, "addTile.setOnClickListener(");
-    assertContains(list, "navigation.create()");
     assertContains(list, "Token plaintext is shown once at creation");
+    assertContains(list, "footer.setVisibility(VISIBLE)");
+    assertNotContains(list, "addTile");
     assertNotContains(list, "AppTheme.button(");
     assertNotContains(list, "AlertDialog");
     assertNotContains(list, "Revoke");
     assertNotContains(list, "Copy token");
+  }
+
+  private static void addGadgetFooterIsPinnedOutsideScrollAndOnlyVisibleOnList()
+      throws IOException {
+    String panel = read("app/src/dev/mbanucu/phonerouter/GadgetsPanel.java");
+    String footerBuilder = methodBody(panel, "private View buildAddGadgetFooter()");
+    String detail = methodBody(panel, "private void renderDetail(String name, long now)");
+    String create = methodBody(panel, "private void renderCreate()");
+    String reveal = methodBody(panel, "private void renderReveal()");
+
+    assertContains(panel, "new ScrollView(getContext())");
+    assertContains(panel, "scroll.setLayoutParams(");
+    assertContains(panel, "scroll.addView(page);");
+    assertContains(panel, "addView(scroll);");
+    assertContains(panel, "addView(footer);");
+    assertContains(panel, "footer.addView(buildAddGadgetFooter());");
+    if (!(panel.indexOf("scroll.addView(page);") < panel.indexOf("addView(footer);"))) {
+      throw new AssertionError("footer must be added outside the scrolling page");
+    }
+    assertContains(footerBuilder, "\"Add gadget\"");
+    assertContains(footerBuilder, "\"Create a token for a new machine\"");
+    assertContains(footerBuilder, "addTile.setOnClickListener(");
+    assertContains(footerBuilder, "navigation.create()");
+    assertContains(footerBuilder, "renderCreate()");
+    assertNotContains(footerBuilder, "AppTheme.button(");
+    assertNotContains(footerBuilder, "AlertDialog");
+    assertNotContains(footerBuilder, "Revoke");
+    assertNotContains(footerBuilder, "Copy token");
+    assertContains(detail, "footer.setVisibility(GONE)");
+    assertContains(create, "footer.setVisibility(GONE)");
+    assertContains(reveal, "footer.setVisibility(GONE)");
   }
 
   private static void detailShowsConnectionTokenRoutesEndpointAndActions() throws IOException {
