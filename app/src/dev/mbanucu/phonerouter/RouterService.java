@@ -22,7 +22,9 @@ import dev.mbanucu.phonerouter.core.auth.TokenAuth;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
+import dev.mbanucu.phonerouter.core.shortcut.CandidatePublicationLoop;
 import dev.mbanucu.phonerouter.core.shortcut.InterfaceEnumerator;
+import dev.mbanucu.phonerouter.core.shortcut.ShortcutCandidateSources;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.tunnel.CloudflaredRunner;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
@@ -43,6 +45,7 @@ public final class RouterService extends Service {
   private HttpServer httpServer;
   private RegistryDatabase registryDatabase;
   private RouterHandler routerHandler;
+  private CandidatePublicationLoop candidatePublication;
   private Thread rotationThread;
 
   public static boolean isRunning() {
@@ -126,10 +129,19 @@ public final class RouterService extends Service {
         new Thread(
             () -> {
               while (!Thread.currentThread().isInterrupted()) {
+                long now = System.currentTimeMillis();
                 try {
-                  rotation.tick(System.currentTimeMillis());
+                  rotation.tick(now);
                 } catch (RuntimeException error) {
                   Log.w(TAG, "tunnel rotation tick failed", error);
+                }
+                CandidatePublicationLoop publication = candidatePublication;
+                if (publication != null) {
+                  try {
+                    publication.tick(now);
+                  } catch (RuntimeException error) {
+                    Log.w(TAG, "shortcut candidate tick failed", error);
+                  }
                 }
                 try {
                   Thread.sleep(ROTATION_TICK_MILLIS);
@@ -167,6 +179,8 @@ public final class RouterService extends Service {
     RouterHandler routing = new RouterHandler(database, verifier, tunnelProviders());
     routerHandler = routing;
     routing.tunnels().startMonitoring(FAILOVER_MONITOR_INTERVAL);
+    candidatePublication =
+        routing.candidatePublication(ShortcutCandidateSources.system(interfaceEnumerator));
     HttpServer.Handler browserGuard =
         new BrowserAuth(
             routing, path -> routes.findByPublicPath(path).map(route -> route.auth()), sessions);
@@ -210,6 +224,7 @@ public final class RouterService extends Service {
       routerHandler.tunnels().stopAll();
       routerHandler = null;
     }
+    candidatePublication = null;
     if (registryDatabase != null) {
       registryDatabase.close();
       registryDatabase = null;

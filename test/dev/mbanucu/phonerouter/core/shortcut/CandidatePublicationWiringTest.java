@@ -104,7 +104,7 @@ public final class CandidatePublicationWiringTest {
     assertEquals(List.of(), candidateKinds(resolve(fixture.handler, "live", null)));
 
     assertEquals(204, send(fixture.handler, "DELETE", "/_admin/services/live", "").status());
-    assertEquals(null, resolve(fixture.handler, "live", TOKEN));
+    assertNull(resolve(fixture.handler, "live", TOKEN));
   }
 
   private static void routerTickPublishesRegisteredRouteCandidatesAndThrottlesResync(
@@ -373,9 +373,7 @@ public final class CandidatePublicationWiringTest {
     public TunnelEndpoint start(int localPort) {
       startedPort = localPort;
       return new TunnelEndpoint(
-          TunnelProvider.CLOUDFLARE_QUICK,
-          "https://first.trycloudflare.com",
-          Optional.of(ENDPOINT_EXPIRES_AT));
+          TunnelProvider.CLOUDFLARE_QUICK, "https://first.trycloudflare.com", Optional.empty());
     }
 
     @Override
@@ -405,6 +403,12 @@ public final class CandidatePublicationWiringTest {
       throw new AssertionError("expected " + type.getSimpleName() + " but was " + error, error);
     }
     throw new AssertionError("expected " + type.getSimpleName() + " but nothing was thrown");
+  }
+
+  private static void assertNull(Object value) {
+    if (value != null) {
+      throw new AssertionError("expected null but was <" + value + ">");
+    }
   }
 
   private static void assertEquals(Object expected, Object actual) {

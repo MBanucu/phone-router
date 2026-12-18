@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
 /**
@@ -33,6 +34,7 @@ public final class TunnelSupervisor {
   private final TunnelHealthProbe healthProbe;
   private final Map<String, ActiveTunnel> running = new LinkedHashMap<>();
   private final Map<RetiredKey, TunnelProviderPlugin> retiring = new HashMap<>();
+  private final List<Consumer<String>> stopListeners = new ArrayList<>();
   private Thread monitorThread;
   private boolean monitoring;
 
@@ -183,18 +185,36 @@ public final class TunnelSupervisor {
     }
   }
 
+  /** Registers a callback invoked after a service's tunnel and endpoint are stopped. */
+  public synchronized void addStopListener(Consumer<String> listener) {
+    if (listener == null) {
+      throw new IllegalArgumentException("listener must not be null");
+    }
+    stopListeners.add(listener);
+  }
+
   /** Stops the service's running tunnel (if any) and withdraws its registered endpoint. */
-  public synchronized void stop(String service) {
+  public void stop(String service) {
     String name = requireService(service);
-    stopTunnels(name);
-    endpoints.withdrawByService(name);
+    List<Consumer<String>> listeners;
+    synchronized (this) {
+      stopTunnels(name);
+      endpoints.withdrawByService(name);
+      listeners = List.copyOf(stopListeners);
+    }
+    for (Consumer<String> listener : listeners) {
+      listener.accept(name);
+    }
   }
 
   /** Stops every running tunnel and withdraws its registered endpoint. */
-  public synchronized void stopAll() {
-    Set<String> services = new LinkedHashSet<>(running.keySet());
-    for (RetiredKey key : retiring.keySet()) {
-      services.add(key.service());
+  public void stopAll() {
+    Set<String> services;
+    synchronized (this) {
+      services = new LinkedHashSet<>(running.keySet());
+      for (RetiredKey key : retiring.keySet()) {
+        services.add(key.service());
+      }
     }
     for (String service : services) {
       stop(service);
