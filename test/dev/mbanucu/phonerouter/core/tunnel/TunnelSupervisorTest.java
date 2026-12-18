@@ -31,6 +31,7 @@ public final class TunnelSupervisorTest {
       startWithAutoStrategyPicksRegisteredProvider(directory.resolve("auto.db"));
       startFailsWhenNoProviderIsViable(directory.resolve("no-provider.db"));
       startFailureStopsPluginAndLeavesNoEndpoint(directory.resolve("start-failure.db"));
+      unhealthyNewEndpointNeverBecomesPrimary(directory.resolve("unhealthy.db"));
       startRejectsSecondTunnelForSameService(directory.resolve("duplicate.db"));
       restartStopsOldPluginAndAdvancesGeneration(directory.resolve("restart.db"));
       restartFailureWithdrawsEndpoint(directory.resolve("restart-failure.db"));
@@ -129,6 +130,40 @@ public final class TunnelSupervisorTest {
     assertContains("cloudflared", error.getMessage());
     assertEquals(1, cloudflare.stopCount());
     assertEquals(Optional.empty(), fixture.endpoints.findByService("herdr"));
+  }
+
+  private static void unhealthyNewEndpointNeverBecomesPrimary(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    Endpoint current =
+        fixture.endpoints.flip(
+            new Endpoint(
+                "herdr",
+                "phone",
+                TunnelProvider.CLOUDFLARE_QUICK,
+                TunnelOwner.SUPERVISED,
+                "https://current.trycloudflare.com",
+                1L,
+                NOW - 1_000L,
+                PROVIDER_EXPIRES_AT,
+                EndpointHealth.HEALTHY,
+                PROVIDER_EXPIRES_AT,
+                Optional.empty(),
+                List.of()));
+    FakePlugin cloudflare =
+        fixture.register(TunnelProvider.CLOUDFLARE_QUICK, cloudflareCapabilities());
+    cloudflare.address("https://unhealthy.trycloudflare.com");
+    fixture.probe.healthy(false);
+
+    TunnelUnhealthyException error =
+        assertThrows(
+            TunnelUnhealthyException.class,
+            () ->
+                fixture.supervisor.start(managed("herdr", 7681, TunnelProvider.CLOUDFLARE_QUICK)));
+
+    assertContains("unhealthy.trycloudflare.com", error.getMessage());
+    assertEquals(cloudflare.address(), fixture.probe.lastAddress());
+    assertEquals(1, cloudflare.stopCount());
+    assertEquals(Optional.of(current), fixture.endpoints.findByService("herdr"));
   }
 
   private static void startRejectsSecondTunnelForSameService(Path databaseFile) {
@@ -232,8 +267,10 @@ public final class TunnelSupervisorTest {
     SqliteEndpointDao endpoints = new SqliteEndpointDao(database);
     ProviderSelector selector =
         new ProviderSelector(registry, ProviderQuota.allAvailable(), auditLog);
-    TunnelSupervisor supervisor = new TunnelSupervisor(registry, selector, endpoints, () -> NOW);
-    return new Fixture(registry, endpoints, supervisor);
+    FakeHealthProbe probe = new FakeHealthProbe();
+    TunnelSupervisor supervisor =
+        new TunnelSupervisor(registry, selector, endpoints, () -> NOW, probe);
+    return new Fixture(registry, endpoints, supervisor, probe);
   }
 
   private static TunnelCapabilities cloudflareCapabilities() {
@@ -264,18 +301,42 @@ public final class TunnelSupervisorTest {
     final TunnelProviderRegistry registry;
     final SqliteEndpointDao endpoints;
     final TunnelSupervisor supervisor;
+    final FakeHealthProbe probe;
 
     Fixture(
-        TunnelProviderRegistry registry, SqliteEndpointDao endpoints, TunnelSupervisor supervisor) {
+        TunnelProviderRegistry registry,
+        SqliteEndpointDao endpoints,
+        TunnelSupervisor supervisor,
+        FakeHealthProbe probe) {
       this.registry = registry;
       this.endpoints = endpoints;
       this.supervisor = supervisor;
+      this.probe = probe;
     }
 
     FakePlugin register(TunnelProvider id, TunnelCapabilities capabilities) {
       FakePlugin plugin = new FakePlugin(id, capabilities);
       registry.register(plugin);
       return plugin;
+    }
+  }
+
+  private static final class FakeHealthProbe implements TunnelHealthProbe {
+    private boolean healthy = true;
+    private String lastAddress;
+
+    void healthy(boolean healthy) {
+      this.healthy = healthy;
+    }
+
+    String lastAddress() {
+      return lastAddress;
+    }
+
+    @Override
+    public boolean isHealthy(String address) {
+      lastAddress = address;
+      return healthy;
     }
   }
 
