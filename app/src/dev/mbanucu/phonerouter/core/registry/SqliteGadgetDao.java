@@ -2,6 +2,7 @@ package dev.mbanucu.phonerouter.core.registry;
 
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.sql.SqlRow;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -15,6 +16,8 @@ public final class SqliteGadgetDao {
       "SELECT " + COLUMNS + " FROM " + RegistrySchema.GADGETS_TABLE;
   private static final String CLEAR_TOKEN_HASH =
       "UPDATE " + RegistrySchema.GADGETS_TABLE + " SET token_hash = ? WHERE name = ?";
+  private static final String UPDATE_GADGET =
+      "UPDATE " + RegistrySchema.GADGETS_TABLE + " SET provider = ?, token_hash = ? WHERE name = ?";
   private static final String ABSENT_TOKEN_HASH = "";
 
   private final SqlDatabase database;
@@ -31,6 +34,32 @@ public final class SqliteGadgetDao {
             gadget.name(),
             gadget.provider().wireValue(),
             gadget.tokenHash().orElse(ABSENT_TOKEN_HASH)));
+  }
+
+  /** Inserts a new gadget or replaces the provider and token hash of an existing one. */
+  public void save(Gadget gadget) {
+    Objects.requireNonNull(gadget, "gadget");
+    database.transaction(() -> {
+      if (findByName(gadget.name()).isPresent()) {
+        database.execute(
+            UPDATE_GADGET,
+            List.of(
+                gadget.provider().wireValue(),
+                gadget.tokenHash().orElse(ABSENT_TOKEN_HASH),
+                gadget.name()));
+      } else {
+        create(gadget);
+      }
+      return null;
+    });
+  }
+
+  public List<Gadget> findAll() {
+    List<Gadget> gadgets = new ArrayList<>();
+    for (SqlRow row : database.query(SELECT + " ORDER BY name", List.of())) {
+      gadgets.add(gadgetFrom(row));
+    }
+    return List.copyOf(gadgets);
   }
 
   public Optional<Gadget> findByName(String name) {

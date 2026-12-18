@@ -27,4 +27,12 @@ public final class DirectoryTokenProvisioner {
     store.writeTokenHash(token.tokenHash());
     return Optional.of(token.token());
   }
+
+  /** Generates a fresh directory token, replaces the stored hash and returns the plaintext once. */
+  public static String rotate(TokenHashStore store) {
+    Objects.requireNonNull(store, "store");
+    GadgetToken token = GadgetToken.generate();
+    store.writeTokenHash(token.tokenHash());
+    return token.token();
+  }
 }

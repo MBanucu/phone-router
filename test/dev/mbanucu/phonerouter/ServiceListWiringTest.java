@@ -3,6 +3,7 @@ package dev.mbanucu.phonerouter;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 
 /** Wiring test: RouterService publishes the service list snapshot and MainActivity polls it. */
 public final class ServiceListWiringTest {

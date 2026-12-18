@@ -3,4 +3,19 @@
     <string name="app_name">phone-router</string>
     <string name="action_start">Start</string>
     <string name="action_stop">Stop</string>
+    <string name="tokens_title">Gadgets &amp; tokens</string>
+    <string name="gadget_name_hint">Gadget name</string>
+    <string name="action_create_token">Create gadget token</string>
+    <string name="action_revoke_token">Revoke gadget</string>
+    <string name="action_copy_token">Copy token</string>
+    <string name="action_copy_directory_token">Copy directory token</string>
+    <string name="action_rotate_directory_token">Rotate directory token</string>
+    <string name="action_dismiss_token">Dismiss new token</string>
+    <string name="confirm_revoke_title">Revoke gadget token</string>
+    <string name="confirm_revoke_message">Revoke the token for %1$s? Its endpoints and live sessions will be terminated.</string>
+    <string name="message_start_service">Start the service to manage tokens</string>
+    <string name="message_token_copied">Token copied</string>
+    <string name="message_unknown_gadget">Unknown gadget: %1$s</string>
+    <string name="message_no_gadget_name">Enter a gadget name</string>
+    <string name="message_service_not_running">Start the service first</string>
 </resources>

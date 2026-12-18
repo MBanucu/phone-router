@@ -2,22 +2,33 @@ package dev.mbanucu.phonerouter;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowInsets;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.Toast;
 import dev.mbanucu.phonerouter.core.ServiceState;
+import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.ui.RouteEditorViewModel;
 import dev.mbanucu.phonerouter.core.ui.ServiceListViewModel;
+import dev.mbanucu.phonerouter.core.ui.TokenManagementView;
+import dev.mbanucu.phonerouter.core.ui.TokenManagementViewModel;
 import dev.mbanucu.phonerouter.db.RegistryDatabase;
+import java.util.Optional;
 
-/** Main screen with service status, live service list and Start/Stop controls. */
+/** Main screen with service status, live service list, token management and Start/Stop controls. */
 public final class MainActivity extends Activity {
   private static final int NOTIFICATION_PERMISSION_REQUEST = 1;
   private static final int LAYOUT_PADDING_DP = 16;
@@ -41,8 +52,19 @@ public final class MainActivity extends Activity {
   private boolean resumed;
   private TextView statusView;
   private TextView servicesView;
+  private TextView tokensView;
+  private EditText gadgetNameInput;
+  private Spinner providerSpinner;
   private Button startButton;
   private Button stopButton;
+  private Button createTokenButton;
+  private Button revokeTokenButton;
+  private Button copyGadgetTokenButton;
+  private Button copyDirectoryTokenButton;
+  private Button rotateDirectoryTokenButton;
+  private Button dismissTokenButton;
+  private TokenManagementView tokenManagementView =
+      new TokenManagementView("", Optional.empty(), Optional.empty());
 
   @Override
   protected void onCreate(Bundle state) {
@@ -60,6 +82,11 @@ public final class MainActivity extends Activity {
     titleView.setText(R.string.app_name);
     statusView = new TextView(this);
     servicesView = new TextView(this);
+    tokensView = new TextView(this);
+    tokensView.setTextIsSelectable(true);
+    gadgetNameInput = new EditText(this);
+    gadgetNameInput.setHint(R.string.gadget_name_hint);
+    providerSpinner = createProviderSpinner();
     startButton =
         createButton(
             R.string.action_start,
@@ -78,9 +105,76 @@ public final class MainActivity extends Activity {
                 stopRouter();
               }
             });
+    createTokenButton =
+        createButton(
+            R.string.action_create_token,
+            new View.OnClickListener() {
+              @Override
+              public void onClick(View view) {
+                createGadgetToken();
+              }
+            });
+    revokeTokenButton =
+        createButton(
+            R.string.action_revoke_token,
+            new View.OnClickListener() {
+              @Override
+              public void onClick(View view) {
+                confirmRevokeGadget();
+              }
+            });
+    copyGadgetTokenButton =
+        createButton(
+            R.string.action_copy_token,
+            new View.OnClickListener() {
+              @Override
+              public void onClick(View view) {
+                copyToken(tokenManagementView.revealedGadgetToken());
+              }
+            });
+    copyDirectoryTokenButton =
+        createButton(
+            R.string.action_copy_directory_token,
+            new View.OnClickListener() {
+              @Override
+              public void onClick(View view) {
+                copyToken(tokenManagementView.directoryToken());
+              }
+            });
+    rotateDirectoryTokenButton =
+        createButton(
+            R.string.action_rotate_directory_token,
+            new View.OnClickListener() {
+              @Override
+              public void onClick(View view) {
+                rotateDirectoryToken();
+              }
+            });
+    dismissTokenButton =
+        createButton(
+            R.string.action_dismiss_token,
+            new View.OnClickListener() {
+              @Override
+              public void onClick(View view) {
+                RouterService.dismissRevealedGadgetToken();
+                refreshUi();
+              }
+            });
+    TextView tokensTitle = new TextView(this);
+    tokensTitle.setText(R.string.tokens_title);
     layout.addView(titleView);
     layout.addView(statusView);
     layout.addView(servicesView);
+    layout.addView(tokensTitle);
+    layout.addView(tokensView);
+    layout.addView(gadgetNameInput);
+    layout.addView(providerSpinner);
+    layout.addView(createTokenButton);
+    layout.addView(revokeTokenButton);
+    layout.addView(copyGadgetTokenButton);
+    layout.addView(copyDirectoryTokenButton);
+    layout.addView(rotateDirectoryTokenButton);
+    layout.addView(dismissTokenButton);
     layout.addView(startButton);
     layout.addView(stopButton);
     routeEditorPanel = new RouteEditorPanel(this, routeEditorViewModel);
@@ -89,6 +183,20 @@ public final class MainActivity extends Activity {
     scroll.setFillViewport(true);
     scroll.addView(layout);
     return scroll;
+  }
+
+  private Spinner createProviderSpinner() {
+    Spinner spinner = new Spinner(this);
+    Provider[] providers = Provider.values();
+    String[] labels = new String[providers.length];
+    for (int index = 0; index < providers.length; index++) {
+      labels[index] = providers[index].wireValue();
+    }
+    ArrayAdapter<String> adapter =
+        new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, labels);
+    adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+    spinner.setAdapter(adapter);
+    return spinner;
   }
 
   private LinearLayout createLayout() {
@@ -156,6 +264,103 @@ public final class MainActivity extends Activity {
     stopButton.setEnabled(state.stopEnabled());
     serviceListViewModel.replace(RouterService.serviceListSnapshot());
     servicesView.setText(serviceListViewModel.view(System.currentTimeMillis()).text());
+    refreshTokenUi();
+  }
+
+  private void refreshTokenUi() {
+    TokenManagementViewModel tokenViewModel = RouterService.tokenManagementViewModel();
+    tokenManagementView =
+        tokenViewModel == null
+            ? new TokenManagementView(
+                getString(R.string.message_start_service), Optional.empty(), Optional.empty())
+            : tokenViewModel.view();
+    tokensView.setText(tokenManagementView.text());
+    boolean managingEnabled = tokenViewModel != null;
+    createTokenButton.setEnabled(managingEnabled);
+    revokeTokenButton.setEnabled(managingEnabled);
+    rotateDirectoryTokenButton.setEnabled(managingEnabled);
+    copyGadgetTokenButton.setEnabled(tokenManagementView.revealedGadgetToken().isPresent());
+    copyDirectoryTokenButton.setEnabled(tokenManagementView.directoryToken().isPresent());
+    dismissTokenButton.setEnabled(tokenManagementView.revealedGadgetToken().isPresent());
+  }
+
+  private void createGadgetToken() {
+    String name = gadgetNameInput.getText().toString().trim();
+    if (name.isEmpty()) {
+      showMessage(R.string.message_no_gadget_name);
+      return;
+    }
+    int position = Math.max(0, providerSpinner.getSelectedItemPosition());
+    Provider provider = Provider.values()[position];
+    try {
+      if (RouterService.createGadgetToken(name, provider).isEmpty()) {
+        showMessage(R.string.message_service_not_running);
+        return;
+      }
+      gadgetNameInput.setText("");
+    } catch (IllegalArgumentException error) {
+      showMessage(error.getMessage());
+    }
+    refreshUi();
+  }
+
+  private void confirmRevokeGadget() {
+    String name = gadgetNameInput.getText().toString().trim();
+    if (name.isEmpty()) {
+      showMessage(R.string.message_no_gadget_name);
+      return;
+    }
+    new AlertDialog.Builder(this)
+        .setTitle(R.string.confirm_revoke_title)
+        .setMessage(getString(R.string.confirm_revoke_message, name))
+        .setPositiveButton(R.string.action_revoke_token, (dialog, which) -> revokeGadget(name))
+        .setNegativeButton(android.R.string.cancel, null)
+        .show();
+  }
+
+  private void revokeGadget(String name) {
+    try {
+      if (RouterService.revokeGadgetToken(name).isEmpty()) {
+        showMessage(getString(R.string.message_unknown_gadget, name));
+      } else {
+        gadgetNameInput.setText("");
+      }
+    } catch (IllegalArgumentException error) {
+      showMessage(error.getMessage());
+    }
+    refreshUi();
+  }
+
+  private void rotateDirectoryToken() {
+    try {
+      if (RouterService.rotateDirectoryToken().isEmpty()) {
+        showMessage(R.string.message_service_not_running);
+        return;
+      }
+    } catch (RuntimeException error) {
+      showMessage(error.getMessage());
+    }
+    refreshUi();
+  }
+
+  private void copyToken(Optional<String> token) {
+    if (token.isEmpty()) {
+      return;
+    }
+    ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+    if (clipboard == null) {
+      return;
+    }
+    clipboard.setPrimaryClip(ClipData.newPlainText("phone-router token", token.get()));
+    showMessage(R.string.message_token_copied);
+  }
+
+  private void showMessage(int resource) {
+    showMessage(getString(resource));
+  }
+
+  private void showMessage(String message) {
+    Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
   }
 
   @Override

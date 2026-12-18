@@ -42,8 +42,10 @@ public final class GadgetTokensTest {
     assertEquals("laptop-agent", issued.gadgetName());
     assertEquals(Provider.NIXOS, issued.provider());
     assertTrue(issued.token() != null && !issued.token().isBlank(), "token must be shown");
-    assertEquals(GadgetToken.hash(issued.token()), fixture.storedHash("laptop-agent"));
-    assertTrue(!issued.token().equals(fixture.storedHash("laptop-agent")), "only hash stored");
+    assertEquals(Optional.of(GadgetToken.hash(issued.token())), fixture.storedHash("laptop-agent"));
+    assertTrue(
+        !issued.token().equals(fixture.storedHash("laptop-agent").orElseThrow()),
+        "only hash stored");
     assertTrue(!issued.toString().contains(issued.token()), "toString must redact the token");
   }
 
@@ -66,8 +68,9 @@ public final class GadgetTokensTest {
 
     assertEquals(List.of(GadgetToken.hash(first.token())), revokedHashes);
     assertTrue(!first.token().equals(second.token()), "reissue must generate a fresh token");
-    assertEquals(GadgetToken.hash(second.token()), fixture.storedHash("laptop-agent"));
-    assertEquals(false, GadgetToken.verify(first.token(), fixture.storedHash("laptop-agent")));
+    assertEquals(Optional.of(GadgetToken.hash(second.token())), fixture.storedHash("laptop-agent"));
+    assertEquals(
+        Optional.empty(), fixture.gadgets.findByTokenHash(GadgetToken.hash(first.token())));
   }
 
   private static void listsSummariesSortedWithoutTokenHashes(Path databaseFile) {
@@ -94,7 +97,8 @@ public final class GadgetTokensTest {
     assertEquals(true, revoked.isPresent());
     assertEquals(Optional.empty(), fixture.storedHash("laptop-agent"));
     assertEquals(Optional.empty(), new SqliteEndpointDao(fixture.database).findByService("herdr"));
-    assertEquals(false, GadgetToken.verify(issued.token(), fixture.storedHash("laptop-agent")));
+    assertEquals(
+        Optional.empty(), fixture.gadgets.findByTokenHash(GadgetToken.hash(issued.token())));
   }
 
   private static Endpoint endpoint(String gadget) {
@@ -132,8 +136,8 @@ public final class GadgetTokensTest {
       return new Fixture(database);
     }
 
-    String storedHash(String gadget) {
-      return gadgets.findByName(gadget).flatMap(Gadget::tokenHash).orElse(null);
+    Optional<String> storedHash(String gadget) {
+      return gadgets.findByName(gadget).flatMap(Gadget::tokenHash);
     }
   }
 

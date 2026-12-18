@@ -200,7 +200,7 @@ public final class TokenManagementViewModelTest {
       assertNotContains(output, directoryToken);
       assertNotContains(output, gadgetToken.token());
       assertNotContains(output, rotatedDirectoryToken);
-      assertNotContains(output, gadgetToken.tokenHash());
+      assertNotContains(output, GadgetToken.hash(gadgetToken.token()));
     } finally {
       System.setOut(originalOut);
       System.setErr(originalErr);

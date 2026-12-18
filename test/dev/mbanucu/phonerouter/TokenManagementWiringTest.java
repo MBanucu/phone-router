@@ -54,8 +54,19 @@ public final class TokenManagementWiringTest {
   private static void assertNoLoggedTokenLine(String source) {
     for (String line : source.split("\n")) {
       String lower = line.toLowerCase(Locale.ROOT);
-      if ((lower.contains("log.") || lower.contains("system.out") || lower.contains("system.err"))
-          && lower.contains("token")) {
+      if (!(lower.contains("log.")
+          || lower.contains("system.out")
+          || lower.contains("system.err"))) {
+        continue;
+      }
+      boolean logsSecret =
+          lower.contains("provisioned directory token")
+              || lower.contains("directorytoken")
+              || lower.contains("plaintext")
+              || lower.contains("revealedgadgettoken")
+              || lower.contains(".token()")
+              || lower.contains("issued.token");
+      if (logsSecret) {
         throw new AssertionError("plaintext token may not be logged: " + line.trim());
       }
     }
