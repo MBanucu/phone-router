@@ -4,6 +4,8 @@ import csv
 import sys
 from pathlib import Path
 
+import coverage_history
+
 METRICS = (
     ("Lines", "LINE"),
     ("Branches", "BRANCH"),
@@ -76,11 +78,35 @@ def render(totals, packages):
     return "\n".join(lines) + "\n"
 
 
+def parse_args(argv):
+    if not argv:
+        raise SystemExit(
+            "usage: scripts/coverage_summary.py <jacoco.csv> [--history <history.csv>]"
+        )
+    jacoco = Path(argv[0])
+    rest = argv[1:]
+    if not rest:
+        return jacoco, None
+    if len(rest) != 2 or rest[0] != "--history":
+        raise SystemExit(
+            "usage: scripts/coverage_summary.py <jacoco.csv> [--history <history.csv>]"
+        )
+    return jacoco, Path(rest[1])
+
+
 def main():
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: scripts/coverage_summary.py <jacoco.csv>")
-    totals, packages = load(Path(sys.argv[1]))
-    print(render(totals, packages), end="")
+    jacoco, history = parse_args(sys.argv[1:])
+    totals, packages = load(jacoco)
+    text = render(totals, packages)
+    if history is not None:
+        percents = {
+            "LINE": percent(*totals["LINE"]),
+            "BRANCH": percent(*totals["BRANCH"]),
+        }
+        text += coverage_history.render_history(
+            coverage_history.read_rows(history), percents
+        )
+    print(text, end="")
 
 
 if __name__ == "__main__":

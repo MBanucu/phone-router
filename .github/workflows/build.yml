@@ -23,12 +23,30 @@ jobs:
       - name: Run JVM tests
         run: ./test.sh
 
+      - name: Fetch coverage history
+        if: always()
+        run: |
+          mkdir -p out/coverage
+          if git fetch --depth=1 origin coverage-history 2>/dev/null; then
+            git show FETCH_HEAD:history.csv > out/coverage/history.csv
+          fi
+
       - name: Publish coverage summary
         if: always()
         run: |
-          if [ -f out/coverage/summary.md ]; then
-            cat out/coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          [ -f out/coverage/jacoco.csv ] || exit 0
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            python3 scripts/coverage_history.py append out/coverage/history.csv \
+              out/coverage/jacoco.csv "$(date -u +%F)" "$GITHUB_SHA"
           fi
+          if [ -f out/coverage/history.csv ]; then
+            python3 scripts/coverage_summary.py out/coverage/jacoco.csv \
+              --history out/coverage/history.csv > out/coverage/summary.md
+          else
+            python3 scripts/coverage_summary.py out/coverage/jacoco.csv > out/coverage/summary.md
+          fi
+          cat out/coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload coverage report
         if: always()
@@ -37,6 +55,40 @@ jobs:
           name: coverage-report
           path: out/coverage/
           if-no-files-found: warn
+
+  coverage-history:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download coverage report
+        uses: actions/download-artifact@v8
+        with:
+          name: coverage-report
+          path: out/coverage
+
+      - name: Append coverage history
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          dir=$(mktemp -d)
+          if git fetch origin coverage-history; then
+            git worktree add -B coverage-history "$dir" origin/coverage-history
+          else
+            git worktree add --detach "$dir" HEAD
+            git -C "$dir" checkout --orphan coverage-history
+            git -C "$dir" rm -rf . >/dev/null
+          fi
+          python3 scripts/coverage_history.py append "$dir/history.csv" \
+            out/coverage/jacoco.csv "$(date -u +%F)" "$GITHUB_SHA"
+          git -C "$dir" add history.csv
+          git -C "$dir" commit -m "chore(coverage): record coverage for $GITHUB_SHA"
+          git -C "$dir" push origin coverage-history
 
   build:
     runs-on: ubuntu-latest
