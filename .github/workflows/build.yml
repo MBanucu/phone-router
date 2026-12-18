@@ -68,6 +68,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: agent/go.mod
+          cache: false
+
       # Live-network / external-binary verifiers are excluded explicitly:
       # verify-cloudflared.sh, verify-supervisor.sh (cloudflared + public URL),
       # verify-ssh-runners.sh (ssh + public URL), verify-tailscale-serve.sh
@@ -78,6 +83,7 @@ jobs:
           set -euo pipefail
           for script in \
             scripts/verify-agent-candidates.sh \
+            scripts/verify-agent-client.sh \
             scripts/verify-candidates.sh \
             scripts/verify-command-channel.sh \
             scripts/verify-coverage.sh \

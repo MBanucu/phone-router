@@ -1,15 +1,19 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/MBanucu/phone-router/agent/client"
 	"github.com/MBanucu/phone-router/agent/config"
 	"github.com/MBanucu/phone-router/agent/resolve"
 )
@@ -24,16 +28,26 @@ const (
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Getenv, os.Stdout, os.Stderr))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	os.Exit(runContext(ctx, os.Args[1:], os.Getenv, os.Stdout, os.Stderr))
 }
 
 func run(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	return runContext(context.Background(), args, getenv, stdout, stderr)
+}
+
+func runContext(
+	ctx context.Context,
+	args []string,
+	getenv func(string) string,
+	stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("phone-router-agent", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	configPath := flags.String("config", defaultConfigPath(getenv), "path to the agent config JSON file")
 	printConfig := flags.Bool("print-config", false, "print the redacted configuration and exit")
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] --print-config")
+		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] [--print-config]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] resolve <service> [--json]")
 		fmt.Fprintln(stderr, "resolve exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 unreachable, 5 auth failed")
 		flags.PrintDefaults()
@@ -46,25 +60,29 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 			flags.Usage()
 			return exitUsage
 		}
-		return printRedactedConfig(*configPath, getenv, stdout, stderr)
+		cfg, err := config.Load(*configPath, getenv)
+		if err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return exitError
+		}
+		return printRedactedConfig(cfg, stdout, stderr)
 	}
-	if flags.NArg() == 0 {
+	if flags.NArg() > 0 {
+		if flags.Arg(0) == "resolve" {
+			return runResolve(flags.Args()[1:], *configPath, getenv, stdout, stderr)
+		}
 		flags.Usage()
 		return exitUsage
 	}
-	if flags.Arg(0) == "resolve" {
-		return runResolve(flags.Args()[1:], *configPath, getenv, stdout, stderr)
-	}
-	flags.Usage()
-	return exitUsage
-}
-
-func printRedactedConfig(configPath string, getenv func(string) string, stdout, stderr io.Writer) int {
-	cfg, err := config.Load(configPath, getenv)
+	cfg, err := config.Load(*configPath, getenv)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
 	}
+	return runAgent(ctx, cfg, stdout, stderr)
+}
+
+func printRedactedConfig(cfg config.Config, stdout, stderr io.Writer) int {
 	rendered, err := cfg.RedactedJSON()
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
@@ -72,6 +90,34 @@ func printRedactedConfig(configPath string, getenv func(string) string, stdout, 
 	}
 	if _, err := fmt.Fprintf(stdout, "%s\n", rendered); err != nil {
 		fmt.Fprintf(stderr, "error: write config: %v\n", err)
+		return exitError
+	}
+	return exitOK
+}
+
+func runAgent(ctx context.Context, cfg config.Config, stdout, stderr io.Writer) int {
+	agent, err := client.New(cfg, client.Options{
+		OnAdmitted: func(service string, lease client.Lease) {
+			fmt.Fprintf(
+				stdout,
+				"admitted service=%s generation=%d rotateBy=%d\n",
+				service,
+				lease.Generation,
+				lease.RotateBy)
+		},
+		OnRetry: func(attempt int, delay time.Duration, err error) {
+			fmt.Fprintf(stderr, "reconnecting in %s (attempt %d): %v\n", delay, attempt, err)
+		},
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	if err := agent.Run(ctx); err != nil {
+		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+			return exitOK
+		}
+		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
 	}
 	return exitOK

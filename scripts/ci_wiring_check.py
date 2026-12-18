@@ -10,6 +10,7 @@ PINNED = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 
 DETERMINISTIC = {
     "scripts/verify-agent-candidates.sh": "AgentCandidatesVerify",
+    "scripts/verify-agent-client.sh": "AgentClientVerify",
     "scripts/verify-candidates.sh": "CandidatesVerify",
     "scripts/verify-command-channel.sh": "CommandChannelVerify",
     "scripts/verify-events-push.sh": "EventsPushVerify",
