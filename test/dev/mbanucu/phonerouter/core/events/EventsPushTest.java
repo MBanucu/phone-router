@@ -36,17 +36,23 @@ import java.util.Optional;
 public final class EventsPushTest {
   private static final long NOW = 1_700_000_000_000L;
   private static final long EXPIRES_AT = 1_700_000_300_000L;
-  private static final String HERDR_CHANGED_JSON =
-      "{\"type\":\"endpoint.changed\",\"service\":\"herdr\",\"generation\":2,"
-          + "\"endpoint\":\"https://herdr-rotated.example\",\"provider\":\"cloudflare-quick\","
-          + "\"issuedAt\":1700000000000,\"expiresAt\":1700000300000,\"reason\":\"rotation\"}";
+
+  private static String herdrChangedJson(long seq) {
+    return "{\"type\":\"endpoint.changed\",\"service\":\"herdr\",\"generation\":2,"
+        + "\"endpoint\":\"https://herdr-rotated.example\",\"provider\":\"cloudflare-quick\","
+        + "\"issuedAt\":1700000000000,\"expiresAt\":1700000300000,\"health\":\"healthy\","
+        + "\"candidates\":[{\"kind\":\"tunnel\",\"address\":\"https://tunnel.example\","
+        + "\"ttl\":60,\"expiresAt\":1700000300000}],\"seq\":"
+        + seq
+        + "}";
+  }
 
   public static void main(String[] args) throws Exception {
     flipPushesEndpointChangedToSubscriber();
     flipDoesNotPushToSubscribersOfOtherServices();
     flipPushesToEverySubscriberOfService();
     deadSubscriberDoesNotBreakPush();
-    flipNotifiesListenerWithStoredEndpoint();
+    flipNotifiesPublisherWithLoggedEvent();
     System.out.println("PASS EventsPushTest");
   }
 
@@ -61,7 +67,7 @@ public final class EventsPushTest {
         Frame frame = TestWebSocketClient.readFrame(socket.getInputStream());
 
         assertEquals(TestWebSocketClient.OPCODE_TEXT, frame.opcode());
-        assertEquals(HERDR_CHANGED_JSON, new String(frame.payload(), StandardCharsets.UTF_8));
+        assertEquals(herdrChangedJson(2), new String(frame.payload(), StandardCharsets.UTF_8));
         sendCloseAndExpectClose(socket);
       } finally {
         socket.close();
@@ -80,7 +86,7 @@ public final class EventsPushTest {
         fixture.flip("herdr", "https://herdr-rotated.example");
         Frame frame = TestWebSocketClient.readFrame(socket.getInputStream());
 
-        assertEquals(HERDR_CHANGED_JSON, new String(frame.payload(), StandardCharsets.UTF_8));
+        assertEquals(herdrChangedJson(3), new String(frame.payload(), StandardCharsets.UTF_8));
         sendCloseAndExpectClose(socket);
       } finally {
         socket.close();
@@ -102,7 +108,7 @@ public final class EventsPushTest {
 
         for (Socket socket : List.of(first, second)) {
           Frame frame = TestWebSocketClient.readFrame(socket.getInputStream());
-          assertEquals(HERDR_CHANGED_JSON, new String(frame.payload(), StandardCharsets.UTF_8));
+          assertEquals(herdrChangedJson(2), new String(frame.payload(), StandardCharsets.UTF_8));
         }
         sendCloseAndExpectClose(first);
         sendCloseAndExpectClose(second);
@@ -125,7 +131,7 @@ public final class EventsPushTest {
         fixture.flip("herdr", "https://herdr-rotated.example");
         Frame frame = TestWebSocketClient.readFrame(live.getInputStream());
 
-        assertEquals(HERDR_CHANGED_JSON, new String(frame.payload(), StandardCharsets.UTF_8));
+        assertEquals(herdrChangedJson(2), new String(frame.payload(), StandardCharsets.UTF_8));
         sendCloseAndExpectClose(live);
       } finally {
         live.close();
@@ -133,29 +139,32 @@ public final class EventsPushTest {
     }
   }
 
-  private static void flipNotifiesListenerWithStoredEndpoint() throws Exception {
+  private static void flipNotifiesPublisherWithLoggedEvent() throws Exception {
     Path directory = Files.createTempDirectory("phone-router-flip-listener-test");
     try {
       SqliteCliDatabase database = new SqliteCliDatabase(directory.resolve("flip.db"));
       for (String statement : RegistrySchema.CREATE_STATEMENTS) {
         database.execute(statement, List.of());
       }
-      List<Endpoint> notified = new ArrayList<>();
-      SqliteEndpointDao endpoints = new SqliteEndpointDao(database, notified::add);
+      List<EndpointEvent> published = new ArrayList<>();
+      SqliteEndpointDao endpoints = new SqliteEndpointDao(database, published::add);
 
       Endpoint stored = endpoints.flip(endpoint("herdr", "https://one.example"));
-      assertEquals(1, notified.size());
-      assertEquals(stored, notified.get(0));
+      assertEquals(1, published.size());
+      assertEquals(1L, published.get(0).seq());
+      assertEquals("endpoint.changed", published.get(0).type());
+      assertEquals(stored, published.get(0).endpoint());
       assertEquals(1L, stored.generation());
 
       endpoints.flip(endpoint("herdr", "https://two.example"));
-      assertEquals(2, notified.size());
-      assertEquals(2L, notified.get(1).generation());
+      assertEquals(2, published.size());
+      assertEquals(2L, published.get(1).seq());
+      assertEquals(2L, published.get(1).generation());
 
       assertThrows(
           StaleGenerationException.class,
           () -> endpoints.flip(endpoint("herdr", "https://stale.example")));
-      assertEquals(2, notified.size());
+      assertEquals(2, published.size());
     } finally {
       try (var paths = Files.walk(directory)) {
         for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {

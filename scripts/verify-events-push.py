@@ -134,8 +134,8 @@ def verify(url, token, service, flip_url, expected_endpoint):
             raise AssertionError(f"event names wrong service: {event}")
         if expected_endpoint and event.get("endpoint") != expected_endpoint:
             raise AssertionError(f"event has wrong endpoint: {event}")
-        if event.get("reason") != "rotation":
-            raise AssertionError(f"event has wrong reason: {event}")
+        if not isinstance(event.get("seq"), int) or event["seq"] < 2:
+            raise AssertionError(f"event has wrong seq: {event}")
         print(f"received endpoint.changed: {json.dumps(event, separators=(',', ':'))}")
         send_frame(sock, OPCODE_CLOSE, struct.pack("!H", 1000))
         read_frame(sock)
