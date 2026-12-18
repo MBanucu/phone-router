@@ -59,6 +59,11 @@ func validateServices(services []Service) error {
 	return nil
 }
 
+// ValidateServiceName checks that name is a safe service identifier.
+func ValidateServiceName(name string) error {
+	return validateIdentifier("service", name)
+}
+
 func validateService(service Service) error {
 	if err := validateIdentifier("name", service.Name); err != nil {
 		return err

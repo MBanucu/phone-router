@@ -189,3 +189,8 @@
   During overlap the lookup returns `{primary, fallback, retireAfter}`: the
   higher endpoint generation is primary, the older one is fallback, and
   `retireAfter` is the older endpoint's expiry in epoch ms.
+  The Go agent's `resolve <service> [--json]` client sends its config/env
+  bearer token to `GET /_resolve/<service>`, preserves the returned candidate
+  rank order, prints endpoint/generation/expiry countdown (or validated JSON),
+  uses a 5 s timeout with no redirects, and maps 404 to exit 3, 401/403 to
+  exit 5 and network/timeout/unexpected status to exit 4; no probing (#95).

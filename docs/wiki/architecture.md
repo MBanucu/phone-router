@@ -64,8 +64,16 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   provider), token only from `PHONE_ROUTER_AGENT_TOKEN` or `tokenFile` (never
   argv/log), and `--print-config` printing `"token": "[REDACTED]"`; CI `agent`
   job runs gofmt/vet/test and linux amd64+arm64 cross-compiles with
-  `CGO_ENABLED=0`. No network or
-  tunnel loop yet (#89/#90); decision 0083.
+  `CGO_ENABLED=0`. Resolver lookup (#94): `phone-router-agent resolve
+  <service> [--json]` loads directory URL and token from the same config/env,
+  calls `GET /_resolve/<service>` with a 5 s bounded timeout, no redirects and
+  a 1 MiB body cap, validates the lookup JSON fail-closed without echoing
+  bodies, prints endpoint/provider/health/generation/expiry countdown plus
+  numbered candidates in returned rank order (or the validated JSON with
+  `--json`), never prints the token, and exits 0 ok / 1 error / 2 usage /
+  3 not found / 4 unreachable / 5 auth failed (decision 0084). Candidate
+  probing, cache/subscriber rotation and the tunnel loop are still later
+  issues (#89/#90/#95/#96).
 - Phone: Blackview XPLORE 2, Android 15, arm64, Termux; JDK 21, Go, adb, gh.
 
 ## Components
