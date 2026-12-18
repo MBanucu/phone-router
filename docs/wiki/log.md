@@ -28,3 +28,4 @@
 - 2026-12-18 wiki audit: state refreshed to parallel-merge reality; bore.pub marked dead in tunnels.
 - 2026-12-18 icm-architect skill vendored (.agents/skills/icm-architect, MIT, RinDig); ICM audit proposed.
 - 2026-12-18 #34 audit log: audit_log table (RegistryDatabase v3), SqliteAuditDao, flip records register atomically, resolve records resolve, GET /_admin/audit JSON list.
+- 2026-12-18 #152 slim AGENTS.md to routing only (ICM invariant 2): stack/workflow/clean-code rules moved to wiki architecture/workflow/tunnels and CLEAN_CODE.md.

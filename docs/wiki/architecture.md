@@ -7,12 +7,15 @@ and registers the current endpoint; clients resolve via the phone, then
 connect directly to the ephemeral tunnel, bypassing ngrok quota.
 
 ## Stack (decided from phone probe, 2026-12-18)
-- App: plain Java 17, zero external dependencies, no Gradle/Kotlin.
-  Build via vendored termux-apkbuild, same build.sh on phone and CI.
-- Foreground service type specialUse; in-repo HTTP/1.1 + WebSocket + SSE.
-- Android built-in org.json + SQLite. Core logic Android-free under core/
-  so JVM tests run without an emulator (CI architecture gate enforces).
-- Gadget agent/helpers: Go single binary; coder/websocket the one dependency.
+- App: plain Java 17, **zero external dependencies**, no Gradle, no Kotlin.
+  Build via vendored termux-apkbuild, same `./build.sh` on phone and CI;
+  install/launch via `./install.sh` (adb to the phone at 127.0.0.1:5555).
+- Foreground service type specialUse; HTTP/1.1 + WebSocket + SSE server
+  written in-repo (`core/http` etc.). Android built-in org.json + SQLite.
+  Core logic Android-free under core/ so JVM tests run without an emulator
+  (CI architecture gate enforces: never import `android.*` in core/).
+- Gadget agent/helpers (Epic 5): Go single binary; `coder/websocket` the one
+  allowed dependency.
 - Phone: Blackview XPLORE 2, Android 15, arm64, Termux; JDK 21, Go, adb, gh.
 
 ## Components

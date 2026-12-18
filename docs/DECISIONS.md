@@ -303,6 +303,15 @@ recorded here so any of them can be flipped deliberately later.
   external proxy path lands (Epic 3/7). Buckets idle longer than 10 minutes
   are pruned once 1024 addresses are tracked.
 
+- **Slim AGENTS.md — ICM invariant 2 (2026-12-18, #152)**: `AGENTS.md` is
+  routing only (about 40 lines: where am I, where everything lives, where to
+  go for task X). Content rules moved to their homes: workflow, TDD, PR,
+  issue-state and quality-gate details to `docs/wiki/workflow.md`; stack,
+  build/install and Android-free `core/` rules to `docs/wiki/architecture.md`;
+  clean-code and formatting rules to `docs/CLEAN_CODE.md`; the ngrok
+  no-start/no-move guardrail to `docs/wiki/tunnels.md`. No rule is lost; each
+  has one home and AGENTS.md points to it.
+
 ## Non-negotiables from the design
 
 - Empty-registry honesty: route templates are suggestions, never seeded as
