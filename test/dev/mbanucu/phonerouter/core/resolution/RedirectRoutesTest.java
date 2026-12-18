@@ -49,6 +49,7 @@ public final class RedirectRoutesTest {
       redirectUnknownDeepPathReturnsNotFound(directory);
       redirectWithoutRouteReturnsNotFound(directory);
       redirectPausedRouteReturnsNotFound(directory);
+      redirectLocalOnlyRouteReturnsNotFound(directory);
       redirectExpiredLeaseReturnsNotFound(directory);
     } finally {
       deleteRecursively(directory);
@@ -155,6 +156,17 @@ public final class RedirectRoutesTest {
     assertEquals("Not Found", bodyText(response));
   }
 
+  private static void redirectLocalOnlyRouteReturnsNotFound(Path directory) throws Exception {
+    RouterHandler handler =
+        handlerWithRoute(
+            directory.resolve("local-only.db"), route(RouteStatus.ACTIVE, ShortcutMode.LOCAL_ONLY));
+
+    Response response = send(handler, "GET", "/herdr");
+
+    assertEquals(404, response.status());
+    assertEquals("Not Found", bodyText(response));
+  }
+
   private static void redirectExpiredLeaseReturnsNotFound(Path directory) throws Exception {
     SqliteCliDatabase database = database(directory.resolve("expired.db"));
     new SqliteRouteDao(database).create(route(RouteStatus.ACTIVE));
@@ -222,6 +234,10 @@ public final class RedirectRoutesTest {
   }
 
   private static Route route(RouteStatus status) {
+    return route(status, ShortcutMode.AUTO);
+  }
+
+  private static Route route(RouteStatus status, ShortcutMode shortcutMode) {
     return new Route(
         "herdr",
         Provider.NIXOS,
@@ -235,7 +251,7 @@ public final class RedirectRoutesTest {
         TunnelOwner.SUPERVISED,
         UpdateMode.PUSH_PULL,
         HandoverMode.ACK_BARRIER,
-        ShortcutMode.AUTO,
+        shortcutMode,
         "");
   }
 

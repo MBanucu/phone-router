@@ -39,7 +39,7 @@ are treated as local.
   `ShortcutForwardTargets`
   covers active loopback routes and running managed services; `LanShortcutModeGuard`
   wraps only the LAN directory handler to 404 `never` services and filter them
-  from `GET /_admin/routes`. Decision 0082; `ShortcutModeTest` is the mode x
+  from `GET /_admin/routes`. Decision 0083; `ShortcutModeTest` is the mode x
   surface matrix plus runtime flip tests.
 
 ## CandidateSource SPI (#195)

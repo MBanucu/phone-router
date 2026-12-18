@@ -63,6 +63,7 @@ public final class MdnsAdvertisementWiringTest {
     try {
       advertisesDirectoryAndActiveLoopbackServicesOnly(directory.resolve("routes.db"));
       togglesHotspotOffAndOn(directory.resolve("toggle.db"));
+      runtimeFlipSuppressesAndRestoresMdnsServiceAdvertisement(directory.resolve("mode-flip.db"));
       tracksManagedServiceLifecycle(directory.resolve("managed.db"));
       validatesWiringInputs(directory.resolve("validate.db"));
     } finally {
@@ -135,6 +136,31 @@ public final class MdnsAdvertisementWiringTest {
     assertEquals(4, fixture.registrar.registers.size());
     loop.close();
     assertEquals(4, fixture.registrar.unregisters.size());
+  }
+
+  private static void runtimeFlipSuppressesAndRestoresMdnsServiceAdvertisement(Path databaseFile)
+      throws Exception {
+    Fixture fixture = fixture(databaseFile);
+    SqliteRouteDao routes = new SqliteRouteDao(fixture.database);
+    String upstream = "http://127.0.0.1:7681";
+    routes.create(route("herdr", upstream, RouteStatus.ACTIVE, ShortcutMode.AUTO));
+    fixture.snapshots.add(snapshot("swlan0", true, "192.168.43.10"));
+    MdnsAdvertisementLoop loop = fixture.loop();
+
+    loop.tick();
+    assertEquals(
+        List.of("phone-router", "phone-router-herdr"), fixture.registrar.registeredInstances());
+
+    routes.update(route("herdr", upstream, RouteStatus.ACTIVE, ShortcutMode.NEVER));
+    loop.tick();
+    assertEquals(List.of("phone-router-herdr"), fixture.registrar.unregisteredInstances());
+    assertEquals(2, fixture.registrar.registers.size());
+
+    routes.update(route("herdr", upstream, RouteStatus.ACTIVE, ShortcutMode.LOCAL_ONLY));
+    loop.tick();
+    assertEquals(3, fixture.registrar.registers.size());
+    assertEquals("phone-router-herdr", fixture.registrar.registers.get(2).advertisement.instance());
+    loop.close();
   }
 
   private static void tracksManagedServiceLifecycle(Path databaseFile) throws Exception {

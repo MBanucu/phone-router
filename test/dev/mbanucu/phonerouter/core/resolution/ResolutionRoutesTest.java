@@ -3,14 +3,24 @@ package dev.mbanucu.phonerouter.core.resolution;
 import dev.mbanucu.phonerouter.core.RouterHandler;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
+import dev.mbanucu.phonerouter.core.registry.AuthMode;
 import dev.mbanucu.phonerouter.core.registry.Candidate;
 import dev.mbanucu.phonerouter.core.registry.CandidateKind;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.EndpointHealth;
+import dev.mbanucu.phonerouter.core.registry.HandoverMode;
+import dev.mbanucu.phonerouter.core.registry.Protocol;
+import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
+import dev.mbanucu.phonerouter.core.registry.ResolutionMode;
+import dev.mbanucu.phonerouter.core.registry.Route;
+import dev.mbanucu.phonerouter.core.registry.RouteStatus;
+import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
+import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
 import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
+import dev.mbanucu.phonerouter.core.registry.UpdateMode;
 import dev.mbanucu.phonerouter.core.sql.SqliteCliDatabase;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -57,6 +67,8 @@ public final class ResolutionRoutesTest {
       resolveIgnoresQueryString(directory);
       expiredLeaseResolveReturnsNotFound(directory);
       expiredCandidateIsOmitted(directory);
+      localOnlyResolveHidesPublicEndpointAndTunnelCandidates(directory);
+      neverResolveHidesLocalCandidatesFromAuthorizedCallers(directory);
     } finally {
       deleteRecursively(directory);
     }
@@ -188,13 +200,67 @@ public final class ResolutionRoutesTest {
     assertEquals(false, body.contains("127.0.0.1:7681"));
   }
 
+  private static void localOnlyResolveHidesPublicEndpointAndTunnelCandidates(Path directory)
+      throws Exception {
+    Fixture fixture = fixture(directory.resolve("local-only.db"));
+    new SqliteRouteDao(fixture.database).create(route(ShortcutMode.LOCAL_ONLY));
+    fixture.endpoints.flip(endpoint());
+
+    Response authorized =
+        send(fixture.handler, "GET", "/_resolve/herdr", Map.of("Authorization", "Bearer " + TOKEN));
+    String body = bodyText(authorized);
+    assertEquals(200, authorized.status());
+    assertEquals(true, body.contains("127.0.0.1:7681"));
+    assertEquals(false, body.contains("https://one.example"));
+    assertEquals(false, body.contains("https://fallback.example"));
+    assertEquals(false, body.contains("https://tunnel.example"));
+
+    Response unauthorized = send(fixture.handler, "GET", "/_resolve/herdr", Collections.emptyMap());
+    assertEquals(404, unauthorized.status());
+  }
+
+  private static void neverResolveHidesLocalCandidatesFromAuthorizedCallers(Path directory)
+      throws Exception {
+    Fixture fixture = fixture(directory.resolve("never.db"));
+    new SqliteRouteDao(fixture.database).create(route(ShortcutMode.NEVER));
+    fixture.endpoints.flip(endpoint());
+
+    Response authorized =
+        send(fixture.handler, "GET", "/_resolve/herdr", Map.of("Authorization", "Bearer " + TOKEN));
+    String body = bodyText(authorized);
+    assertEquals(200, authorized.status());
+    assertEquals(true, body.contains("https://one.example"));
+    assertEquals(true, body.contains("https://tunnel.example"));
+    assertEquals(false, body.contains("127.0.0.1:7681"));
+  }
+
+  private static Route route(ShortcutMode shortcutMode) {
+    return new Route(
+        "herdr",
+        Provider.NIXOS,
+        Protocol.WEBSITE,
+        "/herdr",
+        "http://127.0.0.1:7681",
+        AuthMode.GATEWAY_LOGIN,
+        RouteStatus.ACTIVE,
+        TunnelProvider.CLOUDFLARE_QUICK,
+        ResolutionMode.DIRECTORY,
+        TunnelOwner.SUPERVISED,
+        UpdateMode.PUSH_PULL,
+        HandoverMode.ACK_BARRIER,
+        shortcutMode,
+        "");
+  }
+
   private static final class Fixture {
     final RouterHandler handler;
     final SqliteEndpointDao endpoints;
+    final SqliteCliDatabase database;
 
-    Fixture(RouterHandler handler, SqliteEndpointDao endpoints) {
+    Fixture(RouterHandler handler, SqliteEndpointDao endpoints, SqliteCliDatabase database) {
       this.handler = handler;
       this.endpoints = endpoints;
+      this.database = database;
     }
   }
 
@@ -204,7 +270,7 @@ public final class ResolutionRoutesTest {
       database.execute(statement, Collections.emptyList());
     }
     SqliteEndpointDao endpoints = new SqliteEndpointDao(database);
-    return new Fixture(new RouterHandler(database, TOKEN::equals), endpoints);
+    return new Fixture(new RouterHandler(database, TOKEN::equals), endpoints, database);
   }
 
   private static Response send(
