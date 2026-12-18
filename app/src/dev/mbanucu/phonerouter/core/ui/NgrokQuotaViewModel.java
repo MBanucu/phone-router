@@ -1,45 +1,139 @@
 package dev.mbanucu.phonerouter.core.ui;
 
+import dev.mbanucu.phonerouter.core.ngrok.NgrokAccountUsage;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
-/** Android-free Status ngrok quota meter: requests and bytes against free monthly limits. */
+/** Android-free Status ngrok quota meter: labeled quota source or local-count fallback. */
 public final class NgrokQuotaViewModel {
   private static final int METER_SCALE = 10_000;
   private static final long BYTES_PER_KB = 1_000L;
   private static final long BYTES_PER_MB = 1_000_000L;
   private static final long BYTES_PER_GB = 1_000_000_000L;
+  private static final long KIB = 1_024L;
+  private static final long MIB = 1_048_576L;
+  private static final long GIB = 1_073_741_824L;
+  private static final DateTimeFormatter FETCHED_FORMAT =
+      DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'", Locale.ROOT).withZone(ZoneOffset.UTC);
 
-  private NgrokQuotaSnapshot snapshot = NgrokQuotaSnapshot.empty();
+  private NgrokQuotaMeter meter =
+      NgrokQuotaMeter.local(NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN);
 
-  public void replace(NgrokQuotaSnapshot updated) {
-    snapshot = Objects.requireNonNull(updated, "updated");
+  public void replace(NgrokQuotaMeter updated) {
+    meter = Objects.requireNonNull(updated, "updated");
   }
 
   public String view() {
-    return "Requests: "
-        + formatCount(snapshot.requests())
-        + " / "
-        + formatCount(NgrokQuotaSnapshot.MONTHLY_REQUEST_LIMIT)
-        + "\nBytes: "
-        + formatBytes(snapshot.bytes())
-        + " / 1 GB"
-        + "\nStatus: "
-        + status();
+    if (meter.accountUsage().isPresent()) {
+      return accountView(meter.accountUsage().get());
+    }
+    return localView(meter.localCount());
   }
 
   public int requestPermille() {
-    return permille(snapshot.requests(), NgrokQuotaSnapshot.MONTHLY_REQUEST_LIMIT);
+    if (meter.accountUsage().isPresent()) {
+      NgrokAccountUsage usage = meter.accountUsage().get();
+      return permille(usage.httpRequests(), usage.httpRequestLimit());
+    }
+    return permille(meter.localCount().requests(), NgrokQuotaSnapshot.MONTHLY_REQUEST_LIMIT);
   }
 
   public int bytePermille() {
-    return permille(snapshot.bytes(), NgrokQuotaSnapshot.MONTHLY_BYTE_LIMIT);
+    if (meter.accountUsage().isPresent()) {
+      NgrokAccountUsage usage = meter.accountUsage().get();
+      return permille(usage.bytesOut(), usage.byteLimit());
+    }
+    return permille(meter.localCount().bytes(), NgrokQuotaSnapshot.MONTHLY_BYTE_LIMIT);
   }
 
-  private String status() {
-    boolean requests = snapshot.requestsExhausted();
-    boolean bytes = snapshot.bytesExhausted();
+  public int tcpPermille() {
+    if (meter.accountUsage().isEmpty()) {
+      return 0;
+    }
+    NgrokAccountUsage usage = meter.accountUsage().get();
+    return permille(usage.tcpConnections(), usage.tcpConnectionLimit());
+  }
+
+  private String accountView(NgrokAccountUsage usage) {
+    String timestamp =
+        FETCHED_FORMAT.format(Instant.ofEpochMilli(meter.fetchedAtMillis().orElseThrow()));
+    return accountSourceLabel(meter.source())
+        + " \u00b7 fetched "
+        + timestamp
+        + "\nRequests: "
+        + formatCount(usage.httpRequests())
+        + " / "
+        + formatCount(usage.httpRequestLimit())
+        + "\nBytes: "
+        + formatAccountBytes(usage.bytesOut())
+        + " / "
+        + formatAccountBytes(usage.byteLimit())
+        + "\nTCP: "
+        + formatCount(usage.tcpConnections())
+        + " / "
+        + formatCount(usage.tcpConnectionLimit())
+        + "\nStatus: "
+        + accountStatus(usage);
+  }
+
+  private String localView(NgrokQuotaSnapshot local) {
+    return localSourceLabel(meter.source())
+        + "\nRequests: "
+        + formatCount(local.requests())
+        + " / "
+        + formatCount(NgrokQuotaSnapshot.MONTHLY_REQUEST_LIMIT)
+        + "\nBytes: "
+        + formatBytes(local.bytes())
+        + " / 1 GB"
+        + "\nStatus: "
+        + localStatus(local);
+  }
+
+  private static String accountSourceLabel(NgrokQuotaMeter.Source source) {
+    return switch (source) {
+      case OAUTH -> "Source: ngrok account (OAuth)";
+      case CACHED_OAUTH -> "Source: cached ngrok account (OAuth)";
+      case SCOPED_PAT -> "Source: ngrok account (scoped PAT)";
+      case CACHED_SCOPED_PAT -> "Source: cached ngrok account (scoped PAT)";
+      default -> throw new IllegalArgumentException("not an account source: " + source);
+    };
+  }
+
+  private static String localSourceLabel(NgrokQuotaMeter.Source source) {
+    return switch (source) {
+      case LOCAL_SELECTED -> "Source: local count (selected)";
+      case LOCAL_NO_TOKEN -> "Source: local count (no token)";
+      case LOCAL_OFFLINE -> "Source: local count (offline)";
+      default -> throw new IllegalArgumentException("not a local source: " + source);
+    };
+  }
+
+  private static String accountStatus(NgrokAccountUsage usage) {
+    List<String> exhausted = new ArrayList<>();
+    if (usage.requestsExhausted()) {
+      exhausted.add("requests");
+    }
+    if (usage.bytesExhausted()) {
+      exhausted.add("bytes");
+    }
+    if (usage.tcpExhausted()) {
+      exhausted.add("tcp");
+    }
+    return exhausted.isEmpty()
+        ? "within quota"
+        : "limit reached (" + String.join(", ", exhausted) + ")";
+  }
+
+  private static String localStatus(NgrokQuotaSnapshot local) {
+    boolean requests = local.requestsExhausted();
+    boolean bytes = local.bytesExhausted();
     if (!requests && !bytes) {
       return "within quota";
     }
@@ -69,5 +163,31 @@ public final class NgrokQuotaViewModel {
       return String.format(Locale.ROOT, "%.1f MB", (double) bytes / BYTES_PER_MB);
     }
     return String.format(Locale.ROOT, "%.1f GB", (double) bytes / BYTES_PER_GB);
+  }
+
+  private static String formatAccountBytes(long bytes) {
+    if (bytes < KIB) {
+      return bytes + " B";
+    }
+    double value;
+    String unit;
+    if (bytes < MIB) {
+      value = (double) bytes / KIB;
+      unit = "KiB";
+    } else if (bytes < GIB) {
+      value = (double) bytes / MIB;
+      unit = "MiB";
+    } else {
+      value = (double) bytes / GIB;
+      unit = "GiB";
+    }
+    String text = String.format(Locale.ROOT, "%.2f", value);
+    while (text.endsWith("0")) {
+      text = text.substring(0, text.length() - 1);
+    }
+    if (text.endsWith(".")) {
+      text = text.substring(0, text.length() - 1);
+    }
+    return text + " " + unit;
   }
 }

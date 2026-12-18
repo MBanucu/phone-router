@@ -7,8 +7,9 @@ screens and the shell-only adb surface until the screen split lands.
 ## Contracts
 
 - `AppStateSnapshot` is immutable and carries running/kill-switch state,
-  `ServiceListSnapshot`, `ProviderQuotaSnapshot`, `NgrokQuotaSnapshot` (directory-counted
-  ngrok requests/bytes), token view, gadget summaries, bounded recent
+  `ServiceListSnapshot`, `ProviderQuotaSnapshot`, `NgrokQuotaMeter` (labeled
+  QuotaSource live/cached account usage or local-count fallback with cache
+  timestamp), token view, gadget summaries, bounded recent
   `AppChange` entries (newest first, max 20), per-screen unread badge counts
   and the change sequence.
 - `AppChange` carries a monotonic sequence, timestamp, `ChangeActor`
@@ -27,8 +28,9 @@ screens and the shell-only adb surface until the screen split lands.
   never adds it to events, badges or logs.
 - Actor-tagged audit entries: gadget issue/revoke and directory-token rotation
   record `row.actor` from the acting caller (`ui` or `adb`); directory
-  start/stop also record actor-tagged `start`/`stop` audit actions. Existing
-  kill-switch/leak/emergency audit paths remain unchanged.
+  start/stop also record actor-tagged `start`/`stop` audit actions, and
+  `set-ngrok-token` records `ngrok MCP token updated (redacted)` without the
+  token value. Existing kill-switch/leak/emergency audit paths remain unchanged.
 
 ## Production wiring
 
@@ -43,9 +45,11 @@ resume/observation/1 s poll; tab badges and the global badge
 recent events show on Status and in the Audit screen. An adb-originated change
 while open posts a toast from `announceAdbChanges`.
 
-  `AppStateSnapshot` also carries directory-counted `NgrokQuotaSnapshot`
-  (decision 0131). The shell, Status and Routes screens are in
+  `AppStateSnapshot` also carries `NgrokQuotaMeter`: real/cached ngrok MCP
+  account usage or labeled local-count fallback with timestamp (decisions 0131
+  and 0133). The shell, Status and Routes screens are in
   [ui-shell](ui-shell.md) (decisions 0130, 0132); #272-#274 refine the other
+  destinations.
   destinations.
 
 Details in [adb-control](adb-control.md) and [architecture](architecture.md);

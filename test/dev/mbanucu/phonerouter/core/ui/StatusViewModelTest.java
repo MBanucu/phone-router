@@ -140,8 +140,7 @@ public final class StatusViewModelTest {
         false,
         new ServiceListSnapshot(entries),
         ProviderQuotaSnapshot.empty(),
-        NgrokQuotaMeter.local(
-            NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN),
+        NgrokQuotaMeter.local(NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN),
         new TokenManagementView("", Optional.empty(), Optional.empty()),
         List.of(),
         List.of(),

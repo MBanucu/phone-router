@@ -13,6 +13,7 @@ final class ExportRedactor {
   private static final Pattern SECRET_ASSIGNMENT =
       Pattern.compile("(?i)\\b(token|secret|password|authorization)\\s*[=:]\\s*[^\\s,;]+");
   private static final Pattern LONG_TOKEN = Pattern.compile("\\b[A-Za-z0-9_-]{32,}\\b");
+  private static final Pattern NGROK_TOKEN = Pattern.compile("\\bngrok_[A-Za-z0-9_]{8,}\\b");
   private static final Pattern URL = Pattern.compile("\\b(?:https?|tcp)://[^\\s,;\"']+");
   private static final Pattern HOST_PORT =
       Pattern.compile("\\b(?:localhost|[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+):\\d{1,5}\\b");
@@ -32,6 +33,7 @@ final class ExportRedactor {
     String redacted = replaceAll(value, BEARER, ignored -> SECRET);
     redacted = replaceAll(redacted, SECRET_ASSIGNMENT, ignored -> SECRET);
     redacted = replaceAll(redacted, LONG_TOKEN, ignored -> SECRET);
+    redacted = replaceAll(redacted, NGROK_TOKEN, ignored -> SECRET);
     redacted = replaceAll(redacted, URL, ExportRedactor::redactIfLocal);
     redacted = replaceAll(redacted, HOST_PORT, ExportRedactor::redactIfLocal);
     redacted = replaceAll(redacted, IPV6, ExportRedactor::redactIfLocal);

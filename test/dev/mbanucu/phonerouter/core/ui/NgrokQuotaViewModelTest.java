@@ -18,6 +18,8 @@ public final class NgrokQuotaViewModelTest {
     rendersCachedAccountUsageWithTimestamp();
     rendersAccountExhaustionAndMetersAgainstAccountLimits();
     labelsLocalOfflineFallback();
+    labelsLocalSelectedFallback();
+    labelsOAuthSources();
     rejectsNullMeter();
     System.out.println("PASS NgrokQuotaViewModelTest");
   }
@@ -42,8 +44,7 @@ public final class NgrokQuotaViewModelTest {
     NgrokQuotaViewModel viewModel = new NgrokQuotaViewModel();
     viewModel.replace(
         NgrokQuotaMeter.local(
-            new NgrokQuotaSnapshot(1_000L, 500_000_000L),
-            NgrokQuotaMeter.Source.LOCAL_NO_TOKEN));
+            new NgrokQuotaSnapshot(1_000L, 500_000_000L), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN));
 
     assertEquals(
         String.join(
@@ -100,14 +101,14 @@ public final class NgrokQuotaViewModelTest {
   private static void rendersAccountUsageLimitsTcpAndFetchedTimestamp() {
     NgrokQuotaViewModel viewModel = new NgrokQuotaViewModel();
     NgrokAccountUsage usage =
-        new NgrokAccountUsage(
-            283L, 20_000L, 16_537_067L, 1_073_741_824L, 0L, 5_000L);
-    viewModel.replace(NgrokQuotaMeter.account(usage, FETCHED_AT, NgrokQuotaMeter.Source.ACCOUNT));
+        new NgrokAccountUsage(283L, 20_000L, 16_537_067L, 1_073_741_824L, 0L, 5_000L);
+    viewModel.replace(
+        NgrokQuotaMeter.account(usage, FETCHED_AT, NgrokQuotaMeter.Source.SCOPED_PAT));
 
     assertEquals(
         String.join(
             "\n",
-            "Source: ngrok account \u00b7 fetched 2026-12-18 19:42 UTC",
+            "Source: ngrok account (scoped PAT) \u00b7 fetched 2026-12-18 19:42 UTC",
             "Requests: 283 / 20,000",
             "Bytes: 15.77 MiB / 1 GiB",
             "TCP: 0 / 5,000",
@@ -118,13 +119,13 @@ public final class NgrokQuotaViewModelTest {
   private static void rendersCachedAccountUsageWithTimestamp() {
     NgrokQuotaViewModel viewModel = new NgrokQuotaViewModel();
     NgrokAccountUsage usage =
-        new NgrokAccountUsage(
-            283L, 20_000L, 16_537_067L, 1_073_741_824L, 0L, 5_000L);
+        new NgrokAccountUsage(283L, 20_000L, 16_537_067L, 1_073_741_824L, 0L, 5_000L);
     viewModel.replace(
-        NgrokQuotaMeter.account(usage, FETCHED_AT, NgrokQuotaMeter.Source.CACHED_ACCOUNT));
+        NgrokQuotaMeter.account(usage, FETCHED_AT, NgrokQuotaMeter.Source.CACHED_SCOPED_PAT));
 
     assertContains(
-        "Source: cached ngrok account \u00b7 fetched 2026-12-18 19:42 UTC", viewModel.view());
+        "Source: cached ngrok account (scoped PAT) \u00b7 fetched 2026-12-18 19:42 UTC",
+        viewModel.view());
     assertContains("Requests: 283 / 20,000", viewModel.view());
   }
 
@@ -133,16 +134,15 @@ public final class NgrokQuotaViewModelTest {
     NgrokAccountUsage partial =
         new NgrokAccountUsage(500L, 100_000L, 5L, 1_000_000_000L, 250L, 5_000L);
     viewModel.replace(
-        NgrokQuotaMeter.account(partial, FETCHED_AT, NgrokQuotaMeter.Source.ACCOUNT));
+        NgrokQuotaMeter.account(partial, FETCHED_AT, NgrokQuotaMeter.Source.SCOPED_PAT));
     assertContains("Requests: 500 / 100,000", viewModel.view());
     assertEquals(50, viewModel.requestPermille());
-    assertEquals(5_000, viewModel.tcpPermille());
+    assertEquals(500, viewModel.tcpPermille());
 
     NgrokAccountUsage exhausted =
-        new NgrokAccountUsage(
-            20_000L, 20_000L, 1_073_741_824L, 1_073_741_824L, 5_000L, 5_000L);
+        new NgrokAccountUsage(20_000L, 20_000L, 1_073_741_824L, 1_073_741_824L, 5_000L, 5_000L);
     viewModel.replace(
-        NgrokQuotaMeter.account(exhausted, FETCHED_AT, NgrokQuotaMeter.Source.ACCOUNT));
+        NgrokQuotaMeter.account(exhausted, FETCHED_AT, NgrokQuotaMeter.Source.SCOPED_PAT));
     assertEquals("Status: limit reached (requests, bytes, tcp)", lastLine(viewModel.view()));
     assertEquals(10_000, viewModel.requestPermille());
     assertEquals(10_000, viewModel.bytePermille());
@@ -156,6 +156,25 @@ public final class NgrokQuotaViewModelTest {
             new NgrokQuotaSnapshot(7L, 70L), NgrokQuotaMeter.Source.LOCAL_OFFLINE));
     assertContains("Source: local count (offline)", viewModel.view());
     assertContains("Requests: 7 / 20,000", viewModel.view());
+  }
+
+  private static void labelsLocalSelectedFallback() {
+    NgrokQuotaViewModel viewModel = new NgrokQuotaViewModel();
+    viewModel.replace(
+        NgrokQuotaMeter.local(
+            new NgrokQuotaSnapshot(7L, 70L), NgrokQuotaMeter.Source.LOCAL_SELECTED));
+    assertContains("Source: local count (selected)", viewModel.view());
+  }
+
+  private static void labelsOAuthSources() {
+    NgrokQuotaViewModel viewModel = new NgrokQuotaViewModel();
+    NgrokAccountUsage usage =
+        new NgrokAccountUsage(283L, 20_000L, 16_537_067L, 1_073_741_824L, 0L, 5_000L);
+    viewModel.replace(NgrokQuotaMeter.account(usage, FETCHED_AT, NgrokQuotaMeter.Source.OAUTH));
+    assertContains("Source: ngrok account (OAuth)", viewModel.view());
+    viewModel.replace(
+        NgrokQuotaMeter.account(usage, FETCHED_AT, NgrokQuotaMeter.Source.CACHED_OAUTH));
+    assertContains("Source: cached ngrok account (OAuth)", viewModel.view());
   }
 
   private static void rejectsNullMeter() {

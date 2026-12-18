@@ -88,9 +88,11 @@ public final class NgrokTokenTest {
     try {
       assertEquals(
           NgrokTokenImporter.Outcome.NONE,
-          NgrokTokenImporter.importIfPresent(directory, token -> {
-            throw new AssertionError("must not save");
-          }));
+          NgrokTokenImporter.importIfPresent(
+              directory,
+              token -> {
+                throw new AssertionError("must not save");
+              }));
     } finally {
       deleteRecursively(directory);
     }
@@ -104,9 +106,11 @@ public final class NgrokTokenTest {
       Files.writeString(oversized, "a".repeat(NgrokToken.MAX_LENGTH + 10));
       assertEquals(
           NgrokTokenImporter.Outcome.INVALID,
-          NgrokTokenImporter.importIfPresent(directory, token -> {
-            throw new AssertionError("must not save oversized token");
-          }));
+          NgrokTokenImporter.importIfPresent(
+              directory,
+              token -> {
+                throw new AssertionError("must not save oversized token");
+              }));
       assertTrue(Files.notExists(oversized), "oversized file must be deleted");
 
       Files.writeString(outside, FAKE_TOKEN);
@@ -114,9 +118,11 @@ public final class NgrokTokenTest {
       Files.createSymbolicLink(link, outside);
       assertEquals(
           NgrokTokenImporter.Outcome.INVALID,
-          NgrokTokenImporter.importIfPresent(directory, token -> {
-            throw new AssertionError("must not follow symlink");
-          }));
+          NgrokTokenImporter.importIfPresent(
+              directory,
+              token -> {
+                throw new AssertionError("must not follow symlink");
+              }));
       assertTrue(Files.notExists(link), "symlink must be deleted");
       assertTrue(Files.exists(outside), "symlink target must not be deleted");
     } finally {

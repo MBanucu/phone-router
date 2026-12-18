@@ -45,9 +45,19 @@ import dev.mbanucu.phonerouter.core.controlplane.ControlPlaneTransportStatus;
 import dev.mbanucu.phonerouter.core.events.BuiltInEventTransports;
 import dev.mbanucu.phonerouter.core.events.EventTransportRegistry;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
+import dev.mbanucu.phonerouter.core.ngrok.HttpsNgrokMcpTransport;
+import dev.mbanucu.phonerouter.core.ngrok.LocalQuotaSource;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokMcpClient;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMonitor;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaTracker;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokTrafficClassifier;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokUsageListener;
+import dev.mbanucu.phonerouter.core.ngrok.OAuthQuotaSource;
+import dev.mbanucu.phonerouter.core.ngrok.PatQuotaSource;
+import dev.mbanucu.phonerouter.core.ngrok.QuotaSource;
+import dev.mbanucu.phonerouter.core.ngrok.QuotaSourceChain;
+import dev.mbanucu.phonerouter.core.ngrok.QuotaSourceSelection;
 import dev.mbanucu.phonerouter.core.rate.FailedAuthThrottle;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.Provider;
@@ -82,6 +92,10 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Foreground service hosting the phone-router directory. */
 public final class RouterService extends Service {
@@ -89,6 +103,8 @@ public final class RouterService extends Service {
   private static final long ROTATION_TICK_MILLIS = 1000L;
   private static final long COMMAND_DEADLINE_MILLIS = 15_000L;
   private static final Duration FAILOVER_MONITOR_INTERVAL = Duration.ofSeconds(1);
+  private static final long NGROK_QUOTA_REFRESH_MILLIS = Duration.ofMinutes(5).toMillis();
+  private static final long NGROK_QUOTA_RETRY_MILLIS = Duration.ofMinutes(1).toMillis();
   private static final String EXTRA_ACTOR = "dev.mbanucu.phonerouter.extra.ACTOR";
   private static final ServiceState STATE = new ServiceState();
   private static final AppStateStore STORE =
@@ -110,6 +126,14 @@ public final class RouterService extends Service {
   private NetworkChangeReconnect networkReconnect;
   private AndroidAlertNotifier alertNotifier;
   private NgrokQuotaTracker ngrokQuotaTracker;
+  private NgrokTokenStore ngrokTokenStore;
+  private NgrokQuotaMonitor ngrokQuotaMonitor;
+  private List<QuotaSource> quotaSources;
+  private QuotaSourceSelection quotaSourceSelection;
+  private ExecutorService ngrokQuotaExecutor;
+  private final AtomicBoolean ngrokFetchInFlight = new AtomicBoolean();
+  private volatile String scheduledQuotaKey = "";
+  private volatile long nextNgrokQuotaFetchAt;
   private Thread rotationThread;
 
   public static boolean isRunning() {
@@ -147,6 +171,10 @@ public final class RouterService extends Service {
 
   public static void markChangesSeen() {
     STORE.markAllSeen();
+  }
+
+  public static void ngrokTokenUpdated(ChangeActor actor) {
+    STORE.ngrokTokenUpdated(actor);
   }
 
   public static void syncKillSwitch(boolean engaged) {
@@ -231,8 +259,22 @@ public final class RouterService extends Service {
   public void onCreate() {
     super.onCreate();
     STORE.setKillSwitchEngaged(new KillSwitchStore(this).isEngaged());
+    ngrokTokenStore = new NgrokTokenStore(this);
     ngrokQuotaTracker = new NgrokQuotaTracker(new NgrokUsageStore(this), System::currentTimeMillis);
-    STORE.updateNgrokQuota(ngrokQuotaTracker.snapshot());
+    NgrokMcpClient mcpClient = new NgrokMcpClient(new HttpsNgrokMcpTransport());
+    quotaSources =
+        List.of(
+            new OAuthQuotaSource(),
+            new PatQuotaSource(ngrokTokenStore::read, mcpClient::fetch),
+            new LocalQuotaSource(ngrokQuotaTracker::snapshot));
+    quotaSourceSelection = configuredQuotaSourceSelection();
+    ngrokQuotaMonitor =
+        new NgrokQuotaMonitor(
+            new QuotaSourceChain(quotaSources, quotaSourceSelection),
+            new NgrokQuotaCacheStore(this),
+            STORE::updateNgrokQuota,
+            System::currentTimeMillis);
+    ngrokQuotaMonitor.updateLocal(ngrokQuotaTracker.snapshot());
     bootRestart = new BootRestart(new BootRestartStore(this));
     NotificationManager manager = getSystemService(NotificationManager.class);
     NotificationChannel channel =
@@ -516,14 +558,95 @@ public final class RouterService extends Service {
 
   private void refreshNgrokQuota() {
     NgrokQuotaTracker tracker = ngrokQuotaTracker;
-    if (tracker == null) {
+    NgrokQuotaMonitor monitor = ngrokQuotaMonitor;
+    if (tracker == null || monitor == null) {
       return;
     }
     try {
-      STORE.updateNgrokQuota(tracker.flush());
+      monitor.updateLocal(tracker.flush());
     } catch (RuntimeException error) {
       Log.w(TAG, "ngrok quota flush failed", error);
-      STORE.updateNgrokQuota(tracker.snapshot());
+      monitor.updateLocal(tracker.snapshot());
+    }
+    scheduleNgrokAccountRefresh(System.currentTimeMillis());
+  }
+
+  private void scheduleNgrokAccountRefresh(long now) {
+    NgrokQuotaMonitor monitor = ngrokQuotaMonitor;
+    NgrokTokenStore tokens = ngrokTokenStore;
+    if (monitor == null || tokens == null) {
+      return;
+    }
+    QuotaSourceSelection selection = configuredQuotaSourceSelection();
+    if (selection != quotaSourceSelection) {
+      quotaSourceSelection = selection;
+      monitor.setChain(new QuotaSourceChain(quotaSources, selection));
+      scheduledQuotaKey = "";
+      nextNgrokQuotaFetchAt = 0L;
+    }
+    if (!monitor.remoteConfigured()) {
+      scheduledQuotaKey = "";
+      nextNgrokQuotaFetchAt = 0L;
+      return;
+    }
+    String token = tokens.read().orElse("");
+    String key = quotaSourceSelection.wireValue() + ":" + token;
+    boolean changed = !key.equals(scheduledQuotaKey);
+    if (!changed && now < nextNgrokQuotaFetchAt) {
+      return;
+    }
+    if (!ngrokFetchInFlight.compareAndSet(false, true)) {
+      return;
+    }
+    scheduledQuotaKey = key;
+    try {
+      ngrokQuotaExecutor()
+          .execute(() -> {
+            try {
+              NgrokQuotaMeter meter = monitor.refreshRemote();
+              long delay =
+                  meter.accountUsage().isPresent()
+                      ? NGROK_QUOTA_REFRESH_MILLIS
+                      : NGROK_QUOTA_RETRY_MILLIS;
+              nextNgrokQuotaFetchAt = System.currentTimeMillis() + delay;
+            } catch (RuntimeException error) {
+              Log.w(TAG, "ngrok MCP quota refresh failed", error);
+              nextNgrokQuotaFetchAt = System.currentTimeMillis() + NGROK_QUOTA_RETRY_MILLIS;
+            } finally {
+              ngrokFetchInFlight.set(false);
+            }
+          });
+    } catch (RejectedExecutionException rejected) {
+      ngrokFetchInFlight.set(false);
+    }
+  }
+
+  private ExecutorService ngrokQuotaExecutor() {
+    ExecutorService current = ngrokQuotaExecutor;
+    if (current != null) {
+      return current;
+    }
+    synchronized (this) {
+      if (ngrokQuotaExecutor == null) {
+        ngrokQuotaExecutor =
+            Executors.newSingleThreadExecutor(runnable -> {
+              Thread thread = new Thread(runnable, "ngrok-quota-fetch");
+              thread.setDaemon(true);
+              return thread;
+            });
+      }
+      return ngrokQuotaExecutor;
+    }
+  }
+
+  private void closeNgrokQuotaExecutor() {
+    ExecutorService executor;
+    synchronized (this) {
+      executor = ngrokQuotaExecutor;
+      ngrokQuotaExecutor = null;
+    }
+    if (executor != null) {
+      executor.shutdownNow();
     }
   }
 
@@ -720,6 +843,7 @@ public final class RouterService extends Service {
   private void stopHttpServer() {
     refreshNgrokQuota();
     stopDirectoryListeners();
+    closeNgrokQuotaExecutor();
     if (routerHandler != null) {
       routerHandler.tunnels().stopAll();
       routerHandler.alerts().close();
@@ -780,6 +904,13 @@ public final class RouterService extends Service {
         getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE)
             .getInt(ServerSettings.PORT_KEY, ServerSettings.DEFAULT_PORT);
     return ServerSettings.portFromStoredValue(storedPort);
+  }
+
+  private QuotaSourceSelection configuredQuotaSourceSelection() {
+    String stored =
+        getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE)
+            .getString(ServerSettings.QUOTA_SOURCE_KEY, QuotaSourceSelection.AUTO.wireValue());
+    return QuotaSourceSelection.fromStoredValue(stored);
   }
 
   private String configuredDirectoryDomain() {

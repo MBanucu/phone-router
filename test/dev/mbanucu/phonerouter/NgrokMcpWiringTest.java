@@ -20,6 +20,10 @@ public final class NgrokMcpWiringTest {
     String rotationLoop = methodBody(service, "private void startRotationLoop()");
 
     assertContains(service, "new NgrokTokenStore(this)");
+    assertContains(service, "new OAuthQuotaSource()");
+    assertContains(service, "new PatQuotaSource(ngrokTokenStore::read, mcpClient::fetch)");
+    assertContains(service, "new LocalQuotaSource(ngrokQuotaTracker::snapshot)");
+    assertContains(service, "new QuotaSourceChain(quotaSources, quotaSourceSelection)");
     assertContains(service, "new NgrokQuotaMonitor(");
     assertContains(service, "new NgrokMcpClient(new HttpsNgrokMcpTransport())");
     assertContains(service, "new NgrokQuotaCacheStore(this)");
@@ -28,6 +32,7 @@ public final class NgrokMcpWiringTest {
     assertContains(service, "monitor.refreshRemote()");
     assertContains(service, "Executors.newSingleThreadExecutor");
     assertContains(service, "private void scheduleNgrokAccountRefresh(long now)");
+    assertContains(service, "ServerSettings.QUOTA_SOURCE_KEY");
     assertContains(service, "ngrokTokenUpdated(ChangeActor actor)");
     assertContains(rotationLoop, "refreshNgrokQuota();");
   }
@@ -42,13 +47,19 @@ public final class NgrokMcpWiringTest {
 
     assertContains(onCreate, "importNgrokTokenFile();");
     assertContains(onResume, "importNgrokTokenFile();");
-    assertContains(activity, "ngrokTokenStore.importPending()");
+    assertContains(activity, ".importPending()");
     assertContains(activity, "NgrokTokenImporter.Outcome");
     assertContains(settings, "ngrokTokenInput");
     assertContains(settings, "saveNgrokTokenButton");
     assertContains(settings, "clearNgrokTokenButton");
     assertContains(settings, "ngrokTokenStatusView");
+    assertContains(settings, "quotaSourceSpinner");
+    assertContains(settings, "saveQuotaSourceButton");
+    assertContains(settings, "R.string.settings_quota_source_hint");
     assertContains(settings, "R.string.settings_ngrok_import_hint");
+    assertContains(activity, "QuotaSourceSelection");
+    assertContains(activity, "ServerSettings.QUOTA_SOURCE_KEY");
+    assertContains(activity, "private void saveQuotaSource()");
     assertContains(saveToken, "ngrokTokenStore.save(raw)");
     assertContains(saveToken, "new NgrokQuotaCacheStore(this).clear()");
     assertContains(saveToken, "RouterService.ngrokTokenUpdated(ChangeActor.UI)");
@@ -77,6 +88,8 @@ public final class NgrokMcpWiringTest {
     assertContains(strings, "app-private storage");
     assertContains(strings, "ngrok:usage:read");
     assertContains(strings, "ngrok:limits:read");
+    assertContains(strings, "Auto falls back OAuth -&gt; scoped PAT -&gt; local counting");
+    assertContains(strings, "no dashboard cookies");
   }
 
   private static void adaptersAndClientDoNotPrintOrLogTokens() throws IOException {
@@ -91,6 +104,7 @@ public final class NgrokMcpWiringTest {
     assertContains(tokenStore, "NgrokTokenImporter.importIfPresent");
     assertContains(cacheStore, "NgrokQuotaMonitor.CacheStore");
     assertContains(cacheStore, "ServerSettings.NGROK_CACHE_FETCHED_AT_KEY");
+    assertContains(cacheStore, "ServerSettings.NGROK_CACHE_SOURCE_KEY");
     assertContains(client, "https://mcp.ngrok.com/mcp");
     assertContains(client, "application/json, text/event-stream");
     assertContains(transport, "setRequestProperty(\"Authorization\"");

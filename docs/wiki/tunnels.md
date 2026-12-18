@@ -433,6 +433,26 @@ lifecycle: [0109](../decisions/0109-tunnel-runtime-hardening.md).
   the live dev domain. Decision 0072; a real live start/domain move still waits
   for Michael's Epic 7 go-ahead.
 
+## ngrok account quota via MCP (#294)
+- The Status ngrok meter reads real account usage/limits from
+  `https://mcp.ngrok.com/mcp` with JSON-RPC `tools/call` for
+  `platform_get_usage` and `platform_get_limits` (scopes
+  `ngrok:usage:read` + `ngrok:limits:read`) using `Authorization: Bearer
+  <scoped PAT>` and `Accept: application/json, text/event-stream`; SSE
+  `data:` lines and JSON responses are both parsed. The token is entered in
+  Settings or pushed as `Android/data/dev.mbanucu.phonerouter/files/ngrok-token`
+  (`adb push ngrok-token /sdcard/Android/data/dev.mbanucu.phonerouter/files/ngrok-token`),
+  imported on app start/resume into app-private storage and deleted; it is
+  never logged or audited and is redacted from exports. Sources implement the
+  `QuotaSource` SPI (`OAuthQuotaSource` fail-closed stub #297,
+  `PatQuotaSource`, `LocalQuotaSource`) with Settings selection
+  (`auto` = OAuth -> scoped PAT -> local counting) and no dashboard cookies.
+  Last successful account fetch + source + timestamp is cached and labeled
+  when offline; missing account/offline without same-month cache shows the
+  labeled directory-counted local fallback. Decision 0133; tests
+  `NgrokMcpClientTest`, `QuotaSourceTest`, `NgrokQuotaMonitorTest`,
+  `NgrokTokenTest`, `NgrokQuotaViewModelTest`, `NgrokMcpWiringTest`.
+
 ## Control-plane transports (#197)
 - `core.controlplane.ControlPlaneTransport` is the directory-reachability SPI
   (`kind`, `capabilities {reachability, stableAddress, requiresAccount,

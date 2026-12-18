@@ -37,11 +37,17 @@ and bind address/port:
   ok|unavailable`, and `Routes healthy: healthy / total` where endpoints count
   healthy only when present, unexpired and `HEALTHY`.
 - Ngrok quota meter card (Status only): `core.ui.NgrokQuotaViewModel` renders
-  directory-counted `Requests: N / 20,000`, `Bytes: X / 1 GB` and
-  `Status: within quota|limit reached (...)` with two meter bars
-  (`requestPermille`/`bytePermille`); note text clarifies only ngrok
-  control-plane traffic counts. Per-provider capability detail stays on
-  Providers. See [ngrok quota accounting decision](../decisions/0131-ngrok-quota-accounting.md).
+  the selected `QuotaSource` chain (`AUTO`: OAuth -> scoped PAT -> local
+  counting; Settings can select Auto/OAuth/Scoped PAT/Local). With PAT/OAuth
+  account data it shows `Source: ngrok account (scoped PAT|OAuth) · fetched
+  YYYY-MM-DD HH:mm UTC`, `Requests: 283 / 20,000`, `Bytes: 15.77 MiB / 1 GiB`,
+  `TCP: 0 / 5,000`, `Status: within quota|limit reached (...)` and
+  request/byte/TCP meter bars. Offline same-month cache shows `Source: cached
+  ngrok account (scoped PAT|OAuth) · fetched ...`; local fallback is labeled
+  `Source: local count (selected|no token|offline)` with directory-counted
+  requests and bytes. OAuth is a fail-closed stub (#297) with no dashboard
+  cookies. Per-provider detail stays on Providers. Decisions 0131 and 0133;
+  see [ngrok MCP quota](../decisions/0133-ngrok-mcp-quota.md).
 - Needs attention card: shown only when the kill switch is engaged, the
   directory is stopped, or routes are missing/unhealthy/expired.
 - Kill switch card: prominent red action that still opens the existing
@@ -100,15 +106,15 @@ Decision 0132; supersedes the text service list and flat form from 0094/0117.
 | Gadgets | Token list/view, gadget create/revoke/copy/dismiss controls |
 | Providers | Provider quota view (`quotaView`) |
 | Audit | `AuditLogPanel` (paginated view, share/file export) |
-| Settings | Domain config, battery exemption, Start/Stop lifecycle, Rotate all, copy/rotate directory token |
+| Settings | Domain config, quota source selector + ngrok MCP PAT field/clear + token-file import hint, battery exemption, Start/Stop lifecycle, Rotate all, copy/rotate directory token |
 
 Tests: `StatusViewModelTest`, `NavigationViewModelTest`,
 `NgrokQuotaViewModelTest`, `NgrokQuotaTest`, `NavShellWiringTest`,
 `RoutesViewModelTest`, `RoutesNavigationTest`, `RoutesScreenWiringTest`, with
 existing `AdbControlWiringTest`/`KillSwitchWiringTest`/`AuditUiWiringTest`/
 `TokenManagementWiringTest`/`ServiceListWiringTest`/`RouteUiWiringTest`/
-`BatteryBootWiringTest` still green. Decisions 0132, 0130, 0131, 0127, 0124,
-0097.
+`BatteryBootWiringTest` still green. Decisions 0133, 0132, 0130, 0131, 0127,
+0124, 0097.
 
 ## Quota accounting
 
@@ -123,5 +129,26 @@ existing `AdbControlWiringTest`/`KillSwitchWiringTest`/`AuditUiWiringTest`/
 - `RouterService` wires the listener into the loopback `HttpServer`, publishes
   `AppStateSnapshot.ngrokQuota` on the 1 s tick and stop, and reloads persisted
   usage on create.
-- Settings stores the normalized ngrok host (`directory_domain`); Status shows
-  the host or `not configured` and computes route health from real services.
+- Settings stores the normalized ngrok host (`directory_domain`) and the ngrok
+  MCP scoped token (`ngrok_access_token`, app-private; never logged or shown
+  after entry). Pushing a token file to
+  `Android/data/dev.mbanucu.phonerouter/files/ngrok-token` (example `adb push
+  ngrok-token /sdcard/Android/data/dev.mbanucu.phonerouter/files/ngrok-token`
+  shown in Settings) is imported on app start/resume by `NgrokTokenStore` and
+  `NgrokTokenImporter`, stored app-privately, and deleted after a successful
+  save. Status shows the host or `not configured` and computes route health
+  from real services.
+- `QuotaSource` SPI implementations: `OAuthQuotaSource` (fail-closed stub, #297),
+  `PatQuotaSource` (app-private scoped token + `NgrokMcpClient`),
+  `LocalQuotaSource` (directory counter); `QuotaSourceSelection` stores
+  `auto|oauth|pat|local` under `quota_source`, with `AUTO` ordering
+  OAuth -> scoped PAT -> local and explicit choices falling back local.
+  `RouterService` runs `NgrokQuotaMonitor` chain reads on a single daemon
+  executor (start, token/source change, 5-minute refresh, 1-minute retry),
+  persists last successful `NgrokAccountUsage` + source kind + `fetched_at`
+  through `NgrokQuotaCacheStore`, publishes `NgrokQuotaMeter` into shared
+  state, and discards stale results if token or chain selection changes
+  mid-fetch. `NgrokQuotaViewModel` labels `OAUTH`/`CACHED_OAUTH`,
+  `SCOPED_PAT`/`CACHED_SCOPED_PAT`, `LOCAL_SELECTED`, `LOCAL_NO_TOKEN` and
+  `LOCAL_OFFLINE` sources. Settings has a quota-source spinner + Save button.
+  Decision 0133.

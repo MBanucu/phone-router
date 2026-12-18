@@ -42,8 +42,7 @@ public final class NgrokMcpClientTest {
                     "result",
                     Map.of(
                         "content",
-                        List.of(
-                            Map.of("type", "text", "text", Json.stringify(usagePayload))),
+                        List.of(Map.of("type", "text", "text", Json.stringify(usagePayload))),
                         "isError",
                         false)))));
     Map<String, Object> limitsPayload =
@@ -79,8 +78,7 @@ public final class NgrokMcpClientTest {
     assertToolRequest(transport.requests.get(1), "platform_get_limits", "2");
   }
 
-  private static void assertToolRequest(
-      NgrokMcpTransport.Request request, String tool, String id) {
+  private static void assertToolRequest(NgrokMcpTransport.Request request, String tool, String id) {
     assertEquals("https://mcp.ngrok.com/mcp", request.url());
     assertEquals(FAKE_TOKEN, request.token());
     assertEquals("application/json, text/event-stream", request.accept());
@@ -133,13 +131,7 @@ public final class NgrokMcpClientTest {
                         Map.of(
                             "limits",
                             List.of(
-                                Map.of(
-                                    "name",
-                                    "HTTP requests",
-                                    "limit",
-                                    20_000L,
-                                    "usage",
-                                    283L),
+                                Map.of("name", "HTTP requests", "limit", 20_000L, "usage", 283L),
                                 Map.of(
                                     "name",
                                     "Data transfer out",
@@ -148,12 +140,7 @@ public final class NgrokMcpClientTest {
                                     "usage",
                                     16_537_067L),
                                 Map.of(
-                                    "name",
-                                    "TCP connections",
-                                    "limit",
-                                    5_000L,
-                                    "usage",
-                                    0L))))))));
+                                    "name", "TCP connections", "limit", 5_000L, "usage", 0L))))))));
 
     NgrokAccountUsage usage = new NgrokMcpClient(textTransport).fetch(FAKE_TOKEN);
 
@@ -166,8 +153,7 @@ public final class NgrokMcpClientTest {
   }
 
   private static void rejectsHttpErrorsJsonRpcErrorsAndMalformedPayloads() {
-    expectFailure(
-        transportWith(new NgrokMcpTransport.Response(401, "text/plain", "Unauthorized")));
+    expectFailure(transportWith(new NgrokMcpTransport.Response(401, "text/plain", "Unauthorized")));
     expectFailure(
         transportWith(
             new NgrokMcpTransport.Response(
@@ -191,11 +177,11 @@ public final class NgrokMcpClientTest {
             List.of(Map.of("type", "text", "text", "HTTP requests: 283 / 20,000")),
             "isError",
             true);
-    Map<String, Object> errorEnvelope =
-        Map.of("jsonrpc", "2.0", "id", 1L, "result", errorResult);
+    Map<String, Object> errorEnvelope = Map.of("jsonrpc", "2.0", "id", 1L, "result", errorResult);
     expectFailure(
         transportWith(
-            new NgrokMcpTransport.Response(200, "application/json", Json.stringify(errorEnvelope))));
+            new NgrokMcpTransport.Response(
+                200, "application/json", Json.stringify(errorEnvelope))));
     Map<String, Object> missingEnvelope =
         Map.of(
             "jsonrpc",
@@ -203,11 +189,7 @@ public final class NgrokMcpClientTest {
             "id",
             2L,
             "result",
-            Map.of(
-                "content",
-                List.of(Map.of("type", "text", "text", "hello")),
-                "isError",
-                false));
+            Map.of("content", List.of(Map.of("type", "text", "text", "hello")), "isError", false));
     expectFailure(
         transportWith(
             new NgrokMcpTransport.Response(

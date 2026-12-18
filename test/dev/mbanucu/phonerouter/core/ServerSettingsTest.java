@@ -55,6 +55,8 @@ public final class ServerSettingsTest {
     assertEquals("ngrok_usage_requests", ServerSettings.NGROK_USAGE_REQUESTS_KEY);
     assertEquals("ngrok_usage_bytes", ServerSettings.NGROK_USAGE_BYTES_KEY);
     assertEquals("ngrok_access_token", ServerSettings.NGROK_TOKEN_KEY);
+    assertEquals("quota_source", ServerSettings.QUOTA_SOURCE_KEY);
+    assertEquals("ngrok_account_source", ServerSettings.NGROK_CACHE_SOURCE_KEY);
     assertEquals("ngrok_account_http_requests", ServerSettings.NGROK_CACHE_HTTP_REQUESTS_KEY);
     assertEquals("ngrok_account_http_limit", ServerSettings.NGROK_CACHE_HTTP_LIMIT_KEY);
     assertEquals("ngrok_account_bytes_out", ServerSettings.NGROK_CACHE_BYTES_OUT_KEY);
