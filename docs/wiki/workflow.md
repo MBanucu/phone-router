@@ -49,9 +49,9 @@
   `./format.sh` before committing Java. Workflow actions are pinned to commit
   SHAs; `scripts/verify-ci-gates.sh` self-tests the gates with bad inputs.
 - Deterministic verifiers run in the CI `verify` job (`verify-coverage`,
-  `verify-coverage-trend`, `verify-ngrok-agent`, and the local fixture
-  verifiers for candidates, agent candidates, command channel, events push,
-  failover, handover, LAN forwarder, reconnect, rotation and supervised
+  `verify-coverage-trend`, `verify-ngrok-agent`, `verify-smoke`, and the local
+  fixture verifiers for candidates, agent candidates, command channel, events
+  push, failover, handover, LAN forwarder, reconnect, rotation and supervised
   mode). Live-network/external-binary scripts (`verify-cloudflared`,
   `verify-supervisor`, `verify-ssh-runners`, `verify-tailscale-serve`,
   `verify-zrok`, `verify-events-sse`) are excluded explicitly; scripts that

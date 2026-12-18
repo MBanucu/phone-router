@@ -21,6 +21,7 @@ DETERMINISTIC = {
     "scripts/verify-mdns.sh": "MdnsAdvertisementVerify",
     "scripts/verify-reconnect.sh": "ReconnectVerify",
     "scripts/verify-rotation.sh": "RotationLiveVerify",
+    "scripts/verify-smoke.sh": "SmokeVerify",
     "scripts/verify-ssh-proxy.sh": None,
     "scripts/verify-supervised-mode.sh": "SupervisedModeVerify",
     "scripts/verify-coverage.sh": None,
