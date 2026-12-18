@@ -14,3 +14,4 @@
 - 2026-12-18 #15 bind-address setting (PR #132): loopback/lan/hotspot, applied on restart.
 - 2026-12-18 #17 registry data classes: Route/Endpoint/Candidate/Gadget + wire enums, zero-dep JSON.
 - 2026-12-18 driving pattern: /new in freebuff before each issue.
+- 2026-12-18 #18 SQLite routes schema + DAO: SQL port, RegistrySchema, SqliteRouteDao CRUD + tests.

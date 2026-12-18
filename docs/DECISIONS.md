@@ -146,6 +146,16 @@ recorded here so any of them can be flipped deliberately later.
   validates at the boundary: blank text, `publicPath` without leading `/`,
   `generation < 1`, `expiresAt <= issuedAt`, and unknown wire values fail
   fast with a clear message.
+- **SQLite route DAO — T1.3.2 (2026-12-18)**: core stays Android-free via a
+  small `core.sql.SqlDatabase` port (`execute`/`query` with named text
+  columns) and `RegistrySchema` DDL; `SqliteRouteDao` lives in `core.registry`
+  and maps `Route` fields to snake_case columns, storing enum wire values as
+  text. Schema: `routes` table with `name` primary key and `public_path`
+  UNIQUE, all columns NOT NULL. Android binds the port in `db.RegistryDatabase`
+  (`registry.db`, version 1, no migration yet) and `db.AndroidSqlDatabase`.
+  JVM tests use a test-only `SqliteCliDatabase` over the `sqlite3` CLI
+  (present on the phone and CI) so CRUD tests hit real SQLite without a Java
+  dependency.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).
