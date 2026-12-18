@@ -97,6 +97,7 @@ jobs:
             scripts/verify-ngrok-agent.sh \
             scripts/verify-reconnect.sh \
             scripts/verify-rotation.sh \
+            scripts/verify-ssh-proxy.sh \
             scripts/verify-supervised-mode.sh; do
             echo "== $script"
             status=0

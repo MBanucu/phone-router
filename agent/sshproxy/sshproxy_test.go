@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -63,7 +64,7 @@ func TestDialPipesBytesThroughCandidate(t *testing.T) {
 }
 
 func TestDialRejectsNonTCPCandidateWithoutDialing(t *testing.T) {
-	var accepted bool
+	var accepted atomic.Bool
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
@@ -72,7 +73,7 @@ func TestDialRejectsNonTCPCandidateWithoutDialing(t *testing.T) {
 	go func() {
 		connection, err := listener.Accept()
 		if err == nil {
-			accepted = true
+			accepted.Store(true)
 			connection.Close()
 		}
 	}()
@@ -82,7 +83,7 @@ func TestDialRejectsNonTCPCandidateWithoutDialing(t *testing.T) {
 	if err == nil {
 		t.Fatal("Dial accepted a tunnel candidate, want error")
 	}
-	if accepted {
+	if accepted.Load() {
 		t.Fatal("Dial connected to a non-TCP candidate")
 	}
 }

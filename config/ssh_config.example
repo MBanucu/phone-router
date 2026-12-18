@@ -1,0 +1,25 @@
+# Example ~/.ssh/config entry for SSH through phone-router.
+# Copy/adapt this Host block and keep one alias per phone-router service.
+Host router-ssh
+    # SSH identity for the service; data flows through ProxyCommand below,
+    # never through a direct lookup of HostName.
+    HostName ssh.phone-router.invalid
+    User your-user
+    Port 22
+
+    # Resolve + probe the directory, then pipe stdin/stdout over the chosen
+    # direct TCP candidate (loopback/hotspot/lan/usb/overlay) using Go.
+    ProxyCommand phone-router-agent --config %d/.config/phone-router/agent.json ssh-proxy ssh
+
+    # Host key pinning: the sshd host key is the stable service identity even
+    # when tunnel/hotspot candidate addresses rotate. Pin its public key under
+    # HostKeyAlias in a dedicated known_hosts file and fail closed on mismatch.
+    HostKeyAlias phone-router-ssh
+    StrictHostKeyChecking yes
+    UserKnownHostsFile ~/.ssh/phone_router_known_hosts
+    GlobalKnownHostsFile /dev/null
+
+    # Key-only login; keep keys and tokens out of this file.
+    BatchMode yes
+    IdentitiesOnly yes
+    IdentityFile ~/.ssh/phone_router_ed25519
