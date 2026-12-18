@@ -21,6 +21,7 @@ public record AppStateSnapshot(
     NgrokQuotaMeter ngrokQuota,
     TokenManagementView tokens,
     List<GadgetSummary> gadgets,
+    List<GadgetPresence> gadgetPresence,
     List<AppChange> recentChanges,
     Map<AppScreen, Integer> unreadChanges,
     int changeSequence) {
@@ -31,6 +32,7 @@ public record AppStateSnapshot(
     Objects.requireNonNull(ngrokQuota, "ngrokQuota");
     Objects.requireNonNull(tokens, "tokens");
     gadgets = List.copyOf(Objects.requireNonNull(gadgets, "gadgets"));
+    gadgetPresence = List.copyOf(Objects.requireNonNull(gadgetPresence, "gadgetPresence"));
     recentChanges = List.copyOf(Objects.requireNonNull(recentChanges, "recentChanges"));
     EnumMap<AppScreen, Integer> badges = new EnumMap<>(AppScreen.class);
     for (Map.Entry<AppScreen, Integer> entry :

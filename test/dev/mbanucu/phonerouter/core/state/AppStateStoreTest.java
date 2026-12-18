@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 
 /** JVM tests for the shared app state store, change notifications, badges and actor audits. */
 public final class AppStateStoreTest {
@@ -40,6 +41,7 @@ public final class AppStateStoreTest {
       markScreenSeenClearsOnlyThatScreensBadge(directory.resolve("seen.db"));
       serviceAndQuotaUpdatesNotifyWithoutEventsOrBadges(directory.resolve("services.db"));
       detachTokensMakesOperationsUnavailable(directory.resolve("detach.db"));
+      gadgetPresencePublishesWithoutEventsAndClearsOnDetach(directory.resolve("presence.db"));
       lifecycleChangesRecordActorBadgesAndAudit(directory.resolve("lifecycle.db"));
       routeRotationRecordsRoutesEventBadgeAndAudit(directory.resolve("route-rotate.db"));
       ngrokTokenUpdatesRecordChangeAndAuditWithoutToken(directory.resolve("ngrok.db"));
@@ -242,6 +244,29 @@ public final class AppStateStoreTest {
     assertEquals(Optional.empty(), fixture.store.revokeGadget(ChangeActor.ADB, "laptop"));
     assertEquals(Optional.empty(), fixture.store.rotateDirectoryToken(ChangeActor.ADB));
     assertEquals(List.of(), state.gadgets());
+  }
+
+  private static void gadgetPresencePublishesWithoutEventsAndClearsOnDetach(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    List<AppStateSnapshot> presented = new ArrayList<>();
+    fixture.store.observe(presented::add);
+    int initialSequence = fixture.store.snapshot().changeSequence();
+    List<GadgetPresence> presence =
+        List.of(new GadgetPresence("laptop-agent", true, OptionalLong.of(NOW)));
+
+    fixture.store.updateGadgetPresence(presence);
+
+    assertTrue(presented.size() > 0, "presence update must refresh open UI");
+    AppStateSnapshot state = fixture.store.snapshot();
+    assertEquals(presence, state.gadgetPresence());
+    assertEquals(initialSequence, state.changeSequence());
+    assertEquals(0, state.recentChanges().size());
+    assertEquals(0, state.totalUnreadChanges());
+    int publishedCount = presented.size();
+    fixture.store.updateGadgetPresence(presence);
+    assertEquals(publishedCount, presented.size());
+    fixture.store.detachTokens();
+    assertEquals(List.of(), fixture.store.snapshot().gadgetPresence());
   }
 
   private static void lifecycleChangesRecordActorBadgesAndAudit(Path databaseFile) {

@@ -43,7 +43,13 @@ public final class GadgetTokens {
   public List<GadgetSummary> list() {
     return gadgets.findAll().stream()
         .map(gadget ->
-            new GadgetSummary(gadget.name(), gadget.provider(), gadget.tokenHash().isPresent()))
+            new GadgetSummary(
+                gadget.name(),
+                gadget.provider(),
+                gadget.tokenHash().isPresent(),
+                gadget.tokenHash().map(GadgetToken::displayId),
+                Optional.empty(),
+                ""))
         .sorted(Comparator.comparing(GadgetSummary::name))
         .toList();
   }

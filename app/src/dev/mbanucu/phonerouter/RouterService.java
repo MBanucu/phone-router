@@ -26,6 +26,7 @@ import dev.mbanucu.phonerouter.core.agent.TokenGadgetLookup;
 import dev.mbanucu.phonerouter.core.alert.AlertChannelRegistry;
 import dev.mbanucu.phonerouter.core.alert.AlertStrategy;
 import dev.mbanucu.phonerouter.core.alert.BuiltInAlertChannels;
+import dev.mbanucu.phonerouter.core.audit.AuditAction;
 import dev.mbanucu.phonerouter.core.audit.AuditEntry;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.AuthProviderRegistry;
@@ -60,6 +61,7 @@ import dev.mbanucu.phonerouter.core.ngrok.QuotaSourceChain;
 import dev.mbanucu.phonerouter.core.ngrok.QuotaSourceSelection;
 import dev.mbanucu.phonerouter.core.rate.FailedAuthThrottle;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
+import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
 import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
@@ -77,9 +79,11 @@ import dev.mbanucu.phonerouter.core.state.AppScreen;
 import dev.mbanucu.phonerouter.core.state.AppStateSnapshot;
 import dev.mbanucu.phonerouter.core.state.AppStateStore;
 import dev.mbanucu.phonerouter.core.state.ChangeActor;
+import dev.mbanucu.phonerouter.core.state.GadgetPresence;
 import dev.mbanucu.phonerouter.core.tunnel.BuiltInTunnelProviders;
 import dev.mbanucu.phonerouter.core.tunnel.NetworkChangeReconnect;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
+import dev.mbanucu.phonerouter.core.ui.GadgetTokenOrigin;
 import dev.mbanucu.phonerouter.core.ui.ProviderQuotaCatalog;
 import dev.mbanucu.phonerouter.core.ui.ProviderQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.ui.ServiceCatalog;
@@ -89,6 +93,7 @@ import dev.mbanucu.phonerouter.db.RegistryDatabase;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -462,6 +467,7 @@ public final class RouterService extends Service {
                 }
                 refreshServiceList();
                 refreshTokenManagement();
+                refreshGadgetPresence();
                 refreshProviderQuota();
                 refreshNgrokQuota();
                 CandidatePublicationLoop publication = candidatePublication;
@@ -538,6 +544,26 @@ public final class RouterService extends Service {
       STORE.refreshTokens();
     } catch (RuntimeException error) {
       Log.w(TAG, "token management refresh failed", error);
+    }
+  }
+
+  private void refreshGadgetPresence() {
+    RouterHandler handler = routerHandler;
+    if (handler == null) {
+      return;
+    }
+    try {
+      List<GadgetPresence> presence = new ArrayList<>();
+      for (GadgetSummary gadget : STORE.snapshot().gadgets()) {
+        String name = gadget.name();
+        presence.add(
+            new GadgetPresence(
+                name, handler.agents().isConnected(name), handler.agents().lastSeen(name)));
+      }
+      STORE.updateGadgetPresence(presence);
+    } catch (RuntimeException error) {
+      Log.w(TAG, "gadget presence refresh failed", error);
+      STORE.updateGadgetPresence(List.of());
     }
   }
 
@@ -665,8 +691,16 @@ public final class RouterService extends Service {
   }
 
   private void startTokenManagement() {
+    SqliteAuditDao auditLog = new SqliteAuditDao(registryDatabase().database());
     TokenManagementViewModel tokens =
-        new TokenManagementViewModel(routerHandler.gadgetTokens(), directoryTokenStore());
+        new TokenManagementViewModel(
+            routerHandler.gadgetTokens(),
+            directoryTokenStore(),
+            gadgetName ->
+                auditLog
+                    .findLatest(AuditAction.CREATE_GADGET, gadgetName)
+                    .map(entry -> new GadgetTokenOrigin(entry.occurredAt(), entry.actor())),
+            System::currentTimeMillis);
     tokens.refresh();
     tokens.provisionDirectoryTokenIfMissing();
     STORE.attachTokens(tokens);
@@ -859,6 +893,7 @@ public final class RouterService extends Service {
     quotaCatalog = null;
     STORE.updateServices(ServiceListSnapshot.empty());
     STORE.updateQuota(ProviderQuotaSnapshot.empty());
+    STORE.updateGadgetPresence(List.of());
     STORE.detachTokens();
     publishedAuditLog = null;
   }

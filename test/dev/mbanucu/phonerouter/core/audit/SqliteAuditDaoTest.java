@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 /** JVM tests for the SQLite audit log DAO, run against the sqlite3 CLI. */
 public final class SqliteAuditDaoTest {
@@ -18,6 +19,7 @@ public final class SqliteAuditDaoTest {
       entryRejectsInvalidFields();
       jsonUsesCamelCaseFieldsAndWireAction();
       reasonRoundTripsAndAppearsInJson(directory);
+      findLatestReturnsNewestMatchingActionAndService(directory.resolve("latest.db"));
       actionParsesWireValues();
       capsRetainedAuditEntries(directory.resolve("cap.db"));
     } finally {
@@ -96,6 +98,26 @@ public final class SqliteAuditDaoTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> new AuditEntry(1L, AuditAction.RESOLVE, "herdr", "phone", 1L, null));
+  }
+
+  private static void findLatestReturnsNewestMatchingActionAndService(Path databaseFile) {
+    SqliteAuditDao dao = openDao(databaseFile);
+    AuditEntry first =
+        new AuditEntry(100L, AuditAction.CREATE_GADGET, "laptop-agent", "ui", 0L, "created");
+    AuditEntry other =
+        new AuditEntry(200L, AuditAction.CREATE_GADGET, "phone-agent", "adb", 0L, "created");
+    AuditEntry newest =
+        new AuditEntry(300L, AuditAction.CREATE_GADGET, "laptop-agent", "adb", 0L, "reissued");
+    dao.record(first);
+    dao.record(other);
+    dao.record(newest);
+
+    assertEquals(Optional.of(newest), dao.findLatest(AuditAction.CREATE_GADGET, "laptop-agent"));
+    assertEquals(Optional.empty(), dao.findLatest(AuditAction.REVOKE, "laptop-agent"));
+    assertEquals(Optional.empty(), dao.findLatest(AuditAction.CREATE_GADGET, "missing-agent"));
+    assertThrows(NullPointerException.class, () -> dao.findLatest(null, "laptop-agent"));
+    assertThrows(
+        IllegalArgumentException.class, () -> dao.findLatest(AuditAction.CREATE_GADGET, " "));
   }
 
   private static void actionParsesWireValues() {

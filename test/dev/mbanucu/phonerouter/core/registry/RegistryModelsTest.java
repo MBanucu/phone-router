@@ -34,11 +34,43 @@ public final class RegistryModelsTest {
     gadgetRoundTripsJson();
     gadgetOmitsAbsentTokenHash();
     gadgetJsonOmitsTokenHash();
+    gadgetSummaryCarriesMaskedIdAndOriginDefaults();
     enumsUseSchemaWireValues();
     shortcutModesGateTunnelAndLocalExposure();
     jsonRejectsUnknownEnumValue();
     registryValidationExposesSharedBoundaryRules();
     System.out.println("PASS RegistryModelsTest");
+  }
+
+  private static void gadgetSummaryCarriesMaskedIdAndOriginDefaults() {
+    GadgetSummary summary =
+        new GadgetSummary(
+            "laptop-agent",
+            Provider.NIXOS,
+            true,
+            Optional.of("pr_gad_...8f3a"),
+            Optional.of(100L),
+            "adb");
+    GadgetSummary legacy = new GadgetSummary("legacy-agent", Provider.TERMUX, false);
+
+    assertEquals("laptop-agent", summary.name());
+    assertEquals(Optional.of("pr_gad_...8f3a"), summary.tokenId());
+    assertEquals(Optional.of(100L), summary.createdAt());
+    assertEquals("adb", summary.createdBy());
+    assertEquals(Optional.empty(), legacy.tokenId());
+    assertEquals(Optional.empty(), legacy.createdAt());
+    assertEquals("", legacy.createdBy());
+    assertThrows(
+        IllegalArgumentException.class, () -> new GadgetSummary(" ", Provider.NIXOS, true));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new GadgetSummary("bad", Provider.NIXOS, true, Optional.of(" "), Optional.empty(), ""));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new GadgetSummary(
+                "bad", Provider.NIXOS, true, Optional.of("pr_gad_...8f3a"), Optional.of(-1L), ""));
   }
 
   private static void shortcutModesGateTunnelAndLocalExposure() {

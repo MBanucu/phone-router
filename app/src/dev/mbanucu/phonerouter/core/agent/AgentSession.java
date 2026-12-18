@@ -26,6 +26,7 @@ final class AgentSession {
 
   /** Handles one text message and returns the reply frame when the protocol sends one. */
   Optional<String> handle(String text) {
+    service.recordActivity(gadget);
     JsonObject object = JsonObject.parse(text);
     String type = object.requireString("type");
     switch (type) {

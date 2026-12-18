@@ -5,6 +5,7 @@ import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.sql.SqlRow;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Append-only SQLite audit log with a bounded retention window and page reads. */
 public final class SqliteAuditDao {
@@ -14,10 +15,12 @@ public final class SqliteAuditDao {
           + RegistrySchema.AUDIT_TABLE
           + " (occurred_at, action, service, actor, generation, reason)"
           + " VALUES (?, ?, ?, ?, ?, ?)";
-  private static final String SELECT =
+  private static final String SELECT_COLUMNS =
       "SELECT occurred_at, action, service, actor, generation, reason FROM "
-          + RegistrySchema.AUDIT_TABLE
-          + " ORDER BY id";
+          + RegistrySchema.AUDIT_TABLE;
+  private static final String SELECT = SELECT_COLUMNS + " ORDER BY id";
+  private static final String SELECT_LATEST_FOR_ACTION_AND_SERVICE =
+      SELECT_COLUMNS + " WHERE action = ? AND service = ? ORDER BY id DESC LIMIT 1";
   private static final String DELETE_EXCESS_PREFIX =
       "DELETE FROM "
           + RegistrySchema.AUDIT_TABLE
@@ -59,6 +62,18 @@ public final class SqliteAuditDao {
 
   public List<AuditEntry> findAll() {
     return findPage(maxEntries, 0);
+  }
+
+  /** Returns the newest audit entry for one action and service, if any. */
+  public Optional<AuditEntry> findLatest(AuditAction action, String service) {
+    Objects.requireNonNull(action, "action");
+    if (service == null || service.isBlank()) {
+      throw new IllegalArgumentException("service must not be blank");
+    }
+    List<SqlRow> rows =
+        database.query(
+            SELECT_LATEST_FOR_ACTION_AND_SERVICE, List.of(action.wireValue(), service.strip()));
+    return rows.isEmpty() ? Optional.empty() : Optional.of(entryFrom(rows.get(0)));
   }
 
   /** Returns one page in append order; newest entries remain at the tail. */

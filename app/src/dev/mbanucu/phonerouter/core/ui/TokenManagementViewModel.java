@@ -8,9 +8,12 @@ import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
 import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.state.ChangeActor;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.LongSupplier;
 
 /**
  * Android-free token management state: gadget token creation, listing, revocation and directory
@@ -21,25 +24,63 @@ public final class TokenManagementViewModel {
 
   private final GadgetTokens gadgetTokens;
   private final DirectoryTokenProvisioner.TokenHashStore directoryStore;
+  private final GadgetTokenOriginSource originSource;
+  private final LongSupplier clock;
 
+  private List<GadgetSummary> baseGadgets = List.of();
   private List<GadgetSummary> gadgets = List.of();
+  private final Map<String, GadgetTokenOrigin> origins = new HashMap<>();
   private Optional<String> directoryToken = Optional.empty();
   private Optional<IssuedGadgetToken> revealedGadgetToken = Optional.empty();
 
   public TokenManagementViewModel(
       GadgetTokens gadgetTokens, DirectoryTokenProvisioner.TokenHashStore directoryStore) {
+    this(gadgetTokens, directoryStore, GadgetTokenOriginSource.NONE, System::currentTimeMillis);
+  }
+
+  public TokenManagementViewModel(
+      GadgetTokens gadgetTokens,
+      DirectoryTokenProvisioner.TokenHashStore directoryStore,
+      GadgetTokenOriginSource originSource,
+      LongSupplier clock) {
     this.gadgetTokens = Objects.requireNonNull(gadgetTokens, "gadgetTokens");
     this.directoryStore = Objects.requireNonNull(directoryStore, "directoryStore");
+    this.originSource = Objects.requireNonNull(originSource, "originSource");
+    this.clock = Objects.requireNonNull(clock, "clock");
   }
 
   /** Reloads gadget summaries; true when the shared list changed. */
   public boolean refresh() {
     List<GadgetSummary> updated = gadgetTokens.list();
     synchronized (this) {
-      if (updated.equals(gadgets)) {
+      if (updated.equals(baseGadgets)) {
         return false;
       }
-      gadgets = updated;
+    }
+    Map<String, GadgetTokenOrigin> lookedUpOrigins = new HashMap<>();
+    for (GadgetSummary summary : updated) {
+      originSource
+          .latestCreation(summary.name())
+          .ifPresent(origin -> lookedUpOrigins.put(summary.name(), origin));
+    }
+    synchronized (this) {
+      if (updated.equals(baseGadgets)) {
+        return false;
+      }
+      baseGadgets = updated;
+      Map<String, GadgetTokenOrigin> refreshedOrigins = new HashMap<>();
+      for (GadgetSummary summary : updated) {
+        GadgetTokenOrigin origin = lookedUpOrigins.get(summary.name());
+        if (origin == null) {
+          origin = origins.get(summary.name());
+        }
+        if (origin != null) {
+          refreshedOrigins.put(summary.name(), origin);
+        }
+      }
+      origins.clear();
+      origins.putAll(refreshedOrigins);
+      gadgets = enrich(baseGadgets);
       return true;
     }
   }
@@ -57,8 +98,12 @@ public final class TokenManagementViewModel {
       String gadgetName, Provider provider, ChangeActor actor) {
     Objects.requireNonNull(actor, "actor");
     IssuedGadgetToken issued = gadgetTokens.issue(gadgetName, provider, actor.wireValue());
+    List<GadgetSummary> refreshed = gadgetTokens.list();
+    GadgetTokenOrigin origin = new GadgetTokenOrigin(clock.getAsLong(), actor.wireValue());
     synchronized (this) {
-      gadgets = gadgetTokens.list();
+      baseGadgets = refreshed;
+      origins.put(issued.gadgetName(), origin);
+      gadgets = enrich(baseGadgets);
       if (revealedGadgetToken
           .map(IssuedGadgetToken::gadgetName)
           .filter(gadgetName::equals)
@@ -82,8 +127,10 @@ public final class TokenManagementViewModel {
   public Optional<Gadget> revokeGadget(String gadgetName, ChangeActor actor) {
     Objects.requireNonNull(actor, "actor");
     Optional<Gadget> revoked = gadgetTokens.revoke(gadgetName, actor.wireValue());
+    List<GadgetSummary> refreshed = gadgetTokens.list();
     synchronized (this) {
-      gadgets = gadgetTokens.list();
+      baseGadgets = refreshed;
+      gadgets = enrich(baseGadgets);
       if (revoked.isPresent()
           && revealedGadgetToken
               .map(IssuedGadgetToken::gadgetName)
@@ -153,5 +200,21 @@ public final class TokenManagementViewModel {
         String.join("\n", lines),
         directoryToken,
         revealedGadgetToken.map(IssuedGadgetToken::token));
+  }
+
+  private List<GadgetSummary> enrich(List<GadgetSummary> rawGadgets) {
+    List<GadgetSummary> enriched = new ArrayList<>(rawGadgets.size());
+    for (GadgetSummary summary : rawGadgets) {
+      GadgetTokenOrigin origin = origins.get(summary.name());
+      enriched.add(
+          new GadgetSummary(
+              summary.name(),
+              summary.provider(),
+              summary.tokenActive(),
+              summary.tokenId(),
+              origin == null ? Optional.empty() : Optional.of(origin.createdAt()),
+              origin == null ? "" : origin.actor()));
+    }
+    return List.copyOf(enriched);
   }
 }

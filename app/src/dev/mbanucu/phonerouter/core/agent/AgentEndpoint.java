@@ -54,6 +54,7 @@ public final class AgentEndpoint implements HttpServer.Handler {
       return;
     }
     String gadget = resolved.get();
+    service.recordActivity(gadget);
     AgentCommandChannel.Connection link =
         service
             .commands()

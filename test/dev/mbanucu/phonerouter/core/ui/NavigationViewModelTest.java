@@ -48,6 +48,7 @@ public final class NavigationViewModelTest {
             new TokenManagementView("", Optional.empty(), Optional.empty()),
             List.of(),
             List.of(),
+            List.of(),
             Map.of(AppScreen.GADGETS, 2, AppScreen.SETTINGS, 1),
             3);
 

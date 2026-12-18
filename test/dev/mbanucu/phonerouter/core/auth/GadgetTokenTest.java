@@ -8,6 +8,7 @@ public final class GadgetTokenTest {
     verifyAcceptsMatchingToken();
     verifyRejectsWrongToken();
     generatedTokensAreDistinct();
+    displayIdUsesMaskedHashSuffixOnly();
     hashRejectsBlankToken();
     System.out.println("PASS GadgetTokenTest");
   }
@@ -44,6 +45,20 @@ public final class GadgetTokenTest {
 
     assertEquals(false, first.token().equals(second.token()));
     assertEquals(false, first.tokenHash().equals(second.tokenHash()));
+  }
+
+  private static void displayIdUsesMaskedHashSuffixOnly() {
+    String hash = GadgetToken.hash("abc");
+
+    String displayId = GadgetToken.displayId(hash);
+
+    assertEquals("pr_gad_..." + hash.substring(60), displayId);
+    assertEquals(14, displayId.length());
+    assertEquals(false, displayId.contains(hash.substring(0, 60)));
+    assertContains(
+        "tokenHash",
+        assertThrows(IllegalArgumentException.class, () -> GadgetToken.displayId(" "))
+            .getMessage());
   }
 
   private static void hashRejectsBlankToken() {

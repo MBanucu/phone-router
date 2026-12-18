@@ -37,6 +37,16 @@ public final class GadgetToken {
     }
   }
 
+  /** Non-secret display id derived from the stored hash suffix; never the full hash or token. */
+  public static String displayId(String tokenHash) {
+    if (tokenHash == null || tokenHash.isBlank()) {
+      throw new IllegalArgumentException("tokenHash must not be blank");
+    }
+    String trimmed = tokenHash.strip();
+    String suffix = trimmed.length() <= 4 ? trimmed : trimmed.substring(trimmed.length() - 4);
+    return "pr_gad_..." + suffix;
+  }
+
   public static boolean verify(String candidateToken, String storedHash) {
     requireToken(candidateToken);
     if (storedHash == null || storedHash.isBlank()) {
