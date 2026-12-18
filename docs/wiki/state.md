@@ -57,6 +57,13 @@ Updated: 2026-12-18. Update at every milestone boundary.
   cache file + post-fsync `endpoint.ack` + generation-monotonic apply +
   reconnect snapshot reconcile + stale-cache age warning + pull fallback
   polling in review (decision 0088).
+  restart on tunnel death, process-group tree kill on shutdown/revoke/teardown.
+  #91 Go heartbeat/rotation/orders in review (decision 0088): heartbeats at
+  leaseWindow/3, clock-skew fallback, reconnect + live tunnel re-registration
+  on heartbeat/transport/deadline-rotation failure, `rotate-now`/deadline
+  replacement with ACK after register and old process-tree retirement,
+  `supervise` ordered provider failover and per-service serialized rotation on
+  the lifecycle context.
 - M2.1 Agent WSS (#36): #37 WSS upgrade/echo, #38 manifest admission/lease,
   #39 register endpoint, #40 heartbeat/lease expiry, and #41 reconnect
   reconciliation merged (M2.1 done).

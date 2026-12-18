@@ -116,6 +116,15 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   down the daemon polls `/_resolve/<service>` at the poll interval as the
   pull fallback (no ACK), keeping cached entries until expiry. Heartbeat,
   rotation/order execution and command ACK handling (#91) remain staged.
+  (revoke/teardown mark the service disabled and send `command.ack`).
+  Heartbeat/rotation/orders (#91, decision 0088): per-service heartbeats every
+  leaseWindow/3 with `{type:"heartbeat", service, generation, health}`, clock
+  skew fallback for past/far `rotateBy`, reconnect+live re-registration on
+  heartbeat/transport or deadline-rotation failure (Java has no heartbeat ACK),
+  `rotate-now`/deadline replacement with ACK after new register and old process
+  tree stop, `supervise` ordered provider failover before the command deadline,
+  and per-service serialized rotations on the client lifecycle context.
+  Cache/subscriber rotation (#96) remains staged.
 - Phone: Blackview XPLORE 2, Android 15, arm64, Termux; JDK 21, Go, adb, gh.
 
 ## Components

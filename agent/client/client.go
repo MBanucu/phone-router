@@ -21,6 +21,9 @@ const (
 	defaultDialTimeout        = 10 * time.Second
 	defaultPingInterval       = 30 * time.Second
 	defaultPingTimeout        = 10 * time.Second
+	defaultLeaseWindow        = 15 * time.Minute
+	maxLeaseWindow            = 24 * time.Hour
+	defaultRotationTimeout    = 60 * time.Second
 	handshakeCloseReadTimeout = 2 * time.Second
 	registerWriteTimeout      = 5 * time.Second
 )
@@ -28,50 +31,91 @@ const (
 // Options tune the agent connection lifecycle. Zero values select defaults;
 // a negative PingInterval disables client pings.
 type Options struct {
-	Backoff       Backoff
-	DialTimeout   time.Duration
-	PingInterval  time.Duration
-	PingTimeout   time.Duration
-	OnAdmitted    func(service string, lease Lease)
-	OnRetry       func(attempt int, delay time.Duration, err error)
-	OnRegistered  func(service, endpoint string)
-	OnTunnelRetry func(service string, attempt int, delay time.Duration, err error)
-	OnTunnelError func(service string, err error)
-	HTTPClient    *http.Client
-	Random        func() float64
-	Tunnel        tunnel.Options
+	Backoff         Backoff
+	DialTimeout     time.Duration
+	PingInterval    time.Duration
+	PingTimeout     time.Duration
+	LeaseInterval   time.Duration
+	RotationTimeout time.Duration
+	Clock           func() time.Time
+	OnAdmitted      func(service string, lease Lease)
+	OnRetry         func(attempt int, delay time.Duration, err error)
+	OnRegistered    func(service, endpoint string)
+	OnTunnelRetry   func(service string, attempt int, delay time.Duration, err error)
+	OnTunnelError   func(service string, err error)
+	HTTPClient      *http.Client
+	Random          func() float64
+	Tunnel          tunnel.Options
+}
+
+type tunnelAttempt struct {
+	token       uint64
+	service     config.Service
+	supervisor  *tunnel.Supervisor
+	pending     bool
+	endpoint    tunnel.Endpoint
+	hasEndpoint bool
+	ready       chan error
+	readyOnce   sync.Once
+}
+
+func (a *tunnelAttempt) signalReady(err error) {
+	a.readyOnce.Do(func() {
+		a.ready <- err
+	})
+}
+
+type leaseTiming struct {
+	window      time.Duration
+	rotateAfter time.Duration
+}
+
+type registeredEndpoint struct {
+	endpoint tunnel.Endpoint
+	token    uint64
 }
 
 // Client holds one gadget's authenticated WSS control connection.
 type Client struct {
-	services      []config.Service
-	token         config.Token
-	endpoint      string
-	backoff       Backoff
-	dialTimeout   time.Duration
-	pingInterval  time.Duration
-	pingTimeout   time.Duration
-	onAdmitted    func(string, Lease)
-	onRetry       func(int, time.Duration, error)
-	onRegistered  func(service, endpoint string)
-	onTunnelRetry func(service string, attempt int, delay time.Duration, err error)
-	onTunnelError func(service string, err error)
-	httpClient    *http.Client
-	random        func() float64
-	supervisors   map[string]*tunnel.Supervisor
+	services        []config.Service
+	token           config.Token
+	endpoint        string
+	backoff         Backoff
+	dialTimeout     time.Duration
+	pingInterval    time.Duration
+	pingTimeout     time.Duration
+	leaseInterval   time.Duration
+	rotationTimeout time.Duration
+	clock           func() time.Time
+	onAdmitted      func(string, Lease)
+	onRetry         func(int, time.Duration, error)
+	onRegistered    func(service, endpoint string)
+	onTunnelRetry   func(service string, attempt int, delay time.Duration, err error)
+	onTunnelError   func(service string, err error)
+	httpClient      *http.Client
+	random          func() float64
+	tunnelOptions   tunnel.Options
 
-	mu        sync.Mutex
-	session   *connectionSession
-	endpoints map[string]tunnel.Endpoint
-	disabled  map[string]bool
+	mu             sync.Mutex
+	session        *connectionSession
+	lifecycleCtx   context.Context
+	endpoints      map[string]tunnel.Endpoint
+	endpointTokens map[string]uint64
+	disabled       map[string]bool
+	attempts       map[uint64]*tunnelAttempt
+	current        map[string]*tunnelAttempt
+	serviceConfigs map[string]config.Service
+	rotateLocks    map[string]*sync.Mutex
+	nextToken      uint64
 }
 
 type connectionSession struct {
 	conn       *websocket.Conn
 	leases     map[string]Lease
+	timings    map[string]leaseTiming
 	writeMu    sync.Mutex
 	regMu      sync.Mutex
-	registered map[string]tunnel.Endpoint
+	registered map[string]registeredEndpoint
 }
 
 // New validates the configuration and prepares the WSS client. No connection is made until Run.
@@ -109,46 +153,98 @@ func New(cfg config.Config, opts Options) (*Client, error) {
 	} else if pingTimeout < 0 {
 		return nil, errors.New("ping timeout must not be negative")
 	}
+	if opts.LeaseInterval < 0 {
+		return nil, errors.New("lease interval must not be negative")
+	}
+	rotationTimeout := opts.RotationTimeout
+	if rotationTimeout == 0 {
+		rotationTimeout = defaultRotationTimeout
+	} else if rotationTimeout < 0 {
+		return nil, errors.New("rotation timeout must not be negative")
+	}
+	clock := opts.Clock
+	if clock == nil {
+		clock = time.Now
+	}
 	random := opts.Random
 	if random == nil {
 		random = rand.Float64
 	}
 	client := &Client{
-		services:      append([]config.Service(nil), cfg.Services...),
-		token:         cfg.Token,
-		endpoint:      endpoint,
-		backoff:       backoff,
-		dialTimeout:   dialTimeout,
-		pingInterval:  pingInterval,
-		pingTimeout:   pingTimeout,
-		onAdmitted:    opts.OnAdmitted,
-		onRetry:       opts.OnRetry,
-		onRegistered:  opts.OnRegistered,
-		onTunnelRetry: opts.OnTunnelRetry,
-		onTunnelError: opts.OnTunnelError,
-		httpClient:    opts.HTTPClient,
-		random:        random,
-		supervisors:   make(map[string]*tunnel.Supervisor, len(cfg.Services)),
-		endpoints:     make(map[string]tunnel.Endpoint),
-		disabled:      make(map[string]bool),
-	}
-	callbacks := tunnel.Callbacks{
-		OnEndpoint: client.onTunnelEndpoint,
-		OnGone:     client.onTunnelGone,
-		OnRetry: func(service string, attempt int, delay time.Duration, err error) {
-			if client.onTunnelRetry != nil {
-				client.onTunnelRetry(service, attempt, delay, err)
-			}
-		},
+		services:        append([]config.Service(nil), cfg.Services...),
+		token:           cfg.Token,
+		endpoint:        endpoint,
+		backoff:         backoff,
+		dialTimeout:     dialTimeout,
+		pingInterval:    pingInterval,
+		pingTimeout:     pingTimeout,
+		leaseInterval:   opts.LeaseInterval,
+		rotationTimeout: rotationTimeout,
+		clock:           clock,
+		onAdmitted:      opts.OnAdmitted,
+		onRetry:         opts.OnRetry,
+		onRegistered:    opts.OnRegistered,
+		onTunnelRetry:   opts.OnTunnelRetry,
+		onTunnelError:   opts.OnTunnelError,
+		httpClient:      opts.HTTPClient,
+		random:          random,
+		tunnelOptions:   opts.Tunnel,
+		endpoints:       make(map[string]tunnel.Endpoint),
+		endpointTokens:  make(map[string]uint64),
+		disabled:        make(map[string]bool),
+		attempts:        make(map[uint64]*tunnelAttempt),
+		current:         make(map[string]*tunnelAttempt),
+		serviceConfigs:  make(map[string]config.Service, len(cfg.Services)),
+		rotateLocks:     make(map[string]*sync.Mutex, len(cfg.Services)),
 	}
 	for _, service := range client.services {
-		supervisor, err := tunnel.NewSupervisor(service, opts.Tunnel, callbacks)
-		if err != nil {
-			return nil, fmt.Errorf("service %s: %w", service.Name, err)
+		client.serviceConfigs[service.Name] = service
+		client.rotateLocks[service.Name] = &sync.Mutex{}
+	}
+	for _, service := range client.services {
+		if _, err := client.newAttempt(service, false); err != nil {
+			return nil, err
 		}
-		client.supervisors[service.Name] = supervisor
 	}
 	return client, nil
+}
+
+func (c *Client) newAttempt(service config.Service, pending bool) (*tunnelAttempt, error) {
+	c.mu.Lock()
+	c.nextToken++
+	token := c.nextToken
+	c.mu.Unlock()
+	callbacks := tunnel.Callbacks{
+		OnEndpoint: func(ctx context.Context, endpoint tunnel.Endpoint) {
+			c.onAttemptEndpoint(token, ctx, endpoint)
+		},
+		OnGone: func(serviceName string) {
+			c.onAttemptGone(token, serviceName)
+		},
+		OnRetry: func(serviceName string, failures int, delay time.Duration, err error) {
+			c.onAttemptRetry(token, serviceName, failures, delay, err)
+		},
+	}
+	supervisor, err := tunnel.NewSupervisor(service, c.tunnelOptions, callbacks)
+	if err != nil {
+		return nil, fmt.Errorf("service %s: %w", service.Name, err)
+	}
+	attempt := &tunnelAttempt{
+		token:      token,
+		service:    service,
+		supervisor: supervisor,
+		pending:    pending,
+		ready:      make(chan error, 1),
+	}
+	c.mu.Lock()
+	c.attempts[token] = attempt
+	if !pending {
+		if _, exists := c.current[service.Name]; !exists {
+			c.current[service.Name] = attempt
+		}
+	}
+	c.mu.Unlock()
+	return attempt, nil
 }
 
 // Run connects, declares every configured manifest, serves the connection, and
@@ -159,6 +255,9 @@ func (c *Client) Run(ctx context.Context) error {
 		return errors.New("context must not be nil")
 	}
 	runCtx, cancel := context.WithCancel(ctx)
+	c.mu.Lock()
+	c.lifecycleCtx = runCtx
+	c.mu.Unlock()
 	defer func() {
 		cancel()
 		c.stopAllTunnels()
@@ -203,10 +302,16 @@ func (c *Client) runOnce(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	now := c.clock()
+	timings := make(map[string]leaseTiming, len(leases))
+	for serviceName, lease := range leases {
+		timings[serviceName] = c.leaseTimingFor(lease, now)
+	}
 	session := &connectionSession{
 		conn:       conn,
 		leases:     leases,
-		registered: make(map[string]tunnel.Endpoint),
+		timings:    timings,
+		registered: make(map[string]registeredEndpoint),
 	}
 	if err := c.activate(ctx, session); err != nil {
 		return true, err
@@ -307,20 +412,55 @@ func readAdmission(ctx context.Context, conn *websocket.Conn, service string) (L
 
 func (c *Client) serve(ctx context.Context, session *connectionSession) error {
 	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	pingFailure := make(chan error, 1)
+	failures := make(chan error, 8)
+	reportFailure := func(err error) {
+		if runCtx.Err() != nil {
+			return
+		}
+		select {
+		case failures <- err:
+		default:
+		}
+		cancel()
+	}
+	var wg sync.WaitGroup
+	defer func() {
+		cancel()
+		wg.Wait()
+	}()
 	if c.pingInterval > 0 {
-		go c.pingLoop(runCtx, session.conn, pingFailure, cancel)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c.pingLoop(runCtx, session.conn, reportFailure)
+		}()
+	}
+	for _, service := range c.services {
+		name := service.Name
+		lease, admitted := session.leases[name]
+		if !admitted || c.isDisabled(name) {
+			continue
+		}
+		timing := session.timings[name]
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			c.heartbeatLoop(runCtx, session, name, lease, timing, reportFailure)
+		}()
+		go func() {
+			defer wg.Done()
+			c.deadlineLoop(runCtx, session, name, timing, reportFailure)
+		}()
 	}
 	for {
 		messageType, payload, err := session.conn.Read(runCtx)
 		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			select {
-			case err := <-pingFailure:
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				return err
+			case failure := <-failures:
+				return failure
 			default:
 			}
 			return classifyConnectionError(ctx, err)
@@ -332,11 +472,33 @@ func (c *Client) serve(ctx context.Context, session *connectionSession) error {
 		if err != nil {
 			return err
 		}
-		if action.stopService != "" {
-			if err := c.stopServiceAndAcknowledge(ctx, session, action); err != nil {
+		switch {
+		case action.stopService != "":
+			if err := c.stopServiceAndAcknowledge(runCtx, session, action); err != nil {
 				return classifyConnectionError(ctx, err)
 			}
+		case action.command == "rotate-now" || action.command == "supervise":
+			wg.Add(1)
+			go func(command serverAction) {
+				defer wg.Done()
+				c.executeCommand(runCtx, session, command)
+			}(action)
 		}
+	}
+}
+
+func (c *Client) executeCommand(
+	ctx context.Context,
+	session *connectionSession,
+	action serverAction) {
+	var err error
+	if action.command == "supervise" {
+		err = c.superviseService(ctx, session, action)
+	} else {
+		err = c.rotateService(ctx, session, action)
+	}
+	if err != nil && ctx.Err() == nil {
+		c.reportTunnelError(action.service, err)
 	}
 }
 
@@ -351,7 +513,12 @@ func (c *Client) activate(ctx context.Context, session *connectionSession) error
 		if _, admitted := session.leases[service.Name]; !admitted {
 			continue
 		}
-		c.supervisors[service.Name].Start(ctx)
+		c.mu.Lock()
+		attempt := c.current[service.Name]
+		c.mu.Unlock()
+		if attempt != nil {
+			attempt.supervisor.Start(ctx)
+		}
 	}
 	for _, service := range c.services {
 		if c.isDisabled(service.Name) {
@@ -360,7 +527,7 @@ func (c *Client) activate(ctx context.Context, session *connectionSession) error
 		if _, admitted := session.leases[service.Name]; !admitted {
 			continue
 		}
-		if err := c.registerService(ctx, service.Name); err != nil {
+		if err := c.registerCurrentService(ctx, service.Name); err != nil {
 			c.reportTunnelError(service.Name, err)
 			return err
 		}
@@ -389,10 +556,24 @@ func (c *Client) stopServiceAndAcknowledge(
 	c.mu.Lock()
 	c.disabled[action.stopService] = true
 	delete(c.endpoints, action.stopService)
-	supervisor := c.supervisors[action.stopService]
+	delete(c.endpointTokens, action.stopService)
+	delete(c.current, action.stopService)
+	if c.session == session {
+		delete(session.registered, action.stopService)
+	}
+	var stopping []*tunnelAttempt
+	for token, attempt := range c.attempts {
+		if attempt.service.Name == action.stopService {
+			stopping = append(stopping, attempt)
+			delete(c.attempts, token)
+		}
+	}
 	c.mu.Unlock()
-	if supervisor != nil {
-		supervisor.Stop()
+	for _, attempt := range stopping {
+		if attempt.pending {
+			attempt.signalReady(errors.New("service revoked"))
+		}
+		attempt.supervisor.Stop()
 	}
 	payload, err := encodeCommandAck(action.commandID, action.stopService)
 	if err != nil {
@@ -401,38 +582,108 @@ func (c *Client) stopServiceAndAcknowledge(
 	return c.writeSessionText(ctx, session, payload)
 }
 
-func (c *Client) onTunnelEndpoint(ctx context.Context, endpoint tunnel.Endpoint) {
+func (c *Client) onAttemptEndpoint(token uint64, ctx context.Context, endpoint tunnel.Endpoint) {
 	c.mu.Lock()
-	if c.disabled[endpoint.Service] {
+	attempt, ok := c.attempts[token]
+	if !ok || c.disabled[endpoint.Service] {
 		c.mu.Unlock()
 		return
 	}
-	c.endpoints[endpoint.Service] = endpoint
+	if !attempt.pending && c.current[endpoint.Service] != attempt {
+		c.mu.Unlock()
+		return
+	}
+	attempt.endpoint = endpoint
+	attempt.hasEndpoint = true
+	pending := attempt.pending
+	if !pending {
+		c.endpoints[endpoint.Service] = endpoint
+		c.endpointTokens[endpoint.Service] = token
+	}
 	c.mu.Unlock()
-	if err := c.registerService(ctx, endpoint.Service); err != nil {
+
+	err := c.registerEndpoint(ctx, endpoint.Service, endpoint, token)
+	if err == nil && pending {
+		c.mu.Lock()
+		if _, ok := c.attempts[token]; ok && !c.disabled[endpoint.Service] {
+			c.endpoints[endpoint.Service] = endpoint
+			c.endpointTokens[endpoint.Service] = token
+		}
+		c.mu.Unlock()
+	}
+	if err != nil {
 		c.reportTunnelError(endpoint.Service, err)
 	}
+	if pending {
+		attempt.signalReady(err)
+	}
 }
 
-func (c *Client) onTunnelGone(service string) {
+func (c *Client) onAttemptGone(token uint64, service string) {
 	c.mu.Lock()
-	delete(c.endpoints, service)
-	if c.session != nil {
-		delete(c.session.registered, service)
+	attempt, ok := c.attempts[token]
+	if !ok {
+		c.mu.Unlock()
+		return
+	}
+	attempt.hasEndpoint = false
+	if c.endpointTokens[service] == token {
+		delete(c.endpoints, service)
+		delete(c.endpointTokens, service)
+		if c.session != nil {
+			delete(c.session.registered, service)
+		}
 	}
 	c.mu.Unlock()
 }
 
-func (c *Client) registerService(ctx context.Context, service string) error {
+func (c *Client) onAttemptRetry(
+	token uint64,
+	service string,
+	failures int,
+	delay time.Duration,
+	err error) {
+	c.mu.Lock()
+	attempt, ok := c.attempts[token]
+	pendingFailure := ok && attempt.pending && !attempt.hasEndpoint
+	c.mu.Unlock()
+	if !ok {
+		return
+	}
+	if pendingFailure {
+		attempt.signalReady(fmt.Errorf("tunnel %s failed before registration: %w", service, err))
+	}
+	if c.onTunnelRetry != nil {
+		c.onTunnelRetry(service, failures, delay, err)
+	}
+}
+
+func (c *Client) registerCurrentService(ctx context.Context, service string) error {
+	c.mu.Lock()
+	endpoint, ok := c.endpoints[service]
+	token := c.endpointTokens[service]
+	session := c.session
+	c.mu.Unlock()
+	if !ok || session == nil {
+		return nil
+	}
+	return c.registerEndpoint(ctx, service, endpoint, token)
+}
+
+func (c *Client) registerEndpoint(
+	ctx context.Context,
+	service string,
+	endpoint tunnel.Endpoint,
+	token uint64) error {
 	c.mu.Lock()
 	session := c.session
 	if session == nil || c.disabled[service] {
 		c.mu.Unlock()
-		return nil
+		return fmt.Errorf("no active agent session for %s", service)
 	}
-	if _, ok := c.endpoints[service]; !ok {
+	if _, ok := c.attempts[token]; !ok {
 		c.mu.Unlock()
-		return nil
+		return fmt.Errorf("tunnel attempt for %s was retired", service)
 	}
 	c.mu.Unlock()
 
@@ -441,14 +692,13 @@ func (c *Client) registerService(ctx context.Context, service string) error {
 	c.mu.Lock()
 	if c.session != session || c.disabled[service] {
 		c.mu.Unlock()
-		return nil
+		return fmt.Errorf("no active agent session for %s", service)
 	}
-	endpoint, ok := c.endpoints[service]
-	if !ok {
+	if _, ok := c.attempts[token]; !ok {
 		c.mu.Unlock()
-		return nil
+		return fmt.Errorf("tunnel attempt for %s was retired", service)
 	}
-	if previous, done := session.registered[service]; done && previous == endpoint {
+	if previous, done := session.registered[service]; done && previous.endpoint == endpoint && previous.token == token {
 		c.mu.Unlock()
 		return nil
 	}
@@ -463,7 +713,7 @@ func (c *Client) registerService(ctx context.Context, service string) error {
 	}
 	c.mu.Lock()
 	if c.session == session {
-		session.registered[service] = endpoint
+		session.registered[service] = registeredEndpoint{endpoint: endpoint, token: token}
 	}
 	c.mu.Unlock()
 	if c.onRegistered != nil {
@@ -490,16 +740,21 @@ func (c *Client) reportTunnelError(service string, err error) {
 }
 
 func (c *Client) stopAllTunnels() {
-	for _, supervisor := range c.supervisors {
-		supervisor.Stop()
+	c.mu.Lock()
+	attempts := make([]*tunnelAttempt, 0, len(c.attempts))
+	for _, attempt := range c.attempts {
+		attempts = append(attempts, attempt)
+	}
+	c.mu.Unlock()
+	for _, attempt := range attempts {
+		attempt.supervisor.Stop()
 	}
 }
 
 func (c *Client) pingLoop(
 	ctx context.Context,
 	conn *websocket.Conn,
-	failures chan<- error,
-	cancel context.CancelFunc) {
+	fail func(error)) {
 	ticker := time.NewTicker(c.pingInterval)
 	defer ticker.Stop()
 	for {
@@ -512,11 +767,7 @@ func (c *Client) pingLoop(
 			pingCancel()
 			if err != nil {
 				if ctx.Err() == nil {
-					select {
-					case failures <- fmt.Errorf("agent ping failed: %w", err):
-					default:
-					}
-					cancel()
+					fail(fmt.Errorf("agent ping failed: %w", err))
 				}
 				return
 			}

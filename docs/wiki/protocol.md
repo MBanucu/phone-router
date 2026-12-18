@@ -66,8 +66,23 @@
   endpoint and restart with 1 s→30 s exponential backoff+jitter; live endpoints
   are re-registered after control reconnect; shutdown, terminal failures and
   server `revoke`/`teardown` commands kill the process-group tree (revoke/
-  teardown disable the service and send `command.ack`). Heartbeat, rotation/
-  order execution and remaining command ACK handling (#91) are not wired yet.
+  teardown disable the service and send `command.ack`). Heartbeats, rotation
+  and supervised orders (#91, decision 0088): every admitted service sends
+  `{type:"heartbeat", service, generation, health}` every third of its lease
+  window (window from `rotateBy-now` when plausible, else `Options.LeaseInterval`,
+  else 15 min; past/far `rotateBy` falls back as clock skew), reporting
+  `healthy` while an endpoint is registered and `unhealthy` otherwise. The
+  Java server has no heartbeat ACK: heartbeat write/transport failure or a
+  failed deadline rotation makes `Run` reconnect and re-register live tunnels
+  without respawning them. `rotate-now` and the `rotateBy` deadline start a
+  replacement tunnel (same configured provider), and `supervise` tries the
+  framed provider order in sequence, skipping unsupported or failed providers
+  before the command deadline; the first attempt that registers a new endpoint
+  is promoted, then `command.ack` is sent for commands only, and the old
+  process group is stopped. A failed command rotation keeps the old tunnel and
+  sends no ACK; a failed deadline rotation reconnects. Rotations are serialized
+  per service, use the client lifecycle context (replacement survives later
+  reconnects), and do not hold locks across I/O.
   Verified against the real Java fixture by `scripts/verify-agent-client.sh`
   (resolve returns the fake tunnel endpoint; shutdown kills the tunnel).
 - Subscriber daemon cache (#96, decision 0088): `agent/subscriber` /
