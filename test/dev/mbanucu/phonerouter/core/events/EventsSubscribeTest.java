@@ -44,7 +44,7 @@ public final class EventsSubscribeTest {
 
   public static void main(String[] args) throws Exception {
     upgradeWithoutTokenIsRejected();
-    subscribeToOwnedServiceIsAccepted();
+    subscribeToOwnedServiceReceivesAckThenSnapshot();
     subscribeToOtherGadgetServiceIsRefused();
     mixedServicesAreRefusedAsAWhole();
     tokenWithoutGadgetIsRefused();
@@ -68,7 +68,12 @@ public final class EventsSubscribeTest {
     }
   }
 
-  private static void subscribeToOwnedServiceIsAccepted() throws Exception {
+  private static void subscribeToOwnedServiceReceivesAckThenSnapshot() throws Exception {
+    String expectedSnapshot =
+        "{\"type\":\"snapshot\",\"services\":[{\"service\":\"herdr\",\"generation\":1,"
+            + "\"endpoint\":\"https://herdr.example\",\"provider\":\"cloudflare-quick\","
+            + "\"issuedAt\":1700000000000,\"expiresAt\":1700000300000,"
+            + "\"health\":\"healthy\",\"candidates\":[]}]}";
     try (Fixture fixture = new Fixture();
         HttpServer server = fixture.server()) {
       Socket socket = upgradedSocket(server, fixture.laptopToken().token());
@@ -80,6 +85,10 @@ public final class EventsSubscribeTest {
 
         assertEquals("subscribed", ack.requireString("type"));
         assertEquals(List.of("herdr"), ack.optionalStringList("services"));
+        Frame snapshot = readFrame(socket.getInputStream());
+        assertEquals(OPCODE_TEXT, snapshot.opcode());
+        assertEquals(
+            expectedSnapshot, new String(snapshot.payload(), StandardCharsets.UTF_8));
         sendClose(socket);
         Frame close = readFrame(socket.getInputStream());
         assertEquals(OPCODE_CLOSE, close.opcode());
