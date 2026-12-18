@@ -66,7 +66,7 @@ public final class RouterHandler implements HttpServer.Handler {
     this.resolutionRoutes = new ResolutionRoutes(endpoints, requiredVerifier, auditLog);
     this.redirectRoutes = new RedirectRoutes(endpoints, auditLog);
     this.adminAudit = new AdminAudit(auditLog);
-    this.eventsEndpoint = new EventsEndpoint(new GadgetServiceAcl(required));
+    this.eventsEndpoint = new EventsEndpoint(new GadgetServiceAcl(required), endpoints);
   }
 
   @Override

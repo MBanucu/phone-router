@@ -9,6 +9,7 @@ import dev.mbanucu.phonerouter.core.http.WebSocketFrame;
 import dev.mbanucu.phonerouter.core.http.WebSocketHandshake;
 import dev.mbanucu.phonerouter.core.http.WebSocketProtocolException;
 import dev.mbanucu.phonerouter.core.json.Json;
+import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -29,9 +30,11 @@ public final class EventsEndpoint implements HttpServer.Handler {
   private static final String FORBIDDEN = "forbidden";
 
   private final ServiceAcl acl;
+  private final SqliteEndpointDao endpoints;
 
-  public EventsEndpoint(ServiceAcl acl) {
+  public EventsEndpoint(ServiceAcl acl, SqliteEndpointDao endpoints) {
     this.acl = Objects.requireNonNull(acl, "acl");
+    this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
   }
 
   @Override
@@ -52,7 +55,9 @@ public final class EventsEndpoint implements HttpServer.Handler {
       if (!isAllowed(connection, subscribe.get(), token)) {
         return;
       }
-      connection.send(textFrame(subscribedJson(subscribe.get())));
+      SubscribeMessage allowed = subscribe.get();
+      connection.send(textFrame(subscribedJson(allowed)));
+      connection.send(textFrame(EventSnapshot.current(endpoints, allowed.services()).toJson()));
       awaitClose(connection);
     } catch (WebSocketProtocolException e) {
       connection.sendClose(e.statusCode(), e.getMessage());

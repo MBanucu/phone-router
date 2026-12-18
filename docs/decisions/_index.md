@@ -54,3 +54,4 @@
 - [Heartbeat and lease expiry (T2.1.4)](0048-heartbeat-lease-expiry.md) - Heartbeat {service, generation, health} renews the active lease; expired leases are withdrawn so resolve returns 404. (accepted)
 - [Reconnect re-register and generation reconciliation (T2.1.5)](0049-reconnect-reconcile.md) - Reconnect re-registers existing endpoints with their lease generation; unchanged tunnels keep their generation, only changed tunnels rotate, stale claims are rejected. (accepted)
 - [Events subscribe and per-service ACL (T2.2.1)](0050-events-subscribe-acl.md) - GET /_events upgrades to WebSocket behind the bearer token; a subscribe message is checked per service against the caller's gadget-owned services. (accepted)
+- [Events snapshot on subscribe (T2.2.2)](0051-events-snapshot.md) - Subscribe reply snapshot carries the current endpoint per subscribed service, sent before any pushed event. (accepted)
