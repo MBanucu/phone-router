@@ -42,6 +42,7 @@ public final class CommandChannelVerify {
   private static final long SWEEP_INTERVAL_MILLIS = 25L;
 
   private static final List<String> ESCALATED = new CopyOnWriteArrayList<>();
+  private static volatile long lastSweepAt;
 
   public static void main(String[] args) throws Exception {
     Path directory = Files.createTempDirectory("phone-router-command-verify");
@@ -74,9 +75,11 @@ public final class CommandChannelVerify {
         new Thread(
             () -> {
               while (true) {
-                for (AgentCommand command : channel.escalateOverdue(System.currentTimeMillis())) {
+                long now = System.currentTimeMillis();
+                for (AgentCommand command : channel.escalateOverdue(now)) {
                   ESCALATED.add(command.commandId());
                 }
+                lastSweepAt = now;
                 try {
                   Thread.sleep(SWEEP_INTERVAL_MILLIS);
                 } catch (InterruptedException e) {
@@ -155,6 +158,7 @@ public final class CommandChannelVerify {
     }
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("escalated", new ArrayList<>(ESCALATED));
+    fields.put("lastSweepAt", lastSweepAt);
     return Response.text(200, "application/json; charset=utf-8", Json.stringify(fields));
   }
 

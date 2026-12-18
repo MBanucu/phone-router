@@ -15,6 +15,9 @@ import urllib.request
 
 OPCODE_TEXT = 0x1
 OPCODE_CLOSE = 0x8
+COMMAND_DEADLINE_MILLIS = 400
+WAIT_TIMEOUT_SECONDS = 5.0
+POLL_SECONDS = 0.02
 
 
 def open_connection(url, token):
@@ -144,11 +147,21 @@ def close_socket(sock):
     sock.close()
 
 
+def wait_until(description, predicate):
+    deadline = time.monotonic() + WAIT_TIMEOUT_SECONDS
+    while time.monotonic() < deadline:
+        result = predicate()
+        if result:
+            return result
+        time.sleep(POLL_SECONDS)
+    raise AssertionError(f"timed out waiting for {description}")
+
+
 def verify_ack(url, base_url, token):
     sock = open_connection(url, token)
     try:
         await_agent_ready(sock)
-        deadline = int(time.time() * 1000) + 600
+        deadline = int(time.time() * 1000) + COMMAND_DEADLINE_MILLIS
         ordered = post_command(base_url, "herdr", "rotate-now", deadline)
         if ordered.get("type") != "command" or ordered.get("command") != "rotate-now":
             raise AssertionError(f"unexpected ordered command: {ordered}")
@@ -168,7 +181,16 @@ def verify_ack(url, base_url, token):
         send_frame(sock, OPCODE_TEXT, json.dumps(ack).encode())
         print(f"fake agent sent ack: {json.dumps(ack, separators=(',', ':'))}")
 
-        time.sleep(0.95)
+        def sweeper_passed_deadline():
+            _, state = get_json(f"{base_url}/_verify/status")
+            if state.get("lastSweepAt", 0) >= deadline:
+                return state
+            return None
+
+        wait_until(
+            "deadline sweeper to pass the acked command deadline",
+            sweeper_passed_deadline,
+        )
         status, endpoint = get_json(f"{base_url}/_verify/endpoint/herdr")
         if status != 200:
             raise AssertionError(f"acked command escalated: HTTP {status}")
@@ -185,20 +207,26 @@ def verify_no_ack(url, base_url, token):
     sock = open_connection(url, token)
     try:
         await_agent_ready(sock)
-        deadline = int(time.time() * 1000) + 500
+        deadline = int(time.time() * 1000) + COMMAND_DEADLINE_MILLIS
         ordered = post_command(base_url, "herdr", "teardown", deadline)
         received = read_json_frame(sock)
         if received != ordered:
             raise AssertionError(f"agent received different command: {received}")
         print(f"fake agent ignored command: {json.dumps(received, separators=(',', ':'))}")
 
-        time.sleep(0.9)
-        status, _ = get_json(f"{base_url}/_verify/endpoint/herdr")
-        if status != 404:
-            raise AssertionError(f"no-ACK command did not withdraw endpoint: HTTP {status}")
-        _, state = get_json(f"{base_url}/_verify/status")
-        if received["commandId"] not in state.get("escalated", []):
-            raise AssertionError(f"no-ACK command not escalated: {state}")
+        def escalated_with_withdrawn_endpoint():
+            status, _ = get_json(f"{base_url}/_verify/endpoint/herdr")
+            if status != 404:
+                return None
+            _, state = get_json(f"{base_url}/_verify/status")
+            if received["commandId"] not in state.get("escalated", []):
+                return None
+            return state
+
+        state = wait_until(
+            "no-ACK command to withdraw the endpoint and escalate",
+            escalated_with_withdrawn_endpoint,
+        )
         print(f"no-ACK escalated: {json.dumps(state, separators=(',', ':'))}")
         close_socket(sock)
     finally:

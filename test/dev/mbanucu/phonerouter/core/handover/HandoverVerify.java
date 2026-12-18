@@ -39,6 +39,7 @@ public final class HandoverVerify {
   private static final String SERVICE = "herdr";
   private static final String HANDOVER_PATH = "/_verify/handover";
   private static final String ENDPOINT_PATH = "/_verify/endpoint/" + SERVICE;
+  private static final String SUBSCRIBERS_PATH = "/_verify/subscribers";
   private static final long NOW = 1_700_000_000_000L;
   private static final long EXPIRES_AT = 1_700_000_300_000L;
   private static final long SWEEP_INTERVAL_MILLIS = 20L;
@@ -64,7 +65,7 @@ public final class HandoverVerify {
         new HttpServer(
             InetAddress.getLoopbackAddress(),
             0,
-            request -> route(request, secured, router, queryEndpoints));
+            request -> route(request, secured, router, queryEndpoints, hub));
     Runtime.getRuntime().addShutdownHook(new Thread(() -> close(server, directory)));
     server.start();
     System.out.println("READY " + server.port() + " " + TOKEN);
@@ -94,7 +95,8 @@ public final class HandoverVerify {
       Request request,
       HttpServer.Handler secured,
       RouterHandler router,
-      SqliteEndpointDao queryEndpoints)
+      SqliteEndpointDao queryEndpoints,
+      EventHub hub)
       throws Exception {
     if (HANDOVER_PATH.equals(request.path())) {
       return handleHandover(request, router);
@@ -102,7 +104,19 @@ public final class HandoverVerify {
     if (ENDPOINT_PATH.equals(request.path())) {
       return handleEndpoint(request, queryEndpoints);
     }
+    if (SUBSCRIBERS_PATH.equals(request.path())) {
+      return handleSubscribers(request, hub);
+    }
     return secured.handle(request);
+  }
+
+  private static Response handleSubscribers(Request request, EventHub hub) {
+    if (!"GET".equals(request.method())) {
+      return Response.methodNotAllowed("GET");
+    }
+    Map<String, Object> fields = new LinkedHashMap<>();
+    fields.put("subscribers", hub.subscribersFor(SERVICE).size());
+    return Response.text(200, "application/json; charset=utf-8", Json.stringify(fields));
   }
 
   private static Response handleHandover(Request request, RouterHandler router) {

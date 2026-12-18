@@ -8,12 +8,13 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.TimeUnit;
 
 /** Live check: starts a dummy loopback service, runs each ssh -R runner and fetches its URL. */
 public final class SshRunnersLiveVerify {
   private static final String BODY = "ssh-runners-dummy-ok";
-  private static final int MAX_FETCH_ATTEMPTS = 20;
-  private static final long RETRY_DELAY_MILLIS = 2000;
+  private static final long FETCH_TIMEOUT_MILLIS = 40_000L;
+  private static final long RETRY_DELAY_MILLIS = 500L;
 
   public static void main(String[] args) throws Exception {
     try (ServerSocket dummy = new ServerSocket(0, 16, InetAddress.getLoopbackAddress())) {
@@ -52,8 +53,11 @@ public final class SshRunnersLiveVerify {
   }
 
   private static String fetchWithRetry(String address) throws Exception {
+    long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(FETCH_TIMEOUT_MILLIS);
     IOException last = null;
-    for (int attempt = 1; attempt <= MAX_FETCH_ATTEMPTS; attempt++) {
+    int attempt = 0;
+    while (System.nanoTime() < deadline) {
+      attempt++;
       try {
         String body = fetch(address);
         if (body.contains(BODY)) {
@@ -64,6 +68,9 @@ public final class SshRunnersLiveVerify {
         last = error;
       }
       System.out.println("attempt " + attempt + " pending: " + last.getMessage());
+      if (System.nanoTime() >= deadline) {
+        break;
+      }
       Thread.sleep(RETRY_DELAY_MILLIS);
     }
     throw last != null ? last : new IOException("no response from " + address);

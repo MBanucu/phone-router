@@ -28,7 +28,10 @@ exercise phone-router; no product code.
   `verify-smoke.sh` runs the Epic 7 loopback flow through the Java
   `SmokeVerify` fixture, Go agent with fake tunnel, Go subscriber daemon and
   loopback dummy HTTP service. `verify-ci-gates.sh` self-tests gates with
-  good/bad inputs.
+  good/bad inputs. Verify scripts and fixtures use bounded condition waits
+  with named poll intervals, not fixed numeric sleeps; `verify-coverage-trend`
+  uses a deterministic JaCoCo fixture while `verify-coverage` keeps the real
+  `./test.sh` gate (decision 0129, gated by `ci_wiring_check.py`).
 - Helpers: `ngrok-agent.sh` validates/dry-runs/runs the external ngrok control
   plane without storing/printing tokens; `load_test.sh` checks phone server
   connection cap via adb; `verify-release-variant.sh` checks release/debug

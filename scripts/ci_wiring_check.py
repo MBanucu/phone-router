@@ -505,6 +505,33 @@ def check_ci_caching(root, workflows, errors):
         errors.append("missing .github/workflows/quality.yml")
 
 
+def check_verify_waits(root, errors):
+    coverage = root / "scripts" / "verify-coverage.sh"
+    if not coverage.is_file():
+        errors.append("missing scripts/verify-coverage.sh")
+    elif "./test.sh" not in active_lines(coverage.read_text(encoding="utf-8")):
+        errors.append("scripts/verify-coverage.sh must run ./test.sh")
+    trend = root / "scripts" / "verify-coverage-trend.sh"
+    if not trend.is_file():
+        errors.append("missing scripts/verify-coverage-trend.sh")
+    elif "./test.sh" in active_lines(trend.read_text(encoding="utf-8")):
+        errors.append(
+            "scripts/verify-coverage-trend.sh must not rerun ./test.sh; use a fixture report"
+        )
+    python_sleep = re.compile(r"\btime\.sleep\(\s*(?:[0-9]|\.)")
+    for path in sorted((root / "scripts").glob("verify-*.py")):
+        if python_sleep.search(path.read_text(encoding="utf-8")):
+            errors.append(
+                f"{path.name} uses a fixed numeric sleep; use a named poll interval in a condition wait"
+            )
+    java_sleep = re.compile(r"\bThread\.sleep\(\s*[0-9]")
+    for path in sorted((root / "test").rglob("*Verify.java")):
+        if java_sleep.search(path.read_text(encoding="utf-8")):
+            errors.append(
+                f"{path.relative_to(root)} uses a fixed numeric sleep; use a named poll interval in a condition wait"
+            )
+
+
 def main():
     root = Path(sys.argv[1]) if len(sys.argv) == 2 else ROOT
     workflows = root / ".github" / "workflows"
@@ -518,6 +545,7 @@ def main():
     check_quality_wiring(root, workflows, errors)
     check_docs_path_filter(workflows, errors)
     check_ci_caching(root, workflows, errors)
+    check_verify_waits(root, errors)
     if errors:
         fail(errors)
     print(
