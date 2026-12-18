@@ -72,9 +72,16 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   numbered candidates in returned rank order (or the validated JSON with
   `--json`), never prints the token, and exits 0 ok / 1 error / 2 usage /
   3 not found / 4 unreachable / 5 auth failed (decision 0084). Candidate
-  probing, cache/subscriber rotation and the tunnel loop are still later
-  issues (#89/#90/#95/#96). WSS client (#89, decision 0085): `agent/client`
-  dials `wss` (plain `ws` only for loopback/private/local hosts per config) to
+  probing (#95, decision 0086): `resolve <service> --probe` walks returned
+  candidates sequentially best-first with a 500 ms per-candidate timeout and
+  2 s overall deadline, TCP connect for local kinds and bearer-free,
+  redirect-free HTTP HEAD for tunnel/proxy-fallback, never probing
+  endpoint/fallback or out-of-list hosts; results print chosen plus probe
+  outcomes (`--probe --json` adds `chosen`/`probes`), and no reachable
+  candidate exits 4. Prober keeps an in-memory cache keyed by
+  service+candidate+generation (30 s negative, 5 s positive, capped by
+  candidate expiry). WSS client (#89, decision 0085): `agent/client` dials
+  `wss` (plain `ws` only for loopback/private/local hosts per config) to
   `/_agent` with the gadget bearer token, sends one supervised manifest per
   configured service (`prefer` the service provider, loopback upstream) and
   strictly parses admission/lease replies; error frames, malformed frames,
@@ -82,7 +89,8 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   typed errors, while transport drops reconnect with 1 s→30 s exponential
   backoff and jitter; answers pings, sends periodic pings, cancels promptly
   with context, and the CLI runs the live connection by default.
-  Tunnel spawning (#90) and heartbeat/rotation/ACK (#91) remain staged.
+  Cache/subscriber rotation, tunnel spawning and heartbeat/rotation/ACK
+  (#90/#91/#96) remain staged.
 - Phone: Blackview XPLORE 2, Android 15, arm64, Termux; JDK 21, Go, adb, gh.
 
 ## Components

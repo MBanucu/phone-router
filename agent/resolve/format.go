@@ -45,6 +45,52 @@ func (l Lookup) FormatJSON() ([]byte, error) {
 	return append(rendered, '\n'), nil
 }
 
+// FormatProbeText renders the lookup followed by the chosen candidate and the
+// probe results in attempted rank order.
+func (l Lookup) FormatProbeText(report ProbeReport, now time.Time) string {
+	var builder strings.Builder
+	builder.WriteString(l.FormatText(now))
+	if report.Chosen == nil {
+		builder.WriteString("chosen: none\n")
+	} else {
+		fmt.Fprintf(&builder, "chosen: %s %s\n", report.Chosen.Kind, report.Chosen.Address)
+	}
+	if len(report.Probes) == 0 {
+		builder.WriteString("probes: none\n")
+		return builder.String()
+	}
+	builder.WriteString("probes:\n")
+	for index, result := range report.Probes {
+		fmt.Fprintf(&builder, "  %d. %s %s %s (%dms)", index+1, result.Outcome,
+			result.Kind, result.Address, result.DurationMillis)
+		if result.Detail != "" {
+			fmt.Fprintf(&builder, ": %s", result.Detail)
+		}
+		builder.WriteByte('\n')
+	}
+	return builder.String()
+}
+
+type probeDocument struct {
+	Lookup
+	Chosen *Candidate    `json:"chosen"`
+	Probes []ProbeResult `json:"probes"`
+}
+
+// FormatProbeJSON renders the lookup fields plus chosen candidate and probe
+// results as one JSON document.
+func (l Lookup) FormatProbeJSON(report ProbeReport) ([]byte, error) {
+	if report.Probes == nil {
+		report.Probes = []ProbeResult{}
+	}
+	document := probeDocument{Lookup: l, Chosen: report.Chosen, Probes: report.Probes}
+	rendered, err := json.MarshalIndent(document, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("render resolve probe JSON: %w", err)
+	}
+	return append(rendered, '\n'), nil
+}
+
 func countdown(expiresAt int64, now time.Time) string {
 	remaining := time.Duration(expiresAt-now.UnixMilli()) * time.Millisecond
 	if remaining <= 0 {

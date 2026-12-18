@@ -203,8 +203,16 @@
   During overlap the lookup returns `{primary, fallback, retireAfter}`: the
   higher endpoint generation is primary, the older one is fallback, and
   `retireAfter` is the older endpoint's expiry in epoch ms.
-  The Go agent's `resolve <service> [--json]` client sends its config/env
-  bearer token to `GET /_resolve/<service>`, preserves the returned candidate
-  rank order, prints endpoint/generation/expiry countdown (or validated JSON),
-  uses a 5 s timeout with no redirects, and maps 404 to exit 3, 401/403 to
-  exit 5 and network/timeout/unexpected status to exit 4; no probing (#95).
+  The Go agent's `resolve <service> [--json] [--probe]` client sends its
+  config/env bearer token to `GET /_resolve/<service>` with a 5 s timeout and
+  no redirects, preserves returned candidate rank order and maps 404 to exit
+  3, 401/403 to exit 5 and network/timeout/unexpected status to exit 4.
+  Without `--probe` it prints endpoint/generation/expiry countdown plus
+  candidates or validated JSON. With `--probe` it probes returned candidates
+  best-first (local kinds TCP connect, tunnel/proxy-fallback HTTP HEAD without
+  the bearer and without redirects, 500 ms per candidate / 2 s overall), never
+  probes endpoint/fallback or unlisted hosts, prints `chosen:` plus rank-order
+  probe outcomes (`--probe --json` adds `chosen`/`probes`), keeps a short
+  in-memory cache keyed by service+candidate+generation (30 s negative, 5 s
+  positive, generation change invalidates), and exits 4 when none is
+  reachable (decision 0086).
