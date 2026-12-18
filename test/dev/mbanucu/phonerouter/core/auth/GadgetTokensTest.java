@@ -79,8 +79,8 @@ public final class GadgetTokensTest {
 
   private static void listsSummariesSortedWithoutTokenHashes(Path databaseFile) {
     Fixture fixture = Fixture.open(databaseFile);
-    fixture.tokens.issue("zeta-agent", Provider.NIXOS);
-    fixture.tokens.issue("alpha-agent", Provider.TERMUX);
+    IssuedGadgetToken zeta = fixture.tokens.issue("zeta-agent", Provider.NIXOS);
+    IssuedGadgetToken alpha = fixture.tokens.issue("alpha-agent", Provider.TERMUX);
     fixture.tokens.revoke("zeta-agent");
 
     List<GadgetSummary> summaries = fixture.tokens.list();
@@ -88,7 +88,14 @@ public final class GadgetTokensTest {
     assertEquals(
         List.of("alpha-agent", "zeta-agent"), summaries.stream().map(GadgetSummary::name).toList());
     assertEquals(true, summaries.get(0).tokenActive());
+    assertEquals(
+        Optional.of(GadgetToken.displayId(GadgetToken.hash(alpha.token()))),
+        summaries.get(0).tokenId());
+    assertTrue(
+        !summaries.get(0).tokenId().orElseThrow().equals(GadgetToken.hash(alpha.token())),
+        "token id must be masked");
     assertEquals(false, summaries.get(1).tokenActive());
+    assertEquals(Optional.empty(), summaries.get(1).tokenId());
   }
 
   private static void revokesTokenAndWithdrawsEndpoints(Path databaseFile) {

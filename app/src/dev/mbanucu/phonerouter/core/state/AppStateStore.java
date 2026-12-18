@@ -68,6 +68,7 @@ public final class AppStateStore {
   private ProviderQuotaSnapshot quota = ProviderQuotaSnapshot.empty();
   private NgrokQuotaMeter ngrokQuota =
       NgrokQuotaMeter.local(NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN);
+  private List<GadgetPresence> gadgetPresence = List.of();
   private int changeSequence;
 
   public AppStateStore(AuditSink auditSink, LongSupplier clock) {
@@ -103,12 +104,13 @@ public final class AppStateStore {
 
   /** Detaches token management when the service stops; token actions then return empty. */
   public void detachTokens() {
-    boolean attached;
+    boolean changed;
     synchronized (lock) {
-      attached = tokens.isPresent();
+      changed = tokens.isPresent() || !gadgetPresence.isEmpty();
       tokens = Optional.empty();
+      gadgetPresence = List.of();
     }
-    if (attached) {
+    if (changed) {
       publishState();
     }
   }
@@ -228,6 +230,21 @@ public final class AppStateStore {
       changed = !ngrokQuota.equals(required);
       if (changed) {
         ngrokQuota = required;
+      }
+    }
+    if (changed) {
+      publishState();
+    }
+  }
+
+  /** Publishes per-gadget connection/heartbeat presence without adding events or badges. */
+  public void updateGadgetPresence(List<GadgetPresence> updated) {
+    List<GadgetPresence> required = List.copyOf(Objects.requireNonNull(updated, "updated"));
+    boolean changed;
+    synchronized (lock) {
+      changed = !gadgetPresence.equals(required);
+      if (changed) {
+        gadgetPresence = required;
       }
     }
     if (changed) {
@@ -436,6 +453,7 @@ public final class AppStateStore {
         ngrokQuota,
         tokenView,
         gadgetList,
+        new ArrayList<>(gadgetPresence),
         new ArrayList<>(recentChanges),
         new EnumMap<>(unreadChanges),
         changeSequence);

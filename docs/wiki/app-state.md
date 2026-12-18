@@ -9,7 +9,8 @@ screens and the shell-only adb surface until the screen split lands.
 - `AppStateSnapshot` is immutable and carries running/kill-switch state,
   `ServiceListSnapshot`, `ProviderQuotaSnapshot`, `NgrokQuotaMeter` (labeled
   QuotaSource live/cached account usage or local-count fallback with cache
-  timestamp), token view, gadget summaries, bounded recent
+  timestamp), token view, gadget summaries (masked non-secret token id and
+  creation origin), `GadgetPresence` (connected + last seen), bounded recent
   `AppChange` entries (newest first, max 20), per-screen unread badge counts
   and the change sequence.
 - `AppChange` carries a monotonic sequence, timestamp, `ChangeActor`
@@ -21,8 +22,12 @@ screens and the shell-only adb surface until the screen split lands.
   outside store locks.
 - Mutations are actor-tagged: `createGadgetToken`, `revokeGadget`,
   `rotateDirectoryToken`, directory lifecycle, kill switch and leak rotation.
-  Service state refreshes (`updateServices`, `updateQuota`, `refreshTokens`,
-  `dismissRevealedGadgetToken`) publish state without adding events or badges.
+  Service state refreshes (`updateServices`, `updateQuota`,
+  `updateGadgetPresence`, `refreshTokens`, `dismissRevealedGadgetToken`)
+  publish state without adding events or badges.
+- Token creation origin comes from `SqliteAuditDao.findLatest(CREATE_GADGET,
+  gadget)` through `GadgetTokenOriginSource`; token ids are masked suffixes
+  from `GadgetToken.displayId` and never the full hash or plaintext.
 - Only `ChangeActor.UI` gadget creation reveals plaintext in shared token
   state; `ChangeActor.ADB` returns plaintext only in the provider result and
   never adds it to events, badges or logs.
@@ -38,12 +43,14 @@ screens and the shell-only adb surface until the screen split lands.
 (`SqliteAuditDao` while running), exposes `appState()` and
 `observeChanges(observer)` and forwards all token/lifecycle operations from
 `MainActivity` (`ChangeActor.UI`) and `ShellControlProvider`
-(`ChangeActor.ADB`) to the store. `MainActivity` renders the six bottom
-navigation destinations and the complete Status screen from the snapshot on
-resume/observation/1 s poll; tab badges and the global badge
-(`New changes: N - <Screen> count`) clear per destination or all at once, and
-recent events show on Status and in the Audit screen. An adb-originated change
-while open posts a toast from `announceAdbChanges`.
+(`ChangeActor.ADB`) to the store. Its 1 s tick refreshes gadget presence from
+`AgentService.isConnected`/`lastSeen` (`AgentEndpoint`/`AgentSession` record
+activity) and clears presence on stop/detach. `MainActivity` renders the six
+bottom navigation destinations from the snapshot on resume/observation/1 s
+poll; tab badges and the global badge (`New changes: N - <Screen> count`)
+clear per destination or all at once, and recent events show on Status and in
+the Audit screen. An adb-originated change while open posts a toast from
+`announceAdbChanges`.
 
   `AppStateSnapshot` also carries `NgrokQuotaMeter`: real/cached ngrok MCP
   account usage or labeled local-count fallback with timestamp (decisions 0131

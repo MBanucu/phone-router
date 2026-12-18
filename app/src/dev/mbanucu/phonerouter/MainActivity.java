@@ -33,8 +33,11 @@ import dev.mbanucu.phonerouter.core.LeakRotation;
 import dev.mbanucu.phonerouter.core.RouteRotation;
 import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.ServiceState;
+import dev.mbanucu.phonerouter.core.audit.AuditEntry;
+import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokTokenImporter;
 import dev.mbanucu.phonerouter.core.ngrok.QuotaSourceSelection;
+import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.state.AppChange;
 import dev.mbanucu.phonerouter.core.state.AppScreen;
@@ -42,6 +45,7 @@ import dev.mbanucu.phonerouter.core.state.AppStateSnapshot;
 import dev.mbanucu.phonerouter.core.state.AppStateStore;
 import dev.mbanucu.phonerouter.core.state.ChangeActor;
 import dev.mbanucu.phonerouter.core.ui.AuditLogViewModel;
+import dev.mbanucu.phonerouter.core.ui.GadgetAuditEntries;
 import dev.mbanucu.phonerouter.core.ui.NavigationViewModel;
 import dev.mbanucu.phonerouter.core.ui.NgrokQuotaViewModel;
 import dev.mbanucu.phonerouter.core.ui.ProviderQuotaViewModel;
@@ -75,6 +79,7 @@ public final class MainActivity extends Activity {
   private KillSwitchStore killSwitchStore;
   private RouteEditorViewModel routeEditorViewModel;
   private RoutesPanel routesPanel;
+  private GadgetsPanel gadgetsPanel;
   private AuditLogViewModel auditLogViewModel;
   private AuditLogPanel auditLogPanel;
   private BottomNavigationBar navigationBar;
@@ -103,9 +108,6 @@ public final class MainActivity extends Activity {
   private TextView changeBadgeView;
   private TextView recentEventsView;
   private TextView batteryStatusView;
-  private TextView tokensView;
-  private EditText gadgetNameInput;
-  private Spinner providerSpinner;
   private TextView quotaView;
   private EditText domainInput;
   private Button saveDomainButton;
@@ -115,12 +117,8 @@ public final class MainActivity extends Activity {
   private Button killSwitchButton;
   private Button reenableButton;
   private Button requestBatteryExemptionButton;
-  private Button createTokenButton;
-  private Button revokeTokenButton;
-  private Button copyGadgetTokenButton;
   private Button copyDirectoryTokenButton;
   private Button rotateDirectoryTokenButton;
-  private Button dismissTokenButton;
   private NgrokTokenStore ngrokTokenStore;
   private Spinner quotaSourceSpinner;
   private Button saveQuotaSourceButton;
@@ -358,53 +356,39 @@ public final class MainActivity extends Activity {
 
   private View buildGadgetsScreen() {
     LinearLayout content = createScreenContent();
-    LinearLayout tokensCard = AppTheme.card(this);
-    tokensCard.addView(AppTheme.headline(this, getString(R.string.tokens_title)));
-    tokensView = AppTheme.body(this, "");
-    tokensView.setTextIsSelectable(true);
-    tokensCard.addView(tokensView);
-    content.addView(tokensCard);
-
-    LinearLayout createCard = AppTheme.card(this);
-    gadgetNameInput = new EditText(this);
-    gadgetNameInput.setHint(R.string.gadget_name_hint);
-    gadgetNameInput.setSingleLine(true);
-    createCard.addView(gadgetNameInput);
-    providerSpinner = createProviderSpinner();
-    createCard.addView(providerSpinner);
-    createTokenButton =
-        AppTheme.button(
-            this,
-            getString(R.string.action_create_token),
-            AppTheme.BUTTON,
-            view -> createGadgetToken());
-    revokeTokenButton =
-        AppTheme.button(
-            this,
-            getString(R.string.action_revoke_token),
-            AppTheme.BUTTON,
-            view -> confirmRevokeGadget());
-    copyGadgetTokenButton =
-        AppTheme.button(
-            this,
-            getString(R.string.action_copy_token),
-            AppTheme.BUTTON,
-            view -> copyToken(tokenManagementView.revealedGadgetToken()));
-    dismissTokenButton =
-        AppTheme.button(
-            this,
-            getString(R.string.action_dismiss_token),
-            AppTheme.BUTTON,
-            view -> {
-              RouterService.dismissRevealedGadgetToken();
-              refreshUi();
-            });
-    addButton(createCard, createTokenButton);
-    addButton(createCard, revokeTokenButton);
-    addButton(createCard, copyGadgetTokenButton);
-    addButton(createCard, dismissTokenButton);
-    content.addView(createCard);
+    gadgetsPanel = new GadgetsPanel(this, gadgetActions());
+    content.addView(gadgetsPanel);
     return createScreen(content);
+  }
+
+  private GadgetsPanel.Actions gadgetActions() {
+    return new GadgetsPanel.Actions() {
+      @Override
+      public Optional<IssuedGadgetToken> createToken(String name, Provider provider) {
+        return RouterService.createGadgetToken(ChangeActor.UI, name, provider);
+      }
+
+      @Override
+      public Optional<Gadget> revokeGadget(String name) {
+        return RouterService.revokeGadgetToken(ChangeActor.UI, name);
+      }
+
+      @Override
+      public void dismissReveal() {
+        RouterService.dismissRevealedGadgetToken();
+      }
+
+      @Override
+      public void copyText(String label, String text) {
+        copyToClipboard(label, text);
+      }
+
+      @Override
+      public List<AuditEntry> auditEntries(String gadgetName, List<String> ownedServices) {
+        return GadgetAuditEntries.filter(
+            registryDatabase.auditLog().findAll(), gadgetName, ownedServices);
+      }
+    };
   }
 
   private View buildProvidersScreen() {
@@ -702,20 +686,6 @@ public final class MainActivity extends Activity {
     return spinner;
   }
 
-  private Spinner createProviderSpinner() {
-    Spinner spinner = new Spinner(this);
-    Provider[] providers = Provider.values();
-    String[] labels = new String[providers.length];
-    for (int index = 0; index < providers.length; index++) {
-      labels[index] = providers[index].wireValue();
-    }
-    ArrayAdapter<String> adapter =
-        new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, labels);
-    adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-    spinner.setAdapter(adapter);
-    return spinner;
-  }
-
   private void requestNotificationPermission() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -835,6 +805,7 @@ public final class MainActivity extends Activity {
     reenableButton.setVisibility(killed ? View.VISIBLE : View.GONE);
     refreshBatteryExemption();
     routesPanel.refresh(snapshot, now);
+    gadgetsPanel.refresh(snapshot, now);
     refreshTokenUi(snapshot);
     quotaViewModel.replace(snapshot.quota());
     quotaView.setText(quotaViewModel.view());
@@ -934,61 +905,8 @@ public final class MainActivity extends Activity {
             ? snapshot.tokens()
             : new TokenManagementView(
                 getString(R.string.message_start_service), Optional.empty(), Optional.empty());
-    tokensView.setText(tokenManagementView.text());
-    boolean managingEnabled = snapshot.tokensAvailable();
-    createTokenButton.setEnabled(managingEnabled);
-    revokeTokenButton.setEnabled(managingEnabled);
-    rotateDirectoryTokenButton.setEnabled(managingEnabled);
-    copyGadgetTokenButton.setEnabled(tokenManagementView.revealedGadgetToken().isPresent());
+    rotateDirectoryTokenButton.setEnabled(snapshot.tokensAvailable());
     copyDirectoryTokenButton.setEnabled(tokenManagementView.directoryToken().isPresent());
-    dismissTokenButton.setEnabled(tokenManagementView.revealedGadgetToken().isPresent());
-  }
-
-  private void createGadgetToken() {
-    String name = gadgetNameInput.getText().toString().trim();
-    if (name.isEmpty()) {
-      showMessage(R.string.message_no_gadget_name);
-      return;
-    }
-    int position = Math.max(0, providerSpinner.getSelectedItemPosition());
-    Provider provider = Provider.values()[position];
-    try {
-      if (RouterService.createGadgetToken(ChangeActor.UI, name, provider).isEmpty()) {
-        showMessage(R.string.message_service_not_running);
-        return;
-      }
-      gadgetNameInput.setText("");
-    } catch (IllegalArgumentException error) {
-      showMessage(error.getMessage());
-    }
-    refreshUi();
-  }
-
-  private void confirmRevokeGadget() {
-    String name = gadgetNameInput.getText().toString().trim();
-    if (name.isEmpty()) {
-      showMessage(R.string.message_no_gadget_name);
-      return;
-    }
-    new AlertDialog.Builder(this)
-        .setTitle(R.string.confirm_revoke_title)
-        .setMessage(getString(R.string.confirm_revoke_message, name))
-        .setPositiveButton(R.string.action_revoke_token, (dialog, which) -> revokeGadget(name))
-        .setNegativeButton(android.R.string.cancel, null)
-        .show();
-  }
-
-  private void revokeGadget(String name) {
-    try {
-      if (RouterService.revokeGadgetToken(ChangeActor.UI, name).isEmpty()) {
-        showMessage(getString(R.string.message_unknown_gadget, name));
-      } else {
-        gadgetNameInput.setText("");
-      }
-    } catch (IllegalArgumentException error) {
-      showMessage(error.getMessage());
-    }
-    refreshUi();
   }
 
   private void rotateDirectoryToken() {
@@ -1004,14 +922,18 @@ public final class MainActivity extends Activity {
   }
 
   private void copyToken(Optional<String> token) {
-    if (token.isEmpty()) {
+    token.ifPresent(value -> copyToClipboard("phone-router token", value));
+  }
+
+  private void copyToClipboard(String label, String text) {
+    if (text == null || text.isEmpty()) {
       return;
     }
     ClipboardManager clipboard = getSystemService(ClipboardManager.class);
     if (clipboard == null) {
       return;
     }
-    clipboard.setPrimaryClip(ClipData.newPlainText("phone-router token", token.get()));
+    clipboard.setPrimaryClip(ClipData.newPlainText(label, text));
     showMessage(R.string.message_token_copied);
   }
 

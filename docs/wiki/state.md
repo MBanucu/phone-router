@@ -54,6 +54,22 @@ Updated: 2026-12-18. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #272 Gadgets & Tokens screen (decision 0134, this branch): `GadgetsPanel`
+  renders clickable list tiles only plus an Add gadget tile, and a detail
+  page with Connection & token (Session, Snapshot, masked Token id, Token
+  created with `via ui`/`via adb`, Default provider) and Routes & endpoint
+  (owned routes, Current endpoint, Generation, Endpoint expires, Health)
+  plus Copy token id / Audit entries dialog / confirmed Revoke gadget...
+  actions; create flow validates name/provider fail-closed and reveals the
+  plaintext token once on a reveal page with Copy token / Dismiss new token;
+  `GadgetSummary` carries masked token id and audit-backed creation origin,
+  `GadgetPresence` (AgentService connected + last seen) publishes on the 1 s
+  tick into `AppStateSnapshot`, so adb create/revoke and agent presence
+  update the open screen live; Settings keeps directory token copy/rotate;
+  tests `GadgetsViewModelTest`, `GadgetsNavigationTest`,
+  `GadgetCreateFormValidatorTest`, `GadgetAuditEntriesTest`,
+  `GadgetsScreenWiringTest`, updated `TokenManagementViewModelTest`,
+  `TokenManagementWiringTest`, `NavShellWiringTest`.
 - #271 Routes screen (decision 0132, this branch): `RoutesPanel` renders
   clickable list tiles only (`core.ui.RoutesViewModel`/`RoutesListTile`),
   detail with health/expiry/provider and ranked resolution candidates

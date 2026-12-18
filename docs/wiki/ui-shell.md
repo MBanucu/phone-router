@@ -2,9 +2,9 @@
 
 Epic 8 (#268) replaced the single overloaded `MainActivity` page with a
 bottom navigation shell and six destinations. #270 built the shell and the
-Status screen, #271 the Routes list/detail/editor screens and #272-#274
-refine the other screens. Shared state comes from [app-state](app-state.md)
-(decision 0127).
+Status screen, #271 the Routes list/detail/editor screens, #272 the Gadgets
+list/detail/create screens and #273-#274 refine the other screens. Shared
+state comes from [app-state](app-state.md) (decision 0127).
 
 ## Shell
 
@@ -97,24 +97,64 @@ Tests: `RoutesViewModelTest`, `RoutesNavigationTest`, `RoutesScreenWiringTest`,
 `ServiceListWiringTest`, `ShellControlTest` and `AdbControlWiringTest`.
 Decision 0132; supersedes the text service list and flat form from 0094/0117.
 
+## Gadgets screen
+
+`GadgetsPanel` hosts list, detail, create and reveal pages driven by
+`core.ui.GadgetsNavigation` and `core.ui.GadgetsViewModel` from the shared
+`AppStateSnapshot` gadget/token/services/presence state:
+
+- List: clickable gadget tiles only (no edit/revoke/copy buttons), count/helper
+  copy, `Add gadget` tile and the token-plaintext footnote. Tiles show a
+  status dot/pill (`connected`, `offline`, `revoked`), provider, masked token
+  id and last seen.
+- Detail (tap tile): back to Gadgets, status dot/name/subtitle/pill,
+  `Connection & token` card (Session, Snapshot, Token id, Token created,
+  Default provider) and `Routes & endpoint` card listing endpoints owned by
+  the gadget plus Current endpoint, Generation, Endpoint expires and Health.
+  Actions live only on detail: `Copy token id` (masked id, never a secret),
+  `Audit entries` (dialog of gadget/owned-service audit rows) and
+  `Revoke gadget...` (confirmed `AlertDialog`, returns to list). `local-only`
+  routes hide their public endpoint.
+- Create: `Add gadget` opens name + default provider form with `Stable
+  identity: routes register under this name.` helper and `Create token`;
+  `core.ui.GadgetCreateFormValidator` rejects blank/control names and caps at
+  64 characters fail-closed. UI creation shows the shared one-time
+  `revealedGadgetToken` on a reveal page with `Copy token` and `Dismiss new
+  token`; dismissing/back clears it. adb creation never reveals in UI and no
+  plaintext is written to logs or files.
+- Live sync: `GadgetPresence` (agent WSS connected + last seen) and token
+  creation origin flow into the snapshot; `MainActivity` refreshes the panel
+  on observe/resume/1 s poll, so adb create/revoke and agent connect/
+  disconnect update the open list/detail without restart. Directory token
+  copy/rotate remains in Settings' danger zone.
+
+Tests: `GadgetsViewModelTest`, `GadgetsNavigationTest`,
+`GadgetCreateFormValidatorTest`, `GadgetAuditEntriesTest`,
+`GadgetsScreenWiringTest`, updated `TokenManagementViewModelTest` and
+`TokenManagementWiringTest`/`NavShellWiringTest`. Decision 0134; supersedes
+the flat Gadgets screen from #270 while keeping #269/#266 adb parity.
+
 ## Destinations before #271-#274
 
 | Destination | Hosted existing section in #270 |
 | --- | --- |
 | Status | Directory health, ngrok-only quota meter, kill switch, recent events |
 | Routes | Service list (`servicesView`) + `RouteEditorPanel` (replaced by `RoutesPanel` in #271) |
-| Gadgets | Token list/view, gadget create/revoke/copy/dismiss controls |
+| Gadgets | Token list/view, gadget create/revoke/copy/dismiss controls (replaced by `GadgetsPanel` in #272) |
 | Providers | Provider quota view (`quotaView`) |
 | Audit | `AuditLogPanel` (paginated view, share/file export) |
 | Settings | Domain config, quota source selector + ngrok MCP PAT field/clear + token-file import hint, battery exemption, Start/Stop lifecycle, Rotate all, copy/rotate directory token |
 
 Tests: `StatusViewModelTest`, `NavigationViewModelTest`,
 `NgrokQuotaViewModelTest`, `NgrokQuotaTest`, `NavShellWiringTest`,
-`RoutesViewModelTest`, `RoutesNavigationTest`, `RoutesScreenWiringTest`, with
-existing `AdbControlWiringTest`/`KillSwitchWiringTest`/`AuditUiWiringTest`/
-`TokenManagementWiringTest`/`ServiceListWiringTest`/`RouteUiWiringTest`/
-`BatteryBootWiringTest` still green. Decisions 0133, 0132, 0130, 0131, 0127,
-0124, 0097.
+Tests: `StatusViewModelTest`, `NavigationViewModelTest`,
+`NgrokQuotaViewModelTest`, `NgrokQuotaTest`, `NavShellWiringTest`,
+`RoutesViewModelTest`, `RoutesNavigationTest`, `RoutesScreenWiringTest`,
+`GadgetsViewModelTest`, `GadgetsNavigationTest`, `GadgetsScreenWiringTest`,
+with existing `AdbControlWiringTest`/`KillSwitchWiringTest`/
+`AuditUiWiringTest`/`TokenManagementWiringTest`/`ServiceListWiringTest`/
+`RouteUiWiringTest`/`BatteryBootWiringTest` still green. Decisions 0134,
+0133, 0132, 0130, 0131, 0127, 0124, 0097.
 
 ## Quota accounting
 

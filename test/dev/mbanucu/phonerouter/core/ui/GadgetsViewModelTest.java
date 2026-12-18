@@ -50,7 +50,10 @@ public final class GadgetsViewModelTest {
     assertEquals("No gadgets yet", empty.emptyText());
     assertEquals(List.of(), empty.tiles());
 
-    viewModel.replace(List.of(gadget("phone-herdr", Provider.TERMUX, true)), List.of(), List.of());
+    viewModel.replace(
+        List.of(gadget("phone-herdr", Provider.TERMUX, true)),
+        ServiceListSnapshot.empty(),
+        List.of());
     assertEquals("1 gadget", viewModel.list(NOW).countLabel());
   }
 
@@ -143,8 +146,8 @@ public final class GadgetsViewModelTest {
     assertContains("healthy", route.summary());
     assertEquals("https://a1b2-pinggy.link", detail.currentEndpoint());
     assertEquals("3", detail.generation());
-    assertContains("in 41 min", detail.expiry());
-    assertContains("rotate in 5 min", detail.expiry());
+    assertContains("in 41m 0s", detail.expiry());
+    assertContains("rotate in 5m 0s", detail.expiry());
     assertEquals("healthy", detail.health());
     assertEquals(List.of("herdr"), viewModel.ownedServices("phone-herdr"));
   }
@@ -153,7 +156,13 @@ public final class GadgetsViewModelTest {
     GadgetsViewModel viewModel = new GadgetsViewModel();
     viewModel.replace(
         List.of(
-            gadget("offline-agent", Provider.NIXOS, true),
+            new GadgetSummary(
+                "offline-agent",
+                Provider.NIXOS,
+                true,
+                Optional.of("pr_gad_...8f3a"),
+                Optional.empty(),
+                ""),
             gadget("old-agent", Provider.TERMUX, false)),
         ServiceListSnapshot.empty(),
         List.of(

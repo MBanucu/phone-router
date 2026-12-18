@@ -32,6 +32,10 @@ existing `RouterService` operations.
   rotation and service changes show up without restart or manual refresh.
 - Route rotation records `rotate-route` audit entries and Routes events; the
   Routes screen list/detail refresh from the shared service snapshot live.
+- Gadget create/revoke updates the open Gadgets list/detail live (new tile,
+  revoked status, token origin `via adb`), without revealing plaintext in UI;
+  agent connect/disconnect and protocol activity refresh `GadgetPresence`
+  (connected state and last seen) from the 1 s tick.
 
 ## Commands
 
@@ -154,6 +158,9 @@ with a fake port plus no-secret output; `AppStateStoreTest` covers adb create
 while UI is open (badge, recent event, no reveal, `actor=adb` audit),
 revoke/rotate/lifecycle/route-rotation and observer isolation;
 `TokenManagementViewModelTest` covers shared gadget state for adb/UI
-create/revoke; `AdbControlWiringTest` checks the manifest provider guard,
-provider UID check before dispatch, RouterService/MainActivity store and
-observer wiring plus these quoted commands. Decisions 0124, 0127, 0132.
+create/revoke plus masked token ids and creation origins;
+`GadgetsScreenWiringTest` covers the Gadgets list/detail/create/reveal
+wiring and live presence refresh; `AdbControlWiringTest` checks the manifest
+provider guard, provider UID check before dispatch, RouterService/MainActivity
+store and observer wiring plus these quoted commands. Decisions 0124, 0127,
+0132, 0134.
