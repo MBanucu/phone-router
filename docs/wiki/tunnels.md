@@ -451,17 +451,40 @@ lifecycle: [0109](../decisions/0109-tunnel-runtime-hardening.md).
   (`adb push ngrok-token /sdcard/Android/data/dev.mbanucu.phonerouter/files/ngrok-token`),
   imported on app start/resume into app-private storage and deleted; it is
   never logged or audited and is redacted from exports. Sources implement the
-  `QuotaSource` SPI (`OAuthQuotaSource` fail-closed stub #297,
-  `PatQuotaSource`, `LocalQuotaSource`) with Settings selection
-  (`auto` = OAuth -> scoped PAT -> local counting) and no dashboard cookies.
-  Last successful account fetch + source + timestamp is cached and labeled
-  when offline; missing account/offline without same-month cache shows the
-  labeled directory-counted local fallback plus a Status `Fetch error:` line
-  and one `ngrok-quota-error` audit entry per new failure transition, cleared
-  on success (RouterService logs the bounded token-free reason). Decisions
-  0133 and 0135; tests `NgrokMcpClientTest`, `NgrokMcpServerTest`,
-  `QuotaSourceTest`, `NgrokQuotaMonitorTest`, `NgrokTokenTest`,
-  `NgrokQuotaViewModelTest`, `NgrokMcpWiringTest`.
+  `QuotaSource` SPI (`OAuthQuotaSource`, `PatQuotaSource`, `LocalQuotaSource`)
+  with Settings selection (`auto` = OAuth -> scoped PAT -> local counting) and
+  no dashboard cookies. Last successful account fetch + source + timestamp is
+  cached and labeled when offline; missing account/offline without same-month
+  cache shows the labeled directory-counted local fallback plus a Status
+  `Fetch error:` line and one `ngrok-quota-error` audit entry per new failure
+  transition, cleared on success (RouterService logs the bounded token-free
+  reason). Decisions 0133, 0135 and 0141.
+- OAuth path (#297, decision 0141): `NgrokOAuthDiscovery` reads the MCP
+  protected-resource metadata (`/.well-known/oauth-protected-resource/mcp`, or
+  the `WWW-Authenticate` `resource_metadata` URL) and authorization-server
+  metadata (`login.ngrok.com`, OAuth then OpenID fallback), validating
+  resource, required scopes, https endpoints, issuer, code/authorization_code
+  support, PKCE `S256` and public-client `none` auth. `NgrokOAuthClient` is a
+  public PKCE client using Client ID Metadata Document
+  `config/ngrok-oauth-client.json` served as `application/json` by jsDelivr
+  (`client_id` equals its jsDelivr URL, loopback redirect
+  `http://127.0.0.1:18787/oauth/callback`, no secret). Authorization uses a
+  random state + 32-byte S256 verifier, `resource` indicator and browser
+  redirect; `NgrokOAuthCallbackServer` listens on `127.0.0.1` only, bounded
+  request size/time, exact path, one callback; state/duplicate/error
+  validation happens before exchanging the code. `NgrokOAuthFlow` stores
+  tokens in app-private `NgrokOAuthTokenStore` and rejects credentials changed
+  while pending. `OAuthQuotaSource` refreshes within 60 s of expiry or once
+  after an MCP 401, rotates refresh tokens, clears on
+  `invalid_grant`/`invalid_token`, and rejects credentials changed during
+  refresh/fetch so revoke/clear cannot be overwritten. Settings exposes
+  Connect ngrok OAuth and Revoke / clear OAuth in the Settings ngrok subpage;
+  revoke calls an advertised
+  revocation endpoint if present (ngrok advertises none) and always clears
+  stored tokens + quota cache. No dashboard session cookies are sent. Tests
+  `NgrokOAuthTest`, `NgrokOAuthServerTest`, `QuotaSourceTest`,
+  `NgrokMcpClientTest`, `NgrokMcpServerTest`, `NgrokQuotaMonitorTest`,
+  `NgrokTokenTest`, `NgrokQuotaViewModelTest`, `NgrokMcpWiringTest`.
 
 ## Control-plane transports (#197)
 - `core.controlplane.ControlPlaneTransport` is the directory-reachability SPI

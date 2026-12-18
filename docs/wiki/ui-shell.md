@@ -63,8 +63,9 @@ and bind address/port:
   token-free reason>` appears whenever the last account fetch failed (cleared
   on success; each new failure transition is audited as `ngrok-quota-error`).
   Percent labels show `<0.01%` for non-zero below 0.01% and `0.00%` for zero.
-  OAuth is a fail-closed stub (#297) with no dashboard cookies. Per-provider
-  detail stays on Providers. Decisions 0131, 0133, 0135, 0137 and 0140; see
+  OAuth uses interactive PKCE authorization via the browser and app-private
+  refreshable tokens (#297) with no dashboard cookies. Per-provider detail
+  stays on Providers. Decisions 0131, 0133, 0135, 0137, 0140 and 0141; see
   [ngrok MCP quota](../decisions/0133-ngrok-mcp-quota.md),
   [fetch fix](../decisions/0135-ngrok-mcp-quota-fetch-fix.md) and
   [Status polish](../decisions/0137-status-polish.md).
@@ -246,7 +247,8 @@ scroll reset. State comes from Android-free `SettingsNavigation`,
   using the real `content://dev.mbanucu.phonerouter.control` `content call`
   commands, and `Copy commands` copies them to the clipboard.
 - Ngrok account usage subpage keeps the quota-source spinner
-  (Auto/OAuth/Scoped PAT/Local counting), Save action, token saved/missing
+  (Auto/OAuth/Scoped PAT/Local counting), Save action, OAuth status text,
+  Connect ngrok OAuth / Revoke / clear OAuth actions, token saved/missing
   status, password token field, Save/Clear actions and pushed-token-file import
   hint; Ngrok domain keeps the domain field/Save and Directory lifecycle keeps
   Start/Stop plus the `Listening: <addr:port> · /_health ok|unavailable` detail.
@@ -312,9 +314,10 @@ Tests: `StatusViewModelTest`, `NavigationViewModelTest`,
   `NgrokTokenImporter`, stored app-privately, and deleted after a successful
   save. Status shows the host or `not configured` and computes route health
   from real services.
-- `QuotaSource` SPI implementations: `OAuthQuotaSource` (fail-closed stub, #297),
-  `PatQuotaSource` (app-private scoped token + `NgrokMcpClient`),
-  `LocalQuotaSource` (directory counter); `QuotaSourceSelection` stores
+- `QuotaSource` SPI implementations: `OAuthQuotaSource` (interactive PKCE
+  OAuth with app-private access/refresh tokens, expiry/401 refresh and
+  revoke/clear, #297), `PatQuotaSource` (app-private scoped token +
+  `NgrokMcpClient`), `LocalQuotaSource` (directory counter); `QuotaSourceSelection` stores
   `auto|oauth|pat|local` under `quota_source`, with `AUTO` ordering
   OAuth -> scoped PAT -> local and explicit choices falling back local.
   `RouterService` runs `NgrokQuotaMonitor` chain reads on a single daemon
@@ -326,4 +329,8 @@ Tests: `StatusViewModelTest`, `NavigationViewModelTest`,
   `SCOPED_PAT`/`CACHED_SCOPED_PAT`, `LOCAL_SELECTED`, `LOCAL_NO_TOKEN` and
   `LOCAL_OFFLINE` sources and appends `Fetch error:` when present; failures
   are logged and audited (`ngrok-quota-error`) rather than silently hidden.
-  Settings has a quota-source spinner + Save button. Decisions 0133 and 0135.
+  SettingsPanel's Ngrok account usage subpage has a quota-source spinner +
+  Save button, OAuth status text, Connect ngrok OAuth (opens the PKCE
+  authorization page in the browser and waits for the loopback callback) and
+  Revoke / clear OAuth (clears app-private tokens and cached quota). Decisions
+  0133, 0135 and 0141.

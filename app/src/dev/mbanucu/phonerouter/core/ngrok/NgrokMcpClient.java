@@ -169,6 +169,9 @@ public final class NgrokMcpClient {
   }
 
   private static void requireSuccess(NgrokMcpTransport.Response response) throws IOException {
+    if (response.status() == 401) {
+      throw new NgrokMcpAuthException("ngrok MCP HTTP status 401");
+    }
     if (response.status() < 200 || response.status() >= 300) {
       throw new IOException("ngrok MCP HTTP status " + response.status());
     }

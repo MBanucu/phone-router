@@ -45,6 +45,14 @@ final class SettingsPanel extends LinearLayout {
 
     boolean clearNgrokToken();
 
+    boolean ngrokOAuthConnected();
+
+    boolean ngrokOAuthInProgress();
+
+    void connectNgrokOAuth();
+
+    void revokeNgrokOAuth();
+
     QuotaSourceSelection configuredQuotaSource();
 
     boolean saveQuotaSource(QuotaSourceSelection selection);
@@ -85,6 +93,9 @@ final class SettingsPanel extends LinearLayout {
   private Switch bootRestartSwitch;
   private Switch foregroundNotificationSwitch;
   private TextView ngrokTokenStatusView;
+  private TextView ngrokOAuthStatusView;
+  private Button connectNgrokOAuthButton;
+  private Button revokeNgrokOAuthButton;
   private Spinner quotaSourceSpinner;
   private Button saveQuotaSourceButton;
   private EditText ngrokTokenInput;
@@ -356,6 +367,32 @@ final class SettingsPanel extends LinearLayout {
     LinearLayout card = AppTheme.card(getContext());
     ngrokTokenStatusView = AppTheme.body(getContext(), "");
     card.addView(ngrokTokenStatusView);
+    ngrokOAuthStatusView = AppTheme.body(getContext(), "");
+    ngrokOAuthStatusView.setPadding(0, AppTheme.dp(getContext(), 6), 0, 0);
+    card.addView(ngrokOAuthStatusView);
+    connectNgrokOAuthButton =
+        AppTheme.button(
+            getContext(),
+            getString(R.string.action_connect_ngrok_oauth),
+            AppTheme.BUTTON,
+            clicked -> actions.connectNgrokOAuth());
+    addButton(card, connectNgrokOAuthButton);
+    revokeNgrokOAuthButton =
+        AppTheme.button(
+            getContext(),
+            getString(R.string.action_revoke_ngrok_oauth),
+            AppTheme.BUTTON,
+            clicked -> actions.revokeNgrokOAuth());
+    addButton(card, revokeNgrokOAuthButton);
+    TextView oauthHint =
+        AppTheme.text(
+            getContext(),
+            getString(R.string.settings_ngrok_oauth_hint),
+            12f,
+            AppTheme.TEXT_MUTED,
+            false);
+    oauthHint.setPadding(0, AppTheme.dp(getContext(), 4), 0, 0);
+    card.addView(oauthHint);
     TextView sourceLabel =
         AppTheme.text(
             getContext(),
@@ -530,6 +567,16 @@ final class SettingsPanel extends LinearLayout {
             ? R.string.settings_ngrok_token_saved_status
             : R.string.settings_ngrok_token_missing_status);
     clearNgrokTokenButton.setEnabled(view.ngrokTokenSaved());
+    boolean oauthConnected = actions.ngrokOAuthConnected();
+    boolean oauthInProgress = actions.ngrokOAuthInProgress();
+    ngrokOAuthStatusView.setText(
+        oauthInProgress
+            ? R.string.settings_ngrok_oauth_pending_status
+            : oauthConnected
+                ? R.string.settings_ngrok_oauth_connected_status
+                : R.string.settings_ngrok_oauth_missing_status);
+    connectNgrokOAuthButton.setEnabled(!oauthConnected && !oauthInProgress);
+    revokeNgrokOAuthButton.setEnabled(oauthConnected);
   }
 
   private void updateDanger(SettingsView view) {

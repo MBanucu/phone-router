@@ -14,6 +14,10 @@ public final class ServerSettings {
   public static final String NGROK_USAGE_REQUESTS_KEY = "ngrok_usage_requests";
   public static final String NGROK_USAGE_BYTES_KEY = "ngrok_usage_bytes";
   public static final String NGROK_TOKEN_KEY = "ngrok_access_token";
+  public static final String NGROK_OAUTH_ACCESS_TOKEN_KEY = "ngrok_oauth_access_token";
+  public static final String NGROK_OAUTH_REFRESH_TOKEN_KEY = "ngrok_oauth_refresh_token";
+  public static final String NGROK_OAUTH_EXPIRES_AT_KEY = "ngrok_oauth_expires_at";
+  public static final String NGROK_OAUTH_SCOPE_KEY = "ngrok_oauth_scope";
   public static final String QUOTA_SOURCE_KEY = "quota_source";
   public static final String NGROK_CACHE_SOURCE_KEY = "ngrok_account_source";
   public static final String NGROK_CACHE_HTTP_REQUESTS_KEY = "ngrok_account_http_requests";

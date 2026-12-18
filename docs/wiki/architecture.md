@@ -205,7 +205,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `AppTheme`/`styles.xml` supply the dark platform-view shell. Tests
   `StatusViewModelTest`, `NavigationViewModelTest`, `NavShellWiringTest` plus
   existing wiring tests. See [ui-shell](ui-shell.md).
-- ngrok quota meter (#270/#294, decisions 0131/0133):
+- ngrok quota meter (#270/#294/#297, decisions 0131/0133/0135/0141):
   `core.ngrok.NgrokQuotaSnapshot`/`NgrokQuotaTracker` count ngrok
   control-plane requests and raw connection bytes per UTC month against the
   free 20,000 request / 1 GB limits and persist on dirty flush through
@@ -214,8 +214,8 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `X-Forwarded-For` or a configured-domain `Host`/`X-Forwarded-Host`;
   `NgrokUsageListener` implements `HttpServer.TrafficListener`, whose
   per-connection counting streams include request, response and streamed
-  WebSocket/SSE bytes. `QuotaSource` SPI has `OAuthQuotaSource` (fail-closed
-  stub, issue #297), `PatQuotaSource` (scoped bearer token from app-private
+  WebSocket/SSE bytes. `QuotaSource` SPI has `OAuthQuotaSource` (interactive
+  PKCE OAuth), `PatQuotaSource` (scoped bearer token from app-private
   `ngrok_access_token`) and `LocalQuotaSource` (directory counter);
   `QuotaSourceSelection` (`quota_source` prefs `auto|oauth|pat|local`) orders
   `AUTO` as OAuth -> scoped PAT -> local, with explicit choices falling back
@@ -226,19 +226,34 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `https://mcp.ngrok.com/mcp` over JSON/SSE (CRLF/CR/comments/BOM/arrays);
   `NgrokUsageParser` extracts HTTP requests, outbound bytes and TCP
   connections with plan limits from JSON/structuredContent/text tables and the
-  official YAML-style meter report. `NgrokQuotaMonitor` runs
-  `QuotaSourceChain`, caches the last successful fetch with source kind +
-  timestamp in `NgrokQuotaCacheStore` prefs, ignores stale months/token-or-
-  chain races, publishes `NgrokQuotaMeter` (`OAUTH`/`CACHED_OAUTH`,
+  official YAML-style meter report; HTTP 401 throws `NgrokMcpAuthException`
+  for one OAuth refresh retry. OAuth (`NgrokOAuthDiscovery`,
+  `NgrokOAuthClient`, `HttpsNgrokOAuthTransport`,
+  `NgrokOAuthCallbackServer`, `NgrokOAuthFlow`, `OAuthTokens`,
+  `OAuthTokenStore`) discovers RFC 9728 protected-resource metadata and
+  login.ngrok.com authorization-server metadata, runs public PKCE S256
+  authorization through the hosted Client ID Metadata Document
+  `config/ngrok-oauth-client.json` and loopback callback
+  `http://127.0.0.1:18787/oauth/callback`, stores access/refresh tokens
+  app-privately in `NgrokOAuthTokenStore`, refreshes within 60 s of expiry or
+  on 401 with rotating refresh tokens, clears on `invalid_grant`, fences
+  revoke/clear races, and revokes remotely only if advertised. No dashboard
+  cookies are used. `NgrokQuotaMonitor` runs `QuotaSourceChain`, caches the
+  last successful fetch with source kind + timestamp in
+  `NgrokQuotaCacheStore` prefs, ignores stale months/token-or-chain races,
+  publishes `NgrokQuotaMeter` (`OAUTH`/`CACHED_OAUTH`,
   `SCOPED_PAT`/`CACHED_SCOPED_PAT`, `LOCAL_SELECTED`, `LOCAL_NO_TOKEN`,
   `LOCAL_OFFLINE` plus optional bounded token-free `fetchError`) to
   `AppStateStore.updateNgrokQuota`, which audits one `ngrok-quota-error`
   entry per new failure transition (`system` actor) without per-tick noise.
-  `RouterService` wires the listener and monitor, runs chain reads on a single
-  daemon executor from the 1 s tick (start/source/token change, 5 min refresh,
-  1 min retry), logs failure reasons, flushes local counts and shuts the
-  executor down on stop/destroy. Settings has the quota-source spinner + Save
-  and a password PAT field/clear button, and documents the exact adb push path
+  `RouterService` wires the listener, OAuth client and monitor, runs chain
+  reads on a single daemon executor from the 1 s tick (start/source/token
+  change including a credential generation bump on OAuth/PAT updates, 5 min
+  refresh, 1 min retry), logs failure reasons, flushes local counts and shuts
+  the executor down on stop/destroy. SettingsPanel's Ngrok account usage
+  subpage has the quota-source spinner + Save, Connect ngrok OAuth and
+  Revoke / clear OAuth buttons with status text, a password PAT field/clear
+  button, and documents the exact adb push path
   `/sdcard/Android/data/dev.mbanucu.phonerouter/files/ngrok-token`;
   `NgrokTokenStore` imports the file on app start/resume via
   `NgrokTokenImporter`, stores it app-privately, deletes the external file and
@@ -246,10 +261,11 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   labeled local fallback with fetched timestamp, request/byte/TCP meter bars
   and an explicit `Fetch error:` line when present; route health comes from
   real services. Covered by `NgrokQuotaTest`, `NgrokMcpClientTest`,
-  `NgrokMcpServerTest`, `QuotaSourceTest`, `NgrokQuotaMonitorTest`,
-  `NgrokTokenTest`, `NgrokQuotaViewModelTest`, `NgrokMcpWiringTest`,
-  `ServerSettingsTest`, `AppStateStoreTest`, `AuditActionTest`,
-  `AuditExportTest` and `NavShellWiringTest`.
+  `NgrokMcpServerTest`, `NgrokOAuthTest`, `NgrokOAuthServerTest`,
+  `QuotaSourceTest`, `NgrokQuotaMonitorTest`, `NgrokTokenTest`,
+  `NgrokQuotaViewModelTest`, `NgrokMcpWiringTest`, `ServerSettingsTest`,
+  `AppStateStoreTest`, `AuditActionTest`, `AuditExportTest` and
+  `NavShellWiringTest`.
 - Shared app state store (#269, decision 0127): Android-free
   `core.state.AppStateStore` is the single source of truth for `AppStateSnapshot`
   (running/kill switch, service list, quota, token view, gadgets, bounded recent
