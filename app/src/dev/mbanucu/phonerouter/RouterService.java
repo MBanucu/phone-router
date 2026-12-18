@@ -14,6 +14,9 @@ import android.util.Log;
 import dev.mbanucu.phonerouter.core.RouterHandler;
 import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.ServiceState;
+import dev.mbanucu.phonerouter.core.auth.GadgetToken;
+import dev.mbanucu.phonerouter.core.auth.TokenAuth;
+import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.db.RegistryDatabase;
 import java.io.IOException;
@@ -81,15 +84,24 @@ public final class RouterService extends Service {
     String address = configuredBindMode().address();
     try {
       HttpServer server =
-          new HttpServer(
-              InetAddress.getByName(address),
-              port,
-              new RouterHandler(registryDatabase().database()));
+          new HttpServer(InetAddress.getByName(address), port, authenticatedRouterHandler());
       server.start();
       httpServer = server;
     } catch (IOException e) {
       throw new IOException("cannot bind HTTP server to " + address + ":" + port, e);
     }
+  }
+
+  private HttpServer.Handler authenticatedRouterHandler() {
+    TokenVerifier verifier = this::isConfiguredToken;
+    return new TokenAuth(new RouterHandler(registryDatabase().database()), verifier);
+  }
+
+  private boolean isConfiguredToken(String candidate) {
+    String storedHash =
+        getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE)
+            .getString(ServerSettings.AUTH_TOKEN_HASH_KEY, "");
+    return storedHash != null && !storedHash.isBlank() && GadgetToken.verify(candidate, storedHash);
   }
 
   private RegistryDatabase registryDatabase() {

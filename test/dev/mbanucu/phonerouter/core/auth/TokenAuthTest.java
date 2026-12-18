@@ -53,8 +53,7 @@ public final class TokenAuthTest {
   }
 
   private static void malformedAuthorizationHeaderReturnsUnauthorized() throws Exception {
-    Response basic =
-        send(handler(), "GET", "/_admin/routes", Map.of("Authorization", "Basic abc"));
+    Response basic = send(handler(), "GET", "/_admin/routes", Map.of("Authorization", "Basic abc"));
     Response bearerOnly =
         send(handler(), "GET", "/_admin/routes", Map.of("Authorization", "Bearer"));
 
@@ -82,15 +81,13 @@ public final class TokenAuthTest {
   }
 
   private static void healthPathStaysPublic() throws Exception {
-    Response response =
-        send(handler(), "GET", "/_health", Collections.emptyMap());
+    Response response = send(handler(), "GET", "/_health", Collections.emptyMap());
 
     assertEquals(200, response.status());
   }
 
   private static void similarPathOutsideProtectedPrefixesStaysPublic() throws Exception {
-    Response response =
-        send(handler(), "GET", "/_administer", Collections.emptyMap());
+    Response response = send(handler(), "GET", "/_administer", Collections.emptyMap());
 
     assertEquals(200, response.status());
   }
@@ -105,8 +102,7 @@ public final class TokenAuthTest {
   private static Response send(
       HttpServer.Handler handler, String method, String target, Map<String, String> headers)
       throws Exception {
-    return handler.handle(
-        new Request(method, target, headers, new byte[0]));
+    return handler.handle(new Request(method, target, headers, new byte[0]));
   }
 
   private static HttpServer.Handler handler() {
