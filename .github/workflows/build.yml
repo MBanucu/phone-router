@@ -86,6 +86,8 @@ jobs:
             scripts/verify-failover.sh \
             scripts/verify-handover.sh \
             scripts/verify-lan-forwarder.sh \
+            scripts/verify-lan-directory.sh \
+            scripts/verify-mdns.sh \
             scripts/verify-ngrok-agent.sh \
             scripts/verify-reconnect.sh \
             scripts/verify-rotation.sh \
