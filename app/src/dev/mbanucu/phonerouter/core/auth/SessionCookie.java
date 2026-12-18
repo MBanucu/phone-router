@@ -11,16 +11,10 @@ public final class SessionCookie {
   private SessionCookie() {}
 
   public static String setHeader(String sessionToken, long maxAgeSeconds) {
-    return setHeader(sessionToken, maxAgeSeconds, false);
-  }
-
-  /** Formats the session cookie; {@code secure} keeps browsers from sending it over plain HTTP. */
-  public static String setHeader(String sessionToken, long maxAgeSeconds, boolean secure) {
     if (sessionToken == null || sessionToken.isBlank()) {
       throw new IllegalArgumentException("sessionToken must not be blank");
     }
-    String attributes = secure ? ATTRIBUTES + "; Secure" : ATTRIBUTES;
-    return NAME + "=" + sessionToken + "; " + attributes + "; Max-Age=" + maxAgeSeconds;
+    return NAME + "=" + sessionToken + "; " + ATTRIBUTES + "; Max-Age=" + maxAgeSeconds;
   }
 
   public static Optional<String> valueFrom(Request request) {

@@ -29,7 +29,7 @@ public final class LoginPageTest {
     repeatedFailedLoginsAreThrottled();
     validLoginStillSucceedsWhileThrottled();
     nonLoopbackLoginMarksSessionCookieSecure();
-    loopbackLoginKeepsPlainSessionCookie();
+    loopbackLoginAlsoMarksSessionCookieSecure();
     System.out.println("PASS LoginPageTest");
   }
 
@@ -183,14 +183,14 @@ public final class LoginPageTest {
     assertContains(response.headers().get("Set-Cookie"), "; Secure");
   }
 
-  private static void loopbackLoginKeepsPlainSessionCookie() throws Exception {
+  private static void loopbackLoginAlsoMarksSessionCookieSecure() throws Exception {
     Fixture fixture = new Fixture();
 
     Response response =
         fixture.sendAs("127.0.0.1", "POST", "/_login", "token=" + fixture.rawToken());
 
     assertEquals(303, response.status());
-    assertTrue(!response.headers().get("Set-Cookie").contains("Secure"));
+    assertContains(response.headers().get("Set-Cookie"), "; Secure");
   }
 
   private static FailedAuthThrottle throttle(

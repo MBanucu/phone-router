@@ -99,11 +99,12 @@ Authorized clients only; per-service shortcutMode auto/never/local-only.
   (`TokenAuth` -> `LoginPage` -> `BrowserAuth` -> `RouterHandler`), session
   store and failed-auth throttle: unauthenticated callers get 404, admin
   bearer failures get 401 and throttle to 429, failed logins throttle to 429,
-  valid logins still succeed. Plain HTTP on LAN is sniffable: non-loopback
-  session cookies carry `Secure` so browsers fail closed instead of resending
-  a cookie over plain LAN HTTP; bearer tokens are unchanged and LAN is
-  documented as trusted for public reads, HTTPS tunnel for authenticated/
-  admin use. Decision 0080; `LanDirectoryServerTest` toggles a fake hotspot,
+  valid logins still succeed. Plain HTTP on LAN is sniffable: session cookies
+  always carry `Secure` (`HttpOnly; Secure; SameSite=Lax`) so browsers fail
+  closed instead of resending a cookie over plain LAN HTTP; bearer tokens are
+  unchanged and LAN is documented as trusted for public reads, HTTPS tunnel
+  for authenticated/admin use. Decision 0081; `LanDirectoryServerTest`
+  toggles a fake hotspot,
   `LanDirectoryWiringTest` drives the production factory and auth chain on
   the tick path, and `scripts/verify-lan-directory.sh` curls `/_health` via
   the hotspot IP, checks 401/404, public refusal and hotspot off/on.

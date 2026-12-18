@@ -533,10 +533,10 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   bind failures retry without wildcard fallback, enumeration failure closes
   all LAN listeners. Auth rules are unchanged because loopback and LAN share
   one `TokenAuth`/`LoginPage`/`BrowserAuth`/`RouterHandler` chain and session
-  store/throttle. Plain HTTP on LAN is sniffable, so non-loopback session
-  cookies carry `Secure` (browsers fail closed over plain HTTP on LAN) while
-  bearer tokens remain unchanged and the local network is documented as
-  trusted for public reads only. Decision 0080;
+  store/throttle. Plain HTTP on LAN is sniffable: session cookies are always
+  `Secure` (browsers fail closed over plain LAN HTTP) while bearer tokens
+  remain unchanged and the local network is documented as trusted for public
+  reads only. Decision 0081;
   `scripts/verify-lan-directory.sh` curls `/_health`, 401 admin and 404
   unknown path via the hotspot IP, checks public refusal, and shows the port
   closed after hotspot off.

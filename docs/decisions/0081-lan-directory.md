@@ -1,6 +1,6 @@
 ---
 title: LAN directory served on hotspot/Wi-Fi/USB addresses (T4.2.2) with Secure session cookie
-description: "The directory stays on loopback and adds dynamic per-address HTTP listeners on up hotspot/Wi-Fi/USB private addresses, with unchanged shared auth rules, no wildcard bind, and Secure cookies for non-loopback peers."
+description: "The directory stays on loopback and adds dynamic per-address HTTP listeners on up hotspot/Wi-Fi/USB private addresses, with unchanged shared auth rules, no wildcard bind, and Secure session cookies so plain LAN HTTP fails closed."
 status: accepted
 date: 2026-12-18
 tags: [shortcut, directory, lan, http, security, auth]
@@ -43,16 +43,17 @@ repeated failed logins throttle to 429, and a valid login still succeeds while t
 failure buckets are exhausted.
 
 Plain HTTP on LAN is sniffable by any peer on the same network, so session cookies
-and bearer tokens sent over it can be read. Mitigations adopted here: the session
-cookie issued to a non-loopback socket peer carries `Secure` (loopback keeps the
-plain cookie so `http://127.0.0.1` and the loopback-terminated tunnel path keep
-working). A conforming browser will not store or send a `Secure` cookie back over
-plain HTTP on a LAN address, so LAN browser login fails closed instead of leaving
-a reusable session token in cleartext traffic. Bearer tokens are unchanged per the
-issue scope and remain sniffable on LAN; operators should treat the local network
-as trusted for unauthenticated/public directory reads and use the HTTPS tunnel for
-authenticated browser or admin access. No TLS termination is added on LAN in this
-task (self-signed certificate and trust management are out of scope).
+and bearer tokens sent over it can be read. The session cookie always carries
+`HttpOnly; Secure; SameSite=Lax` (the #220 hardening); a conforming browser will
+not store or send that `Secure` cookie back over plain HTTP on a LAN address, so
+LAN browser login fails closed instead of leaving a reusable session token in
+cleartext traffic. Loopback browsers treat `http://127.0.0.1` as trustworthy and
+keep the cookie, so the local login path and loopback-terminated tunnel path are
+unchanged. Bearer tokens are unchanged per the issue scope and remain sniffable on
+LAN; operators should treat the local network as trusted for unauthenticated or
+public directory reads and use the HTTPS tunnel for authenticated browser or admin
+access. No TLS termination is added on LAN in this task (self-signed certificate
+and trust management are out of scope).
 
 Wiring: `RouterHandler.lanDirectory(InterfaceEnumerator, LanDirectoryConfig)` builds
 the server; `RouterService` builds the shared directory handler chain once, starts
@@ -62,7 +63,7 @@ closes it on shutdown. Tests: `LanDirectoryServerTest` toggles a fake hotspot
 interface (reachable when up, connection refused when off, public/cellular refused,
 enumeration failure closes, bind failure retries, close stops), `LanDirectoryWiringTest`
 drives the production factory and full auth chain on the tick path, `LoginPageTest`
-covers `Secure` for non-loopback and plain cookie for loopback, `ServerSettingsTest`
+asserts the `Secure` session cookie, `ServerSettingsTest`
 asserts no bind mode uses the wildcard, and `scripts/verify-lan-directory.sh` curls
 `/_health`, `/_admin/routes` (401) and an unknown path (404) via the phone's private
 address, checks public-address refusal, then shows the port closed after hotspot off

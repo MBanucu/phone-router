@@ -142,7 +142,7 @@
   sniffable, a browser will not keep that `Secure` cookie over plain LAN HTTP
   (fail closed), while bearer tokens are unchanged and the local network is
   trusted for public reads only, with the HTTPS tunnel for authenticated/admin
-  access (#81, decision 0080). Revoking a gadget
+  access (#81, decision 0081). Revoking a gadget
   clears its token hash, withdraws its endpoints in one transaction and
   closes its live event SSE/WebSocket sockets (`POST
   /_admin/gadgets/<name>/revoke`).

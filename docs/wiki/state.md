@@ -111,7 +111,7 @@ Updated: 2026-12-18. Update at every milestone boundary.
   directory port, reconciled by the 1 s service tick (never wildcard,
   cellular or public; fail closed; bind/close on interface toggle/shutdown);
   auth chain, session store and failed-auth throttle shared with loopback,
-  non-loopback session cookies `Secure` for plain-HTTP LAN; decision 0080,
+  `Secure` session cookies so plain-HTTP LAN fails closed; decision 0081,
   in review.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
