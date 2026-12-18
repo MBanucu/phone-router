@@ -6,6 +6,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
@@ -19,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 public final class ProcessRunner {
   private static final int MAX_CAPTURED_LINES = 200;
   private static final long STOP_JOIN_MILLIS = 2000;
+  private static final long OUTPUT_DRAIN_MILLIS = 200;
 
   private final ProcessRunnerConfig config;
   private final EndpointParser parser;
@@ -83,7 +85,7 @@ public final class ProcessRunner {
     }
   }
 
-  /** Kills the process and ends the supervisor; safe to call at any time. */
+  /** Kills the process and its descendants and ends the supervisor; safe to call at any time. */
   public void stop() {
     Process toKill;
     Thread worker;
@@ -96,11 +98,11 @@ public final class ProcessRunner {
       lock.notifyAll();
     }
     if (toKill != null) {
-      toKill.destroyForcibly();
+      destroyTree(toKill);
     }
     if (worker != null) {
       worker.interrupt();
-      join(worker);
+      join(worker, STOP_JOIN_MILLIS);
     }
   }
 
@@ -135,9 +137,9 @@ public final class ProcessRunner {
       if (running == null) {
         return;
       }
-      readOutput(running);
+      Thread reader = startOutputReader(running);
       awaitExit(running);
-      clearProcess(running);
+      afterExit(running, reader);
       if (isStopRequested() || !scheduleRestart()) {
         return;
       }
@@ -159,7 +161,7 @@ public final class ProcessRunner {
     }
     synchronized (lock) {
       if (stopRequested) {
-        started.destroyForcibly();
+        destroyTree(started);
         return null;
       }
       process = started;
@@ -170,20 +172,28 @@ public final class ProcessRunner {
     return started;
   }
 
+  private Thread startOutputReader(Process running) {
+    Thread reader = new Thread(() -> readOutput(running), "tunnel-process-output");
+    reader.setDaemon(true);
+    reader.start();
+    return reader;
+  }
+
   private void readOutput(Process running) {
     try (BufferedReader reader =
         new BufferedReader(
             new InputStreamReader(running.getInputStream(), StandardCharsets.UTF_8))) {
       String line;
       while ((line = reader.readLine()) != null) {
-        recordLine(line);
+        recordLine(running, line);
       }
     } catch (IOException e) {
-      // The stream closes when the process exits or stop() kills it; awaitExit sees the death.
+      // The stream closes when the process exits or stop() kills it; the direct process exit
+      // drives death detection so a descendant holding the pipe cannot hide it.
     }
   }
 
-  private void recordLine(String line) {
+  private void recordLine(Process source, String line) {
     synchronized (lock) {
       if (stopRequested) {
         return;
@@ -192,10 +202,16 @@ public final class ProcessRunner {
         capturedOutput.removeFirst();
       }
       capturedOutput.addLast(line);
-      if (endpoint.isPresent()) {
+      if (process != source || endpoint.isPresent()) {
         return;
       }
-      Optional<String> parsed = parser.endpointIn(line);
+      Optional<String> parsed;
+      try {
+        parsed = parser.endpointIn(line);
+      } catch (RuntimeException badLine) {
+        // One hostile or malformed output line must not kill tunnel supervision.
+        return;
+      }
       if (parsed.isEmpty()) {
         return;
       }
@@ -205,20 +221,32 @@ public final class ProcessRunner {
     }
   }
 
-  private static void awaitExit(Process running) {
-    try {
-      running.waitFor();
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
+  private void awaitExit(Process running) {
+    while (true) {
+      try {
+        running.waitFor();
+        return;
+      } catch (InterruptedException e) {
+        if (isStopRequested()) {
+          destroyTree(running);
+        }
+      }
     }
   }
 
-  private void clearProcess(Process running) {
+  private void afterExit(Process running, Thread reader) {
+    join(reader, OUTPUT_DRAIN_MILLIS);
+    boolean readerWedged = reader.isAlive();
     synchronized (lock) {
       if (process == running) {
         process = null;
       }
     }
+    if (readerWedged) {
+      closeQuietly(running);
+      reader.interrupt();
+    }
+    destroyDescendants(running);
   }
 
   private boolean scheduleRestart() {
@@ -228,6 +256,7 @@ public final class ProcessRunner {
       }
       if (restarts >= config.maxRestarts()) {
         state = ProcessState.FAILED;
+        endpoint = Optional.empty();
         lock.notifyAll();
         return false;
       }
@@ -258,9 +287,31 @@ public final class ProcessRunner {
     }
   }
 
-  private static void join(Thread worker) {
+  private static void destroyTree(Process target) {
+    destroyDescendants(target);
+    target.toHandle().destroyForcibly();
+    target.destroyForcibly();
+  }
+
+  private static void destroyDescendants(Process target) {
+    List<ProcessHandle> descendants = new ArrayList<>();
+    target.toHandle().descendants().forEach(descendants::add);
+    for (int index = descendants.size() - 1; index >= 0; index--) {
+      descendants.get(index).destroyForcibly();
+    }
+  }
+
+  private static void closeQuietly(Process running) {
     try {
-      worker.join(STOP_JOIN_MILLIS);
+      running.getInputStream().close();
+    } catch (IOException ignored) {
+      // The pipe is already closed when the process and its descendants exited.
+    }
+  }
+
+  private static void join(Thread worker, long millis) {
+    try {
+      worker.join(millis);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
     }

@@ -33,6 +33,7 @@ public final class ProviderSelectionTest {
       lifetimeNeedRejectsShortLivedProvider(directory.resolve("lifetime.db"));
       sshConstraintSelectsTcpProvider(directory.resolve("ssh.db"));
       selectorPicksTcpVariantForTcpConstraint(directory.resolve("tcp-variant.db"));
+      selectorSeesCreatedFactoryPluginHealth(directory.resolve("live-health.db"));
       failoverWalksViableProvidersInOrder(directory.resolve("failover.db"));
       autoSelectsFirstViableProviderInRegistryOrder(directory.resolve("auto.db"));
       unhealthyAndExhaustedQuotaProvidersAreSkipped(directory.resolve("availability.db"));
@@ -144,6 +145,19 @@ public final class ProviderSelectionTest {
     assertEquals(Optional.of(TunnelProvider.PINGGY), selection.chosen());
     assertEquals(List.of(TunnelProvider.PINGGY), selection.viableProviders());
     assertEquals("selected pinggy", selection.reason());
+  }
+
+  private static void selectorSeesCreatedFactoryPluginHealth(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    fixture.registerFactory(() -> new FakeTunnelProvider(TunnelProvider.PINGGY, httpOnlyPinggy()));
+    TunnelProviderPlugin live = fixture.registry.create(TunnelProvider.PINGGY, TunnelProtocol.HTTP);
+    ((FakeTunnelProvider) live).setHealth(EndpointHealth.UNHEALTHY);
+
+    ProviderSelection selection =
+        fixture.select("api", strategy(List.of(TunnelProvider.PINGGY), http(Duration.ZERO, false)));
+
+    assertEquals(Optional.empty(), selection.chosen());
+    assertContains("pinggy (unhealthy)", selection.reason());
   }
 
   private static void failoverWalksViableProvidersInOrder(Path databaseFile) {

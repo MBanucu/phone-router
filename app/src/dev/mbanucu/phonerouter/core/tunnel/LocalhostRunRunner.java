@@ -1,6 +1,7 @@
 package dev.mbanucu.phonerouter.core.tunnel;
 
 import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.EnumSet;
 import java.util.List;
@@ -29,15 +30,30 @@ public final class LocalhostRunRunner extends SshTunnelRunner {
           "no signup, rotating lhr.life domains, shared bandwidth");
 
   public LocalhostRunRunner() {
-    this(SSH_BINARY, System::currentTimeMillis, DEFAULT_STARTUP_TIMEOUT);
+    this(SSH_BINARY, System::currentTimeMillis, DEFAULT_STARTUP_TIMEOUT, defaultKnownHostsFile());
   }
 
   public LocalhostRunRunner(LongSupplier clock) {
-    this(SSH_BINARY, clock, DEFAULT_STARTUP_TIMEOUT);
+    this(SSH_BINARY, clock, DEFAULT_STARTUP_TIMEOUT, defaultKnownHostsFile());
+  }
+
+  public LocalhostRunRunner(Path knownHostsFile) {
+    this(SSH_BINARY, System::currentTimeMillis, DEFAULT_STARTUP_TIMEOUT, knownHostsFile);
   }
 
   LocalhostRunRunner(String sshBinary, LongSupplier clock, Duration startupTimeout) {
-    super(LABEL, sshBinary, clock, startupTimeout, LocalhostRunOutputParser::findEndpoint);
+    this(sshBinary, clock, startupTimeout, defaultKnownHostsFile());
+  }
+
+  LocalhostRunRunner(
+      String sshBinary, LongSupplier clock, Duration startupTimeout, Path knownHostsFile) {
+    super(
+        LABEL,
+        sshBinary,
+        clock,
+        startupTimeout,
+        LocalhostRunOutputParser::findEndpoint,
+        knownHostsFile);
   }
 
   @Override
@@ -52,16 +68,7 @@ public final class LocalhostRunRunner extends SshTunnelRunner {
 
   @Override
   List<String> sshArguments(int localPort) {
-    return List.of(
-        "-T",
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        "StrictHostKeyChecking=accept-new",
-        "-o",
-        "ServerAliveInterval=30",
-        "-R80:localhost:" + localPort,
-        TUNNEL_DESTINATION);
+    return List.of("-T", "-o", "BatchMode=yes", "-R80:localhost:" + localPort, TUNNEL_DESTINATION);
   }
 
   @Override

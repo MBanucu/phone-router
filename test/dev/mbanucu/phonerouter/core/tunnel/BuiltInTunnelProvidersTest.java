@@ -49,8 +49,8 @@ public final class BuiltInTunnelProvidersTest {
             .capabilities()
             .protocols());
 
-    for (TunnelProviderPlugin plugin : registry.providers()) {
-      if (plugin instanceof SshTunnelRunner ssh) {
+    for (TunnelProviderPlugin plugin : registry.protocolVariants()) {
+      if (plugin instanceof SshTunnelRunner) {
         List<String> command = sshCommand(plugin);
         assertTrue(
             command.contains("UserKnownHostsFile=" + knownHosts),
@@ -77,7 +77,7 @@ public final class BuiltInTunnelProvidersTest {
 
   private static TunnelProviderPlugin protocolVariant(
       TunnelProviderRegistry registry, TunnelProvider provider, TunnelProtocol protocol) {
-    return registry.providers().stream()
+    return registry.protocolVariants().stream()
         .filter(plugin -> plugin.id() == provider)
         .filter(plugin -> plugin.capabilities().protocols().equals(EnumSet.of(protocol)))
         .findFirst()

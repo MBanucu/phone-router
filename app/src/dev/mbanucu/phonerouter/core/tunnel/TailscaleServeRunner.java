@@ -15,16 +15,6 @@ public final class TailscaleServeRunner extends ProcessTunnelRunner {
       "Install Tailscale and log in on this device (Termux userspace/proot is supported);"
           + " see https://tailscale.com/kb/1241/tailscale-up";
   private static final Duration DEFAULT_STARTUP_TIMEOUT = Duration.ofSeconds(30);
-  private static final TunnelCapabilities CAPABILITIES =
-      new TunnelCapabilities(
-          EnumSet.of(TunnelProtocol.HTTP, TunnelProtocol.TCP),
-          AddressShape.PUBLIC_URL,
-          Optional.empty(),
-          false,
-          false,
-          Set.of(TunnelAuth.ACCOUNT_TOKEN),
-          RunnerRequirement.binary(BINARY),
-          "tailnet-only (Tailscale serve), no public internet, stable ts.net name");
 
   private final TunnelProtocol protocol;
   private final String socketPath;
@@ -57,7 +47,15 @@ public final class TailscaleServeRunner extends ProcessTunnelRunner {
 
   @Override
   public TunnelCapabilities capabilities() {
-    return CAPABILITIES;
+    return new TunnelCapabilities(
+        EnumSet.of(protocol),
+        AddressShape.PUBLIC_URL,
+        Optional.empty(),
+        false,
+        false,
+        Set.of(TunnelAuth.ACCOUNT_TOKEN),
+        RunnerRequirement.binary(BINARY),
+        "tailnet-only (Tailscale serve), no public internet, stable ts.net name");
   }
 
   @Override

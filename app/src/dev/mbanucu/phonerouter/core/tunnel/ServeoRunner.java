@@ -1,6 +1,7 @@
 package dev.mbanucu.phonerouter.core.tunnel;
 
 import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.EnumSet;
 import java.util.List;
@@ -30,15 +31,24 @@ public final class ServeoRunner extends SshTunnelRunner {
           "anonymous 10 min, browser warning page");
 
   public ServeoRunner() {
-    this(SSH_BINARY, System::currentTimeMillis, DEFAULT_STARTUP_TIMEOUT);
+    this(SSH_BINARY, System::currentTimeMillis, DEFAULT_STARTUP_TIMEOUT, defaultKnownHostsFile());
   }
 
   public ServeoRunner(LongSupplier clock) {
-    this(SSH_BINARY, clock, DEFAULT_STARTUP_TIMEOUT);
+    this(SSH_BINARY, clock, DEFAULT_STARTUP_TIMEOUT, defaultKnownHostsFile());
+  }
+
+  public ServeoRunner(Path knownHostsFile) {
+    this(SSH_BINARY, System::currentTimeMillis, DEFAULT_STARTUP_TIMEOUT, knownHostsFile);
   }
 
   ServeoRunner(String sshBinary, LongSupplier clock, Duration startupTimeout) {
-    super(LABEL, sshBinary, clock, startupTimeout, ServeoOutputParser::findEndpoint);
+    this(sshBinary, clock, startupTimeout, defaultKnownHostsFile());
+  }
+
+  ServeoRunner(String sshBinary, LongSupplier clock, Duration startupTimeout, Path knownHostsFile) {
+    super(
+        LABEL, sshBinary, clock, startupTimeout, ServeoOutputParser::findEndpoint, knownHostsFile);
   }
 
   @Override
@@ -54,16 +64,7 @@ public final class ServeoRunner extends SshTunnelRunner {
   @Override
   List<String> sshArguments(int localPort) {
     // Serveo's anonymous login uses zero-prompt keyboard-interactive, which BatchMode=yes disables.
-    return List.of(
-        "-p",
-        "443",
-        "-T",
-        "-o",
-        "StrictHostKeyChecking=accept-new",
-        "-o",
-        "ServerAliveInterval=30",
-        "-R80:localhost:" + localPort,
-        SERVEO_HOST);
+    return List.of("-p", "443", "-T", "-R80:localhost:" + localPort, SERVEO_HOST);
   }
 
   @Override
