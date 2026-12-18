@@ -78,7 +78,13 @@
   `handoverMode`: `ack-barrier` waits for required ACKs; `overlap-timer`
   dual-serves and retires at `ackDeadline` regardless of ACKs (ACKs still
   recorded); `immediate` retires at start. Leak/revoke skips the barrier
-  in every mode.
+  in every mode. Wiring: a handover flips the registry to the replacement
+  with the old endpoint as `fallback` and pushes `endpoint.changed` with
+  `handoverId`, `reason`, `ackRequired` and `ackDeadline`; subscribers
+  ACK on their `/_events` socket with `{type:"endpoint.ack", handoverId,
+  service, activeSessionsOnOld}`; retirement clears the fallback and
+  pushes `endpoint.retired` for the old generation with `missingSubscribers`
+  when any.
 - Ownership: exactly one owner per generation; generation is the fencing
   token; stale registrations rejected; lease expiry withdraws endpoint.
   Tunnel owner per service: supervised (default) / service / phone.

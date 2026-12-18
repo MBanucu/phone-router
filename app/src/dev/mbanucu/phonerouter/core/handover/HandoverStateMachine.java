@@ -35,6 +35,11 @@ public final class HandoverStateMachine {
     return List.copyOf(acknowledgements.values());
   }
 
+  /** True when retirement waits for the required subscribers to acknowledge. */
+  public boolean requiresAcknowledgements() {
+    return !barrierSkipped && !fixedOverlap;
+  }
+
   public HandoverState state(long now) {
     requireNotBeforeStart(now);
     if (barrierSkipped) {

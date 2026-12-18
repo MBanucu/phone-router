@@ -1,6 +1,9 @@
 package dev.mbanucu.phonerouter.core.events;
 
 import dev.mbanucu.phonerouter.core.auth.BearerToken;
+import dev.mbanucu.phonerouter.core.handover.EndpointAck;
+import dev.mbanucu.phonerouter.core.handover.HandoverCoordinator;
+import dev.mbanucu.phonerouter.core.handover.SubscriberKind;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
@@ -33,13 +36,19 @@ public final class EventsEndpoint implements HttpServer.Handler {
   private final SqliteEndpointDao endpoints;
   private final EventReplay eventReplay;
   private final EventHub hub;
+  private final HandoverCoordinator handovers;
 
   public EventsEndpoint(
-      ServiceAcl acl, SqliteEndpointDao endpoints, EventReplay eventReplay, EventHub hub) {
+      ServiceAcl acl,
+      SqliteEndpointDao endpoints,
+      EventReplay eventReplay,
+      EventHub hub,
+      HandoverCoordinator handovers) {
     this.acl = Objects.requireNonNull(acl, "acl");
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
     this.eventReplay = Objects.requireNonNull(eventReplay, "eventReplay");
     this.hub = Objects.requireNonNull(hub, "hub");
+    this.handovers = Objects.requireNonNull(handovers, "handovers");
   }
 
   @Override
@@ -70,7 +79,7 @@ public final class EventsEndpoint implements HttpServer.Handler {
                   .toJson()));
       subscription = subscribe(connection, allowed);
       replayEvents(connection, replay);
-      awaitClose(connection);
+      awaitMessages(connection, subscription);
     } catch (WebSocketProtocolException e) {
       connection.sendClose(e.statusCode(), e.getMessage());
     } finally {
@@ -83,7 +92,9 @@ public final class EventsEndpoint implements HttpServer.Handler {
   private EventHub.Subscription subscribe(
       WebSocketConnection connection, SubscribeMessage subscribe) {
     return hub.subscribe(
-        Set.copyOf(subscribe.services()), payload -> connection.send(textFrame(payload)));
+        Set.copyOf(subscribe.services()),
+        SubscriberKind.ACK_CAPABLE,
+        payload -> connection.send(textFrame(payload)));
   }
 
   private static Optional<SubscribeMessage> readSubscribe(WebSocketConnection connection)
@@ -195,7 +206,8 @@ public final class EventsEndpoint implements HttpServer.Handler {
     }
   }
 
-  private static void awaitClose(WebSocketConnection connection) throws IOException {
+  private void awaitMessages(WebSocketConnection connection, EventHub.Subscription subscription)
+      throws IOException {
     while (true) {
       WebSocketFrame frame = connection.readFrame();
       switch (frame.opcode()) {
@@ -207,10 +219,29 @@ public final class EventsEndpoint implements HttpServer.Handler {
         case CLOSE:
           connection.sendClose(NORMAL_CLOSURE, "");
           return;
+        case TEXT:
+          acknowledge(subscription.id(), frame);
+          break;
         default:
           throw new WebSocketProtocolException(1002, "unexpected frame after subscribe");
       }
     }
+  }
+
+  private void acknowledge(String subscriberId, WebSocketFrame frame) throws IOException {
+    if (!frame.fin()) {
+      throw new WebSocketProtocolException(1002, "fragmented message after subscribe");
+    }
+    Optional<EndpointAck> ack;
+    try {
+      ack = EndpointAck.parseIfPresent(new String(frame.payload(), StandardCharsets.UTF_8));
+    } catch (IllegalArgumentException e) {
+      throw new WebSocketProtocolException(1002, e.getMessage());
+    }
+    if (ack.isEmpty()) {
+      throw new WebSocketProtocolException(1002, "unexpected message after subscribe");
+    }
+    handovers.acknowledge(subscriberId, ack.get(), System.currentTimeMillis());
   }
 
   private static WebSocketFrame textFrame(String text) {

@@ -82,6 +82,15 @@ public final class SqliteEventLog implements EventReplay {
    * stored event with its assigned seq.
    */
   public EndpointEvent recordEndpointChanged(Endpoint endpoint, long occurredAt) {
+    return record(EndpointEvent.ENDPOINT_CHANGED, endpoint, occurredAt);
+  }
+
+  /** Appends one endpoint.retired event for the old generation and returns it with its seq. */
+  public EndpointEvent recordEndpointRetired(Endpoint endpoint, long occurredAt) {
+    return record(EndpointEvent.ENDPOINT_RETIRED, endpoint, occurredAt);
+  }
+
+  private EndpointEvent record(String eventType, Endpoint endpoint, long occurredAt) {
     Objects.requireNonNull(endpoint, "endpoint");
     if (occurredAt < 0) {
       throw new IllegalArgumentException("occurredAt must not be negative: " + occurredAt);
@@ -90,26 +99,23 @@ public final class SqliteEventLog implements EventReplay {
         INSERT,
         List.of(
             Long.toString(occurredAt),
-            EndpointEvent.ENDPOINT_CHANGED,
+            eventType,
             endpoint.service(),
             Long.toString(endpoint.generation()),
             endpoint.toJson()));
-    long seq = insertedSeq(endpoint);
+    long seq = insertedSeq(endpoint, eventType);
     prune(occurredAt);
-    return new EndpointEvent(seq, EndpointEvent.ENDPOINT_CHANGED, endpoint, occurredAt);
+    return new EndpointEvent(seq, eventType, endpoint, occurredAt);
   }
 
-  private long insertedSeq(Endpoint endpoint) {
+  private long insertedSeq(Endpoint endpoint, String eventType) {
     List<SqlRow> rows =
         database.query(
             SELECT_INSERTED_ID,
-            List.of(
-                endpoint.service(),
-                Long.toString(endpoint.generation()),
-                EndpointEvent.ENDPOINT_CHANGED));
+            List.of(endpoint.service(), Long.toString(endpoint.generation()), eventType));
     if (rows.isEmpty()) {
       throw new IllegalStateException(
-          "logged endpoint.changed event not found for " + endpoint.service());
+          "logged " + eventType + " event not found for " + endpoint.service());
     }
     return Long.parseLong(rows.get(0).text("id"));
   }
