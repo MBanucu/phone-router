@@ -18,7 +18,10 @@ re-deriving context, and keep it true as you work. Raw sources stay in
 ## Update (before opening every PR)
 1. Update the topic page(s) your change touches: behavior, rationale,
    current state. Do not restate code.
-2. Append one line to `docs/wiki/log.md` (date, issue/PR, what changed).
+2. Add one new file `docs/wiki/log/<date>-<pr>.md` (one line starting
+   `- <date>`, date, issue/PR, what changed) and run
+   `python3 scripts/wiki_log_index.py` to refresh the gitignored index.
+   Never append to a shared log file (parallel branches would conflict).
 3. At a milestone boundary, rewrite `docs/wiki/state.md`
    (done / in-flight / next / blockers).
 4. New decision? Record it in `docs/DECISIONS.md`; summarize + link in wiki.
@@ -33,4 +36,5 @@ re-deriving context, and keep it true as you work. Raw sources stay in
 - Broken links / unindexed pages: CI wiki job checks mechanically.
 - Stale claims: compare state.md against open issues and merged PRs.
 - Orphan or duplicated content: merge pages, keep index accurate.
-- Report findings as issues; do not silently rewrite history in log.md.
+- Report findings as issues; do not silently rewrite history in
+  `docs/wiki/log/` entries.

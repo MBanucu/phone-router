@@ -329,6 +329,18 @@ recorded here so any of them can be flipped deliberately later.
   no-start/no-move guardrail to `docs/wiki/tunnels.md`. No rule is lost; each
   has one home and AGENTS.md points to it.
 
+- **Wiki log as shelf — ICM (2026-12-18, #153)**: `docs/wiki/log.md` is a
+  catalog pointer; each merged PR adds its own entry file
+  `docs/wiki/log/<date>-<pr>.md` with one line starting `- <date>`. The
+  generated index (`docs/wiki/log/_index.md`) is rebuilt by
+  `scripts/wiki_log_index.py` and is not committed, so parallel branches add
+  entries without conflicting. The `wiki` CI job validates entries through
+  that script (`--check`) alongside the link gate. Existing log entries were
+  migrated verbatim into the shelf; pre-PR history keeps numeric order
+  prefixes (`000-seed` …). The choice breaks the usual committed-index rule
+  on purpose: it keeps the log merge-conflict-free (contract in
+  `docs/wiki/log/CONTEXT.md`).
+
 ## Non-negotiables from the design
 
 - Empty-registry honesty: route templates are suggestions, never seeded as

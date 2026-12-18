@@ -32,6 +32,8 @@
 - Quality gates in CI: `./format.sh --check`, core/ Android-freedom, and
   app/src changes require test/ changes (label `no-test-required` exempts
   docs/tooling PRs). Run `./format.sh` before committing Java.
-- Every PR updates touched wiki page(s) + one log line. Every choice is
-  recorded in DECISIONS.md in the same PR. Never commit secrets or tokens;
-  tokens are generated on-device at runtime.
+- Every PR updates touched wiki page(s) + adds one log entry file
+  `docs/wiki/log/<date>-<pr>.md` (never append to a shared log file; run
+  `python3 scripts/wiki_log_index.py` to refresh the gitignored index).
+  Every choice is recorded in DECISIONS.md in the same PR. Never commit
+  secrets or tokens; tokens are generated on-device at runtime.
