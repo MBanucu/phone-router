@@ -26,6 +26,8 @@ public final class SqliteEndpointDao {
           + " SET gadget = ?, provider = ?, tunnel_owner = ?, endpoint = ?, generation = ?, "
           + "issued_at = ?, expires_at = ?, health = ?, lease_expires_at = ?, fallback = ?, "
           + "candidates = ? WHERE service = ?";
+  private static final String DELETE_BY_GADGET =
+      "DELETE FROM " + RegistrySchema.ENDPOINTS_TABLE + " WHERE gadget = ?";
   private static final String ABSENT_FALLBACK = "";
 
   private final SqlDatabase database;
@@ -38,6 +40,12 @@ public final class SqliteEndpointDao {
     List<SqlRow> rows =
         database.query(SELECT + " WHERE service = ?", List.of(requireService(service)));
     return rows.isEmpty() ? Optional.empty() : Optional.of(endpointFrom(rows.get(0)));
+  }
+
+  /** Withdraws every endpoint owned by the gadget and returns the number removed. */
+  public int withdrawByGadget(String gadget) {
+    return database.execute(
+        DELETE_BY_GADGET, List.of(RegistryValidation.requireText(gadget, "gadget")));
   }
 
   public List<Endpoint> findAll() {

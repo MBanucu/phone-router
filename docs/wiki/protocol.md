@@ -20,6 +20,9 @@
   except public routes. Revoking a gadget withdraws its endpoints.
 - Rate limit: directory/redirect requests use a per-IP token bucket
   (429 + Retry-After on empty bucket); /_health and /_admin are exempt.
+  except public routes. Revoking a gadget clears its token hash and
+  withdraws its endpoints in one transaction (`POST
+  /_admin/gadgets/<name>/revoke`).
 - Resolution: browsers get 302 to ephemeral origin; programs get JSON
   from /_resolve/<service>. During overlap the lookup returns
   `{primary, fallback, retireAfter}`: the higher endpoint generation is

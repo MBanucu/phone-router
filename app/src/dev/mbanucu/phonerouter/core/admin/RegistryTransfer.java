@@ -9,11 +9,8 @@ import dev.mbanucu.phonerouter.core.registry.Route;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -21,7 +18,6 @@ import java.util.Optional;
 public final class RegistryTransfer implements HttpServer.Handler {
   public static final String EXPORT_PATH = "/_admin/export";
   public static final String IMPORT_PATH = "/_admin/import";
-  private static final String JSON_TYPE = "application/json; charset=utf-8";
 
   private final SqlDatabase database;
   private final SqliteRouteDao routes;
@@ -50,14 +46,14 @@ public final class RegistryTransfer implements HttpServer.Handler {
 
   private Response handleExport(String method) {
     if (!"GET".equals(method)) {
-      return methodNotAllowed();
+      return AdminResponses.methodNotAllowed("GET, POST");
     }
-    return json(200, exportJson());
+    return AdminResponses.json(200, exportJson());
   }
 
   private Response handleImport(String method, String body) {
     if (!"POST".equals(method)) {
-      return methodNotAllowed();
+      return AdminResponses.methodNotAllowed("GET, POST");
     }
     JsonObject document = JsonObject.parse(body);
     List<Route> incomingRoutes = routesFrom(document);
@@ -67,7 +63,7 @@ public final class RegistryTransfer implements HttpServer.Handler {
       return conflict.get();
     }
     saveAll(incomingRoutes, incomingEndpoints);
-    return json(200, exportJson());
+    return AdminResponses.json(200, exportJson());
   }
 
   private String exportJson() {
@@ -124,16 +120,5 @@ public final class RegistryTransfer implements HttpServer.Handler {
     } else {
       routes.create(route);
     }
-  }
-
-  private static Response methodNotAllowed() {
-    Map<String, String> headers = new LinkedHashMap<>();
-    headers.put("Content-Type", "text/plain; charset=utf-8");
-    headers.put("Allow", "GET, POST");
-    return new Response(405, headers, "Method Not Allowed".getBytes(StandardCharsets.UTF_8));
-  }
-
-  private static Response json(int status, String body) {
-    return Response.text(status, JSON_TYPE, body);
   }
 }
