@@ -22,9 +22,13 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   for now (interface-specific binding in Epic 4); invalid values fall back
   to `loopback`. The debug APK is debuggable so `adb run-as` can set prefs.
 - core.RouterHandler: routes GET /_health, delegates /_admin/export and
-  /_admin/import to core.admin.RegistryTransfer, and the rest to
-  core.admin.AdminRoutes. It takes the `SqlDatabase` port and builds the DAOs
-  it needs.
+  /_admin/import to core.admin.RegistryTransfer, rate limits the
+  directory/redirect surface per client IP with
+  `core.rate.TokenBucketRateLimiter` (default burst 10, refill 1 token/s;
+  429 + `Retry-After` when empty; `/_health` and `/_admin*` exempt), and
+  delegates the rest to core.admin.AdminRoutes. It takes the `SqlDatabase`
+  port and builds the DAOs it needs. `HttpServer` fills
+  `Request.remoteAddress()` from the socket peer.
 - Admin routes API (T1.3.5): `/_admin/routes` CRUD backed by
   `SqliteRouteDao` (`GET`/`POST` on the collection, `GET`/`PUT`/`DELETE`
   under `/<name>`; 201/200/204/400/404/405/409). `RouterService` owns the

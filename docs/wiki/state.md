@@ -16,7 +16,8 @@ Updated: 2026-12-18. Update at every milestone boundary.
   (format/architecture/test-presence) required.
 
 ## In flight
-- None.
+- M1.4 Auth (#23): token generation (#24) merged; middleware/revoke/login
+  (#25-#27) and rate limit (#28) in review.
 
 ## Next
 - M1.4 Auth (#23): gadget token hashing, token auth middleware for

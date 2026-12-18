@@ -8,18 +8,35 @@ import java.util.TreeMap;
 
 /** A parsed HTTP request. */
 public final class Request {
+  private static final String UNKNOWN_REMOTE_ADDRESS = "unknown";
+
   private final String method;
   private final String target;
   private final Map<String, String> headers;
   private final byte[] body;
+  private final String remoteAddress;
 
   public Request(String method, String target, Map<String, String> headers, byte[] body) {
+    this(method, target, headers, body, UNKNOWN_REMOTE_ADDRESS);
+  }
+
+  public Request(
+      String method,
+      String target,
+      Map<String, String> headers,
+      byte[] body,
+      String remoteAddress) {
     this.method = Objects.requireNonNull(method, "method");
     this.target = Objects.requireNonNull(target, "target");
     Map<String, String> copy = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
     copy.putAll(Objects.requireNonNull(headers, "headers"));
     this.headers = Collections.unmodifiableMap(copy);
     this.body = Objects.requireNonNull(body, "body").clone();
+    String address = Objects.requireNonNull(remoteAddress, "remoteAddress");
+    if (address.isBlank()) {
+      throw new IllegalArgumentException("remoteAddress must not be blank");
+    }
+    this.remoteAddress = address;
   }
 
   public String method() {
@@ -51,5 +68,14 @@ public final class Request {
 
   public String bodyText() {
     return new String(body, StandardCharsets.UTF_8);
+  }
+
+  /** Address of the connected socket peer. */
+  public String remoteAddress() {
+    return remoteAddress;
+  }
+
+  public Request withRemoteAddress(String remoteAddress) {
+    return new Request(method, target, headers, body, remoteAddress);
   }
 }

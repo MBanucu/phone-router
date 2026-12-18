@@ -22,3 +22,4 @@
 - 2026-12-18 #24 gadget tokens: SecureRandom token + SHA-256 hash at rest, constant-time verify.
 - 2026-12-18 #25 token auth middleware: Bearer token on /_admin, /_resolve, /_agent, /_events; 401 without valid token, hash in settings prefs.
 - 2026-12-18 #31 overlap response: OverlapResponse picks newer generation as primary, older as fallback, retireAfter = older expiry; JSON {primary, fallback, retireAfter}.
+- 2026-12-18 #28 rate limit directory/redirect: per-IP token bucket, 429 + Retry-After, /_health and /_admin exempt.
