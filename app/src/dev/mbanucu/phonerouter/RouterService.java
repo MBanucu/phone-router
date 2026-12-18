@@ -29,6 +29,8 @@ import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.shortcut.CandidatePublicationLoop;
 import dev.mbanucu.phonerouter.core.shortcut.ForwarderLog;
 import dev.mbanucu.phonerouter.core.shortcut.InterfaceEnumerator;
+import dev.mbanucu.phonerouter.core.shortcut.LanDirectoryConfig;
+import dev.mbanucu.phonerouter.core.shortcut.LanDirectoryServer;
 import dev.mbanucu.phonerouter.core.shortcut.LanForwarder;
 import dev.mbanucu.phonerouter.core.shortcut.ShortcutCandidateSources;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
@@ -53,6 +55,7 @@ public final class RouterService extends Service {
   private RouterHandler routerHandler;
   private CandidatePublicationLoop candidatePublication;
   private LanForwarder lanForwarder;
+  private LanDirectoryServer lanDirectory;
   private Thread rotationThread;
 
   public static boolean isRunning() {
@@ -117,11 +120,15 @@ public final class RouterService extends Service {
     provisionDirectoryToken();
     int port = configuredPort();
     String address = configuredBindMode().address();
+    HttpServer.Handler directoryHandler = authenticatedRouterHandler();
     try {
-      HttpServer server =
-          new HttpServer(InetAddress.getByName(address), port, authenticatedRouterHandler());
+      HttpServer server = new HttpServer(InetAddress.getByName(address), port, directoryHandler);
       server.start();
       httpServer = server;
+      lanDirectory =
+          routerHandler.lanDirectory(
+              interfaceEnumerator,
+              new LanDirectoryConfig(port, directoryHandler, androidForwarderLog()));
       startRotationLoop();
     } catch (IOException e) {
       throw new IOException("cannot bind HTTP server to " + address + ":" + port, e);
@@ -157,6 +164,14 @@ public final class RouterService extends Service {
                     forwarder.tick();
                   } catch (RuntimeException error) {
                     Log.w(TAG, "lan forwarder tick failed", error);
+                  }
+                }
+                LanDirectoryServer directory = lanDirectory;
+                if (directory != null) {
+                  try {
+                    directory.tick();
+                  } catch (RuntimeException error) {
+                    Log.w(TAG, "lan directory tick failed", error);
                   }
                 }
                 try {
@@ -286,6 +301,7 @@ public final class RouterService extends Service {
     }
     candidatePublication = null;
     closeLanForwarder();
+    closeLanDirectory();
     if (registryDatabase != null) {
       registryDatabase.close();
       registryDatabase = null;
@@ -297,6 +313,14 @@ public final class RouterService extends Service {
     lanForwarder = null;
     if (forwarder != null) {
       forwarder.close();
+    }
+  }
+
+  private void closeLanDirectory() {
+    LanDirectoryServer directory = lanDirectory;
+    lanDirectory = null;
+    if (directory != null) {
+      directory.close();
     }
   }
 

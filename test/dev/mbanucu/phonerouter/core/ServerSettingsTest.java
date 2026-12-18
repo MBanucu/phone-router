@@ -8,6 +8,7 @@ public final class ServerSettingsTest {
     invalidStoredPortFallsBackToDefault();
     defaultBindModeIsLoopback();
     storedBindModesAreParsed();
+    noBindModeUsesWildcardAddress();
     invalidBindModeFallsBackToLoopback();
     System.out.println("PASS ServerSettingsTest");
   }
@@ -43,8 +44,14 @@ public final class ServerSettingsTest {
     assertEquals(ServerSettings.BindMode.LAN, ServerSettings.bindModeFromStoredValue("lan"));
     assertEquals(
         ServerSettings.BindMode.HOTSPOT, ServerSettings.bindModeFromStoredValue("hotspot"));
-    assertEquals("0.0.0.0", ServerSettings.BindMode.LAN.address());
-    assertEquals("0.0.0.0", ServerSettings.BindMode.HOTSPOT.address());
+    assertEquals("127.0.0.1", ServerSettings.BindMode.LAN.address());
+    assertEquals("127.0.0.1", ServerSettings.BindMode.HOTSPOT.address());
+  }
+
+  private static void noBindModeUsesWildcardAddress() {
+    for (ServerSettings.BindMode mode : ServerSettings.BindMode.values()) {
+      assertEquals("127.0.0.1", mode.address());
+    }
   }
 
   private static void invalidBindModeFallsBackToLoopback() {

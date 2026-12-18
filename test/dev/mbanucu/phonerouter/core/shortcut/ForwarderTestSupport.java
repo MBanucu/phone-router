@@ -16,7 +16,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -143,6 +146,64 @@ final class ForwarderTestSupport {
       throw new AssertionError(message);
     }
   }
+
+  static int freePort(String host) throws IOException {
+    try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByName(host))) {
+      return socket.getLocalPort();
+    }
+  }
+
+  static HttpResult httpGet(String host, int port, String path, Map<String, String> headers)
+      throws IOException {
+    return httpRequest(host, port, "GET", path, headers, "");
+  }
+
+  static HttpResult httpRequest(
+      String host, int port, String method, String path, Map<String, String> headers, String body)
+      throws IOException {
+    try (Socket socket = connect(host, port)) {
+      StringBuilder request =
+          new StringBuilder()
+              .append(method)
+              .append(' ')
+              .append(path)
+              .append(" HTTP/1.1\r\nHost: ")
+              .append(host)
+              .append("\r\nConnection: close\r\n");
+      for (Map.Entry<String, String> header : headers.entrySet()) {
+        request.append(header.getKey()).append(": ").append(header.getValue()).append("\r\n");
+      }
+      byte[] payload = body.getBytes(StandardCharsets.UTF_8);
+      if (payload.length > 0) {
+        request.append("Content-Length: ").append(payload.length).append("\r\n");
+      }
+      request.append("\r\n");
+      OutputStream output = socket.getOutputStream();
+      output.write(request.toString().getBytes(StandardCharsets.ISO_8859_1));
+      if (payload.length > 0) {
+        output.write(payload);
+      }
+      output.flush();
+      String response = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+      int separator = response.indexOf("\r\n\r\n");
+      String head = separator < 0 ? response : response.substring(0, separator);
+      String responseBody = separator < 0 ? "" : response.substring(separator + 4);
+      String[] lines = head.split("\r\n");
+      int statusCode = Integer.parseInt(lines[0].split(" ")[1]);
+      Map<String, String> responseHeaders = new LinkedHashMap<>();
+      for (int index = 1; index < lines.length; index++) {
+        int colon = lines[index].indexOf(':');
+        if (colon > 0) {
+          responseHeaders.put(
+              lines[index].substring(0, colon).trim().toLowerCase(Locale.ROOT),
+              lines[index].substring(colon + 1).trim());
+        }
+      }
+      return new HttpResult(statusCode, responseHeaders, responseBody);
+    }
+  }
+
+  record HttpResult(int status, Map<String, String> headers, String body) {}
 
   static final class RecordingLog implements ForwarderLog {
     final List<String> infos = new CopyOnWriteArrayList<>();

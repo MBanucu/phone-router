@@ -14,9 +14,9 @@ public final class ServerSettings {
   /** Network address the HTTP server binds to. */
   public enum BindMode {
     LOOPBACK("loopback", "127.0.0.1"),
-    // LAN and hotspot bind all interfaces until Epic 4 adds interface-specific binding.
-    LAN("lan", "0.0.0.0"),
-    HOTSPOT("hotspot", "0.0.0.0");
+    // LAN access comes from per-address dynamic listeners; no mode binds the wildcard.
+    LAN("lan", "127.0.0.1"),
+    HOTSPOT("hotspot", "127.0.0.1");
 
     private final String storedValue;
     private final String address;

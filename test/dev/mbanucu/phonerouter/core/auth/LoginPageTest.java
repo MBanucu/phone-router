@@ -28,6 +28,8 @@ public final class LoginPageTest {
     unrelatedPathDelegates();
     repeatedFailedLoginsAreThrottled();
     validLoginStillSucceedsWhileThrottled();
+    nonLoopbackLoginMarksSessionCookieSecure();
+    loopbackLoginAlsoMarksSessionCookieSecure();
     System.out.println("PASS LoginPageTest");
   }
 
@@ -171,6 +173,26 @@ public final class LoginPageTest {
     assertTrue(response.headers().get("Set-Cookie") != null);
   }
 
+  private static void nonLoopbackLoginMarksSessionCookieSecure() throws Exception {
+    Fixture fixture = new Fixture();
+
+    Response response =
+        fixture.sendAs("10.163.139.67", "POST", "/_login", "token=" + fixture.rawToken());
+
+    assertEquals(303, response.status());
+    assertContains(response.headers().get("Set-Cookie"), "; Secure");
+  }
+
+  private static void loopbackLoginAlsoMarksSessionCookieSecure() throws Exception {
+    Fixture fixture = new Fixture();
+
+    Response response =
+        fixture.sendAs("127.0.0.1", "POST", "/_login", "token=" + fixture.rawToken());
+
+    assertEquals(303, response.status());
+    assertContains(response.headers().get("Set-Cookie"), "; Secure");
+  }
+
   private static FailedAuthThrottle throttle(
       long globalBurst, long identityBurst, AtomicLong clock) {
     return new FailedAuthThrottle(
@@ -226,12 +248,18 @@ public final class LoginPageTest {
     }
 
     Response send(String method, String target, String body) throws Exception {
+      return sendAs("unknown", method, target, body);
+    }
+
+    Response sendAs(String remoteAddress, String method, String target, String body)
+        throws Exception {
       Map<String, String> headers =
           body.isEmpty()
               ? Collections.emptyMap()
               : Map.of("Content-Type", "application/x-www-form-urlencoded");
       return page.handle(
-          new Request(method, target, headers, body.getBytes(StandardCharsets.UTF_8)));
+          new Request(
+              method, target, headers, body.getBytes(StandardCharsets.UTF_8), remoteAddress));
     }
   }
 

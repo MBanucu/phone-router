@@ -9,6 +9,8 @@ Authorized clients only; per-service shortcutMode auto/never/local-only.
 - Candidates published/withdrawn dynamically. Android randomizes the
   hotspot subnet — never hardcode 192.168.43.1.
 - LAN forwarder binds hotspot/LAN address only; browsers stay on tunnel path.
+- Directory served on hotspot/Wi-Fi/USB addresses only while the interface is
+  up; no wildcard, cellular or public bind.
 
 ## CandidateSource SPI (#195)
 - `core.shortcut.CandidateSource` plugin SPI: `kind()` (`CandidateSourceKind`:
@@ -74,6 +76,38 @@ Authorized clients only; per-service shortcutMode auto/never/local-only.
   on shutdown. Decision 0079; `scripts/verify-lan-forwarder.sh` reaches a
   dummy loopback service through the hotspot address and shows the port
   closed after hotspot off.
+
+## LAN directory (T4.2.2, #81)
+- `core.shortcut.LanDirectoryServer` runs one `HttpServer` per up
+  hotspot/Wi-Fi/USB private address on the directory port, reconciled on the
+  same 1 s tick as the LAN forwarder: new addresses bind, disappeared ones
+  close, existing ones stay. Addresses come from `InterfaceEnumerator` and
+  `BindAddressPolicy`; wildcard, loopback, public, link-local, multicast,
+  hostname and cellular addresses are refused and logged once per transition.
+  Enumeration failure closes every LAN listener; bind failures log once,
+  retry next tick and never fall back to a wildcard bind. `LanDirectoryConfig`
+  validates port/handler/log; `close()` stops listeners and is idempotent.
+  `HttpServer.close()` joins its accept thread (bounded 1 s) so the socket is
+  released before the close returns.
+- The base directory server stays on `127.0.0.1`; `ServerSettings.BindMode`
+  `lan`/`hotspot` no longer map to `0.0.0.0` and report the loopback address
+  for stored-preference compatibility. `RouterHandler.lanDirectory(...)`
+  builds the server; `RouterService` creates the shared auth handler chain
+  once, ticks the LAN directory after the forwarder and closes it on
+  shutdown.
+- Auth is unchanged because every listener shares one handler chain
+  (`TokenAuth` -> `LoginPage` -> `BrowserAuth` -> `RouterHandler`), session
+  store and failed-auth throttle: unauthenticated callers get 404, admin
+  bearer failures get 401 and throttle to 429, failed logins throttle to 429,
+  valid logins still succeed. Plain HTTP on LAN is sniffable: session cookies
+  always carry `Secure` (`HttpOnly; Secure; SameSite=Lax`) so browsers fail
+  closed instead of resending a cookie over plain LAN HTTP; bearer tokens are
+  unchanged and LAN is documented as trusted for public reads, HTTPS tunnel
+  for authenticated/admin use. Decision 0081; `LanDirectoryServerTest`
+  toggles a fake hotspot,
+  `LanDirectoryWiringTest` drives the production factory and auth chain on
+  the tick path, and `scripts/verify-lan-directory.sh` curls `/_health` via
+  the hotspot IP, checks 401/404, public refusal and hotspot off/on.
 
 ## Interface enumeration (T4.1.1, #76)
 - `core.shortcut.InterfaceEnumerator` enumerates up interfaces via

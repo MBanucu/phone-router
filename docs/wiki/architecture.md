@@ -41,9 +41,10 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
 ## Components
 - RouterService: foreground service hosting HttpServer. Port and bind mode
   come from `settings` SharedPreferences and apply on restart: `bind_mode`
-  defaults to `loopback` (`127.0.0.1`); `lan` and `hotspot` bind `0.0.0.0`
-  for now (interface-specific binding in Epic 4); invalid values fall back
-  to `loopback`. The debug variant is debuggable so `adb run-as` can set
+  defaults to `loopback` (`127.0.0.1`); `lan` and `hotspot` no longer bind
+  `0.0.0.0` and also report the loopback base address (LAN access comes from
+  the dynamic per-address LAN directory listeners, #81); invalid values fall
+  back to `loopback`. The debug variant is debuggable so `adb run-as` can set
   prefs; the release APK is not debuggable (#164).
 - HTTP connection limits (#163, #220): `HttpServer` worker threads are capped
   at `MAX_CONNECTIONS = 64` by a `ThreadPoolExecutor` over a `SynchronousQueue`
@@ -524,6 +525,21 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   builds it (`localForwarder`), `RouterService` ticks it on the 1 s rotation
   thread and closes it on shutdown. Decision 0079;
   `scripts/verify-lan-forwarder.sh`.
+- LAN directory (T4.2.2, #81): `core.shortcut.LanDirectoryServer` serves the
+  same directory handler on up hotspot/Wi-Fi/USB private addresses only
+  (`InterfaceEnumerator` + `BindAddressPolicy`), one `HttpServer` per
+  address on the directory port, reconciled on the 1 s tick and closed when
+  the interface goes down or on shutdown; never wildcard, cellular or public,
+  bind failures retry without wildcard fallback, enumeration failure closes
+  all LAN listeners. Auth rules are unchanged because loopback and LAN share
+  one `TokenAuth`/`LoginPage`/`BrowserAuth`/`RouterHandler` chain and session
+  store/throttle. Plain HTTP on LAN is sniffable: session cookies are always
+  `Secure` (browsers fail closed over plain LAN HTTP) while bearer tokens
+  remain unchanged and the local network is documented as trusted for public
+  reads only. Decision 0081;
+  `scripts/verify-lan-directory.sh` curls `/_health`, 401 admin and 404
+  unknown path via the hotspot IP, checks public refusal, and shows the port
+  closed after hotspot off.
 - Health probes (#194): `core.health.HealthProbe` SPI (kinds http, tcp,
   ssh-banner, websocket, process-alive, script) with a capability descriptor,
   `HealthProbeRegistry` and markdown capability table; typed `HealthTarget`
