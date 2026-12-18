@@ -100,8 +100,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   restarts unexpected tunnel deaths with exponential backoff (1 s→30 s +
   jitter). Each process runs in its own process group; shutdown, terminal
   failures and server `revoke`/`teardown` commands kill the whole process tree
-  (revoke/teardown mark the service disabled and send `command.ack`). Heartbeat,
-  rotation/order execution and remaining command handling (#91) stay staged.
+  (revoke/teardown mark the service disabled and send `command.ack`).
   Subscriber daemon (#96, decision 0088): `phone-router-agent daemon
   [--cache FILE]` runs `agent/subscriber`, which subscribes configured
   services on `/_events` with `since` from the cache, requires subscribed
@@ -114,10 +113,8 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   positives and drop `generation: 0` services; stale unexpired cache reads
   carry age/stale warnings and expired entries fail closed. When WSS is
   down the daemon polls `/_resolve/<service>` at the poll interval as the
-  pull fallback (no ACK), keeping cached entries until expiry. Heartbeat,
-  rotation/order execution and command ACK handling (#91) remain staged.
-  (revoke/teardown mark the service disabled and send `command.ack`).
-  Heartbeat/rotation/orders (#91, decision 0088): per-service heartbeats every
+  pull fallback (no ACK), keeping cached entries until expiry.
+- Heartbeat/rotation/orders (#91, decision 0088): per-service heartbeats every
   leaseWindow/3 with `{type:"heartbeat", service, generation, health}`, clock
   skew fallback for past/far `rotateBy`, reconnect+live re-registration on
   heartbeat/transport or deadline-rotation failure (Java has no heartbeat ACK),
@@ -131,6 +128,13 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   4 with no TCP candidate, and logs chosen candidate to stderr without
   leaking the bearer token; host key pinning guidance and
   `config/ssh_config.example`; see [ssh](ssh.md).
+- Phone-unreachable behavior (#92, decision 0090): per-service rotation
+  deadlines live on the client lifecycle seeded by the last admitted
+  `rotateBy`/lease policy, so tunnels keep serving and rotate offline with the
+  new endpoint queued as current (offline endpoint changes do not error); on
+  reconnect the agent re-declares manifests and registers only the current
+  endpoint per service (no stale replay) within the capped 1 s→30 s reconnect
+  backoff, so retry/health logs stay throttled and long outages do not crash.
 - Phone: Blackview XPLORE 2, Android 15, arm64, Termux; JDK 21, Go, adb, gh.
 
 ## Components

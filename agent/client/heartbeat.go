@@ -85,37 +85,3 @@ func (c *Client) endpointHealth(service string) string {
 	}
 	return "unhealthy"
 }
-
-func (c *Client) deadlineLoop(
-	ctx context.Context,
-	session *connectionSession,
-	service string,
-	timing leaseTiming,
-	fail func(error)) {
-	if timing.rotateAfter <= 0 {
-		return
-	}
-	timer := time.NewTimer(timing.rotateAfter)
-	defer timer.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-timer.C:
-			if c.isDisabled(service) {
-				return
-			}
-			err := c.rotateService(ctx, session, serverAction{service: service})
-			if err != nil {
-				if ctx.Err() == nil {
-					fail(fmt.Errorf("rotate tunnel for %s at lease deadline: %w", service, err))
-				}
-				return
-			}
-			if timing.window <= 0 {
-				return
-			}
-			timer.Reset(timing.window)
-		}
-	}
-}

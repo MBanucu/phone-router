@@ -103,7 +103,11 @@ func (c *Client) commitReplacement(
 		c.retireAttempt(attempt)
 		return err
 	}
-	ackErr := c.acknowledgeCommand(ctx, session, action)
+	registerErr := c.registerCurrentService(ctx, action.service)
+	ackErr := registerErr
+	if registerErr == nil {
+		ackErr = c.acknowledgeCommand(ctx, session, action)
+	}
 	if old != nil && old != attempt {
 		c.retireAttempt(old)
 	}
