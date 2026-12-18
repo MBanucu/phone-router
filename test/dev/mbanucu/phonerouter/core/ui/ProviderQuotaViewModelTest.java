@@ -61,8 +61,7 @@ public final class ProviderQuotaViewModelTest {
   private static void unregisteredProviderShowsUnknownLifetimeAndQuota() {
     ProviderQuotaViewModel viewModel = new ProviderQuotaViewModel();
     viewModel.replace(
-        new ProviderQuotaSnapshot(
-            List.of(new ProviderQuotaEntry("bore", 1, Optional.empty()))));
+        new ProviderQuotaSnapshot(List.of(new ProviderQuotaEntry("bore", 1, Optional.empty()))));
 
     assertEquals(
         String.join("\n", "bore", "active: 1", "lifetime: unknown", "quota: unknown"),

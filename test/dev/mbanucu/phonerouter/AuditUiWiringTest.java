@@ -14,7 +14,8 @@ public final class AuditUiWiringTest {
     System.out.println("PASS AuditUiWiringTest");
   }
 
-  private static void routerServicePublishesQuotaSnapshotOnTickAndClearsOnStop() throws IOException {
+  private static void routerServicePublishesQuotaSnapshotOnTickAndClearsOnStop()
+      throws IOException {
     String source = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/RouterService.java"));
 
     assertContains(source, "new ProviderQuotaCatalog(");
@@ -37,12 +38,23 @@ public final class AuditUiWiringTest {
     assertContains(source, "auditLogViewModel.refresh()");
     assertContains(source, "auditLogPanel.refresh()");
     assertContains(source, "registryDatabase.close()");
-    assertNotContains(source.toLowerCase(Locale.ROOT), "token");
+    assertContains(source, "TokenManagementViewModel");
+    assertContains(source, "RouterService.tokenManagementViewModel()");
+    String refreshUi =
+        source.substring(
+            source.indexOf("private void refreshUi()"),
+            source.indexOf("private void refreshBatteryExemption()"));
+    assertContains(refreshUi, "quotaViewModel.replace(RouterService.providerQuotaSnapshot());");
+    assertContains(refreshUi, "quotaView.setText(quotaViewModel.view());");
+    String showMessage =
+        source.substring(
+            source.indexOf("private void showMessage(String message)"),
+            source.indexOf("protected void onResume()"));
+    assertNotContains(showMessage, "quotaView.setText(");
   }
 
   private static void auditPanelPagesAndExportsViaShareAndFile() throws IOException {
-    String source =
-        Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/AuditLogPanel.java"));
+    String source = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/AuditLogPanel.java"));
 
     assertContains(source, "viewModel.nextPage()");
     assertContains(source, "viewModel.previousPage()");

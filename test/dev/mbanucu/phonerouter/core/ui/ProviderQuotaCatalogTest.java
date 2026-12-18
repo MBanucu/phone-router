@@ -51,7 +51,8 @@ public final class ProviderQuotaCatalogTest {
     ProviderQuotaEntry zrok = entry(snapshot, "zrok");
     assertEquals(0, zrok.activeServices());
     assertEquals(true, zrok.capabilities().isPresent());
-    assertContains("zrok", snapshot.entries().stream().map(ProviderQuotaEntry::provider).toList().toString());
+    assertContains(
+        "zrok", snapshot.entries().stream().map(ProviderQuotaEntry::provider).toList().toString());
   }
 
   private static void refreshesUsageWhenEndpointsChange(Path databaseFile) {

@@ -155,6 +155,25 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   stop/destroy; `MainActivity` stays a thin one-second poller that updates a
   single `TextView` while resumed. Covered by `ServiceListViewModelTest`,
   `ServiceCatalogTest` and `ServiceListWiringTest`.
+- Admin UI quota meter + audit viewer/export (#102, decision 0097):
+  `core.ui.ProviderQuotaCatalog` joins `TunnelProviderRegistry` capabilities
+  with `SqliteEndpointDao` current endpoint counts; `ProviderQuotaViewModel`
+  renders per-provider active usage, capability lifetime and quota notes with
+  `quota: unknown` where no numeric limit exists (unregistered providers show
+  unknown lifetime/quota). `RouterService` publishes a provider-sorted
+  `ProviderQuotaSnapshot` from the 1 s rotation tick and clears it on
+  stop/destroy; `MainActivity` polls it into one `TextView`.
+  `core.ui.AuditLogViewModel` paginates `SqliteAuditDao.findPage` (50-row
+  default pages, Previous/Next) and renders time/action/service/actor/
+  generation/reason; `AuditExport` emits all retained audit rows as JSON
+  lines after `ExportRedactor` removes bearer/token/secret/password values and
+  long token-like strings and replaces local/private addresses per
+  `AddressPrivacy` with `[redacted-secret]` /
+  `[redacted-private-address]`. `AuditLogPanel` in `MainActivity` provides
+  page navigation, refresh, text/plain `ACTION_SEND` share and an app-specific
+  file save (`AuditLogViewModel.EXPORT_FILE_NAME`). Covered by
+  `ProviderQuotaViewModelTest`, `ProviderQuotaCatalogTest`,
+  `AuditLogViewModelTest`, `AuditExportTest` and `AuditUiWiringTest`.
 - Admin UI add/edit routes (#100, decision 0094): `core.ui.RouteForm` and
   `RouteFormValidator` mirror `Route`/admin-API boundary rules fail-closed
   through shared `RegistryValidation` and enum wire parsing, collecting

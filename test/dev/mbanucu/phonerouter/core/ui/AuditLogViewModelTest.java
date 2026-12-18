@@ -20,8 +20,7 @@ public final class AuditLogViewModelTest {
       pagesForwardAndBackWithHasNextHasPrevious(directory.resolve("pages.db"));
       rendersEntryFieldsAndOptionalReason(directory.resolve("render.db"));
       refreshReloadsCurrentPage(directory.resolve("refresh.db"));
-      exportIncludesAllPagesWithRedactedSecretsAndPrivateAddresses(
-          directory.resolve("export.db"));
+      exportIncludesAllPagesWithRedactedSecretsAndPrivateAddresses(directory.resolve("export.db"));
       rejectsInvalidPageSize();
     } finally {
       deleteRecursively(directory);
@@ -44,8 +43,7 @@ public final class AuditLogViewModelTest {
   private static void pagesForwardAndBackWithHasNextHasPrevious(Path databaseFile) {
     SqliteAuditDao dao = openDao(databaseFile);
     for (long index = 1; index <= 5; index++) {
-      dao.record(
-          new AuditEntry(index * 1000L, AuditAction.RESOLVE, "herdr", "phone", index));
+      dao.record(new AuditEntry(index * 1000L, AuditAction.RESOLVE, "herdr", "phone", index));
     }
     AuditLogViewModel viewModel = new AuditLogViewModel(dao, 2);
 
@@ -176,9 +174,7 @@ public final class AuditLogViewModelTest {
   }
 
   private static void rejectsInvalidPageSize() {
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new AuditLogViewModel(null, 0));
+    assertThrows(IllegalArgumentException.class, () -> new AuditLogViewModel(null, 0));
   }
 
   private static List<Long> generations(AuditLogViewModel viewModel) {

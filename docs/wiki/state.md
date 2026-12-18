@@ -54,29 +54,16 @@ Updated: 2026-12-18. Update at every milestone boundary.
   `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
-- Epic 6 (#98) started: #99 service list UI merged (PR #249, decision
-  0091); #199 AlertChannel SPI (PR #250) is in review on a parallel branch.
-- Lifecycle battery exemption + boot restart (#103, decision 0096) in
-  review: `core.BootRestart` persists the running flag through
-  `BootRestartStore` (RouterService marks started after startup and stopped
-  only on explicit stop/failure); `BootReceiver` restarts only on
-  `BOOT_COMPLETED` when the flag is true; `core.BatteryExemptionStatus` plus
-  MainActivity status/request intent and minimal manifest permissions
-  (`RECEIVE_BOOT_COMPLETED`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`).
-  Tests `BootRestartTest`, `BatteryExemptionStatusTest`,
-  `BatteryBootWiringTest`.
+- #102 quota meter + audit viewer/export (decision 0097, this branch):
+  `ProviderQuotaCatalog`/`ProviderQuotaViewModel` join provider capabilities
+  with endpoint counts and render honest `quota: unknown`;
+  `RouterService` publishes the quota snapshot on the 1 s tick and clears it
+  on stop/failure; `AuditLogViewModel` paginates the capped audit log;
+  `AuditExport` redacts secrets and private addresses; `MainActivity` hosts
+  the quota `TextView` and `AuditLogPanel` share/file export alongside the
+  token management UI.
 - #173 wiki lint pass: script/CI wiring, skill checklist, state/wiki stale
   claim fixes and ICM audit follow-up issues (this branch).
-- Admin UI token management (#101, decision 0095) in review: shared
-  `GadgetTokens` service lists hash-free gadget summaries, issues one-time
-  plaintext gadget tokens, revokes gadgets with live-session closure;
-  `TokenManagementViewModel` covers create/list/revoke plus directory token
-  provision-once/rotate display in memory; `RouterService` publishes the view
-  model and removes plaintext token logging; `MainActivity` adds confirm
-  revoke, clipboard copy and directory rotate controls; tests
-  `GadgetTokensTest`, `SqliteGadgetDaoTest`, `AdminGadgetsTest`,
-  `GadgetTokensHandlerTest`, `DirectoryTokenProvisionerTest`,
-  `TokenManagementViewModelTest` and `TokenManagementWiringTest`.
 - M5.1 Agent (#87): #88 Go agent skeleton merged (#237); #89 Go WSS client
   in review (decision 0085) — connects `/_agent` with the gadget bearer,
   declares supervised per-service manifests, strictly parses
@@ -239,12 +226,18 @@ Updated: 2026-12-18. Update at every milestone boundary.
   expiry, generation change invalidates); decision 0086, in review.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
+- Epic 6 (#98): #99 service list UI (PR #249, decision 0091), #100 route
+  editor UI (PR #255, decision 0094), #101 token management UI (PR #257,
+  decision 0095), #103 battery exemption + boot restart (PR #260,
+  decision 0096), #199 AlertChannel SPI (PR #250, decision 0092), #254
+  health probe wiring (PR #259, decision 0095) and #173 wiki lint pass
+  (PR #253, decision 0093) are merged; #102 quota meter + audit viewer/export
+  is on this branch (decision 0097).
+- #173 wiki lint follow-ups: ICM structural issues #251/#252 open.
 
 ## Next
-- Epic 6 (#98) remaining: #100 add/edit route UI + templates, #101 token
-  management UI, #102 quota meter + audit log viewer/export, #103 battery
-  exemption + BOOT_COMPLETED restart, #104 network-change reconnect,
-  #105 leak-rotation one-tap + kill switch.
+- Epic 6 (#98) remaining: #104 network-change reconnect, #105 leak-rotation
+  one-tap + kill switch.
 - Epic 7 (#106) only with Michael's go-ahead per step: smoke script (#107),
   move ngrok dev domain (#108), SSH to Termux/NixOS (#109), website/app HTTP
   routes (#110), own-domain DNS TXT/CNAME/zrok/Tailscale/proxy fallback

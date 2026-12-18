@@ -26,6 +26,8 @@ import android.widget.Toast;
 import dev.mbanucu.phonerouter.core.BatteryExemptionStatus;
 import dev.mbanucu.phonerouter.core.ServiceState;
 import dev.mbanucu.phonerouter.core.registry.Provider;
+import dev.mbanucu.phonerouter.core.ui.AuditLogViewModel;
+import dev.mbanucu.phonerouter.core.ui.ProviderQuotaViewModel;
 import dev.mbanucu.phonerouter.core.ui.RouteEditorViewModel;
 import dev.mbanucu.phonerouter.core.ui.ServiceListViewModel;
 import dev.mbanucu.phonerouter.core.ui.TokenManagementView;
@@ -41,9 +43,12 @@ public final class MainActivity extends Activity {
   private static final long REFRESH_INTERVAL_MS = 1000L;
 
   private final ServiceListViewModel serviceListViewModel = new ServiceListViewModel();
+  private final ProviderQuotaViewModel quotaViewModel = new ProviderQuotaViewModel();
   private RegistryDatabase registryDatabase;
   private RouteEditorViewModel routeEditorViewModel;
   private RouteEditorPanel routeEditorPanel;
+  private AuditLogViewModel auditLogViewModel;
+  private AuditLogPanel auditLogPanel;
   private final Runnable refreshTask =
       new Runnable() {
         @Override
@@ -61,6 +66,7 @@ public final class MainActivity extends Activity {
   private TextView tokensView;
   private EditText gadgetNameInput;
   private Spinner providerSpinner;
+  private TextView quotaView;
   private Button startButton;
   private Button stopButton;
   private Button requestBatteryExemptionButton;
@@ -78,6 +84,7 @@ public final class MainActivity extends Activity {
     super.onCreate(state);
     registryDatabase = new RegistryDatabase(this);
     routeEditorViewModel = new RouteEditorViewModel(registryDatabase.routes());
+    auditLogViewModel = new AuditLogViewModel(registryDatabase.auditLog());
     setContentView(createContentView());
     requestNotificationPermission();
     startRouter();
@@ -95,6 +102,7 @@ public final class MainActivity extends Activity {
     gadgetNameInput = new EditText(this);
     gadgetNameInput.setHint(R.string.gadget_name_hint);
     providerSpinner = createProviderSpinner();
+    quotaView = new TextView(this);
     startButton =
         createButton(
             R.string.action_start,
@@ -194,10 +202,13 @@ public final class MainActivity extends Activity {
     layout.addView(copyDirectoryTokenButton);
     layout.addView(rotateDirectoryTokenButton);
     layout.addView(dismissTokenButton);
+    layout.addView(quotaView);
     layout.addView(startButton);
     layout.addView(stopButton);
     routeEditorPanel = new RouteEditorPanel(this, routeEditorViewModel);
     layout.addView(routeEditorPanel);
+    auditLogPanel = new AuditLogPanel(this, auditLogViewModel);
+    layout.addView(auditLogPanel);
     ScrollView scroll = new ScrollView(this);
     scroll.setFillViewport(true);
     scroll.addView(layout);
@@ -300,6 +311,8 @@ public final class MainActivity extends Activity {
     serviceListViewModel.replace(RouterService.serviceListSnapshot());
     servicesView.setText(serviceListViewModel.view(System.currentTimeMillis()).text());
     refreshTokenUi();
+    quotaViewModel.replace(RouterService.providerQuotaSnapshot());
+    quotaView.setText(quotaViewModel.view());
   }
 
   private void refreshBatteryExemption() {
@@ -417,6 +430,8 @@ public final class MainActivity extends Activity {
     resumed = true;
     routeEditorViewModel.refresh();
     routeEditorPanel.refresh();
+    auditLogViewModel.refresh();
+    auditLogPanel.refresh();
     refreshUi();
     scheduleRefresh(REFRESH_INTERVAL_MS);
   }
