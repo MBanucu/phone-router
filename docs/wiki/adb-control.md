@@ -36,6 +36,14 @@ existing `RouterService` operations.
   revoked status, token origin `via adb`), without revealing plaintext in UI;
   agent connect/disconnect and protocol activity refresh `GadgetPresence`
   (connected state and last seen) from the 1 s tick.
+- Providers and Audit refresh from the same snapshot: provider health/quota
+  from the 1 s tick updates the open Providers list/detail live, and adb
+  actions add actor-tagged audit rows (`actor: adb`) that appear in the open
+  Audit screen without restart. `status` includes `providers` JSON (sorted by
+  provider with `provider`, `active`, `health`, `lifetime`, `quota:"unknown"`,
+  `quotaNotes`) and `ngrokQuota` JSON (labeled `source`, requests/bytes/limits
+  and `status`) so scripts can check whether a provider is degraded without
+  opening the UI.
 
 ## Commands
 
@@ -140,7 +148,9 @@ error when the service is stopped. Every reply contains `ok=true` or `ok=false` 
 
 ## Results
 
-- `status`: `running=true|false`, `killSwitch=true|false`
+- `status`: `running=true|false`, `killSwitch=true|false`, `providers` JSON
+  array (provider/active/health/lifetime/quota/quotaNotes), `ngrokQuota` JSON
+  object (source/requests/requestLimit/bytes/byteLimit/status)
 - `list`: `services` JSON array, `gadgets` JSON array of
   `{"name","provider","tokenActive"}`
 - `list-routes`: `routes` JSON array of route config fields sorted by name
@@ -160,7 +170,8 @@ revoke/rotate/lifecycle/route-rotation and observer isolation;
 `TokenManagementViewModelTest` covers shared gadget state for adb/UI
 create/revoke plus masked token ids and creation origins;
 `GadgetsScreenWiringTest` covers the Gadgets list/detail/create/reveal
-wiring and live presence refresh; `AdbControlWiringTest` checks the manifest
-provider guard, provider UID check before dispatch, RouterService/MainActivity
-store and observer wiring plus these quoted commands. Decisions 0124, 0127,
-0132, 0134.
+wiring and live presence refresh; `ProvidersScreenWiringTest` covers the
+Providers/Audit live refresh, actor tags and status provider/ngrok parity;
+`AdbControlWiringTest` checks the manifest provider guard, provider UID check
+before dispatch, RouterService/MainActivity store and observer wiring plus
+these quoted commands. Decisions 0124, 0127, 0132, 0134, 0136.

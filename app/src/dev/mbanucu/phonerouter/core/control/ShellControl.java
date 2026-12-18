@@ -4,14 +4,19 @@ import dev.mbanucu.phonerouter.core.LeakRotation;
 import dev.mbanucu.phonerouter.core.RouteRotation;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
 import dev.mbanucu.phonerouter.core.json.Json;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokAccountUsage;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
 import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.registry.Route;
+import dev.mbanucu.phonerouter.core.ui.ProviderQuotaEntry;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -66,6 +71,17 @@ public final class ShellControl {
     void engageKillSwitch();
 
     void reenableDirectory();
+
+    /** Per-provider health and usage snapshot for status parity; empty when unavailable. */
+    default List<ProviderQuotaEntry> providers() {
+      return List.of();
+    }
+
+    /** Labeled ngrok quota meter for status parity. */
+    default NgrokQuotaMeter ngrokQuota() {
+      return NgrokQuotaMeter.local(
+          NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN);
+    }
   }
 
   private final Operations operations;
@@ -107,7 +123,58 @@ public final class ShellControl {
     Map<String, String> fields = new LinkedHashMap<>();
     fields.put("running", Boolean.toString(operations.isRunning()));
     fields.put("killSwitch", Boolean.toString(operations.isKillSwitchEngaged()));
+    fields.put("providers", Json.stringify(providerStatuses(operations.providers())));
+    fields.put("ngrokQuota", Json.stringify(ngrokQuotaStatus(operations.ngrokQuota())));
     return ControlReply.success(fields);
+  }
+
+  private static List<Map<String, Object>> providerStatuses(List<ProviderQuotaEntry> entries) {
+    List<ProviderQuotaEntry> sorted = new ArrayList<>(entries);
+    sorted.sort(Comparator.comparing(ProviderQuotaEntry::provider));
+    List<Map<String, Object>> records = new ArrayList<>();
+    for (ProviderQuotaEntry entry : sorted) {
+      Map<String, Object> record = new LinkedHashMap<>();
+      record.put("provider", entry.provider());
+      record.put("active", entry.activeServices());
+      record.put("health", entry.health().wireValue());
+      record.put("lifetime", lifetimeSeconds(entry));
+      record.put("quota", "unknown");
+      record.put("quotaNotes", entry.capabilities().map(value -> value.quotaNotes()).orElse(""));
+      records.add(record);
+    }
+    return records;
+  }
+
+  private static String lifetimeSeconds(ProviderQuotaEntry entry) {
+    return entry
+        .capabilities()
+        .flatMap(value -> value.lifetime())
+        .map(lifetime -> lifetime.toSeconds() + "s")
+        .orElse("unknown");
+  }
+
+  private static Map<String, Object> ngrokQuotaStatus(NgrokQuotaMeter meter) {
+    Objects.requireNonNull(meter, "meter");
+    Map<String, Object> record = new LinkedHashMap<>();
+    record.put("source", meter.source().name().toLowerCase(Locale.ROOT));
+    if (meter.accountUsage().isPresent()) {
+      NgrokAccountUsage usage = meter.accountUsage().get();
+      record.put("requests", usage.httpRequests());
+      record.put("requestLimit", usage.httpRequestLimit());
+      record.put("bytes", usage.bytesOut());
+      record.put("byteLimit", usage.byteLimit());
+      record.put("tcp", usage.tcpConnections());
+      record.put("tcpLimit", usage.tcpConnectionLimit());
+      record.put("status", usage.withinQuota() ? "within quota" : "limit reached");
+    } else {
+      NgrokQuotaSnapshot local = meter.localCount();
+      record.put("requests", local.requests());
+      record.put("requestLimit", NgrokQuotaSnapshot.MONTHLY_REQUEST_LIMIT);
+      record.put("bytes", local.bytes());
+      record.put("byteLimit", NgrokQuotaSnapshot.MONTHLY_BYTE_LIMIT);
+      record.put("status", local.withinQuota() ? "within quota" : "limit reached");
+    }
+    return record;
   }
 
   private ControlReply list() {

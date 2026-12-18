@@ -57,10 +57,13 @@ the Audit screen. An adb-originated change while open posts a toast from
 
   `AppStateSnapshot` also carries `NgrokQuotaMeter`: real/cached ngrok MCP
   account usage or labeled local-count fallback with timestamp and optional
-  bounded fetch error (decisions 0131, 0133 and 0135). The shell, Status and Routes screens are in
-  [ui-shell](ui-shell.md) (decisions 0130, 0132); #272-#274 refine the other
-  destinations.
-  destinations.
+  bounded fetch error (decisions 0131, 0133 and 0135). The shell, Status,
+  Routes, Gadgets, Providers and Audit screens are in
+  [ui-shell](ui-shell.md) (decisions 0130, 0132, 0134, 0136); #274 refines
+  Settings. Provider quota entries carry combined registry/endpoint health so
+  Providers marks unhealthy providers degraded and refreshes live on the 1 s
+  tick; Audit rows stay actor-tagged (`ui`/`adb`/gadget) and refresh the open
+  panel when background adb changes arrive.
 
 Details in [adb-control](adb-control.md) and [architecture](architecture.md);
 decision 0127.

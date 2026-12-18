@@ -75,6 +75,8 @@ public final class AdbControlWiringTest {
     assertContains(source, "RouterService.reenable(providerContext(), ChangeActor.ADB)");
     assertContains(source, "RouterService.appState().services()");
     assertContains(source, "RouterService.appState().gadgets()");
+    assertContains(source, "RouterService.appState().quota()");
+    assertContains(source, "RouterService.appState().ngrokQuota()");
     assertContains(source, "RouterService.rotateRoute(ChangeActor.ADB, service)");
     assertContains(source, "ServiceListEntry::route");
     int guard = source.indexOf("ShellCaller.requireShellOrRoot(Binder.getCallingUid())");
@@ -103,6 +105,7 @@ public final class AdbControlWiringTest {
     assertContains(source, "public static void reenable(Context context, ChangeActor actor)");
     assertContains(source, "STORE.directoryStarted(actor);");
     assertContains(source, "STORE.directoryStopped(actor);");
+    assertContains(source, "STORE.updateQuota(catalog.snapshot());");
   }
 
   private static void mainActivityObservesChangesAndRefreshesOnResume() throws IOException {
@@ -153,6 +156,8 @@ public final class AdbControlWiringTest {
             + " -a dev.mbanucu.phonerouter.action.REENABLE");
     assertContains(wiki, "android.permission.DUMP");
     assertContains(wiki, "never logged");
+    assertContains(wiki, "`providers` JSON");
+    assertContains(wiki, "`ngrokQuota` JSON");
   }
 
   private static void assertNoLoggedTokenLine(String source) {

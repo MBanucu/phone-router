@@ -11,17 +11,19 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 
-/** JVM tests for the Android-free paginated audit viewer and redacted export. */
+/** JVM tests for the Android-free filterable actor-tagged audit viewer and redacted export. */
 public final class AuditLogViewModelTest {
   public static void main(String[] args) throws Exception {
     Path directory = Files.createTempDirectory("phone-router-audit-view-model-test");
     try {
       emptyLogShowsEmptyStateAndNoNavigation(directory.resolve("empty.db"));
-      pagesForwardAndBackWithHasNextHasPrevious(directory.resolve("pages.db"));
-      rendersEntryFieldsAndOptionalReason(directory.resolve("render.db"));
+      pagesNewestFirstWithHasNextHasPrevious(directory.resolve("pages.db"));
+      filtersByCategoryAndResetsPaging(directory.resolve("filter.db"));
+      rendersActorTaggedEntryFieldsAndOptionalReason(directory.resolve("render.db"));
       refreshReloadsCurrentPage(directory.resolve("refresh.db"));
-      exportIncludesAllPagesWithRedactedSecretsAndPrivateAddresses(directory.resolve("export.db"));
-      rejectsInvalidPageSize();
+      exportIncludesRetainedEntriesWithRedactedSecretsAndPrivateAddresses(
+          directory.resolve("export.db"));
+      rejectsInvalidPageSizeAndCategory(directory.resolve("reject.db"));
     } finally {
       deleteRecursively(directory);
     }
@@ -34,53 +36,94 @@ public final class AuditLogViewModelTest {
     assertEquals("No audit entries yet", viewModel.view());
     assertEquals(List.of(), viewModel.entries());
     assertEquals(1, viewModel.pageNumber());
+    assertEquals(AuditCategory.ALL, viewModel.category());
     assertEquals(false, viewModel.hasPrevious());
     assertEquals(false, viewModel.hasNext());
     assertEquals(false, viewModel.previousPage());
     assertEquals(false, viewModel.nextPage());
   }
 
-  private static void pagesForwardAndBackWithHasNextHasPrevious(Path databaseFile) {
+  private static void pagesNewestFirstWithHasNextHasPrevious(Path databaseFile) {
     SqliteAuditDao dao = openDao(databaseFile);
     for (long index = 1; index <= 5; index++) {
       dao.record(new AuditEntry(index * 1000L, AuditAction.RESOLVE, "herdr", "phone", index));
     }
     AuditLogViewModel viewModel = new AuditLogViewModel(dao, 2);
 
-    assertEquals(List.of(1L, 2L), generations(viewModel));
+    assertEquals(List.of(5L, 4L), generations(viewModel));
     assertEquals(1, viewModel.pageNumber());
     assertEquals(false, viewModel.hasPrevious());
     assertEquals(true, viewModel.hasNext());
 
     assertEquals(true, viewModel.nextPage());
-    assertEquals(List.of(3L, 4L), generations(viewModel));
+    assertEquals(List.of(3L, 2L), generations(viewModel));
     assertEquals(2, viewModel.pageNumber());
     assertEquals(true, viewModel.hasPrevious());
     assertEquals(true, viewModel.hasNext());
 
     assertEquals(true, viewModel.nextPage());
-    assertEquals(List.of(5L), generations(viewModel));
+    assertEquals(List.of(1L), generations(viewModel));
     assertEquals(3, viewModel.pageNumber());
     assertEquals(false, viewModel.hasNext());
 
     assertEquals(false, viewModel.nextPage());
     assertEquals(3, viewModel.pageNumber());
     assertEquals(true, viewModel.previousPage());
-    assertEquals(List.of(3L, 4L), generations(viewModel));
+    assertEquals(List.of(3L, 2L), generations(viewModel));
     assertEquals(true, viewModel.previousPage());
-    assertEquals(List.of(1L, 2L), generations(viewModel));
+    assertEquals(List.of(5L, 4L), generations(viewModel));
     assertEquals(false, viewModel.previousPage());
     assertEquals(1, viewModel.pageNumber());
   }
 
-  private static void rendersEntryFieldsAndOptionalReason(Path databaseFile) {
+  private static void filtersByCategoryAndResetsPaging(Path databaseFile) {
+    SqliteAuditDao dao = openDao(databaseFile);
+    dao.record(new AuditEntry(1_000L, AuditAction.RESOLVE, "herdr", "ui", 1L));
+    dao.record(new AuditEntry(2_000L, AuditAction.CREATE_GADGET, "phone-herdr", "ui", 0L));
+    dao.record(new AuditEntry(3_000L, AuditAction.REDIRECT, "herdr", "adb", 2L));
+    dao.record(new AuditEntry(4_000L, AuditAction.KILL_SWITCH, "directory", "adb", 0L));
+    dao.record(new AuditEntry(5_000L, AuditAction.REGISTER, "docs", "laptop-agent", 1L));
+    dao.record(new AuditEntry(6_000L, AuditAction.ROTATE_DIRECTORY_TOKEN, "directory", "adb", 0L));
+    AuditLogViewModel viewModel = new AuditLogViewModel(dao, 2);
+    viewModel.nextPage();
+
+    viewModel.setCategory(AuditCategory.TOKENS);
+    assertEquals(AuditCategory.TOKENS, viewModel.category());
+    assertEquals(1, viewModel.pageNumber());
+    assertEquals(List.of(6_000L, 2_000L), occurredAt(viewModel.entries()));
+    assertEquals(false, viewModel.hasNext());
+    assertContains("create-gadget", viewModel.view());
+    assertContains("rotate-directory-token", viewModel.view());
+    assertNotContains("resolve", viewModel.view());
+    String tokenExport = viewModel.exportText();
+    assertContains("create-gadget", tokenExport);
+    assertContains("rotate-directory-token", tokenExport);
+    assertNotContains("register", tokenExport);
+    assertNotContains("kill-switch", tokenExport);
+
+    viewModel.setCategory(AuditCategory.AUTH);
+    assertEquals(List.of(3_000L, 1_000L), occurredAt(viewModel.entries()));
+
+    viewModel.setCategory(AuditCategory.ROUTES);
+    assertEquals(List.of(5_000L), occurredAt(viewModel.entries()));
+
+    viewModel.setCategory(AuditCategory.SYSTEM);
+    assertEquals(List.of(4_000L), occurredAt(viewModel.entries()));
+    assertEquals(true, AuditCategory.SYSTEM.includes(AuditAction.NGROK_QUOTA_ERROR));
+    assertEquals(false, AuditCategory.TOKENS.includes(AuditAction.NGROK_QUOTA_ERROR));
+
+    viewModel.setCategory(AuditCategory.ALL);
+    assertEquals(List.of(6_000L, 5_000L), occurredAt(viewModel.entries()));
+  }
+
+  private static void rendersActorTaggedEntryFieldsAndOptionalReason(Path databaseFile) {
     SqliteAuditDao dao = openDao(databaseFile);
     dao.record(
         new AuditEntry(
             1_700_000_000_000L,
             AuditAction.SELECT_PROVIDER,
             "herdr",
-            "phone",
+            "adb",
             3L,
             "selected pinggy"));
     dao.record(new AuditEntry(1_700_000_001_000L, AuditAction.RESOLVE, "docs", "laptop", 1L));
@@ -94,7 +137,7 @@ public final class AuditLogViewModelTest {
             "time: 2023-11-14T22:13:20Z",
             "action: select-provider",
             "service: herdr",
-            "actor: phone",
+            "actor: adb",
             "generation: 3",
             "reason: selected pinggy"),
         text);
@@ -115,14 +158,15 @@ public final class AuditLogViewModelTest {
     AuditLogViewModel viewModel = new AuditLogViewModel(dao, 10);
     assertEquals(1, viewModel.entries().size());
 
-    dao.record(new AuditEntry(2_000L, AuditAction.WITHDRAW, "docs", "phone", 1L));
+    dao.record(new AuditEntry(2_000L, AuditAction.WITHDRAW, "docs", "adb", 1L));
     viewModel.refresh();
 
     assertEquals(2, viewModel.entries().size());
     assertContains("withdraw", viewModel.view());
+    assertContains("actor: adb", viewModel.view());
   }
 
-  private static void exportIncludesAllPagesWithRedactedSecretsAndPrivateAddresses(
+  private static void exportIncludesRetainedEntriesWithRedactedSecretsAndPrivateAddresses(
       Path databaseFile) {
     SqliteAuditDao dao = openDao(databaseFile);
     String longHash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -149,7 +193,7 @@ public final class AuditLogViewModelTest {
             3_000L,
             AuditAction.REGISTER,
             "site",
-            "laptop-agent",
+            "adb",
             3L,
             "selected pinggy; skipped serveo (quota exhausted)"));
     AuditLogViewModel viewModel = new AuditLogViewModel(dao, 1);
@@ -169,16 +213,22 @@ public final class AuditLogViewModelTest {
     assertNotContains(exported, longHash);
     assertContains("[redacted-private-address]", exported);
     assertContains("[redacted-secret]", exported);
-    assertContains("laptop-agent", exported);
+    assertContains("\"actor\":\"adb\"", exported);
     assertContains("selected pinggy; skipped serveo (quota exhausted)", exported);
   }
 
-  private static void rejectsInvalidPageSize() {
+  private static void rejectsInvalidPageSizeAndCategory(Path databaseFile) {
     assertThrows(IllegalArgumentException.class, () -> new AuditLogViewModel(null, 0));
+    AuditLogViewModel viewModel = new AuditLogViewModel(openDao(databaseFile), 2);
+    assertThrows(NullPointerException.class, () -> viewModel.setCategory(null));
   }
 
   private static List<Long> generations(AuditLogViewModel viewModel) {
     return viewModel.entries().stream().map(AuditEntry::generation).toList();
+  }
+
+  private static List<Long> occurredAt(List<AuditEntry> entries) {
+    return entries.stream().map(AuditEntry::occurredAt).toList();
   }
 
   private static SqliteAuditDao openDao(Path databaseFile) {

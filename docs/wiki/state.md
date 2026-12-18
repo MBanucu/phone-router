@@ -54,6 +54,24 @@ Updated: 2026-12-18. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #273 Providers + Audit screen (decision 0136, this branch):
+  `ProvidersPanel` renders clickable provider tiles only (active/degraded/
+  standby/not configured, lifetime/protocols/account summary, active endpoints
+  and quota/usage plus labeled ngrok control-plane quota meter) and a detail
+  page with Overview, Quota & usage, Serving now + routes using provider,
+  observed-session Health history & selection, Configuration, Copy last
+  hostname/View routes/Audit entries actions and no list buttons;
+  `ProviderQuotaEntry` carries combined registry/endpoint `EndpointHealth`
+  from `ProviderQuotaCatalog`; `AuditLogPanel` adds All/Routes/Tokens/Auth/
+  System category chips newest-first paging, `actor: ui|adb|...` tags,
+  header Export (share/save redacted filtered entries) and `Load older
+  entries`; `MainActivity` refreshes both panels live from shared snapshots
+  and `ShellControl.status` adds `providers`/`ngrokQuota` JSON from
+  `RouterService.appState()`; tests `ProvidersViewModelTest`,
+  `ProvidersNavigationTest`, `ProviderAuditEntriesTest`,
+  `ProvidersScreenWiringTest`, updated `AuditLogViewModelTest`,
+  `ProviderQuotaCatalogTest`, `ShellControlTest`, `AuditUiWiringTest`,
+  `NavShellWiringTest`, `AdbControlWiringTest`.
 - #299 ngrok MCP quota fetch fix (decision 0135, this branch): Streamable HTTP
   initialize/session + protocol/method/tool headers, current-UTC billing-cycle
   `platform_get_usage` args (`start_time`/`end_time`/context), official

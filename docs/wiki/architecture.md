@@ -177,10 +177,9 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `AppStateSnapshot`; `core.ui.NgrokQuotaViewModel` renders the Status-only
   ngrok quota meter from directory-counted usage (20,000 requests / 1 GB per
   UTC month; per-provider quota stays on Providers; decision 0131). Header
-  `synced` pill and live adb sync remain. Other destinations host existing
-  sections as-is (Routes: service list + route editor; Gadgets: token controls;
-  Providers: quota view; Audit: `AuditLogPanel`; Settings: battery, Start/Stop,
-  Rotate all and directory-token copy/rotate) until #271-#274 refine them.
+  `synced` pill and live adb sync remain. Routes, Gadgets, Providers and Audit
+  now host their dedicated screens; Settings keeps battery, Start/Stop, Rotate
+  all and directory-token copy/rotate until #274 refines it.
   `AppTheme`/`styles.xml` supply the dark platform-view shell. Tests
   `StatusViewModelTest`, `NavigationViewModelTest`, `NavShellWiringTest` plus
   existing wiring tests. See [ui-shell](ui-shell.md).
@@ -274,26 +273,31 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   visible while the directory is stopped. Covered by `RoutesViewModelTest`,
   `RoutesNavigationTest`, `ServiceCatalogTest`, `ServiceListWiringTest` and
   `RoutesScreenWiringTest`.
-- Admin UI quota meter + audit viewer/export (#102, decision 0097):
-  `core.ui.ProviderQuotaCatalog` joins `TunnelProviderRegistry` capabilities
-  with `SqliteEndpointDao` current endpoint counts; `ProviderQuotaViewModel`
-  renders per-provider active usage, capability lifetime and quota notes with
-  `quota: unknown` where no numeric limit exists (unregistered providers show
-  unknown lifetime/quota). `RouterService` publishes a provider-sorted
-  `ProviderQuotaSnapshot` from the 1 s rotation tick into the shared
-  `AppStateStore` (`updateQuota`) and clears it on stop/destroy; `MainActivity`
-  renders the store snapshot into one `TextView`.
-  `core.ui.AuditLogViewModel` paginates `SqliteAuditDao.findPage` (50-row
-  default pages, Previous/Next) and renders time/action/service/actor/
-  generation/reason; `AuditExport` emits all retained audit rows as JSON
-  lines after `ExportRedactor` removes bearer/token/secret/password values and
-  long token-like strings and replaces local/private addresses per
-  `AddressPrivacy` with `[redacted-secret]` /
-  `[redacted-private-address]`. `AuditLogPanel` in `MainActivity` provides
-  page navigation, refresh, text/plain `ACTION_SEND` share and an app-specific
-  file save (`AuditLogViewModel.EXPORT_FILE_NAME`). Covered by
+- Admin UI provider quota/health + audit viewer/export (#102/#273, decisions
+  0097/0136): `core.ui.ProviderQuotaCatalog` joins `TunnelProviderRegistry`
+  capabilities and combined registry/endpoint health with
+  `SqliteEndpointDao` current endpoint counts into `ProviderQuotaEntry`
+  (provider, active services, capabilities, `EndpointHealth`).
+  `RouterService` publishes the provider-sorted `ProviderQuotaSnapshot` from
+  the 1 s rotation tick into the shared `AppStateStore` (`updateQuota`) and
+  clears it on stop/destroy; `ProvidersViewModel`/`ProvidersPanel` render
+  clickable provider tiles only (`active`/`degraded`/`standby`/`not
+  configured`, control-plane ngrok labeled from `NgrokQuotaMeter`, per-
+  provider active endpoints + honest `quota: unknown` + capability notes) and
+  a detail page with overview, quota/usage, serving routes, observed health
+  history, configuration and copy-hostname/view-routes/audit actions.
+  `core.ui.AuditLogViewModel` pages newest-first with one-tap
+  `AuditCategory` filters (All/Routes/Tokens/Auth/System); `AuditExport`
+  redacts retained entries across pages with the active filter;
+  `AuditLogPanel` provides actor-tagged entry cards (`actor: ui|adb|...`),
+  `Load older entries` paging, header Export (share/file save), and refreshes
+  from the shared store when adb actions land. `ShellControl.status` exposes
+  provider health/quota JSON for adb parity. Covered by
   `ProviderQuotaViewModelTest`, `ProviderQuotaCatalogTest`,
-  `AuditLogViewModelTest`, `AuditExportTest` and `AuditUiWiringTest`.
+  `ProvidersViewModelTest`, `ProvidersNavigationTest`,
+  `ProviderAuditEntriesTest`, `ProvidersScreenWiringTest`,
+  `AuditLogViewModelTest`, `AuditExportTest`, `AuditUiWiringTest` and
+  `ShellControlTest`.
 - Admin UI add/edit routes (#100, decision 0094): `core.ui.RouteForm` and
   `RouteFormValidator` mirror `Route`/admin-API boundary rules fail-closed
   through shared `RegistryValidation` and enum wire parsing, collecting

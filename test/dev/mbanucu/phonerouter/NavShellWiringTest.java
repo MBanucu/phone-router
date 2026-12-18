@@ -99,7 +99,7 @@ public final class NavShellWiringTest {
     assertNotContains(gadgets, "providerSpinner");
     assertNotContains(gadgets, "createTokenButton");
     assertNotContains(gadgets, "revokeTokenButton");
-    assertContains(providers, "quotaView");
+    assertContains(providers, "providersPanel");
     assertContains(audit, "auditLogPanel");
     assertContains(settings, "batteryStatusView");
     assertContains(settings, "requestBatteryExemptionButton");
