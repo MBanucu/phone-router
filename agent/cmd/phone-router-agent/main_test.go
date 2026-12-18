@@ -163,7 +163,7 @@ func TestRunResolvePrintsLookupCandidatesInOrderWithCountdown(t *testing.T) {
 		seen <- seenRequest{method: r.Method, path: r.URL.Path, auth: r.Header.Get("Authorization")}
 		fmt.Fprint(w, lookupResponse(now, []string{
 			candidateJSON("lan", "http://192.168.1.20:7681", candidateExpires),
-			candidateJSON("tunnel", "https://tunnel.example.test", now.Add(10*time.Minute).UnixMilli()),
+			candidateJSON("tunnel", "https://tunnel.example.test", now.Add(10*time.Minute+30*time.Second).UnixMilli()),
 		}))
 	}))
 	defer server.Close()
@@ -196,7 +196,7 @@ func TestRunResolvePrintsLookupCandidatesInOrderWithCountdown(t *testing.T) {
 		"generation: 7",
 		"expires in: 10m",
 		"1. lan http://192.168.1.20:7681 (expires in 5m",
-		"2. tunnel https://tunnel.example.test (expires in 9m",
+		"2. tunnel https://tunnel.example.test (expires in 10m",
 	} {
 		if !strings.Contains(output, expected) {
 			t.Errorf("output missing %q:\n%s", expected, output)
@@ -215,7 +215,7 @@ func TestRunResolveJSONPrintsLookupDocument(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen <- seenRequest{method: r.Method, path: r.URL.Path, auth: r.Header.Get("Authorization")}
 		fmt.Fprint(w, lookupResponse(now, []string{
-			candidateJSON("tunnel", "https://tunnel.example.test", now.Add(10*time.Minute).UnixMilli()),
+			candidateJSON("tunnel", "https://tunnel.example.test", now.Add(10*time.Minute+30*time.Second).UnixMilli()),
 			candidateJSON("lan", "http://192.168.1.20:7681", now.Add(5*time.Minute).UnixMilli()),
 		}))
 	}))
