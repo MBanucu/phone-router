@@ -15,6 +15,7 @@ public final class TunnelProviderPluginTest {
   public static void main(String[] args) {
     fakeProviderImplementsStartHealthStop();
     registryResolvesProvidersById();
+    registryFactoryCreatesFreshPluginPerTunnel();
     registryRejectsDuplicateAndAutoProviders();
     registryGeneratesCapabilityTableFromDescriptors();
     invalidDescriptorsAndEndpointsAreRejected();
@@ -56,6 +57,30 @@ public final class TunnelProviderPluginTest {
     IllegalArgumentException error =
         assertThrows(IllegalArgumentException.class, () -> registry.require(TunnelProvider.BORE));
     assertContains("bore", error.getMessage());
+  }
+
+  private static void registryFactoryCreatesFreshPluginPerTunnel() {
+    TunnelProviderRegistry registry = new TunnelProviderRegistry();
+    java.util.concurrent.atomic.AtomicInteger created =
+        new java.util.concurrent.atomic.AtomicInteger();
+    registry.registerFactory(() -> {
+      created.incrementAndGet();
+      return new FakeTunnelProvider(TunnelProvider.BORE, boreCapabilities());
+    });
+
+    TunnelProviderPlugin first = registry.create(TunnelProvider.BORE);
+    TunnelProviderPlugin second = registry.create(TunnelProvider.BORE);
+
+    assertTrue(created.get() >= 3, "factory creates a prototype and one plugin per tunnel");
+    assertTrue(first != second, "factory must create a fresh plugin per tunnel");
+    assertEquals(TunnelProvider.BORE, first.id());
+    assertEquals(
+        Optional.of(TunnelProvider.BORE),
+        registry.find(TunnelProvider.BORE).map(TunnelProviderPlugin::id));
+    IllegalArgumentException unknown =
+        assertThrows(IllegalArgumentException.class, () -> registry.create(TunnelProvider.PINGGY));
+    assertContains("pinggy", unknown.getMessage());
+    assertThrows(IllegalArgumentException.class, () -> registry.registerFactory(null));
   }
 
   private static void registryRejectsDuplicateAndAutoProviders() {
