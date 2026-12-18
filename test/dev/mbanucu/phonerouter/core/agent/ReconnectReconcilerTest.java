@@ -111,8 +111,7 @@ public final class ReconnectReconcilerTest {
         assertThrows(
             StaleGenerationException.class,
             () ->
-                fixture.reconciler.reconcile(
-                    message("herdr", "https://stale.example"), agent(1L)));
+                fixture.reconciler.reconcile(message("herdr", "https://stale.example"), agent(1L)));
 
     assertContains("stale generation 1", error.getMessage());
     assertContains("current generation 2", error.getMessage());
@@ -175,9 +174,7 @@ public final class ReconnectReconcilerTest {
         TunnelProvider.CLOUDFLARE_QUICK,
         endpoint,
         EXPIRES_AT,
-        List.of(
-            new Candidate(
-                CandidateKind.TUNNEL, "https://tunnel.example", 60, EXPIRES_AT)));
+        List.of(new Candidate(CandidateKind.TUNNEL, "https://tunnel.example", 60, EXPIRES_AT)));
   }
 
   private static AdmittedAgent agent(long generation) {
