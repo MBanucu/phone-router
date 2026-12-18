@@ -6,6 +6,37 @@ on:
 permissions:
   contents: read
 jobs:
+  agent:
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: agent/go.mod
+          cache: false
+      - name: Vet, test, redacted print and cross-compile Go agent
+        working-directory: agent
+        run: |
+          set -euo pipefail
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test ./...
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          GOOS=linux GOARCH=amd64 go build -o "$work/agent-amd64" ./cmd/phone-router-agent
+          GOOS=linux GOARCH=arm64 go build -o "$work/agent-arm64" ./cmd/phone-router-agent
+          go build -o "$work/agent" ./cmd/phone-router-agent
+          printf '{"directoryUrl":"https://router.example.test","gadgetId":"ci-agent","tokenFile":"agent.token","services":[{"name":"demo","localPort":8080,"provider":"cloudflare-quick"}]}\n' > "$work/agent.json"
+          printf 'ci-secret-token\n' > "$work/agent.token"
+          output=$("$work/agent" --config "$work/agent.json" --print-config)
+          printf '%s\n' "$output"
+          printf '%s' "$output" | grep -q '"token": "\[REDACTED\]"'
+          if printf '%s' "$output" | grep -q 'ci-secret-token'; then
+            echo "printed config leaked the token" >&2
+            exit 1
+          fi
   format:
     runs-on: ubuntu-latest
     steps:
