@@ -35,5 +35,6 @@
 - Every PR updates touched wiki page(s) + adds one log entry file
   `docs/wiki/log/<date>-<pr>.md` (never append to a shared log file; run
   `python3 scripts/wiki_log_index.py` to refresh the gitignored index).
-  Every choice is recorded in DECISIONS.md in the same PR. Never commit
-  secrets or tokens; tokens are generated on-device at runtime.
+  Every choice is recorded as a numbered record in docs/decisions/ (catalog:
+  DECISIONS.md) in the same PR. Never commit secrets or tokens; tokens are
+  generated on-device at runtime.

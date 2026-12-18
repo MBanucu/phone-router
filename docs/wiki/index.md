@@ -18,6 +18,6 @@ task list archived in `docs/_archive/`).
 ## Maintenance rules
 - Every PR updates the wiki page(s) it touches and adds one log entry file
   in `docs/wiki/log/` (never append to a shared log file).
-- Decisions go to DECISIONS.md; the wiki page summarizes and links.
+- Decisions go to docs/decisions/NNNN-slug.md (catalog: DECISIONS.md); the wiki page summarizes and links.
 - Do not restate code; record behavior, rationale, and current state.
 - Keep pages small enough to read in one context slice.
