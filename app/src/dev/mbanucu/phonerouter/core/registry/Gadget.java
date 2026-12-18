@@ -20,7 +20,7 @@ public record Gadget(String name, Provider provider, Optional<String> tokenHash)
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("name", name);
     fields.put("provider", provider.wireValue());
-    tokenHash.ifPresent(hash -> fields.put("tokenHash", hash));
+    // The token hash stays at rest; admin responses must never expose it.
     return Json.stringify(fields);
   }
 

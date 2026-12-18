@@ -26,10 +26,7 @@ public record Route(
     RegistryValidation.requireText(name, "name");
     RegistryValidation.requirePresent(provider, "provider");
     RegistryValidation.requirePresent(protocol, "protocol");
-    RegistryValidation.requireText(publicPath, "publicPath");
-    if (!publicPath.startsWith("/")) {
-      throw new IllegalArgumentException("publicPath must start with /: " + publicPath);
-    }
+    RegistryValidation.requirePublicPath(publicPath);
     RegistryValidation.requireText(upstream, "upstream");
     RegistryValidation.requirePresent(auth, "auth");
     RegistryValidation.requirePresent(status, "status");

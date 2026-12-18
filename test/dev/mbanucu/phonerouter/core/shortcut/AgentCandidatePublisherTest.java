@@ -27,7 +27,7 @@ import java.util.Optional;
 
 /** JVM tests for publishing agent-registered LAN/overlay candidates into resolution. */
 public final class AgentCandidatePublisherTest {
-  private static final long NOW = 1_700_000_000_000L;
+  private static final long NOW = 4_000_000_000_000L;
   private static final long EXPIRES_AT = NOW + 300_000L;
   private static final String TOKEN = "gadget-secret";
   private static final Candidate TUNNEL =
@@ -65,14 +65,14 @@ public final class AgentCandidatePublisherTest {
     assertEquals(
         "{\"service\":\"herdr\",\"provider\":\"cloudflare-quick\","
             + "\"endpoint\":\"https://herdr.example\",\"generation\":1,"
-            + "\"issuedAt\":1700000000000,\"expiresAt\":1700000300000,\"health\":\"unknown\","
+            + "\"issuedAt\":4000000000000,\"expiresAt\":4000000300000,\"health\":\"unknown\","
             + "\"candidates\":["
             + "{\"kind\":\"lan\",\"address\":\"192.168.1.20:7681\",\"ttl\":60,"
-            + "\"expiresAt\":1700000060000},"
+            + "\"expiresAt\":4000000060000},"
             + "{\"kind\":\"overlay\",\"address\":\"100.64.0.7:7681\",\"ttl\":20,"
-            + "\"expiresAt\":1700000020000},"
+            + "\"expiresAt\":4000000020000},"
             + "{\"kind\":\"tunnel\",\"address\":\"https://tunnel.example\",\"ttl\":60,"
-            + "\"expiresAt\":1700000300000}]}",
+            + "\"expiresAt\":4000000300000}]}",
         bodyText(response));
   }
 
@@ -87,10 +87,10 @@ public final class AgentCandidatePublisherTest {
     assertEquals(
         "{\"service\":\"herdr\",\"provider\":\"cloudflare-quick\","
             + "\"endpoint\":\"https://herdr.example\",\"generation\":1,"
-            + "\"issuedAt\":1700000000000,\"expiresAt\":1700000300000,\"health\":\"unknown\","
+            + "\"issuedAt\":4000000000000,\"expiresAt\":4000000300000,\"health\":\"unknown\","
             + "\"candidates\":["
             + "{\"kind\":\"tunnel\",\"address\":\"https://tunnel.example\",\"ttl\":60,"
-            + "\"expiresAt\":1700000300000}]}",
+            + "\"expiresAt\":4000000300000}]}",
         bodyText(response));
   }
 

@@ -159,8 +159,7 @@ public final class RedirectRoutesTest {
     SqliteCliDatabase database = database(directory.resolve("expired.db"));
     new SqliteRouteDao(database).create(route(RouteStatus.ACTIVE));
     long now = System.currentTimeMillis();
-    new SqliteEndpointDao(database)
-        .flip(endpoint(now - 120_000L, now - 60_000L, now + 3_600_000L));
+    new SqliteEndpointDao(database).flip(endpoint(now - 120_000L, now - 60_000L, now + 3_600_000L));
     RouterHandler handler = new RouterHandler(database);
 
     Response response = send(handler, "GET", "/herdr");

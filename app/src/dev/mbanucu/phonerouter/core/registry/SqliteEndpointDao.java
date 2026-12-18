@@ -75,16 +75,42 @@ public final class SqliteEndpointDao {
     return rows.isEmpty() ? Optional.empty() : Optional.of(endpointFrom(rows.get(0)));
   }
 
-  /** Withdraws every endpoint owned by the gadget and returns the number removed. */
+  /**
+   * Withdraws every endpoint owned by the gadget and returns the number removed. Callers that need
+   * token revocation atomicity wrap this in their own transaction.
+   */
   public int withdrawByGadget(String gadget) {
-    return database.execute(
-        DELETE_BY_GADGET, List.of(RegistryValidation.requireText(gadget, "gadget")));
+    String requiredGadget = RegistryValidation.requireText(gadget, "gadget");
+    List<Endpoint> removed = endpointsWhere(" WHERE gadget = ?", List.of(requiredGadget));
+    if (removed.isEmpty()) {
+      return 0;
+    }
+    int deleted = database.execute(DELETE_BY_GADGET, List.of(requiredGadget));
+    if (deleted > 0) {
+      Withdrawal withdrawal =
+          recordWithdrawals(removed, deleted, System.currentTimeMillis(), "gadget revoked");
+      withdrawal.events().forEach(eventPublisher::publish);
+    }
+    return deleted;
   }
 
   /** Withdraws the current endpoint of one service and returns the number removed. */
   public int withdrawByService(String service) {
-    return database.execute(
-        DELETE_BY_SERVICE, List.of(RegistryValidation.requireText(service, "service")));
+    String requiredService = requireService(service);
+    Withdrawal withdrawal =
+        database.transaction(() -> {
+          Optional<Endpoint> removed = findByService(requiredService);
+          if (removed.isEmpty()) {
+            return new Withdrawal(0, List.of());
+          }
+          int deleted = database.execute(DELETE_BY_SERVICE, List.of(requiredService));
+          return deleted == 0
+              ? new Withdrawal(0, List.of())
+              : recordWithdrawals(
+                  List.of(removed.get()), deleted, System.currentTimeMillis(), "withdrawn");
+        });
+    withdrawal.events().forEach(eventPublisher::publish);
+    return withdrawal.removed();
   }
 
   /** Extends an active lease and records health; empty when the generation is stale or expired. */
@@ -128,8 +154,21 @@ public final class SqliteEndpointDao {
 
   /** Deletes every endpoint whose tunnel lease has expired at or before now. */
   public int withdrawExpired(long now) {
-    return database.execute(
-        DELETE_EXPIRED, List.of(Long.toString(RegistryValidation.requireNonNegative(now, "now"))));
+    String requiredNow = Long.toString(RegistryValidation.requireNonNegative(now, "now"));
+    Withdrawal withdrawal =
+        database.transaction(() -> {
+          List<Endpoint> expired =
+              endpointsWhere(" WHERE lease_expires_at <= ?", List.of(requiredNow));
+          if (expired.isEmpty()) {
+            return new Withdrawal(0, List.of());
+          }
+          int deleted = database.execute(DELETE_EXPIRED, List.of(requiredNow));
+          return deleted == 0
+              ? new Withdrawal(0, List.of())
+              : recordWithdrawals(expired, deleted, now, "lease expired");
+        });
+    withdrawal.events().forEach(eventPublisher::publish);
+    return withdrawal.removed();
   }
 
   public List<Endpoint> findAll() {
@@ -194,6 +233,7 @@ public final class SqliteEndpointDao {
     Optional<Endpoint> current = findByService(proposal.service());
     long currentGeneration = current.map(Endpoint::generation).orElse(0L);
     rejectStaleGeneration(proposal, currentGeneration);
+    current.ifPresent(owner -> rejectForeignOwner(owner, proposal));
     long nextGeneration = currentGeneration + 1;
     Endpoint stored = withGeneration(proposal, nextGeneration);
     storeEndpoint(stored, current.isPresent());
@@ -213,9 +253,40 @@ public final class SqliteEndpointDao {
               + " for service "
               + claim.service());
     }
+    current.ifPresent(owner -> rejectForeignOwner(owner, claim));
     storeEndpoint(claim, current.isPresent());
     recordRegister(claim);
     return claim;
+  }
+
+  private static void rejectForeignOwner(Endpoint owner, Endpoint proposal) {
+    if (!owner.gadget().equals(proposal.gadget())) {
+      throw new OwnershipConflictException(
+          proposal.service(), owner.generation(), owner.gadget(), proposal.gadget());
+    }
+  }
+
+  private List<Endpoint> endpointsWhere(String where, List<String> arguments) {
+    return database.query(SELECT + where, arguments).stream()
+        .map(SqliteEndpointDao::endpointFrom)
+        .toList();
+  }
+
+  private Withdrawal recordWithdrawals(
+      List<Endpoint> removed, int deleted, long occurredAt, String reason) {
+    List<EndpointEvent> events = new ArrayList<>();
+    for (Endpoint endpoint : removed) {
+      auditLog.record(
+          new AuditEntry(
+              occurredAt,
+              AuditAction.WITHDRAW,
+              endpoint.service(),
+              endpoint.gadget(),
+              endpoint.generation(),
+              reason));
+      events.add(eventLog.recordEndpointRetired(endpoint, occurredAt));
+    }
+    return new Withdrawal(deleted, List.copyOf(events));
   }
 
   private void storeEndpoint(Endpoint endpoint, boolean exists) {
@@ -292,6 +363,8 @@ public final class SqliteEndpointDao {
   }
 
   private record Flip(Endpoint endpoint, EndpointEvent event) {}
+
+  private record Withdrawal(int removed, List<EndpointEvent> events) {}
 
   private static Endpoint endpointFrom(SqlRow row) {
     String fallback = row.text("fallback");

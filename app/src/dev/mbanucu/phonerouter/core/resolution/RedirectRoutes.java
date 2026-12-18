@@ -7,22 +7,41 @@ import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
+import dev.mbanucu.phonerouter.core.registry.ResolutionMode;
+import dev.mbanucu.phonerouter.core.registry.Route;
+import dev.mbanucu.phonerouter.core.registry.RouteStatus;
+import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
+import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.LongSupplier;
 
 /** Browser redirects from /<service> to the current tunnel endpoint. */
 public final class RedirectRoutes implements HttpServer.Handler {
   private static final String NOT_FOUND = "Not Found";
 
   private final SqliteEndpointDao endpoints;
+  private final SqliteRouteDao routes;
   private final SqliteAuditDao auditLog;
+  private final LongSupplier clock;
 
-  public RedirectRoutes(SqliteEndpointDao endpoints, SqliteAuditDao auditLog) {
+  public RedirectRoutes(
+      SqliteEndpointDao endpoints, SqliteRouteDao routes, SqliteAuditDao auditLog) {
+    this(endpoints, routes, auditLog, System::currentTimeMillis);
+  }
+
+  public RedirectRoutes(
+      SqliteEndpointDao endpoints,
+      SqliteRouteDao routes,
+      SqliteAuditDao auditLog,
+      LongSupplier clock) {
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
+    this.routes = Objects.requireNonNull(routes, "routes");
     this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
+    this.clock = Objects.requireNonNull(clock, "clock");
   }
 
   /** True for a service path that is not an internal /_ name. */
@@ -50,14 +69,33 @@ public final class RedirectRoutes implements HttpServer.Handler {
     if (service.isEmpty()) {
       return Response.text(404, NOT_FOUND);
     }
+    String publicPath = "/" + service.get();
+    if (!isRedirectRoute(routes.findByPublicPath(publicPath), publicPath)) {
+      return Response.text(404, NOT_FOUND);
+    }
     Optional<Endpoint> found = endpoints.findByService(service.get());
-    if (found.isEmpty()) {
+    if (found.isEmpty() || ResolutionExpiry.isExpired(found.get(), clock.getAsLong())) {
       return Response.text(404, NOT_FOUND);
     }
     Endpoint endpoint = found.get();
     String pathTail = path.substring(1 + service.get().length());
+    String location = location(endpoint.endpoint(), pathTail, request.target());
+    if (!isSafeHttpLocation(location)) {
+      return Response.text(404, NOT_FOUND);
+    }
     recordRedirect(request, endpoint);
-    return redirect(location(endpoint.endpoint(), pathTail, request.target()));
+    return redirect(location);
+  }
+
+  private static boolean isRedirectRoute(Optional<Route> route, String publicPath) {
+    if (route.isEmpty()) {
+      return false;
+    }
+    Route candidate = route.get();
+    return candidate.publicPath().equals(publicPath)
+        && candidate.status() == RouteStatus.ACTIVE
+        && candidate.resolution() == ResolutionMode.REDIRECT
+        && candidate.shortcutMode() != ShortcutMode.LOCAL_ONLY;
   }
 
   private void recordRedirect(Request request, Endpoint endpoint) {
@@ -74,6 +112,20 @@ public final class RedirectRoutes implements HttpServer.Handler {
     int queryStart = target.indexOf('?');
     String query = queryStart < 0 ? "" : target.substring(queryStart);
     return endpoint + pathTail + query;
+  }
+
+  private static boolean isSafeHttpLocation(String location) {
+    String lower = location.toLowerCase();
+    if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
+      return false;
+    }
+    for (int index = 0; index < location.length(); index++) {
+      char character = location.charAt(index);
+      if (character < 0x20 || character == 0x7f) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private static Response redirect(String location) {

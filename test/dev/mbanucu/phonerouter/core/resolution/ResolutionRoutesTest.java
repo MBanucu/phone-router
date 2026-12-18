@@ -151,11 +151,7 @@ public final class ResolutionRoutesTest {
     fixture.endpoints.flip(endpoint(now - 120_000L, now - 60_000L, now + 3_600_000L));
 
     Response response =
-        send(
-            fixture.handler,
-            "GET",
-            "/_resolve/herdr",
-            Map.of("Authorization", "Bearer " + TOKEN));
+        send(fixture.handler, "GET", "/_resolve/herdr", Map.of("Authorization", "Bearer " + TOKEN));
 
     assertEquals(404, response.status());
     assertEquals("Not Found", bodyText(response));
@@ -184,11 +180,7 @@ public final class ResolutionRoutesTest {
     fixture.endpoints.flip(withExpiredCandidate);
 
     Response response =
-        send(
-            fixture.handler,
-            "GET",
-            "/_resolve/herdr",
-            Map.of("Authorization", "Bearer " + TOKEN));
+        send(fixture.handler, "GET", "/_resolve/herdr", Map.of("Authorization", "Bearer " + TOKEN));
 
     assertEquals(200, response.status());
     String body = bodyText(response);

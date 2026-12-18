@@ -110,15 +110,12 @@ public final class SqliteAuditDaoTest {
     SqliteCliDatabase database = openDatabase(databaseFile);
     SqliteAuditDao dao = new SqliteAuditDao(database);
     int total = 1001;
-    database.transaction(
-        () -> {
-          for (int index = 1; index <= total; index++) {
-            dao.record(
-                new AuditEntry(
-                    index, AuditAction.RESOLVE, "herdr", "actor", index));
-          }
-          return null;
-        });
+    database.transaction(() -> {
+      for (int index = 1; index <= total; index++) {
+        dao.record(new AuditEntry(index, AuditAction.RESOLVE, "herdr", "actor", index));
+      }
+      return null;
+    });
 
     List<AuditEntry> retained = dao.findAll();
 

@@ -57,7 +57,7 @@ public final class AdminAuditTest {
   private static void auditReturnsRecordedEntriesAsJson(Path directory) throws Exception {
     SqliteCliDatabase database = database(directory.resolve("entries.db"));
     AuditEntry entry =
-        new AuditEntry(1_800_000_000_000L, AuditAction.RESOLVE, "herdr", "10.0.0.2", 2L);
+        new AuditEntry(4_000_000_000_000L, AuditAction.RESOLVE, "herdr", "10.0.0.2", 2L);
     new SqliteAuditDao(database).record(entry);
     RouterHandler handler = new RouterHandler(database);
 
@@ -113,8 +113,7 @@ public final class AdminAuditTest {
     SqliteCliDatabase database = database(directory.resolve("pages.db"));
     SqliteAuditDao dao = new SqliteAuditDao(database);
     for (int generation = 1; generation <= 3; generation++) {
-      dao.record(
-          new AuditEntry(generation, AuditAction.RESOLVE, "herdr", "actor", generation));
+      dao.record(new AuditEntry(generation, AuditAction.RESOLVE, "herdr", "actor", generation));
     }
     RouterHandler handler = new RouterHandler(database);
 
@@ -176,10 +175,10 @@ public final class AdminAuditTest {
         TunnelOwner.SERVICE,
         "https://example.trycloudflare.com",
         1L,
-        1_800_000_000_000L,
-        1_800_000_360_000L,
+        4_000_000_000_000L,
+        4_000_000_360_000L,
         EndpointHealth.HEALTHY,
-        1_800_000_300_000L,
+        4_000_000_300_000L,
         java.util.Optional.empty(),
         List.<Candidate>of());
   }

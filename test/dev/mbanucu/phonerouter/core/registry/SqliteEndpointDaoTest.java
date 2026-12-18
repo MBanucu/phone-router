@@ -145,11 +145,7 @@ public final class SqliteEndpointDaoTest {
             () ->
                 dao.flip(
                     endpoint(
-                        "herdr",
-                        "other-agent",
-                        "https://takeover.example",
-                        1,
-                        80_000_000_000L)));
+                        "herdr", "other-agent", "https://takeover.example", 1, 80_000_000_000L)));
 
     assertContains("owned by laptop-agent", error.getMessage());
     assertContains("other-agent", error.getMessage());
@@ -166,11 +162,7 @@ public final class SqliteEndpointDaoTest {
             () ->
                 dao.adopt(
                     endpoint(
-                        "herdr",
-                        "other-agent",
-                        "https://takeover.example",
-                        5,
-                        80_000_000_000L)));
+                        "herdr", "other-agent", "https://takeover.example", 5, 80_000_000_000L)));
 
     assertContains("owned by laptop-agent", error.getMessage());
     assertEquals(Optional.of(current), dao.findByService("herdr"));

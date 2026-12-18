@@ -12,7 +12,7 @@ public record Candidate(CandidateKind kind, String address, long ttl, long expir
 
   public Candidate {
     RegistryValidation.requirePresent(kind, "kind");
-    RegistryValidation.requireText(address, "address");
+    RegistryValidation.requireAddress(address, "address");
     RegistryValidation.requireNonNegative(ttl, "ttl");
     RegistryValidation.requireNonNegative(expiresAt, "expiresAt");
   }

@@ -1,5 +1,9 @@
 package dev.mbanucu.phonerouter.core.auth;
 
+import dev.mbanucu.phonerouter.core.audit.AuditAction;
+import dev.mbanucu.phonerouter.core.audit.AuditEntry;
+import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
+import dev.mbanucu.phonerouter.core.events.EndpointEventPublisher;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteGadgetDao;
@@ -12,11 +16,17 @@ public final class GadgetRevocation {
   private final SqlDatabase database;
   private final SqliteGadgetDao gadgets;
   private final SqliteEndpointDao endpoints;
+  private final SqliteAuditDao auditLog;
 
   public GadgetRevocation(SqlDatabase database) {
+    this(database, event -> {});
+  }
+
+  public GadgetRevocation(SqlDatabase database, EndpointEventPublisher eventPublisher) {
     this.database = Objects.requireNonNull(database, "database");
     this.gadgets = new SqliteGadgetDao(database);
-    this.endpoints = new SqliteEndpointDao(database);
+    this.endpoints = new SqliteEndpointDao(database, eventPublisher);
+    this.auditLog = new SqliteAuditDao(database);
   }
 
   /**
@@ -33,6 +43,14 @@ public final class GadgetRevocation {
     }
     gadgets.clearTokenHash(gadgetName);
     endpoints.withdrawByGadget(gadgetName);
+    auditLog.record(
+        new AuditEntry(
+            System.currentTimeMillis(),
+            AuditAction.REVOKE,
+            gadgetName,
+            "admin",
+            0L,
+            "gadget revoked"));
     Gadget gadget = existing.get();
     return Optional.of(new Gadget(gadget.name(), gadget.provider(), Optional.empty()));
   }
