@@ -5,8 +5,8 @@ import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
 import dev.mbanucu.phonerouter.core.registry.AuthMode;
 import dev.mbanucu.phonerouter.core.registry.HandoverMode;
-import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.registry.Protocol;
+import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
 import dev.mbanucu.phonerouter.core.registry.ResolutionMode;
 import dev.mbanucu.phonerouter.core.registry.Route;
@@ -208,8 +208,8 @@ public final class AdminRoutesTest {
     return new RouterHandler(new SqliteRouteDao(database));
   }
 
-  private static Response send(
-      RouterHandler handler, String method, String target, String body) throws Exception {
+  private static Response send(RouterHandler handler, String method, String target, String body)
+      throws Exception {
     Map<String, String> headers =
         body.isEmpty() ? Collections.emptyMap() : Map.of("Content-Type", "application/json");
     return handler.handle(

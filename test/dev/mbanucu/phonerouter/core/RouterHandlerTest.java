@@ -2,8 +2,13 @@ package dev.mbanucu.phonerouter.core;
 
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
+import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
+import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
+import dev.mbanucu.phonerouter.core.sql.SqlRow;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.List;
+import java.util.function.Supplier;
 
 /** JVM test for the directory request handler. */
 public final class RouterHandlerTest {
@@ -14,7 +19,7 @@ public final class RouterHandlerTest {
   }
 
   private static void healthEndpointReturnsJson() throws Exception {
-    RouterHandler handler = new RouterHandler();
+    RouterHandler handler = handler();
     Request request = new Request("GET", "/_health", Collections.emptyMap(), new byte[0]);
 
     Response response = handler.handle(request);
@@ -26,7 +31,7 @@ public final class RouterHandlerTest {
   }
 
   private static void unknownPathReturnsNotFound() throws Exception {
-    RouterHandler handler = new RouterHandler();
+    RouterHandler handler = handler();
     Request request = new Request("GET", "/missing", Collections.emptyMap(), new byte[0]);
 
     Response response = handler.handle(request);
@@ -34,6 +39,27 @@ public final class RouterHandlerTest {
     assertEquals(404, response.status());
     assertEquals("text/plain; charset=utf-8", response.headers().get("Content-Type"));
     assertEquals("Not Found", new String(response.body(), StandardCharsets.UTF_8));
+  }
+
+  private static RouterHandler handler() {
+    SqlDatabase unusedDatabase =
+        new SqlDatabase() {
+          @Override
+          public int execute(String sql, List<String> arguments) {
+            throw new AssertionError("unexpected SQL");
+          }
+
+          @Override
+          public List<SqlRow> query(String sql, List<String> arguments) {
+            throw new AssertionError("unexpected SQL");
+          }
+
+          @Override
+          public <T> T transaction(Supplier<T> work) {
+            throw new AssertionError("unexpected SQL");
+          }
+        };
+    return new RouterHandler(new SqliteRouteDao(unusedDatabase));
   }
 
   private static void assertEquals(Object expected, Object actual) {

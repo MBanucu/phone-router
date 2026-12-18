@@ -178,6 +178,20 @@ recorded here so any of them can be flipped deliberately later.
   newer proposals are accepted and the store still assigns current + 1 per
   T1.3.3; a new service starts at generation 1. Rationale: agents register with
   a lease generation, and an old owner must not overwrite a newer endpoint.
+- **Admin routes API — T1.3.5 (2026-12-18)**: `core.admin.AdminRoutes`
+  serves `GET /_admin/routes` (JSON array sorted by name) and
+  `POST /_admin/routes` (create, 201), plus `GET|PUT|DELETE
+  /_admin/routes/<name>` (read, replace, delete -> 204). Route JSON uses
+  `Route.toJson()`/`fromJson`; invalid JSON or invalid route fields return
+  400 with the validation message, duplicate name or `publicPath` return
+  409, a missing route returns 404, and unsupported methods return 405 with
+  `Allow: GET, POST, PUT, DELETE`. `SqliteRouteDao` gains
+  `findByPublicPath` for the conflict checks. `RouterHandler` takes the
+  route DAO and delegates non-health paths to `AdminRoutes`; `RouterService`
+  owns the `RegistryDatabase` and closes it with the HTTP server. This task
+  lands before the M1.4 token-auth middleware (T1.4.2, #23), so the admin
+  endpoints have no token check yet and rely on the default loopback bind;
+  token auth will wrap them in T1.4.2 as the issue allows.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).

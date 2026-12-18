@@ -15,6 +15,8 @@ import dev.mbanucu.phonerouter.core.RouterHandler;
 import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.ServiceState;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
+import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
+import dev.mbanucu.phonerouter.db.RegistryDatabase;
 import java.io.IOException;
 import java.net.InetAddress;
 
@@ -24,6 +26,7 @@ public final class RouterService extends Service {
   private static final ServiceState STATE = new ServiceState();
 
   private HttpServer httpServer;
+  private RegistryDatabase registryDatabase;
 
   public static boolean isRunning() {
     return STATE.isRunning();
@@ -78,7 +81,8 @@ public final class RouterService extends Service {
     int port = configuredPort();
     String address = configuredBindMode().address();
     try {
-      HttpServer server = new HttpServer(InetAddress.getByName(address), port, new RouterHandler());
+      HttpServer server =
+          new HttpServer(InetAddress.getByName(address), port, new RouterHandler(routeDao()));
       server.start();
       httpServer = server;
     } catch (IOException e) {
@@ -86,16 +90,26 @@ public final class RouterService extends Service {
     }
   }
 
-  private void stopHttpServer() {
-    if (httpServer == null) {
-      return;
+  private SqliteRouteDao routeDao() {
+    if (registryDatabase == null) {
+      registryDatabase = new RegistryDatabase(this);
     }
-    try {
-      httpServer.close();
-    } catch (IOException e) {
-      Log.w(TAG, "HTTP server close failed", e);
-    } finally {
-      httpServer = null;
+    return registryDatabase.routes();
+  }
+
+  private void stopHttpServer() {
+    if (httpServer != null) {
+      try {
+        httpServer.close();
+      } catch (IOException e) {
+        Log.w(TAG, "HTTP server close failed", e);
+      } finally {
+        httpServer = null;
+      }
+    }
+    if (registryDatabase != null) {
+      registryDatabase.close();
+      registryDatabase = null;
     }
   }
 

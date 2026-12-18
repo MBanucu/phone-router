@@ -46,6 +46,14 @@ public final class SqliteRouteDao {
     return rows.isEmpty() ? Optional.empty() : Optional.of(routeFrom(rows.get(0)));
   }
 
+  public Optional<Route> findByPublicPath(String publicPath) {
+    List<SqlRow> rows =
+        database.query(
+            SELECT + " WHERE public_path = ?",
+            List.of(RegistryValidation.requireText(publicPath, "publicPath")));
+    return rows.isEmpty() ? Optional.empty() : Optional.of(routeFrom(rows.get(0)));
+  }
+
   public List<Route> findAll() {
     return database.query(SELECT + " ORDER BY name", List.of()).stream()
         .map(SqliteRouteDao::routeFrom)
