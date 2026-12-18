@@ -67,6 +67,8 @@ Updated: 2026-12-18. Update at every milestone boundary.
   probe SPI #194 merged (#208); rotation loop #68 and failover #69 next;
   supervised mode #70 (provider order + deadline command, stub agent
   executor) in review.
+  #73 external agent path script/config/docs in review
+  (`scripts/ngrok-agent.sh`, decision 0072); M3.3 done once merged.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 
@@ -77,6 +79,7 @@ Updated: 2026-12-18. Update at every milestone boundary.
 ## Blockers / open
 - Embedded ngrok termination spike closed (#72, decision 0071): ngrok-java
   1.2.1 loads on the phone JVM, but live session/listener/SSE and APK
-  packaging are unverified. External ngrok agent in Termux (#73) is the
-  current control-plane path/fallback. Never start ngrok or move the dev
+  packaging are unverified. External ngrok agent in Termux (#73, decision
+  0072) is the current control-plane path/fallback with script, config
+  template and dry-run validation ready. Never start ngrok or move the dev
   domain without Michael.

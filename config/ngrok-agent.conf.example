@@ -1,0 +1,9 @@
+# External ngrok agent config for the phone-router control plane.
+# Copy to ~/.config/phone-router/ngrok-agent.conf (or pass --config FILE).
+# Never put the ngrok authtoken in this file; configure ngrok itself or set
+# NGROK_AUTHTOKEN in the environment.
+#
+# Public base URL of the directory (existing dev domain or an own domain later).
+BASE_URL=https://replace-with-your-dev-domain.ngrok-free.app
+# Local directory port; must match the app's server_port setting.
+DIRECTORY_PORT=8787
