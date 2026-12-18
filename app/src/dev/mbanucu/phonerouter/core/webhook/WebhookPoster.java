@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.function.LongSupplier;
 
 /** POSTs a webhook event JSON with an HMAC signature and epoch-seconds timestamp. */
-public final class WebhookPoster {
+public final class WebhookPoster implements WebhookTransport {
   private static final int TIMEOUT_MILLIS = 5_000;
   private static final String CONTENT_TYPE = "application/json; charset=utf-8";
 
@@ -23,6 +23,7 @@ public final class WebhookPoster {
     this.epochSeconds = Objects.requireNonNull(epochSeconds, "epochSeconds");
   }
 
+  @Override
   public WebhookResult post(String url, String secret, String eventJson) throws IOException {
     requireTarget(url);
     long timestamp = epochSeconds.getAsLong();

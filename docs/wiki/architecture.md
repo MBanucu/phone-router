@@ -266,7 +266,21 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   timestamp is bound to the request. Connect/read timeouts are 5 s, a 2xx
   status is accepted (`WebhookResult.accepted`), and network errors throw
   `IOException`. `WebhookHmacTest` drives a receiver double that recomputes
-  the HMAC independently. Retries, backoff and SSRF guard are T2.4.2.
+  the HMAC independently.
+- Webhook retry and SSRF guard (T2.4.2): `core.webhook.WebhookTargetGuard`
+  rejects non-http(s), malformed, unresolvable and hostless targets and any
+  target whose resolved addresses are loopback, unspecified, private or
+  site-local, link-local, multicast, CGNAT (`100.64/10`), IPv6 unique-local
+  (`fc00::/7`) or IPv4-mapped/compatible with a forbidden address; every
+  resolved address is checked. `core.webhook.WebhookRetryPolicy` defaults to
+  4 total attempts with exponential backoff 1 s, 2 s, 4 s capped at 30 s and
+  retries only 429, 5xx and network `IOException`. `WebhookTransport` is the
+  POST port implemented by `WebhookPoster`. `core.webhook.WebhookDelivery`
+  wraps a transport, guard, policy and sleeper: it re-checks the target
+  before every attempt, returns the last result after the cap, rethrows the
+  last network failure, and restores the interrupt flag when the backoff
+  wait is interrupted. Tests `WebhookTargetGuardTest`,
+  `WebhookRetryPolicyTest` and `WebhookRetryTest`; decision 0059.
 - Agent command channel (T2.3.1): `core.agent.AgentCommandChannel` tracks
   pending commands (`AgentCommand {commandId, service, type, deadline}`,
   `CommandAck {commandId, service}`) per gadget socket: `connect` registers
