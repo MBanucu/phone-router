@@ -40,16 +40,20 @@ import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
 import dev.mbanucu.phonerouter.core.resolution.RedirectRoutes;
 import dev.mbanucu.phonerouter.core.resolution.ResolutionRoutes;
+import dev.mbanucu.phonerouter.core.shortcut.AdvertisementLog;
+import dev.mbanucu.phonerouter.core.shortcut.AdvertisementRegistrar;
 import dev.mbanucu.phonerouter.core.shortcut.CandidatePublicationLoop;
 import dev.mbanucu.phonerouter.core.shortcut.CandidatePublisher;
 import dev.mbanucu.phonerouter.core.shortcut.CandidateSourceRegistry;
 import dev.mbanucu.phonerouter.core.shortcut.EndpointCandidatePublisher;
+import dev.mbanucu.phonerouter.core.shortcut.ForwardTargetSource;
 import dev.mbanucu.phonerouter.core.shortcut.ForwarderConfig;
 import dev.mbanucu.phonerouter.core.shortcut.ForwarderLog;
 import dev.mbanucu.phonerouter.core.shortcut.InterfaceEnumerator;
 import dev.mbanucu.phonerouter.core.shortcut.LanDirectoryConfig;
 import dev.mbanucu.phonerouter.core.shortcut.LanDirectoryServer;
 import dev.mbanucu.phonerouter.core.shortcut.LanForwarder;
+import dev.mbanucu.phonerouter.core.shortcut.MdnsAdvertisementLoop;
 import dev.mbanucu.phonerouter.core.shortcut.ShortcutForwardTargets;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.tunnel.HttpTunnelHealthProbe;
@@ -385,10 +389,29 @@ public final class RouterHandler implements HttpServer.Handler {
     if (log == null) {
       throw new IllegalArgumentException("log must not be null");
     }
-    return new LanForwarder(
-        interfaces,
-        new ShortcutForwardTargets(endpoints, routeDao, tunnelSupervisor),
-        ForwarderConfig.defaults(log));
+    return new LanForwarder(interfaces, shortcutTargets(), ForwarderConfig.defaults(log));
+  }
+
+  /** mDNS advertisement loop wired with the shared interface enumerator, targets and dir port. */
+  public MdnsAdvertisementLoop mdnsAdvertisements(
+      InterfaceEnumerator interfaces,
+      int directoryPort,
+      AdvertisementRegistrar registrar,
+      AdvertisementLog log) {
+    if (interfaces == null) {
+      throw new IllegalArgumentException("interfaces must not be null");
+    }
+    if (registrar == null) {
+      throw new IllegalArgumentException("registrar must not be null");
+    }
+    if (log == null) {
+      throw new IllegalArgumentException("log must not be null");
+    }
+    return new MdnsAdvertisementLoop(interfaces, shortcutTargets(), registrar, log, directoryPort);
+  }
+
+  private ForwardTargetSource shortcutTargets() {
+    return new ShortcutForwardTargets(endpoints, routeDao, tunnelSupervisor);
   }
 
   @Override
