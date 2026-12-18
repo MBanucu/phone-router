@@ -60,7 +60,12 @@
   per-service ACL. Webhook delivery (`push-webhook`) POSTs the event JSON to
   the receiver with `X-Phone-Router-Timestamp` (epoch seconds) and
   `X-Phone-Router-Signature: sha256=<hex HMAC-SHA256 over
-  '<timestamp>.<body>'>`; a 2xx response is accepted.
+  '<timestamp>.<body>'>`; a 2xx response is accepted. Targets must be
+  http(s) and resolve only to public addresses (loopback, private,
+  link-local, CGNAT, unique-local and mapped addresses are refused).
+  Transient failures (429, 5xx, network errors) retry up to 4 total
+  attempts with exponential backoff 1 s, 2 s, 4 s capped at 30 s; other
+  statuses stop at once.
 - Handover: dual-serve; acquire replacement ~5 min before expiry (or
   80-90% lifetime), health-check, notify, retire old after required ACKs
   or ~1 min before hard expiry. Required set = connected ACK-capable

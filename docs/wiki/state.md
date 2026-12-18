@@ -32,8 +32,9 @@ Updated: 2026-12-18. Update at every milestone boundary.
   #45 endpoint.changed push merged; #47 snapshot fallback beyond the replay
   window merged; #48 SSE variant with short-lived ticket merged.
 - M2.3 Commands + ACK handover (#49): #51 handover state machine merged;
-  #53 per-service handoverMode merged; #50 command channel in review.
-- M2.4 Webhooks (#54): #55 HMAC-signed event POST + timestamp merged.
+  #53 per-service handoverMode merged; #50 command channel merged.
+- M2.4 Webhooks (#54): #55 HMAC-signed event POST + timestamp merged;
+  #56 retry cap + backoff + SSRF guard in review.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 
