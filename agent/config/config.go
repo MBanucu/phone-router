@@ -1,0 +1,179 @@
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+const (
+	// TokenEnv is the environment variable that may supply the agent token.
+	TokenEnv = "PHONE_ROUTER_AGENT_TOKEN"
+	// RedactedToken replaces the token in every rendered configuration.
+	RedactedToken = "[REDACTED]"
+
+	maxConfigBytes = 1 << 20
+	maxTokenBytes  = 4096
+)
+
+// Token is an agent bearer token that never renders its value.
+type Token string
+
+// String redacts the token for fmt-style output.
+func (Token) String() string { return RedactedToken }
+
+// GoString redacts the token for %#v formatting.
+func (Token) GoString() string { return RedactedToken }
+
+// Service is one local service the agent will tunnel and register.
+type Service struct {
+	Name      string `json:"name"`
+	LocalPort int    `json:"localPort"`
+	Provider  string `json:"provider"`
+}
+
+// Config is the validated runtime configuration for the gadget agent.
+type Config struct {
+	DirectoryURL string    `json:"directoryUrl"`
+	GadgetID     string    `json:"gadgetId"`
+	TokenFile    string    `json:"tokenFile,omitempty"`
+	Services     []Service `json:"services"`
+	Token        Token     `json:"-"`
+}
+
+type redactedConfig struct {
+	DirectoryURL string    `json:"directoryUrl"`
+	GadgetID     string    `json:"gadgetId"`
+	TokenFile    string    `json:"tokenFile,omitempty"`
+	Token        string    `json:"token"`
+	Services     []Service `json:"services"`
+}
+
+// RedactedJSON renders the configuration with the token replaced by a marker.
+func (c Config) RedactedJSON() ([]byte, error) {
+	view := redactedConfig{
+		DirectoryURL: c.DirectoryURL,
+		GadgetID:     c.GadgetID,
+		TokenFile:    c.TokenFile,
+		Token:        RedactedToken,
+		Services:     c.Services,
+	}
+	rendered, err := json.MarshalIndent(view, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("render redacted config: %w", err)
+	}
+	return rendered, nil
+}
+
+// Load reads, validates and resolves the token for a config file. The token is
+// taken from TokenEnv or a file referenced by tokenFile, never from argv.
+func Load(path string, getenv func(string) string) (Config, error) {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	if strings.TrimSpace(path) == "" {
+		return Config{}, errors.New("config path must not be empty")
+	}
+	data, err := readLimited(path, maxConfigBytes)
+	if err != nil {
+		return Config{}, fmt.Errorf("read config %s: %w", path, err)
+	}
+	cfg, err := decodeConfig(data)
+	if err != nil {
+		return Config{}, fmt.Errorf("parse config %s: %w", path, err)
+	}
+	if err := cfg.validate(); err != nil {
+		return Config{}, fmt.Errorf("invalid config %s: %w", path, err)
+	}
+	if err := cfg.resolveToken(filepath.Dir(path), getenv); err != nil {
+		return Config{}, fmt.Errorf("invalid config %s: %w", path, err)
+	}
+	return cfg, nil
+}
+
+func (c *Config) resolveToken(configDir string, getenv func(string) string) error {
+	if envToken := getenv(TokenEnv); envToken != "" {
+		token, err := validateToken(envToken)
+		if err != nil {
+			return fmt.Errorf("%s: %w", TokenEnv, err)
+		}
+		c.Token = Token(token)
+		return nil
+	}
+	if c.TokenFile == "" {
+		return fmt.Errorf("token is required: set %s or tokenFile", TokenEnv)
+	}
+	path, err := tokenFilePath(configDir, c.TokenFile)
+	if err != nil {
+		return err
+	}
+	data, err := readLimited(path, maxTokenBytes)
+	if err != nil {
+		return fmt.Errorf("read tokenFile %s: %w", c.TokenFile, err)
+	}
+	token, err := validateToken(strings.TrimRight(string(data), "\r\n"))
+	if err != nil {
+		return fmt.Errorf("tokenFile %s: %w", c.TokenFile, err)
+	}
+	c.Token = Token(token)
+	return nil
+}
+
+func tokenFilePath(configDir, configured string) (string, error) {
+	if strings.TrimSpace(configured) == "" {
+		return "", errors.New("tokenFile must not be blank")
+	}
+	if strings.ContainsRune(configured, 0) {
+		return "", errors.New("tokenFile must not contain a NUL byte")
+	}
+	if configured == "~" || strings.HasPrefix(configured, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("resolve tokenFile home directory: %w", err)
+		}
+		if configured == "~" {
+			return home, nil
+		}
+		return filepath.Join(home, configured[2:]), nil
+	}
+	if filepath.IsAbs(configured) {
+		return configured, nil
+	}
+	return filepath.Join(configDir, configured), nil
+}
+
+func validateToken(raw string) (string, error) {
+	if raw == "" {
+		return "", errors.New("token must not be empty")
+	}
+	if len(raw) > maxTokenBytes {
+		return "", fmt.Errorf("token must be at most %d bytes", maxTokenBytes)
+	}
+	for index := 0; index < len(raw); index++ {
+		character := raw[index]
+		if character <= 0x20 || character >= 0x7f {
+			return "", errors.New("token must be printable ASCII without whitespace or control characters")
+		}
+	}
+	return raw, nil
+}
+
+func readLimited(path string, limit int) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, int64(limit)+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > limit {
+		return nil, fmt.Errorf("file exceeds %d bytes", limit)
+	}
+	return data, nil
+}
