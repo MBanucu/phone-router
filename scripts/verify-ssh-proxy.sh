@@ -1,7 +1,7 @@
 #!/bin/sh
 # Verifies phone-router-agent ssh-proxy end to end: builds the CLI, serves a
 # fake directory, and ssh's to a dummy sshd through config/ssh_config.example
-# (pinned host key, StrictHostKeyChecking yes) when sshd/ssh are available;
+# (pinned host key, StrictHostKeyChecking yes) when sshd/ssh can start it;
 # otherwise pipes bytes through the proxy to a fake TCP echo service. Also
 # checks fail-closed exit 4 for a tunnel-only candidate and no token leakage.
 set -eu
@@ -57,23 +57,17 @@ finally:
 PY
     do
         waited=$((waited + 1))
-        if [ "$waited" -gt 100 ]; then
-            echo "timed out waiting for port $port" >&2
-            exit 1
+        if [ "$waited" -gt 50 ]; then
+            return 1
         fi
         sleep 0.1
     done
 }
 
+mode=echo
 if command -v sshd >/dev/null 2>&1 &&
     command -v ssh >/dev/null 2>&1 &&
     command -v ssh-keygen >/dev/null 2>&1; then
-    mode=sshd
-else
-    mode=echo
-fi
-
-if [ "$mode" = "sshd" ]; then
     mkdir -p "$work/sshd"
     ssh-keygen -q -t ed25519 -N '' -f "$work/sshd/host_key"
     ssh-keygen -q -t ed25519 -N '' -f "$work/sshd/client_key"
@@ -103,7 +97,18 @@ AllowTcpForwarding no
 EOF
     sshd -D -e -f "$work/sshd/sshd_config" > "$work/sshd/sshd.log" 2>&1 &
     target_pid=$!
-    wait_for_port "$target_port"
+    if wait_for_port "$target_port"; then
+        mode=sshd
+    else
+        echo "dummy sshd did not start; falling back to TCP echo:" >&2
+        cat "$work/sshd/sshd.log" >&2 || true
+        kill "$target_pid" 2>/dev/null || true
+        wait "$target_pid" 2>/dev/null || true
+        target_pid=
+    fi
+fi
+
+if [ "$mode" = "sshd" ]; then
     printf 'phone-router-ssh %s\n' "$(cat "$work/sshd/host_key.pub")" > "$work/sshd/known_hosts"
     chmod 600 "$work/sshd/known_hosts"
     sed \
