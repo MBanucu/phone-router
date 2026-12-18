@@ -22,6 +22,9 @@ public final class HttpServerTest {
             headers.put("X-Test", "yes");
             return new Response(200, headers, "hello from server".getBytes(StandardCharsets.UTF_8));
           }
+          if ("GET".equals(request.method()) && "/see-other".equals(request.target())) {
+            return new Response(303, headers, new byte[0]);
+          }
           if ("POST".equals(request.method()) && "/echo".equals(request.target())) {
             headers.put("Content-Type", "application/octet-stream");
             headers.put("X-Echo", request.header("X-Request"));
@@ -45,6 +48,11 @@ public final class HttpServerTest {
       assertEquals("close", getHeaders.get("Connection"));
       assertEquals("17", getHeaders.get("Content-Length"));
       assertEquals("hello from server", getParts[1]);
+
+      String seeOther = send(port, "GET /see-other HTTP/1.1\r\nHost: localhost\r\n\r\n");
+      assertTrue(
+          seeOther.startsWith("HTTP/1.1 303 See Other\r\n"),
+          "303 status line: " + firstLine(seeOther));
 
       String payload = "ping-body";
       String post =
