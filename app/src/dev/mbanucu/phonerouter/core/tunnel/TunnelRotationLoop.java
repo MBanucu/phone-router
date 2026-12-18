@@ -15,8 +15,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Rotates supervised tunnels when their acquire deadline arrives: starts a healthy replacement,
@@ -25,6 +29,7 @@ import java.util.function.LongSupplier;
  * service's rotation failure with exponential backoff from the others.
  */
 public final class TunnelRotationLoop {
+  private static final Logger LOGGER = Logger.getLogger(TunnelRotationLoop.class.getName());
   private static final Duration DRAIN_GRACE = Duration.ofSeconds(5);
   private static final Duration ACK_DEADLINE_LEAD = Duration.ofMinutes(1);
   private static final Duration INITIAL_RETRY_BACKOFF = Duration.ofSeconds(5);
@@ -36,6 +41,7 @@ public final class TunnelRotationLoop {
   private final LongSupplier clock;
   private final Function<String, HandoverMode> handoverModes;
   private final Map<String, RetryState> retries = new HashMap<>();
+  private final List<BiConsumer<String, String>> failureListeners = new CopyOnWriteArrayList<>();
 
   public TunnelRotationLoop(
       TunnelSupervisor supervisor, HandoverCoordinator handovers, LongSupplier clock) {
@@ -52,6 +58,14 @@ public final class TunnelRotationLoop {
     this.clock = Objects.requireNonNull(clock, "clock");
     this.handoverModes = Objects.requireNonNull(handoverModes, "handoverModes");
     handovers.addRetirementListener(this::retireOldTunnel);
+  }
+
+  /** Registers a callback invoked when a rotation attempt fails (service, safe code). */
+  public void addFailureListener(BiConsumer<String, String> listener) {
+    if (listener == null) {
+      throw new IllegalArgumentException("listener must not be null");
+    }
+    failureListeners.add(listener);
   }
 
   /** Sweeps handover deadlines, renews running leases and rotates due services. */
@@ -159,6 +173,13 @@ public final class TunnelRotationLoop {
     long delay =
         Math.min(INITIAL_RETRY_BACKOFF.toMillis() << exponent, MAX_RETRY_BACKOFF.toMillis());
     retries.put(service, new RetryState(attempts, now + delay, error));
+    for (BiConsumer<String, String> listener : failureListeners) {
+      try {
+        listener.accept(service, "tunnel-rotation");
+      } catch (RuntimeException listenerError) {
+        LOGGER.log(Level.WARNING, "rotation failure listener failed for " + service, listenerError);
+      }
+    }
   }
 
   private void retireOldTunnel(HandoverRetirement retirement) {

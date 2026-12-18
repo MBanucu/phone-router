@@ -167,6 +167,14 @@ Updated: 2026-12-18. Update at every milestone boundary.
   are capability-declared unavailable stubs that reject, and `RouterService`/
   `RouterHandler` wire shared registry/config through admin, browser, resolve,
   agent and events surfaces.
+- Alert channels (#199, decision 0092): `core.alert.AlertChannel` SPI
+  (`android-notification`, `webhook`, `email`, `ntfy`, `log-only`),
+  registry/capability table, severity routing strategy with dedupe +
+  per-service rate limits, safe payloads (no secrets/private addresses),
+  built-in log-only/webhook (SSRF-guarded `WebhookDelivery`)/thin Android
+  notification adapter and fail-closed email/ntfy stubs; rotation/leak/
+  failure alerts wired from handover, supervisor and rotation paths,
+  `AlertWiringTest` + `AlertChannelTest`/`AlertWebhookChannelTest`.
 - Control-plane transport SPI (#197, decision 0089):
   `core.controlplane.ControlPlaneTransport` with four built-ins (`ngrok`,
   `cloudflare-quick`, `tailscale-serve`, `direct-lan`) wrapping existing
