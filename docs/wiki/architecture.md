@@ -205,6 +205,18 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   reported with `generation: 0`. Only subscribed services are read, so
   other services never leak. `scripts/verify-events-subscribe.py` asserts
   the snapshot frame arrives right after the subscribe ack.
+- Events replay (T2.2.4): `SqliteEndpointDao.flip` records one
+  `endpoint.changed` entry in the `event_log` table in the same transaction.
+  `core.events.SqliteEventLog` implements the `EventReplay` port, uses the
+  autoincrement id as `seq`, and keeps the latest 1000 events within 24 h
+  (pruned on each append). Subscribe accepts optional
+  `since:{service:generation}` (non-blank names, non-negative integers;
+  malformed gets `bad_request` + close 1002). After the `subscribed` ack and
+  snapshot, `EventsEndpoint` replays missed events for subscribed services
+  whose generation is above the client's cursor, in `seq` order; a service
+  with no cursor entry replays nothing. Replayed frames carry type/service/
+  generation/endpoint/provider/issuedAt/expiresAt/health/fallback?/
+  candidates/seq and omit internals. `RegistryDatabase` is version 4.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).

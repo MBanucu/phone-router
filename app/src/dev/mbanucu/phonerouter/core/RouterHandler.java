@@ -9,6 +9,7 @@ import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
 import dev.mbanucu.phonerouter.core.events.EventsEndpoint;
 import dev.mbanucu.phonerouter.core.events.GadgetServiceAcl;
+import dev.mbanucu.phonerouter.core.events.SqliteEventLog;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
@@ -66,7 +67,8 @@ public final class RouterHandler implements HttpServer.Handler {
     this.resolutionRoutes = new ResolutionRoutes(endpoints, requiredVerifier, auditLog);
     this.redirectRoutes = new RedirectRoutes(endpoints, auditLog);
     this.adminAudit = new AdminAudit(auditLog);
-    this.eventsEndpoint = new EventsEndpoint(new GadgetServiceAcl(required), endpoints);
+    this.eventsEndpoint =
+        new EventsEndpoint(new GadgetServiceAcl(required), endpoints, new SqliteEventLog(required));
   }
 
   @Override

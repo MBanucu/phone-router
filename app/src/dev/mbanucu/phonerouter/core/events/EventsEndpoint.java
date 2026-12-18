@@ -31,10 +31,12 @@ public final class EventsEndpoint implements HttpServer.Handler {
 
   private final ServiceAcl acl;
   private final SqliteEndpointDao endpoints;
+  private final EventReplay eventReplay;
 
-  public EventsEndpoint(ServiceAcl acl, SqliteEndpointDao endpoints) {
+  public EventsEndpoint(ServiceAcl acl, SqliteEndpointDao endpoints, EventReplay eventReplay) {
     this.acl = Objects.requireNonNull(acl, "acl");
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
+    this.eventReplay = Objects.requireNonNull(eventReplay, "eventReplay");
   }
 
   @Override
@@ -58,6 +60,7 @@ public final class EventsEndpoint implements HttpServer.Handler {
       SubscribeMessage allowed = subscribe.get();
       connection.send(textFrame(subscribedJson(allowed)));
       connection.send(textFrame(EventSnapshot.current(endpoints, allowed.services()).toJson()));
+      replayMissed(connection, allowed);
       awaitClose(connection);
     } catch (WebSocketProtocolException e) {
       connection.sendClose(e.statusCode(), e.getMessage());
@@ -164,6 +167,16 @@ public final class EventsEndpoint implements HttpServer.Handler {
     fields.put("type", "subscribed");
     fields.put("services", subscribe.services());
     return Json.stringify(fields);
+  }
+
+  private void replayMissed(WebSocketConnection connection, SubscribeMessage subscribe)
+      throws IOException {
+    if (subscribe.since().isEmpty()) {
+      return;
+    }
+    for (EndpointEvent event : eventReplay.replay(subscribe.services(), subscribe.since())) {
+      connection.send(textFrame(event.toJson()));
+    }
   }
 
   private static void awaitClose(WebSocketConnection connection) throws IOException {

@@ -3,6 +3,7 @@ package dev.mbanucu.phonerouter.core.registry;
 import dev.mbanucu.phonerouter.core.audit.AuditAction;
 import dev.mbanucu.phonerouter.core.audit.AuditEntry;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
+import dev.mbanucu.phonerouter.core.events.SqliteEventLog;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.sql.SqlRow;
 import java.util.ArrayList;
@@ -42,10 +43,12 @@ public final class SqliteEndpointDao {
 
   private final SqlDatabase database;
   private final SqliteAuditDao auditLog;
+  private final SqliteEventLog eventLog;
 
   public SqliteEndpointDao(SqlDatabase database) {
     this.database = Objects.requireNonNull(database, "database");
     this.auditLog = new SqliteAuditDao(this.database);
+    this.eventLog = new SqliteEventLog(this.database);
   }
 
   public Optional<Endpoint> findByService(String service) {
@@ -129,6 +132,7 @@ public final class SqliteEndpointDao {
     Endpoint stored = withGeneration(proposal, nextGeneration);
     storeEndpoint(stored, current.isPresent());
     recordRegister(stored);
+    eventLog.recordEndpointChanged(stored, System.currentTimeMillis());
     return stored;
   }
 
