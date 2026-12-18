@@ -61,7 +61,7 @@ public final class StatusViewModel {
         continue;
       }
       Endpoint current = endpoint.get();
-      if (current.leaseExpiresAt() <= now || current.expiresAt() <= now) {
+      if (current.isExpiredAt(now)) {
         issues.add(entry.name() + " (expired)");
       } else if (current.health() != EndpointHealth.HEALTHY) {
         issues.add(entry.name() + " (" + current.health().wireValue() + ")");

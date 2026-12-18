@@ -5,6 +5,7 @@ import dev.mbanucu.phonerouter.core.admin.AdminGadgets;
 import dev.mbanucu.phonerouter.core.admin.AdminRoutes;
 import dev.mbanucu.phonerouter.core.admin.AdminServices;
 import dev.mbanucu.phonerouter.core.admin.RegistryTransfer;
+import dev.mbanucu.phonerouter.core.agent.AgentCommand;
 import dev.mbanucu.phonerouter.core.agent.AgentEndpoint;
 import dev.mbanucu.phonerouter.core.agent.AgentService;
 import dev.mbanucu.phonerouter.core.agent.CommandType;
@@ -99,6 +100,7 @@ import dev.mbanucu.phonerouter.core.webhook.WebhookDelivery;
 import dev.mbanucu.phonerouter.core.webhook.WebhookNotifier;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.LongSupplier;
 import java.util.logging.Logger;
@@ -112,6 +114,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private static final int DEFAULT_BURST = 10;
   private static final double DEFAULT_REFILL_PER_SECOND = 1.0;
   private static final long COMMAND_DEADLINE_MILLIS = 15_000L;
+  private static final String PHONE_GADGET = "phone";
 
   private final AdminRoutes adminRoutes;
   private final GadgetTokens gadgetTokens;
@@ -813,6 +816,28 @@ public final class RouterHandler implements HttpServer.Handler {
   /** Rotates every managed tunnel and orders agent rotations for one-tap leak response. */
   public LeakRotation.Result rotateAllOnLeak(long now) {
     return leakRotation.rotateAll(now, now + COMMAND_DEADLINE_MILLIS);
+  }
+
+  /**
+   * Rotates one route now: phone-managed tunnels are replaced immediately, while agent-owned
+   * endpoints receive a rotate-now order before {@code deadline}.
+   */
+  public RouteRotation rotateService(String service, long now, long deadline) {
+    String name = service == null ? "" : service.strip();
+    if (name.isEmpty()) {
+      throw new IllegalArgumentException("service must not be blank");
+    }
+    if (rotationLoop.rotate(name, now)) {
+      return new RouteRotation(name, true, false);
+    }
+    Optional<Endpoint> endpoint = endpoints.findByService(name);
+    if (endpoint.isPresent() && !PHONE_GADGET.equals(endpoint.get().gadget())) {
+      Optional<AgentCommand> ordered = agentService.rotateNow(name, deadline);
+      if (ordered.isPresent()) {
+        return new RouteRotation(name, false, true);
+      }
+    }
+    throw new IllegalStateException("no active tunnel for route: " + name);
   }
 
   /** Control event recorder shared with emergency controls for audit and alert events. */

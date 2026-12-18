@@ -1,9 +1,10 @@
 # UI shell and screens
 
 Epic 8 (#268) replaced the single overloaded `MainActivity` page with a
-bottom navigation shell and six destinations. #270 builds the shell and the
-Status screen; #271-#274 refine the other screens. Shared state comes from
-[app-state](app-state.md) (decision 0127).
+bottom navigation shell and six destinations. #270 built the shell and the
+Status screen, #271 the Routes list/detail/editor screens and #272-#274
+refine the other screens. Shared state comes from [app-state](app-state.md)
+(decision 0127).
 
 ## Shell
 
@@ -51,22 +52,63 @@ Live adb sync from #269/#266 is preserved: adb token/start/stop/kill/rotate
 actions update the open screen, tab badge, toast and audit entry without
 restart.
 
+## Routes screen
+
+`RoutesPanel` hosts three pages driven by `core.ui.RoutesNavigation` and
+`core.ui.RoutesViewModel`, rendered from the shared `AppStateSnapshot`
+`services` snapshot plus configured routes from `RouteEditorViewModel`:
+
+- List: clickable tiles only (no edit/delete/rotate row buttons), count label,
+  `+ Route` header action, and the `No routes yet` empty state. Each tile shows
+  health dot/tag (healthy, unhealthy, unknown, expired, no endpoint or
+  local-only), stable path, tunnel provider, generation and current endpoint;
+  `local-only` routes never show a public endpoint. Offline configured routes
+  still appear when the directory is stopped, and live endpoint/generation
+  changes refresh the open list through the shared store.
+- Detail (tap tile): back to Routes, health dot, name, `/path · protocol ·
+  auth required|public`, `Edit` action, info rows (Current endpoint, Generation,
+  Provider with owner, Upstream, Endpoint expires with rotate countdown, Health),
+  ranked-resolution-candidate rows (loopback → hotspot/LAN → USB → overlay →
+  tunnel → proxy fallback, freshly merged, filtered by shortcut mode) and
+  `Rotate endpoint now` / `Test resolve` actions. Expiry/health are honest
+  from the endpoint record; no probe timestamp is fabricated.
+- Editor: four grouped cards — Basics (name, public path, upstream, protocol),
+  Tunnel (provider, tunnel provider, resolution, tunnel owner), Handover
+  (update mode, handover mode), Access (auth, local shortcuts, status, notes) —
+  with helper copy, save errors, and `Delete route...` only at the bottom of
+  an existing route behind an `AlertDialog` confirmation. Presets appear only
+  when creating and fill the form without seeding storage.
+
+`RouterService.rotateRoute` rotates one route's endpoint now (managed rotation
+or agent `rotate-now` order), records an actor-tagged `rotate-route` audit and
+Routes event, and is exposed to adb as `rotate --extra route:s:<name>` while
+`list-routes` returns sorted route config JSON. `MainActivity` passes
+`AppStateSnapshot` refreshes to `RoutesPanel` on observe/resume/1 s poll so
+background adb changes appear live.
+
+Tests: `RoutesViewModelTest`, `RoutesNavigationTest`, `RoutesScreenWiringTest`,
+`ServiceCatalogTest`, `RouteEditorViewModelTest`/`RouteEditorWiringTest`,
+`ServiceListWiringTest`, `ShellControlTest` and `AdbControlWiringTest`.
+Decision 0132; supersedes the text service list and flat form from 0094/0117.
+
 ## Destinations before #271-#274
 
 | Destination | Hosted existing section in #270 |
 | --- | --- |
 | Status | Directory health, ngrok-only quota meter, kill switch, recent events |
-| Routes | Service list (`servicesView`) + `RouteEditorPanel` |
+| Routes | Service list (`servicesView`) + `RouteEditorPanel` (replaced by `RoutesPanel` in #271) |
 | Gadgets | Token list/view, gadget create/revoke/copy/dismiss controls |
 | Providers | Provider quota view (`quotaView`) |
 | Audit | `AuditLogPanel` (paginated view, share/file export) |
 | Settings | Domain config, battery exemption, Start/Stop lifecycle, Rotate all, copy/rotate directory token |
 
 Tests: `StatusViewModelTest`, `NavigationViewModelTest`,
-`NgrokQuotaViewModelTest`, `NgrokQuotaTest`, `NavShellWiringTest`, with existing
-`AdbControlWiringTest`/`KillSwitchWiringTest`/`AuditUiWiringTest`/
+`NgrokQuotaViewModelTest`, `NgrokQuotaTest`, `NavShellWiringTest`,
+`RoutesViewModelTest`, `RoutesNavigationTest`, `RoutesScreenWiringTest`, with
+existing `AdbControlWiringTest`/`KillSwitchWiringTest`/`AuditUiWiringTest`/
 `TokenManagementWiringTest`/`ServiceListWiringTest`/`RouteUiWiringTest`/
-`BatteryBootWiringTest` still green. Decisions 0130, 0131, 0127, 0124, 0097.
+`BatteryBootWiringTest` still green. Decisions 0132, 0130, 0131, 0127, 0124,
+0097.
 
 ## Quota accounting
 

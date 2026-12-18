@@ -47,6 +47,11 @@ public record Endpoint(
     candidates = List.copyOf(candidates);
   }
 
+  /** True once either the endpoint lifetime or its rotation/lease deadline has passed. */
+  public boolean isExpiredAt(long now) {
+    return leaseExpiresAt <= now || expiresAt <= now;
+  }
+
   public String toJson() {
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("service", service);

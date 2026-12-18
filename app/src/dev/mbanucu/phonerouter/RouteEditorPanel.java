@@ -2,8 +2,8 @@ package dev.mbanucu.phonerouter;
 
 import android.app.AlertDialog;
 import android.content.Context;
-import android.graphics.Color;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -16,7 +16,6 @@ import dev.mbanucu.phonerouter.core.registry.HandoverMode;
 import dev.mbanucu.phonerouter.core.registry.Protocol;
 import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.registry.ResolutionMode;
-import dev.mbanucu.phonerouter.core.registry.Route;
 import dev.mbanucu.phonerouter.core.registry.RouteStatus;
 import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
@@ -26,15 +25,27 @@ import dev.mbanucu.phonerouter.core.ui.RouteEditorViewModel;
 import dev.mbanucu.phonerouter.core.ui.RouteForm;
 import dev.mbanucu.phonerouter.core.ui.RouteTemplate;
 import dev.mbanucu.phonerouter.core.ui.RouteTemplates;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Function;
 
-/** Android view adapter for route presets, add/edit form and confirmed deletions. */
+/** Grouped route editor: Basics, Tunnel, Handover and Access cards with confirmed deletion. */
 final class RouteEditorPanel extends LinearLayout {
+  interface Listener {
+    void saved(String routeName);
+
+    void deleted(String routeName);
+  }
+
+  private record Choice(String wire, String label) {
+    @Override
+    public String toString() {
+      return label;
+    }
+  }
+
   private final RouteEditorViewModel viewModel;
-  private final LinearLayout routeList;
+  private final Listener listener;
   private final EditText nameInput;
   private final EditText publicPathInput;
   private final EditText upstreamInput;
@@ -52,115 +63,200 @@ final class RouteEditorPanel extends LinearLayout {
   private final TextView errorsView;
   private final TextView statusView;
 
-  RouteEditorPanel(Context context, RouteEditorViewModel viewModel) {
+  RouteEditorPanel(Context context, RouteEditorViewModel viewModel, Listener listener) {
     super(context);
     this.viewModel = viewModel;
+    this.listener = listener;
     setOrientation(VERTICAL);
 
-    addLabel("Routes");
-    addPresets();
-    addNewRouteButton();
-    routeList = new LinearLayout(context);
-    routeList.setOrientation(VERTICAL);
-    addView(routeList);
+    if (viewModel.editingName().isEmpty()) {
+      addPresets();
+    }
+    LinearLayout basics = addGroup("Basics", "What clients ask for, and where it lands.");
+    nameInput = addTextInput(basics, "Name", null);
+    publicPathInput = addTextInput(basics, "Public path", null);
+    upstreamInput =
+        addTextInput(basics, "Upstream", "Host:port of the real service on the gadget.");
+    protocolSpinner =
+        addChoiceSpinner(
+            basics,
+            "Protocol",
+            choices(Protocol.values(), Protocol::wireValue, RouteEditorPanel::protocolLabel));
+    addView(basics);
 
-    addLabel("Route form");
-    nameInput = addTextInput("Name");
-    providerSpinner = addSpinner("Provider", wireValues(Provider.values(), Provider::wireValue));
-    protocolSpinner = addSpinner("Protocol", wireValues(Protocol.values(), Protocol::wireValue));
-    publicPathInput = addTextInput("Public path (/name)");
-    upstreamInput = addTextInput("Upstream");
-    authSpinner = addSpinner("Auth", wireValues(AuthMode.values(), AuthMode::wireValue));
-    statusSpinner = addSpinner("Status", wireValues(RouteStatus.values(), RouteStatus::wireValue));
+    LinearLayout tunnel = addGroup("Tunnel", "Who provides the ephemeral endpoint.");
+    providerSpinner =
+        addChoiceSpinner(
+            tunnel,
+            "Provider",
+            choices(Provider.values(), Provider::wireValue, value -> value.wireValue()));
     tunnelProviderSpinner =
-        addSpinner(
-            "Tunnel provider", wireValues(TunnelProvider.values(), TunnelProvider::wireValue));
+        addChoiceSpinner(
+            tunnel,
+            "Tunnel provider",
+            choices(
+                TunnelProvider.values(), TunnelProvider::wireValue, value -> value.wireValue()));
     resolutionSpinner =
-        addSpinner("Resolution", wireValues(ResolutionMode.values(), ResolutionMode::wireValue));
+        addChoiceSpinner(
+            tunnel,
+            "Resolution",
+            choices(
+                ResolutionMode.values(),
+                ResolutionMode::wireValue,
+                RouteEditorPanel::resolutionLabel));
     tunnelOwnerSpinner =
-        addSpinner("Tunnel owner", wireValues(TunnelOwner.values(), TunnelOwner::wireValue));
+        addChoiceSpinner(
+            tunnel,
+            "Tunnel owner",
+            choices(TunnelOwner.values(), TunnelOwner::wireValue, RouteEditorPanel::ownerLabel));
+    addView(tunnel);
+
+    LinearLayout handover = addGroup("Handover", "How the next endpoint replaces the current one.");
     updateModeSpinner =
-        addSpinner("Update mode", wireValues(UpdateMode.values(), UpdateMode::wireValue));
+        addChoiceSpinner(
+            handover,
+            "Update mode",
+            choices(UpdateMode.values(), UpdateMode::wireValue, RouteEditorPanel::updateLabel));
     handoverModeSpinner =
-        addSpinner("Handover mode", wireValues(HandoverMode.values(), HandoverMode::wireValue));
+        addChoiceSpinner(
+            handover,
+            "Handover mode",
+            choices(
+                HandoverMode.values(), HandoverMode::wireValue, RouteEditorPanel::handoverLabel));
+    addView(handover);
+
+    LinearLayout access = addGroup("Access", "Who may resolve, and from where.");
+    authSpinner =
+        addChoiceSpinner(
+            access,
+            "Auth",
+            choices(AuthMode.values(), AuthMode::wireValue, RouteEditorPanel::authLabel));
     shortcutModeSpinner =
-        addSpinner("Shortcut mode", wireValues(ShortcutMode.values(), ShortcutMode::wireValue));
-    notesInput = addTextInput("Notes");
+        addChoiceSpinner(
+            access,
+            "Local shortcuts",
+            choices(
+                ShortcutMode.values(), ShortcutMode::wireValue, RouteEditorPanel::shortcutLabel));
+    statusSpinner =
+        addChoiceSpinner(
+            access,
+            "Status",
+            choices(RouteStatus.values(), RouteStatus::wireValue, RouteEditorPanel::statusLabel));
+    notesInput = addTextInput(access, "Notes", null);
+    addView(access);
+
     addSaveButton();
-    errorsView = new TextView(context);
+    if (viewModel.editingName().isPresent()) {
+      addDeleteButton();
+    }
+    errorsView = AppTheme.text(context, "", 13f, AppTheme.RED, false);
+    errorsView.setPadding(0, AppTheme.dp(context, 8), 0, 0);
     addView(errorsView);
-    statusView = new TextView(context);
+    statusView = AppTheme.text(context, "", 12f, AppTheme.TEXT_MUTED, false);
+    statusView.setPadding(0, AppTheme.dp(context, 6), 0, 0);
     addView(statusView);
-
     populateForm();
-    refreshRouteList();
-  }
-
-  void refresh() {
-    refreshRouteList();
   }
 
   private void addPresets() {
-    addLabel("Route templates (presets fill the form only)");
+    LinearLayout card = AppTheme.card(getContext());
+    card.addView(AppTheme.text(getContext(), "Presets", 16f, AppTheme.TEXT_PRIMARY, true));
+    card.addView(
+        AppTheme.body(
+            getContext(), "Fill the form only; nothing is saved until you tap Save route."));
     HorizontalScrollView scroll = new HorizontalScrollView(getContext());
     LinearLayout buttons = new LinearLayout(getContext());
     buttons.setOrientation(HORIZONTAL);
     for (RouteTemplate template : RouteTemplates.all()) {
-      Button button = new Button(getContext());
-      button.setAllCaps(false);
-      button.setText(template.title());
-      button.setOnClickListener(view -> applyTemplate(template));
-      buttons.addView(button);
+      Button button =
+          AppTheme.button(
+              getContext(), template.title(), AppTheme.BUTTON, view -> applyTemplate(template));
+      LinearLayout.LayoutParams params =
+          new LinearLayout.LayoutParams(
+              ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      params.rightMargin = AppTheme.dp(getContext(), 8);
+      params.topMargin = AppTheme.dp(getContext(), 10);
+      buttons.addView(button, params);
     }
     scroll.addView(buttons);
-    addView(scroll);
+    card.addView(scroll);
+    addView(card);
   }
 
-  private void addNewRouteButton() {
-    Button button = new Button(getContext());
-    button.setText("New route");
-    button.setOnClickListener(view -> {
-      viewModel.beginCreate();
-      populateForm();
-      setStatus("New route");
-    });
-    addView(button);
+  private LinearLayout addGroup(String title, String helper) {
+    LinearLayout card = AppTheme.card(getContext());
+    card.addView(AppTheme.text(getContext(), title, 16f, AppTheme.TEXT_PRIMARY, true));
+    card.addView(AppTheme.body(getContext(), helper));
+    return card;
   }
 
-  private void addSaveButton() {
-    Button button = new Button(getContext());
-    button.setText("Save route");
-    button.setOnClickListener(view -> saveRoute());
-    addView(button);
-  }
-
-  private void addLabel(String text) {
-    TextView label = new TextView(getContext());
-    label.setText(text);
-    addView(label);
-  }
-
-  private EditText addTextInput(String label) {
-    addLabel(label);
-    EditText input = new EditText(getContext());
+  private EditText addTextInput(LinearLayout parent, String label, String helper) {
+    Context context = getContext();
+    parent.addView(fieldLabel(label));
+    EditText input = new EditText(context);
     input.setSingleLine(true);
-    addView(input);
+    input.setTextColor(AppTheme.TEXT_PRIMARY);
+    input.setHintTextColor(AppTheme.TEXT_MUTED);
+    input.setBackground(
+        AppTheme.rounded(context, AppTheme.SURFACE_ALT, AppTheme.SURFACE_BORDER, 10));
+    int padding = AppTheme.dp(context, 12);
+    input.setPadding(padding, padding, padding, padding);
+    input.setMinimumHeight(AppTheme.dp(context, 44));
+    LinearLayout.LayoutParams params =
+        new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    params.topMargin = AppTheme.dp(context, 6);
+    parent.addView(input, params);
+    if (helper != null) {
+      TextView helperView = AppTheme.text(context, helper, 12f, AppTheme.TEXT_MUTED, false);
+      helperView.setPadding(0, AppTheme.dp(context, 4), 0, 0);
+      parent.addView(helperView);
+    }
     return input;
   }
 
-  private Spinner addSpinner(String label, String[] values) {
-    addLabel(label);
-    Spinner spinner = new Spinner(getContext());
-    ArrayAdapter<String> adapter =
-        new ArrayAdapter<>(getContext(), android.R.layout.simple_spinner_item, values);
+  private Spinner addChoiceSpinner(LinearLayout parent, String label, List<Choice> values) {
+    Context context = getContext();
+    parent.addView(fieldLabel(label));
+    Spinner spinner = new Spinner(context);
+    ArrayAdapter<Choice> adapter =
+        new ArrayAdapter<>(context, android.R.layout.simple_spinner_item, values);
     adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
     spinner.setAdapter(adapter);
-    addView(spinner);
+    spinner.setBackground(
+        AppTheme.rounded(context, AppTheme.SURFACE_ALT, AppTheme.SURFACE_BORDER, 10));
+    spinner.setMinimumHeight(AppTheme.dp(context, 44));
+    LinearLayout.LayoutParams params =
+        new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    params.topMargin = AppTheme.dp(context, 6);
+    parent.addView(spinner, params);
     return spinner;
   }
 
-  private static <E extends Enum<E>> String[] wireValues(E[] values, Function<E, String> wire) {
-    return Arrays.stream(values).map(wire).toArray(String[]::new);
+  private TextView fieldLabel(String label) {
+    TextView view = AppTheme.text(getContext(), label, 12f, AppTheme.TEXT_SECONDARY, true);
+    view.setPadding(0, AppTheme.dp(getContext(), 12), 0, 0);
+    return view;
+  }
+
+  private void addSaveButton() {
+    Button button =
+        AppTheme.button(getContext(), "Save route", AppTheme.BUTTON, view -> saveRoute());
+    LinearLayout.LayoutParams params =
+        new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    params.topMargin = AppTheme.dp(getContext(), 4);
+    addView(button, params);
+  }
+
+  private void addDeleteButton() {
+    Button button = AppTheme.dangerButton(getContext(), "Delete route...", view -> confirmDelete());
+    LinearLayout.LayoutParams params =
+        new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    params.topMargin = AppTheme.dp(getContext(), 8);
+    addView(button, params);
   }
 
   private void applyTemplate(RouteTemplate template) {
@@ -173,24 +269,14 @@ final class RouteEditorPanel extends LinearLayout {
     List<String> errors = viewModel.save(readForm());
     populateForm();
     if (errors.isEmpty()) {
-      refreshRouteList();
-      setStatus("Saved route");
-    } else {
-      setStatus("Fix route errors");
+      listener.saved(viewModel.editingName().orElse(viewModel.form().name()));
+      return;
     }
+    setStatus("Fix route errors");
   }
 
-  private void editRoute(String name) {
-    viewModel.beginEdit(name);
-    populateForm();
-    if (viewModel.errors().isEmpty()) {
-      setStatus("Editing route: " + name);
-    } else {
-      setStatus("Cannot edit route");
-    }
-  }
-
-  private void confirmDelete(String name) {
+  private void confirmDelete() {
+    String name = viewModel.editingName().orElse(viewModel.form().name());
     new AlertDialog.Builder(getContext())
         .setTitle("Delete route")
         .setMessage("Delete route " + name + "?")
@@ -198,58 +284,15 @@ final class RouteEditorPanel extends LinearLayout {
             "Delete",
             (dialog, which) -> {
               List<String> errors = viewModel.delete(name);
-              populateForm();
               if (errors.isEmpty()) {
-                refreshRouteList();
-                setStatus("Deleted route: " + name);
-              } else {
-                setStatus("Cannot delete route");
+                listener.deleted(name);
+                return;
               }
+              populateForm();
+              setStatus("Cannot delete route");
             })
         .setNegativeButton("Cancel", null)
         .show();
-  }
-
-  private void refreshRouteList() {
-    routeList.removeAllViews();
-    List<Route> routes = viewModel.listedRoutes();
-    if (routes.isEmpty()) {
-      TextView empty = new TextView(getContext());
-      empty.setText("No routes yet");
-      routeList.addView(empty);
-      return;
-    }
-    for (Route route : routes) {
-      routeList.addView(createRouteRow(route));
-    }
-  }
-
-  private View createRouteRow(Route route) {
-    LinearLayout row = new LinearLayout(getContext());
-    row.setOrientation(HORIZONTAL);
-    TextView details = new TextView(getContext());
-    details.setText(
-        route.name()
-            + "\n"
-            + route.publicPath()
-            + " -> "
-            + route.upstream()
-            + "\n"
-            + route.provider().wireValue()
-            + "/"
-            + route.protocol().wireValue()
-            + " "
-            + route.status().wireValue());
-    row.addView(details);
-    Button edit = new Button(getContext());
-    edit.setText("Edit");
-    edit.setOnClickListener(view -> editRoute(route.name()));
-    row.addView(edit);
-    Button delete = new Button(getContext());
-    delete.setText("Delete");
-    delete.setOnClickListener(view -> confirmDelete(route.name()));
-    row.addView(delete);
-    return row;
   }
 
   private void populateForm() {
@@ -270,7 +313,7 @@ final class RouteEditorPanel extends LinearLayout {
     notesInput.setText(form.notes());
     nameInput.setEnabled(viewModel.editingName().isEmpty());
     errorsView.setText(String.join("\n", viewModel.errors()));
-    errorsView.setTextColor(viewModel.errors().isEmpty() ? Color.DKGRAY : Color.rgb(176, 0, 32));
+    errorsView.setVisibility(viewModel.errors().isEmpty() ? View.GONE : View.VISIBLE);
   }
 
   private static void selectWire(Spinner spinner, String value) {
@@ -300,12 +343,17 @@ final class RouteEditorPanel extends LinearLayout {
   }
 
   private static String spinnerValue(Spinner spinner) {
-    return Optional.ofNullable(spinner.getSelectedItem()).map(Object::toString).orElse("");
+    Object selected = spinner.getSelectedItem();
+    if (selected instanceof Choice choice) {
+      return choice.wire();
+    }
+    return "";
   }
 
   private static int indexOf(Spinner spinner, String value) {
     for (int index = 0; index < spinner.getCount(); index++) {
-      if (spinner.getItemAtPosition(index).toString().equals(value)) {
+      Object item = spinner.getItemAtPosition(index);
+      if (item instanceof Choice choice && choice.wire().equals(value)) {
         return index;
       }
     }
@@ -314,5 +362,77 @@ final class RouteEditorPanel extends LinearLayout {
 
   private void setStatus(String text) {
     statusView.setText(text);
+  }
+
+  private static <E extends Enum<E>> List<Choice> choices(
+      E[] values, Function<E, String> wire, Function<E, String> label) {
+    List<Choice> choices = new ArrayList<>();
+    for (E value : values) {
+      choices.add(new Choice(wire.apply(value), label.apply(value)));
+    }
+    return choices;
+  }
+
+  private static String protocolLabel(Protocol protocol) {
+    return protocol.wireValue();
+  }
+
+  private static String authLabel(AuthMode auth) {
+    return switch (auth) {
+      case GATEWAY_LOGIN -> "gateway login";
+      case PER_SERVICE_TOKEN -> "token required";
+      case SERVICE_OWN_AUTH -> "service's own auth";
+      case PUBLIC -> "public";
+    };
+  }
+
+  private static String statusLabel(RouteStatus status) {
+    return switch (status) {
+      case DRAFT -> "draft";
+      case ACTIVE -> "enabled";
+      case PAUSED -> "paused";
+    };
+  }
+
+  private static String shortcutLabel(ShortcutMode mode) {
+    return switch (mode) {
+      case AUTO -> "auto (loopback / LAN first)";
+      case NEVER -> "never (no local shortcuts)";
+      case LOCAL_ONLY -> "local-only (LAN shortcut only)";
+    };
+  }
+
+  private static String resolutionLabel(ResolutionMode mode) {
+    return switch (mode) {
+      case REDIRECT -> "redirect";
+      case DIRECTORY -> "directory JSON";
+      case DNS_CNAME -> "DNS CNAME";
+      case DNS_TXT -> "DNS TXT";
+      case PROXY_FALLBACK -> "proxy fallback";
+    };
+  }
+
+  private static String ownerLabel(TunnelOwner owner) {
+    return switch (owner) {
+      case SUPERVISED -> "supervised (phone)";
+      case SERVICE -> "service (gadget-managed)";
+      case PHONE -> "phone-managed";
+    };
+  }
+
+  private static String updateLabel(UpdateMode mode) {
+    return switch (mode) {
+      case PUSH_PULL -> "push + pull";
+      case PULL_ONLY -> "pull only";
+      case PUSH_WEBHOOK -> "push + webhook";
+    };
+  }
+
+  private static String handoverLabel(HandoverMode mode) {
+    return switch (mode) {
+      case ACK_BARRIER -> "ACK-gated, make-before-break";
+      case OVERLAP_TIMER -> "overlap timer";
+      case IMMEDIATE -> "immediate";
+    };
   }
 }

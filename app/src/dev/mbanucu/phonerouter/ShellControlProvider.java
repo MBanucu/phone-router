@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Binder;
 import android.os.Bundle;
 import dev.mbanucu.phonerouter.core.LeakRotation;
+import dev.mbanucu.phonerouter.core.RouteRotation;
 import dev.mbanucu.phonerouter.core.ServiceState;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
 import dev.mbanucu.phonerouter.core.control.ControlReply;
@@ -16,6 +17,7 @@ import dev.mbanucu.phonerouter.core.control.ShellControl;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
 import dev.mbanucu.phonerouter.core.registry.Provider;
+import dev.mbanucu.phonerouter.core.registry.Route;
 import dev.mbanucu.phonerouter.core.state.ChangeActor;
 import dev.mbanucu.phonerouter.core.ui.ServiceListEntry;
 import dev.mbanucu.phonerouter.core.ui.ServiceListSnapshot;
@@ -141,6 +143,21 @@ public final class ShellControlProvider extends ContentProvider {
     @Override
     public List<GadgetSummary> gadgets() {
       return RouterService.appState().gadgets();
+    }
+
+    @Override
+    public List<Route> routes() {
+      ServiceListSnapshot snapshot = RouterService.appState().services();
+      return snapshot.entries().stream()
+          .map(ServiceListEntry::route)
+          .flatMap(Optional::stream)
+          .toList();
+    }
+
+    @Override
+    public RouteRotation rotateRoute(String service) {
+      return RouterService.rotateRoute(ChangeActor.ADB, service)
+          .orElseThrow(() -> new IllegalStateException("service not running"));
     }
 
     @Override

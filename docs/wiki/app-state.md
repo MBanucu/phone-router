@@ -44,8 +44,8 @@ recent events show on Status and in the Audit screen. An adb-originated change
 while open posts a toast from `announceAdbChanges`.
 
   `AppStateSnapshot` also carries directory-counted `NgrokQuotaSnapshot`
-  (decision 0131). The shell and Status screen are in
-  [ui-shell](ui-shell.md) (decision 0130); #271-#274 refine the other
+  (decision 0131). The shell, Status and Routes screens are in
+  [ui-shell](ui-shell.md) (decisions 0130, 0132); #272-#274 refine the other
   destinations.
 
 Details in [adb-control](adb-control.md) and [architecture](architecture.md);
