@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.events;
 
+import dev.mbanucu.phonerouter.core.handover.SubscriberKind;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
@@ -80,7 +81,10 @@ public final class SseEndpoint implements HttpServer.Handler {
         EventSnapshot.current(endpoints, subscribe.services(), replay.resyncServices());
     writeFrame(out, sseEvent("", EventSnapshot.TYPE, snapshot.toJson()));
     EventHub.Subscription subscription =
-        hub.subscribe(Set.copyOf(subscribe.services()), json -> sendLive(out, json));
+        hub.subscribe(
+            Set.copyOf(subscribe.services()),
+            SubscriberKind.PULL_ONLY,
+            json -> sendLive(out, json));
     try {
       replayEvents(out, replay);
       keepAlive(out);

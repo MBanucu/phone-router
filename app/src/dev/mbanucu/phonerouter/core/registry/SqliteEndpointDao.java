@@ -5,6 +5,7 @@ import dev.mbanucu.phonerouter.core.audit.AuditEntry;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.events.EndpointEvent;
 import dev.mbanucu.phonerouter.core.events.EndpointEventPublisher;
+import dev.mbanucu.phonerouter.core.events.HandoverNotice;
 import dev.mbanucu.phonerouter.core.events.SqliteEventLog;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.sql.SqlRow;
@@ -43,6 +44,11 @@ public final class SqliteEndpointDao {
           + RegistrySchema.ENDPOINTS_TABLE
           + " SET health = ?, lease_expires_at = ?"
           + " WHERE service = ? AND generation = ? AND lease_expires_at > ?";
+  private static final String CLEAR_FALLBACK =
+      "UPDATE "
+          + RegistrySchema.ENDPOINTS_TABLE
+          + " SET fallback = ''"
+          + " WHERE service = ? AND generation = ?";
   private static final String ABSENT_FALLBACK = "";
 
   private final SqlDatabase database;
@@ -127,10 +133,30 @@ public final class SqliteEndpointDao {
    * a proposal older than the current generation is rejected as stale.
    */
   public Endpoint flip(Endpoint proposal) {
+    return flip(proposal, Optional.empty());
+  }
+
+  /** Flips the endpoint and publishes the logged endpoint.changed event with handover metadata. */
+  public Endpoint flip(Endpoint proposal, HandoverNotice notice) {
+    Objects.requireNonNull(notice, "notice");
+    return flip(proposal, Optional.of(notice));
+  }
+
+  private Endpoint flip(Endpoint proposal, Optional<HandoverNotice> notice) {
     Objects.requireNonNull(proposal, "proposal");
     Flip flip = database.transaction(() -> flipInTransaction(proposal));
-    eventPublisher.publish(flip.event());
+    eventPublisher.publish(notice.map(flip.event()::withHandover).orElseGet(flip::event));
     return flip.endpoint();
+  }
+
+  /** Clears the old-endpoint fallback on one fenced generation; false when it no longer matches. */
+  public boolean clearFallback(String service, long generation) {
+    String requiredService = requireService(service);
+    if (generation < 1) {
+      throw new IllegalArgumentException("generation must be at least 1: " + generation);
+    }
+    return database.execute(CLEAR_FALLBACK, List.of(requiredService, Long.toString(generation)))
+        > 0;
   }
 
   /**

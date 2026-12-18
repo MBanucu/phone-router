@@ -10,7 +10,6 @@ import dev.mbanucu.phonerouter.core.agent.TokenGadgetLookup;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
 import dev.mbanucu.phonerouter.core.events.EventHub;
-import dev.mbanucu.phonerouter.core.events.EventReplay;
 import dev.mbanucu.phonerouter.core.events.EventsEndpoint;
 import dev.mbanucu.phonerouter.core.events.GadgetServiceAcl;
 import dev.mbanucu.phonerouter.core.events.ServiceAcl;
@@ -18,6 +17,7 @@ import dev.mbanucu.phonerouter.core.events.SqliteEventLog;
 import dev.mbanucu.phonerouter.core.events.SseEndpoint;
 import dev.mbanucu.phonerouter.core.events.SseTicketEndpoint;
 import dev.mbanucu.phonerouter.core.events.SseTicketStore;
+import dev.mbanucu.phonerouter.core.handover.HandoverCoordinator;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
@@ -49,6 +49,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private final AdminAudit adminAudit;
   private final AgentEndpoint agentEndpoint;
   private final EventsEndpoint eventsEndpoint;
+  private final HandoverCoordinator handoverCoordinator;
   private final SseEndpoint sseEndpoint;
   private final SseTicketEndpoint sseTicketEndpoint;
 
@@ -88,12 +89,19 @@ public final class RouterHandler implements HttpServer.Handler {
     this.adminAudit = new AdminAudit(auditLog);
     this.agentEndpoint =
         new AgentEndpoint(new AgentCommandChannel(endpoints), new TokenGadgetLookup(required));
-    EventReplay eventReplay = new SqliteEventLog(required);
+    SqliteEventLog eventLog = new SqliteEventLog(required);
+    this.handoverCoordinator = new HandoverCoordinator(endpoints, eventLog, requiredHub);
     ServiceAcl serviceAcl = new GadgetServiceAcl(required);
-    this.eventsEndpoint = new EventsEndpoint(serviceAcl, endpoints, eventReplay, requiredHub);
+    this.eventsEndpoint =
+        new EventsEndpoint(serviceAcl, endpoints, eventLog, requiredHub, handoverCoordinator);
     SseTicketStore sseTickets = new SseTicketStore();
-    this.sseEndpoint = new SseEndpoint(serviceAcl, endpoints, eventReplay, requiredHub, sseTickets);
+    this.sseEndpoint = new SseEndpoint(serviceAcl, endpoints, eventLog, requiredHub, sseTickets);
     this.sseTicketEndpoint = new SseTicketEndpoint(sseTickets);
+  }
+
+  /** Handover wiring shared with the event socket; callers start and sweep handovers here. */
+  public HandoverCoordinator handovers() {
+    return handoverCoordinator;
   }
 
   @Override
