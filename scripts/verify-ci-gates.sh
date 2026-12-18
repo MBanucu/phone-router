@@ -636,6 +636,7 @@ check_ci_wiring() {
     cp -R .github/workflows "$repo/.github/workflows"
     cp -R docs/wiki "$repo/docs/wiki"
     cp -R test "$repo/test"
+    cp test.sh format.sh "$repo/"
     cp scripts/verify-*.sh "$repo/scripts/"
     cp scripts/wiki_lint.py "$repo/scripts/"
     expect_ok "ci wiring check temp root" python3 scripts/ci_wiring_check.py "$repo"
@@ -679,6 +680,7 @@ check_ci_wiring() {
     mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
     expect_fail_contains "ci wiring tag-pinned action" "SHA" \
         python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
 
     sed 's|python3 scripts/wiki_lint.py|true|' \
         "$repo/.github/workflows/quality.yml" > "$repo/.github/workflows/quality.yml.tmp"
@@ -687,8 +689,35 @@ check_ci_wiring() {
         python3 scripts/ci_wiring_check.py "$repo"
     cp .github/workflows/quality.yml "$repo/.github/workflows/quality.yml"
 
-    printf 'final class UnwiredVerify {}\n' > "$repo/test/dev/mbanucu/phonerouter/core/UnwiredVerify.java"
+    sed '/actions\/cache@/d' \
+        "$repo/.github/workflows/quality.yml" > "$repo/.github/workflows/quality.yml.tmp"
+    mv "$repo/.github/workflows/quality.yml.tmp" "$repo/.github/workflows/quality.yml"
+    expect_fail_contains "ci wiring missing format cache step" "google-java-format jar cache" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/quality.yml "$repo/.github/workflows/quality.yml"
+
+    sed 's|google-java-format-2\.0\.0-|google-java-format-9.9.9-|' \
+        "$repo/.github/workflows/quality.yml" > "$repo/.github/workflows/quality.yml.tmp"
+    mv "$repo/.github/workflows/quality.yml.tmp" "$repo/.github/workflows/quality.yml"
+    expect_fail_contains "ci wiring stale format cache key" "version 2.0.0" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/quality.yml "$repo/.github/workflows/quality.yml"
+
+    sed '0,/jacoco-0\.8\.16-/s//jacoco-9.9.9-/' \
+        "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring stale jacoco cache key" "version 0.8.16" \
+        python3 scripts/ci_wiring_check.py "$repo"
     cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    sed 's|cache: true|cache: false|' \
+        "$repo/.github/workflows/quality.yml" > "$repo/.github/workflows/quality.yml.tmp"
+    mv "$repo/.github/workflows/quality.yml.tmp" "$repo/.github/workflows/quality.yml"
+    expect_fail_contains "ci wiring disabled Go cache" "setup-go" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/quality.yml "$repo/.github/workflows/quality.yml"
+
+    printf 'final class UnwiredVerify {}\n' > "$repo/test/dev/mbanucu/phonerouter/core/UnwiredVerify.java"
     expect_fail_contains "ci wiring unclassified Verify class" "UnwiredVerify" \
         python3 scripts/ci_wiring_check.py "$repo"
 }
