@@ -14,8 +14,10 @@ import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.SessionStore;
 import dev.mbanucu.phonerouter.core.auth.TokenEndpointAuthorizer;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
+import dev.mbanucu.phonerouter.core.events.BuiltInEventTransports;
 import dev.mbanucu.phonerouter.core.events.EndpointEventPublisher;
 import dev.mbanucu.phonerouter.core.events.EventHub;
+import dev.mbanucu.phonerouter.core.events.EventTransportRegistry;
 import dev.mbanucu.phonerouter.core.events.EventsEndpoint;
 import dev.mbanucu.phonerouter.core.events.GadgetServiceAcl;
 import dev.mbanucu.phonerouter.core.events.ServiceAcl;
@@ -101,6 +103,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private final TunnelRotationLoop rotationLoop;
   private final SqliteEndpointDao endpoints;
   private final SqliteRouteDao routeDao;
+  private final EventTransportRegistry eventTransports;
 
   public RouterHandler(SqlDatabase database) {
     this(
@@ -202,6 +205,15 @@ public final class RouterHandler implements HttpServer.Handler {
       TokenVerifier verifier,
       TunnelProviderRegistry tunnelProviders,
       SessionStore sessions) {
+    this(database, verifier, tunnelProviders, sessions, BuiltInEventTransports.registry());
+  }
+
+  public RouterHandler(
+      SqlDatabase database,
+      TokenVerifier verifier,
+      TunnelProviderRegistry tunnelProviders,
+      SessionStore sessions,
+      EventTransportRegistry eventTransports) {
     this(
         database,
         defaultRateLimiter(),
@@ -212,7 +224,29 @@ public final class RouterHandler implements HttpServer.Handler {
         new WebhookDelivery(),
         System::currentTimeMillis,
         ManifestAdmission.DEFAULT_LEASE_MILLIS,
-        Objects.requireNonNull(sessions, "sessions"));
+        Objects.requireNonNull(sessions, "sessions"),
+        Objects.requireNonNull(eventTransports, "eventTransports"));
+  }
+
+  public RouterHandler(
+      SqlDatabase database,
+      TokenBucketRateLimiter rateLimiter,
+      TokenVerifier verifier,
+      TunnelProviderRegistry tunnelProviders,
+      SessionStore sessions,
+      EventTransportRegistry eventTransports) {
+    this(
+        database,
+        rateLimiter,
+        verifier,
+        new EventHub(),
+        tunnelProviders,
+        new HttpTunnelHealthProbe(),
+        new WebhookDelivery(),
+        System::currentTimeMillis,
+        ManifestAdmission.DEFAULT_LEASE_MILLIS,
+        Objects.requireNonNull(sessions, "sessions"),
+        Objects.requireNonNull(eventTransports, "eventTransports"));
   }
 
   public RouterHandler(
@@ -268,6 +302,32 @@ public final class RouterHandler implements HttpServer.Handler {
       LongSupplier clock,
       long leaseMillis,
       SessionStore sessions) {
+    this(
+        database,
+        rateLimiter,
+        verifier,
+        eventHub,
+        tunnelProviders,
+        tunnelHealthProbe,
+        webhookDelivery,
+        clock,
+        leaseMillis,
+        sessions,
+        BuiltInEventTransports.registry());
+  }
+
+  private RouterHandler(
+      SqlDatabase database,
+      TokenBucketRateLimiter rateLimiter,
+      TokenVerifier verifier,
+      EventHub eventHub,
+      TunnelProviderRegistry tunnelProviders,
+      TunnelHealthProbe tunnelHealthProbe,
+      WebhookDelivery webhookDelivery,
+      LongSupplier clock,
+      long leaseMillis,
+      SessionStore sessions,
+      EventTransportRegistry eventTransports) {
     SqlDatabase required = Objects.requireNonNull(database, "database");
     TokenVerifier requiredVerifier = Objects.requireNonNull(verifier, "verifier");
     EventHub requiredHub = Objects.requireNonNull(eventHub, "eventHub");
@@ -276,6 +336,9 @@ public final class RouterHandler implements HttpServer.Handler {
     TunnelHealthProbe requiredHealthProbe =
         Objects.requireNonNull(tunnelHealthProbe, "tunnelHealthProbe");
     LongSupplier requiredClock = Objects.requireNonNull(clock, "clock");
+    EventTransportRegistry requiredTransports =
+        Objects.requireNonNull(eventTransports, "eventTransports");
+    this.eventTransports = requiredTransports;
     SqliteAuditDao auditLog = new SqliteAuditDao(required);
     this.webhookNotifier = new WebhookNotifier(Objects.requireNonNull(webhookDelivery, "delivery"));
     EndpointEventPublisher publisher =
@@ -321,9 +384,12 @@ public final class RouterHandler implements HttpServer.Handler {
     this.registryTransfer = new RegistryTransfer(required, publisher);
     ServiceAcl serviceAcl = new GadgetServiceAcl(required);
     this.eventsEndpoint =
-        new EventsEndpoint(serviceAcl, endpoints, eventLog, requiredHub, handoverCoordinator);
+        new EventsEndpoint(
+            serviceAcl, endpoints, eventLog, requiredHub, handoverCoordinator, requiredTransports);
     SseTicketStore sseTickets = new SseTicketStore();
-    this.sseEndpoint = new SseEndpoint(serviceAcl, endpoints, eventLog, requiredHub, sseTickets);
+    this.sseEndpoint =
+        new SseEndpoint(
+            serviceAcl, endpoints, eventLog, requiredHub, sseTickets, requiredTransports);
     this.sseTicketEndpoint = new SseTicketEndpoint(sseTickets);
     this.tunnelSupervisor =
         new TunnelSupervisor(
@@ -381,6 +447,11 @@ public final class RouterHandler implements HttpServer.Handler {
   /** Sends committed endpoint events to the subscribed webhook receiver. */
   public WebhookNotifier webhooks() {
     return webhookNotifier;
+  }
+
+  /** Event transport registry wired into the event endpoints and per-subscription selection. */
+  public EventTransportRegistry eventTransports() {
+    return eventTransports;
   }
 
   /** Agent protocol services wired into the directory. */

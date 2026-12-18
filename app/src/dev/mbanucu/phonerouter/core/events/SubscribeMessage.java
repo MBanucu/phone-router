@@ -6,8 +6,16 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
-/** Client subscribe message on /_events: watched services and optional per-service `since`. */
-public record SubscribeMessage(List<String> services, Map<String, Long> since) {
+/**
+ * Client subscribe message on /_events: watched services, optional per-service `since` and optional
+ * transport preference fallback list.
+ */
+public record SubscribeMessage(
+    List<String> services, Map<String, Long> since, EventTransportStrategy transports) {
+
+  public SubscribeMessage(List<String> services, Map<String, Long> since) {
+    this(services, since, EventTransportStrategy.defaults());
+  }
 
   public SubscribeMessage {
     if (services == null) {
@@ -43,12 +51,21 @@ public record SubscribeMessage(List<String> services, Map<String, Long> since) {
       validated.put(service, generation);
     }
     since = Map.copyOf(validated);
+    if (transports == null) {
+      throw new IllegalArgumentException("transports must not be null");
+    }
   }
 
   public static SubscribeMessage fromJson(String json) {
     JsonObject object = JsonObject.parse(json);
+    EventTransportStrategy transports =
+        object.has("transports")
+            ? EventTransportStrategy.fromWireValues(object.requireStringList("transports"))
+            : EventTransportStrategy.defaults();
     return new SubscribeMessage(
-        object.requireStringList("services"), parseSince(object.optionalObject("since")));
+        object.requireStringList("services"),
+        parseSince(object.optionalObject("since")),
+        transports);
   }
 
   private static Map<String, Long> parseSince(Map<String, Object> fields) {

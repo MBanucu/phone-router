@@ -5,7 +5,6 @@ import dev.mbanucu.phonerouter.core.auth.GadgetToken;
 import dev.mbanucu.phonerouter.core.auth.UnauthorizedResponse;
 import dev.mbanucu.phonerouter.core.handover.EndpointAck;
 import dev.mbanucu.phonerouter.core.handover.HandoverCoordinator;
-import dev.mbanucu.phonerouter.core.handover.SubscriberKind;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
@@ -40,6 +39,7 @@ public final class EventsEndpoint implements HttpServer.Handler {
   private final EventReplay eventReplay;
   private final EventHub hub;
   private final HandoverCoordinator handovers;
+  private final EventTransportSelector transportSelector;
 
   public EventsEndpoint(
       ServiceAcl acl,
@@ -47,11 +47,23 @@ public final class EventsEndpoint implements HttpServer.Handler {
       EventReplay eventReplay,
       EventHub hub,
       HandoverCoordinator handovers) {
+    this(acl, endpoints, eventReplay, hub, handovers, BuiltInEventTransports.registry());
+  }
+
+  public EventsEndpoint(
+      ServiceAcl acl,
+      SqliteEndpointDao endpoints,
+      EventReplay eventReplay,
+      EventHub hub,
+      HandoverCoordinator handovers,
+      EventTransportRegistry transports) {
     this.acl = Objects.requireNonNull(acl, "acl");
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
     this.eventReplay = Objects.requireNonNull(eventReplay, "eventReplay");
     this.hub = Objects.requireNonNull(hub, "hub");
     this.handovers = Objects.requireNonNull(handovers, "handovers");
+    this.transportSelector =
+        new EventTransportSelector(Objects.requireNonNull(transports, "transports"));
   }
 
   @Override
@@ -77,10 +89,14 @@ public final class EventsEndpoint implements HttpServer.Handler {
         return;
       }
       SubscribeMessage allowed = subscribe.get();
+      Optional<EventTransport> selected = selectTransport(connection, allowed);
+      if (selected.isEmpty()) {
+        return;
+      }
       subscription =
           hub.subscribeDeferred(
               Set.copyOf(allowed.services()),
-              SubscriberKind.ACK_CAPABLE,
+              selected.get().capabilities().subscriberKind(),
               payload -> connection.send(textFrame(payload)),
               GadgetToken.hash(token),
               connection::close);
@@ -100,6 +116,20 @@ public final class EventsEndpoint implements HttpServer.Handler {
         subscription.close();
       }
     }
+  }
+
+  private Optional<EventTransport> selectTransport(
+      WebSocketConnection connection, SubscribeMessage subscribe) throws IOException {
+    EventTransportSelection selection =
+        transportSelector.select(
+            subscribe.transports(),
+            EventTransportRequest.standard(),
+            Set.of(EventTransportKind.WSS));
+    if (selection.chosen().isEmpty()) {
+      refuse(connection, BAD_REQUEST, Optional.empty(), selection.reason(), PROTOCOL_ERROR);
+      return Optional.empty();
+    }
+    return selection.chosen();
   }
 
   private static Set<Long> replayedSequences(ReplayResult replay) {

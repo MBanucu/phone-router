@@ -28,6 +28,7 @@ public final class SseEndpoint implements HttpServer.Handler {
   private final EventReplay eventReplay;
   private final EventHub hub;
   private final SseTicketStore tickets;
+  private final EventTransportSelector transportSelector;
 
   public SseEndpoint(
       ServiceAcl acl,
@@ -35,11 +36,23 @@ public final class SseEndpoint implements HttpServer.Handler {
       EventReplay eventReplay,
       EventHub hub,
       SseTicketStore tickets) {
+    this(acl, endpoints, eventReplay, hub, tickets, BuiltInEventTransports.registry());
+  }
+
+  public SseEndpoint(
+      ServiceAcl acl,
+      SqliteEndpointDao endpoints,
+      EventReplay eventReplay,
+      EventHub hub,
+      SseTicketStore tickets,
+      EventTransportRegistry transports) {
     this.acl = Objects.requireNonNull(acl, "acl");
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
     this.eventReplay = Objects.requireNonNull(eventReplay, "eventReplay");
     this.hub = Objects.requireNonNull(hub, "hub");
     this.tickets = Objects.requireNonNull(tickets, "tickets");
+    this.transportSelector =
+        new EventTransportSelector(Objects.requireNonNull(transports, "transports"));
   }
 
   @Override
@@ -61,11 +74,21 @@ public final class SseEndpoint implements HttpServer.Handler {
     if (!isAllowed(subscription.subscribe(), bearer)) {
       return Response.text(403, "Forbidden");
     }
+    EventTransportSelection selection =
+        transportSelector.select(
+            subscription.subscribe().transports(),
+            EventTransportRequest.standard(),
+            Set.of(EventTransportKind.SSE));
+    if (selection.chosen().isEmpty()) {
+      return Response.text(400, selection.reason());
+    }
+    EventTransport transport = selection.chosen().get();
     Map<String, String> headers = new LinkedHashMap<>();
     headers.put("Content-Type", "text/event-stream; charset=utf-8");
     headers.put("Cache-Control", "no-cache");
     headers.put("X-Accel-Buffering", "no");
-    return Response.streaming(200, headers, out -> stream(out, subscription.subscribe(), bearer));
+    return Response.streaming(
+        200, headers, out -> stream(out, subscription.subscribe(), bearer, transport));
   }
 
   private boolean isAllowed(SubscribeMessage subscribe, String bearerToken) {
@@ -78,13 +101,15 @@ public final class SseEndpoint implements HttpServer.Handler {
     return true;
   }
 
-  private void stream(OutputStream out, SubscribeMessage subscribe, String bearerToken)
+  private void stream(
+      OutputStream out, SubscribeMessage subscribe, String bearerToken, EventTransport transport)
       throws IOException {
+    SubscriberKind subscriberKind = transport.capabilities().subscriberKind();
     Object keepAliveMonitor = new Object();
     EventHub.Subscription subscription =
         hub.subscribeDeferred(
             Set.copyOf(subscribe.services()),
-            SubscriberKind.PULL_ONLY,
+            subscriberKind,
             json -> sendLive(out, json),
             GadgetToken.hash(bearerToken),
             () -> {
