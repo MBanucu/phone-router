@@ -15,6 +15,27 @@
   renders a markdown capability table from the descriptors (`CapabilityTable`).
   Runners #60-#63 implement the SPI; decision 0060.
 
+## Cloudflared runner (T3.1.2)
+- `core.tunnel.CloudflaredRunner` implements the SPI for `cloudflare-quick`
+  on top of `ProcessRunner` (#59): runs `cloudflared tunnel
+  --no-autoupdate --url http://127.0.0.1:<port>` with no restarts (failover
+  is #69), waits up to 30 s for the endpoint, maps process state to health
+  (`healthy` running, `unhealthy` failed/missing, `unknown` starting or
+  stopped), and stops idempotently so a later start works. Capabilities:
+  HTTP, `public-url`, no fixed lifetime, no interstitial, auth none, binary
+  `cloudflared`.
+- `TryCloudflareEndpointParser` (`EndpointParser`) accepts only a
+  single-label `https://<name>.trycloudflare.com` at token boundaries;
+  lookalike hosts, suffixes, ports and embedded query URLs are rejected.
+- `ProcessState.BINARY_MISSING` throws `TunnelBinaryMissingException` with
+  the binary and install hint (Termux `pkg install cloudflared` + official
+  downloads URL); timeout or early exit throws `TunnelStartupException` with
+  the reason and the last output lines. Decision 0065.
+- `scripts/verify-cloudflared.sh` runs the live dummy-service check (or
+  prints the binary-missing install path when cloudflared is absent); it
+  resolves the fresh wildcard name through Cloudflare DoH because the
+  phone's local resolver can lag behind the new DNS record.
+
 ## Provider selection (T3.2.0)
 - A service declares `ProviderStrategy`: ordered concrete `preferences`
   (never `auto`, no duplicates) plus `ProviderConstraints` (protocol,
