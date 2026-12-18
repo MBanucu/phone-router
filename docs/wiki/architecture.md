@@ -359,6 +359,20 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `TunnelProviderRegistry` resolves plugins by concrete `TunnelProvider` id
   (never `auto`), rejects duplicates and renders a markdown capability table
   (`CapabilityTable`) from the descriptors; runners #60-#63 implement the SPI.
+- Phone-managed services and supervisor (T3.1.6): `core.tunnel.ManagedService`
+  `{service, localPort, strategy}` persists via `SqliteManagedServiceDao`
+  (`managed_services` table, `RegistryDatabase` v7). `core.admin.AdminServices`
+  serves `/_admin/services` CRUD: `POST` creates config, selects a provider
+  via `ProviderSelector`, starts the plugin and flips a supervised endpoint
+  (gadget `phone`, owner `supervised`, generation +1, plugin expiry or 24 h
+  fallback, plugin health); failures roll back config / withdraw endpoint and
+  return 502, duplicate config is 409. `PUT` restarts on change (and restores
+  old config on failure); `DELETE` removes config, stops tunnel and
+  withdraws endpoint. `RouterHandler` exposes `tunnels()` and takes an
+  optional plugin registry; `RouterService` registers `CloudflaredRunner`
+  and stops all managed tunnels on shutdown. Decision 0067;
+  `scripts/verify-supervisor.sh` drives POST config -> live cloudflared
+  tunnel -> `/_resolve` -> fetch through the endpoint -> DELETE 204 -> 404.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).

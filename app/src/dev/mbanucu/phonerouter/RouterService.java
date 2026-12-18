@@ -23,6 +23,8 @@ import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
+import dev.mbanucu.phonerouter.core.tunnel.CloudflaredRunner;
+import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
 import dev.mbanucu.phonerouter.db.RegistryDatabase;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -34,6 +36,7 @@ public final class RouterService extends Service {
 
   private HttpServer httpServer;
   private RegistryDatabase registryDatabase;
+  private RouterHandler routerHandler;
 
   public static boolean isRunning() {
     return STATE.isRunning();
@@ -102,13 +105,19 @@ public final class RouterService extends Service {
     SessionStore sessions = new SessionStore();
     SqlDatabase database = registryDatabase().database();
     SqliteRouteDao routes = new SqliteRouteDao(database);
+    RouterHandler routing = new RouterHandler(database, verifier, tunnelProviders());
+    routerHandler = routing;
     HttpServer.Handler browserGuard =
         new BrowserAuth(
-            new RouterHandler(database, verifier),
-            path -> routes.findByPublicPath(path).map(route -> route.auth()),
-            sessions);
+            routing, path -> routes.findByPublicPath(path).map(route -> route.auth()), sessions);
     HttpServer.Handler loginPage = new LoginPage(browserGuard, verifier, sessions);
     return new TokenAuth(loginPage, verifier);
+  }
+
+  private static TunnelProviderRegistry tunnelProviders() {
+    TunnelProviderRegistry providers = new TunnelProviderRegistry();
+    providers.register(new CloudflaredRunner());
+    return providers;
   }
 
   private boolean isConfiguredToken(String candidate) {
@@ -134,6 +143,10 @@ public final class RouterService extends Service {
       } finally {
         httpServer = null;
       }
+    }
+    if (routerHandler != null) {
+      routerHandler.tunnels().stopAll();
+      routerHandler = null;
     }
     if (registryDatabase != null) {
       registryDatabase.close();

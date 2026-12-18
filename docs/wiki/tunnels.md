@@ -53,6 +53,29 @@
   `phone`, generation 0) with a reason naming the pick and skipped
   providers; decision 0063.
 
+## Phone-managed services and supervisor (T3.1.6)
+- `core.tunnel.ManagedService` is the JSON config `{service, localPort,
+  strategy}` (port 1-65535, non-blank service without `/`, non-null
+  `ProviderStrategy`); `SqliteManagedServiceDao` stores it in the
+  `managed_services` table (`RegistryDatabase` v7, additive `IF NOT EXISTS`).
+- `/_admin/services` is CRUD over that table (collection `GET`/`POST`,
+  item `GET`/`PUT`/`DELETE`; 201/200/204/400/404/405/409). `POST` starts the
+  tunnel and returns 502 with the config rolled back on failure; `PUT`
+  restarts on change and restores the old config (endpoint withdrawn) on a
+  502; `DELETE` removes the config then stops the tunnel and withdraws the
+  endpoint.
+- `TunnelSupervisor` owns one running plugin per service: select provider,
+  `plugin.start(localPort)`, register an `Endpoint` with gadget `phone`,
+  owner `supervised`, generation +1, `expiresAt`/`leaseExpiresAt` from the
+  plugin or a 24 h fallback for fixed-lifetime-less providers, health from
+  the plugin, empty fallback/candidates. Start failures stop the plugin and
+  leave no endpoint. `restart` stops the old plugin first, keeps the row to
+  advance the generation, and withdraws on failure; `stop`/`stopAll` stop
+  plugins and withdraw endpoints. `RouterHandler` wires the API and exposes
+  `tunnels()`; `RouterService` registers `CloudflaredRunner` and calls
+  `stopAll()` on shutdown. Decision 0067; verify with
+  `scripts/verify-supervisor.sh`.
+
 ## Process runner (T3.1.1)
 - `core.tunnel.ProcessRunner` supervises one external tunnel binary for the
   provider runners #60-#63. `ProcessRunnerConfig` carries the `command`,

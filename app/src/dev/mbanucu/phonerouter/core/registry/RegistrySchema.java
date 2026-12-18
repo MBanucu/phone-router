@@ -6,6 +6,7 @@ import java.util.List;
 public final class RegistrySchema {
   public static final String ROUTES_TABLE = "routes";
   public static final String ENDPOINTS_TABLE = "endpoints";
+  public static final String MANAGED_SERVICES_TABLE = "managed_services";
   public static final String GADGETS_TABLE = "gadgets";
   public static final String AUDIT_TABLE = "audit_log";
   public static final String EVENT_LOG_TABLE = "event_log";
@@ -41,6 +42,10 @@ public final class RegistrySchema {
               + "lease_expires_at INTEGER NOT NULL, "
               + "fallback TEXT NOT NULL, "
               + "candidates TEXT NOT NULL)",
+          "CREATE TABLE IF NOT EXISTS managed_services ("
+              + "service TEXT PRIMARY KEY NOT NULL, "
+              + "local_port INTEGER NOT NULL, "
+              + "strategy TEXT NOT NULL)",
           "CREATE TABLE IF NOT EXISTS gadgets ("
               + "name TEXT PRIMARY KEY NOT NULL, "
               + "provider TEXT NOT NULL, "
