@@ -1,6 +1,9 @@
 package dev.mbanucu.phonerouter.core.tunnel;
 
 import dev.mbanucu.phonerouter.core.registry.EndpointHealth;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -10,8 +13,8 @@ import java.util.function.LongSupplier;
 
 /**
  * Shared lifecycle for ssh -R tunnel runners: one {@link ProcessRunner} with no restarts, endpoint
- * expiry from an injected clock, health from process state, idempotent stop and fail-fast startup
- * errors.
+ * expiry from an injected clock, health from process state, idempotent stop, pinned app-private
+ * known_hosts options, and fail-fast startup errors.
  */
 abstract class SshTunnelRunner implements TunnelProviderPlugin {
   private static final String INSTALL_HINT =
@@ -22,6 +25,7 @@ abstract class SshTunnelRunner implements TunnelProviderPlugin {
   private final LongSupplier clock;
   private final Duration startupTimeout;
   private final EndpointParser parser;
+  private final Path knownHostsFile;
   private ProcessRunner process;
 
   SshTunnelRunner(
@@ -29,7 +33,8 @@ abstract class SshTunnelRunner implements TunnelProviderPlugin {
       String sshBinary,
       LongSupplier clock,
       Duration startupTimeout,
-      EndpointParser parser) {
+      EndpointParser parser,
+      Path knownHostsFile) {
     if (label == null || label.isBlank()) {
       throw new IllegalArgumentException("label must not be blank");
     }
@@ -46,9 +51,16 @@ abstract class SshTunnelRunner implements TunnelProviderPlugin {
     this.clock = Objects.requireNonNull(clock, "clock");
     this.startupTimeout = timeout;
     this.parser = Objects.requireNonNull(parser, "parser");
+    this.knownHostsFile = Objects.requireNonNull(knownHostsFile, "knownHostsFile");
   }
 
-  /** ssh arguments after the ssh binary, including the remote forward and destination host. */
+  static Path defaultKnownHostsFile() {
+    String home = System.getProperty("user.home");
+    Path base = Path.of(home == null || home.isBlank() ? "." : home);
+    return base.resolve(".phone-router").resolve("ssh").resolve("known_hosts");
+  }
+
+  /** ssh arguments after the shared options, including the remote forward and destination host. */
   abstract List<String> sshArguments(int localPort);
 
   /** Fixed endpoint lifetime, or empty when the provider publishes none. */
@@ -60,6 +72,7 @@ abstract class SshTunnelRunner implements TunnelProviderPlugin {
     if (process != null) {
       throw new IllegalStateException(label + " tunnel is already running");
     }
+    prepareKnownHostsDirectory();
     ProcessRunner started =
         new ProcessRunner(new ProcessRunnerConfig(command(localPort), 0, Duration.ZERO), parser);
     started.start();
@@ -96,8 +109,35 @@ abstract class SshTunnelRunner implements TunnelProviderPlugin {
   List<String> command(int localPort) {
     List<String> command = new ArrayList<>();
     command.add(sshBinary);
+    command.addAll(sharedOptions());
     command.addAll(sshArguments(localPort));
     return List.copyOf(command);
+  }
+
+  private List<String> sharedOptions() {
+    return List.of(
+        "-o",
+        "ExitOnForwardFailure=yes",
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+        "-o",
+        "UserKnownHostsFile=" + knownHostsFile,
+        "-o",
+        "GlobalKnownHostsFile=/dev/null",
+        "-o",
+        "ServerAliveInterval=30");
+  }
+
+  private void prepareKnownHostsDirectory() {
+    Path parent = knownHostsFile.toAbsolutePath().getParent();
+    if (parent == null) {
+      return;
+    }
+    try {
+      Files.createDirectories(parent);
+    } catch (IOException error) {
+      throw new IllegalStateException("cannot create ssh known_hosts directory: " + parent, error);
+    }
   }
 
   private RuntimeException startFailure(ProcessRunner runner) {

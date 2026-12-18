@@ -99,6 +99,13 @@ Updated: 2026-12-18. Update at every milestone boundary.
   header names, absolute request deadline, per-identity connection cap,
   WebSocket idle ping timeout, buffered WS bytes reuse, and `Secure` session
   cookies; decision 0080, in review.
+- Tunnel runtime hardening (#218): all built-in runners wired through
+  `BuiltInTunnelProviders`, protocol-keyed registry and TCP health probe,
+  per-service rotation backoff with atomic cleanup and non-blocking
+  supervisor I/O, direct process-exit death detection with descendant kill,
+  shared hardened SSH lifecycle (`ExitOnForwardFailure`, app-private
+  known_hosts), Pinggy parser bounds and running lease renewal; decision
+  0078, in review.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 

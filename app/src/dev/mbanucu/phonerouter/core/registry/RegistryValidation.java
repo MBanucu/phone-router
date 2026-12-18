@@ -34,7 +34,7 @@ public final class RegistryValidation {
     requireText(value, fieldName);
     rejectUnsafeCharacters(value, fieldName);
     if (value.contains("://")) {
-      return requireHttpAddress(value, fieldName);
+      return requireSchemeAddress(value, fieldName);
     }
     return requireHostPort(value, fieldName);
   }
@@ -53,15 +53,20 @@ public final class RegistryValidation {
     return value;
   }
 
-  private static String requireHttpAddress(String value, String fieldName) {
+  private static String requireSchemeAddress(String value, String fieldName) {
     String lower = value.toLowerCase();
-    if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
-      throw new IllegalArgumentException(
-          fieldName + " must be http(s)://host[:port] or host:port: " + value);
+    if (lower.startsWith("http://") || lower.startsWith("https://")) {
+      int authorityStart = value.indexOf("://") + 3;
+      requireAuthority(value.substring(authorityStart), fieldName, false, value);
+      return value;
     }
-    int authorityStart = value.indexOf("://") + 3;
-    requireAuthority(value.substring(authorityStart), fieldName, false, value);
-    return value;
+    if (lower.startsWith("tcp://")) {
+      int authorityStart = value.indexOf("://") + 3;
+      requireAuthority(value.substring(authorityStart), fieldName, true, value);
+      return value;
+    }
+    throw new IllegalArgumentException(
+        fieldName + " must be http(s)://host[:port], tcp://host:port or host:port: " + value);
   }
 
   private static String requireHostPort(String value, String fieldName) {
@@ -78,7 +83,7 @@ public final class RegistryValidation {
         || authority.contains("@")
         || authority.contains("\\")) {
       throw new IllegalArgumentException(
-          fieldName + " must be http(s)://host[:port] or host:port: " + original);
+          fieldName + " must be http(s)://host[:port], tcp://host:port or host:port: " + original);
     }
     HostPort hostPort = split(authority, fieldName, original);
     validateHost(hostPort.host(), fieldName, original);

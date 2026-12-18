@@ -24,6 +24,10 @@ public final class ProcessRunnerTest {
     restartsAfterUnexpectedDeath();
     failsWhenRestartsAreExhausted();
     boundsCapturedOutput();
+    detectsDeathWhenGrandchildHoldsOutputPipe();
+    stopKillsDescendants();
+    failedProcessClearsEndpoint();
+    parserExceptionDoesNotKillSupervision();
     validatesConfigAndLifecycle();
     System.out.println("PASS ProcessRunnerTest");
   }
@@ -179,6 +183,132 @@ public final class ProcessRunnerTest {
       assertEquals("line 52", output.get(0));
       assertEquals("https://capped.trycloudflare.com", output.get(199));
       runner.stop();
+    }
+  }
+
+  private static void detectsDeathWhenGrandchildHoldsOutputPipe() throws IOException {
+    try (Workspace workspace = new Workspace()) {
+      Path childPid = workspace.file("child.pid");
+      Path script =
+          workspace.script(
+              "grandchild-pipe.sh",
+              "echo 'https://pipe.trycloudflare.com'\n"
+                  + "sleep 300 &\n"
+                  + "echo $! > '"
+                  + childPid
+                  + "'\n"
+                  + "exit 1\n");
+      ProcessRunner runner = runner(script, 0, Duration.ZERO);
+      try {
+        runner.start();
+
+        assertTrue(
+            waitUntil(() -> runner.state() == ProcessState.FAILED),
+            "direct process exit is detected even while a grandchild holds the pipe");
+        assertEquals(Optional.empty(), runner.endpoint());
+      } finally {
+        killPid(childPid);
+        runner.stop();
+      }
+    }
+  }
+
+  private static void stopKillsDescendants() throws IOException {
+    try (Workspace workspace = new Workspace()) {
+      Path directPid = workspace.file("direct.pid");
+      Path childPid = workspace.file("child.pid");
+      Path script =
+          workspace.script(
+              "descendants.sh",
+              "echo $$ > '"
+                  + directPid
+                  + "'\n"
+                  + "echo 'https://tree.trycloudflare.com'\n"
+                  + "sleep 300 &\n"
+                  + "echo $! > '"
+                  + childPid
+                  + "'\n"
+                  + "wait\n");
+      ProcessRunner runner = runner(script, 0, Duration.ZERO);
+      try {
+        runner.start();
+        assertTrue(runner.awaitReady(READY_TIMEOUT), "runner becomes ready");
+        long direct = Long.parseLong(Files.readString(directPid).strip());
+        long child = Long.parseLong(Files.readString(childPid).strip());
+        assertTrue(ProcessHandle.of(child).map(ProcessHandle::isAlive).orElse(false), "child runs");
+
+        runner.stop();
+
+        assertTrue(
+            waitUntil(() -> !ProcessHandle.of(child).map(ProcessHandle::isAlive).orElse(false)),
+            "stop kills the descendant process");
+        assertTrue(
+            waitUntil(() -> !ProcessHandle.of(direct).map(ProcessHandle::isAlive).orElse(false)),
+            "stop kills the direct process");
+      } finally {
+        killPid(childPid);
+        runner.stop();
+      }
+    }
+  }
+
+  private static void failedProcessClearsEndpoint() throws IOException {
+    try (Workspace workspace = new Workspace()) {
+      Path script =
+          workspace.script(
+              "dies-after-endpoint.sh",
+              "echo 'https://short.trycloudflare.com'\nsleep 0.05\nexit 1\n");
+      ProcessRunner runner = runner(script, 0, Duration.ZERO);
+      try {
+        runner.start();
+
+        assertTrue(
+            waitUntil(() -> runner.state() == ProcessState.FAILED), "dead process turns failed");
+        assertEquals(Optional.empty(), runner.endpoint());
+      } finally {
+        runner.stop();
+      }
+    }
+  }
+
+  private static void parserExceptionDoesNotKillSupervision() throws IOException {
+    try (Workspace workspace = new Workspace()) {
+      Path script =
+          workspace.script(
+              "parse-error.sh",
+              "echo 'hostile line'\n"
+                  + "echo 'https://valid.trycloudflare.com'\n"
+                  + "exec sleep 300\n");
+      ProcessRunner runner =
+          new ProcessRunner(
+              new ProcessRunnerConfig(List.of("sh", script.toString()), 0, Duration.ZERO),
+              line -> {
+                if (line.contains("hostile")) {
+                  throw new IllegalStateException("hostile parser overflow");
+                }
+                return line.contains("trycloudflare.com")
+                    ? Optional.of(line.strip())
+                    : Optional.empty();
+              });
+      try {
+        runner.start();
+
+        assertTrue(runner.awaitReady(READY_TIMEOUT), "supervisor survives a parser exception");
+        assertEquals(Optional.of("https://valid.trycloudflare.com"), runner.endpoint());
+      } finally {
+        runner.stop();
+      }
+    }
+  }
+
+  private static void killPid(Path pidFile) {
+    try {
+      if (Files.exists(pidFile)) {
+        long pid = Long.parseLong(Files.readString(pidFile).strip());
+        ProcessHandle.of(pid).ifPresent(ProcessHandle::destroyForcibly);
+      }
+    } catch (IOException | RuntimeException ignored) {
+      // Best-effort cleanup for the fake script child.
     }
   }
 

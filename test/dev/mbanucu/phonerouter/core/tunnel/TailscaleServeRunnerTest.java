@@ -161,7 +161,7 @@ public final class TailscaleServeRunnerTest {
         assertEquals(EndpointHealth.HEALTHY, runner.health());
         TunnelCapabilities caps = runner.capabilities();
         assertEquals(TunnelProvider.TAILSCALE_SERVE, runner.id());
-        assertEquals(Set.of(TunnelProtocol.HTTP, TunnelProtocol.TCP), caps.protocols());
+        assertEquals(Set.of(TunnelProtocol.HTTP), caps.protocols());
         assertEquals(AddressShape.PUBLIC_URL, caps.addressShape());
         assertEquals(false, caps.expiryKnown());
         assertEquals(false, caps.interstitial());
@@ -194,6 +194,8 @@ public final class TailscaleServeRunnerTest {
                 TunnelProvider.TAILSCALE_SERVE, "tcp://" + HOST + ":18022", Optional.empty()),
             endpoint);
         assertEquals(EndpointHealth.HEALTHY, runner.health());
+        assertEquals(
+            Set.of(TunnelProtocol.TCP), TailscaleServeRunner.tcp().capabilities().protocols());
       } finally {
         runner.stop();
       }

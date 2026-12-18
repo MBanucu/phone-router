@@ -32,7 +32,7 @@ import dev.mbanucu.phonerouter.core.shortcut.InterfaceEnumerator;
 import dev.mbanucu.phonerouter.core.shortcut.LanForwarder;
 import dev.mbanucu.phonerouter.core.shortcut.ShortcutCandidateSources;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
-import dev.mbanucu.phonerouter.core.tunnel.CloudflaredRunner;
+import dev.mbanucu.phonerouter.core.tunnel.BuiltInTunnelProviders;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
 import dev.mbanucu.phonerouter.db.RegistryDatabase;
 import java.io.IOException;
@@ -249,10 +249,9 @@ public final class RouterService extends Service {
     };
   }
 
-  private static TunnelProviderRegistry tunnelProviders() {
-    TunnelProviderRegistry providers = new TunnelProviderRegistry();
-    providers.registerFactory(CloudflaredRunner::new);
-    return providers;
+  private TunnelProviderRegistry tunnelProviders() {
+    return BuiltInTunnelProviders.registry(
+        getFilesDir().toPath().resolve("ssh").resolve("known_hosts"));
   }
 
   private boolean isConfiguredToken(String candidate) {

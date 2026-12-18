@@ -1,11 +1,24 @@
 # Tunnels
 
+Hardening decisions for provider wiring, protocol variants, rotation safety and process
+lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
+
 ## Provider plugin SPI (T3.1.0)
 - `core.tunnel.TunnelProviderPlugin` is the one SPI every provider implements:
   `id` (concrete `TunnelProvider`, never `auto`), `capabilities`,
   `start(localPort) -> TunnelEndpoint {provider, address, expiresAt?}`,
-  `health`, `stop`. Services select a provider by id through
-  `TunnelProviderRegistry`; they never name a runner class.
+  `health`, `stop`. Services select a provider by id and transport protocol
+  through `TunnelProviderRegistry`; they never name a runner class.
+- The registry is keyed by `(provider id, protocol)`: a provider with fixed
+  per-instance protocol (Pinggy HTTP/TCP, Tailscale serve HTTP/TCP) registers
+  one factory per protocol variant and each instance's `capabilities()`
+  reports only that protocol. `find(id, protocol)` / `create(id, protocol)`
+  pick the matching variant. `providers()` lists one prototype per provider
+  id, `protocolVariants()` lists every variant, and selector health reads the
+  most recently created plugin instance for that variant so live process
+  health is not hidden by an idle prototype. `ProviderQuota` remains a
+  selector port (production currently supplies all-available until provider
+  quota tracking exists).
 - `TunnelCapabilities` describes transport protocols (http/tcp/udp), address
   shape (public-url or host-port), optional lifetime, expiry-known,
   interstitial, auth modes (none/ssh-key/account-token), runner requirement
@@ -42,13 +55,13 @@
   optional required lifetime, no-interstitial for browsers), or auto (empty
   list). JSON `{prefer:[...], constraints:{protocol,
   requiredLifetimeSeconds?, noInterstitial?}}`.
-- `ProviderSelector` walks preferences in order (auto: registered providers
-  by id) and skips unregistered providers, capability mismatches (protocol,
-  fixed lifetime shorter than required, browser interstitial when
-  forbidden), `unhealthy` health and exhausted quota. No fixed lifetime
-  satisfies any lifetime need; `unknown` health is viable. It picks the
-  first viable provider and returns the ordered viable list for failover
-  (#69).
+- `ProviderSelector` walks preferences in order (auto: registered provider
+  ids in wire-id order) and skips unregistered providers, providers without a
+  variant for the constraint protocol, capability mismatches (fixed lifetime
+  shorter than required, browser interstitial when forbidden), `unhealthy`
+  health and exhausted quota. No fixed lifetime satisfies any lifetime need;
+  `unknown` health is viable. It picks the first viable provider and returns
+  the ordered viable list for failover (#69).
 - Each decision is logged to the audit log as `select-provider` (actor
   `phone`, generation 0) with a reason naming the pick and skipped
   providers; decision 0063.
@@ -84,10 +97,14 @@
 
 ## Through-tunnel health check (T3.2.2)
 - `core.tunnel.TunnelHealthProbe` (`isHealthy(address)`) is the pre-flip gate.
-  `HttpTunnelHealthProbe` sends GET to the public address with 5 s timeout,
+  `HttpTunnelHealthProbe` sends GET to http(s) addresses with 5 s timeout,
   5 attempts and 2 s retry delay; status < 500 is healthy (4xx still proves
-  the tunnel reaches the service), while 5xx, errors, timeouts and
-  non-http(s)/malformed addresses are unhealthy. Decision 0068.
+  the tunnel reaches the service), while 5xx, errors, timeouts and malformed
+  addresses are unhealthy. For `tcp://host:port` endpoints it opens a TCP
+  connection with the same timeout/retry loop; a refused, malformed or
+  port-less tcp address is unhealthy. Decision 0068, extended in 0078.
+  `RegistryValidation` accepts `tcp://host:port` endpoint/fallback/candidate
+  addresses alongside http(s) URLs and host:port.
 - `TunnelSupervisor.start` probes the plugin's endpoint before `flip`; an
   unhealthy endpoint stops the plugin, raises `TunnelUnhealthyException`
   naming service and address, and leaves any existing primary untouched. A
@@ -119,7 +136,18 @@
   stops it and the fallback clears with `endpoint.retired`. `stop`/`stopAll`
   stop running and retiring plugins and withdraw the endpoint; a failed
   acquire or handover stops the replacement and leaves the old primary
-  untouched. `RouterHandler` owns the loop and exposes `rotation()`;
+  untouched. `rotate` commits track-retiring, handover flip and promote under
+  the supervisor monitor only, after starting/probing the replacement
+  outside it; the retiring plugin/generation identity is fenced against a
+  concurrent stop/failover, and any failure stops the acquired plugin.
+- One service's rotation failure is caught per service, recorded with
+  exponential backoff (5 s initial, doubling, 5 min cap) so the 1 s tick does
+  not retry-storm it, and does not block other due services; a successful
+  rotation clears its backoff. `tick` also renews running tunnels' fabricated
+  24 h lease/expiry near half-life (12 h remaining) through
+  `SqliteEndpointDao.renewSupervisedLease` while the plugin is healthy and
+  the generation still matches; fixed-lifetime provider expiry is not
+  extended. `RouterHandler` owns the loop and exposes `rotation()`;
   `RouterService` ticks it every second. `scripts/verify-rotation.sh` forces
   a 2-minute lifetime (acquire ~1m42s) against a real server loop and
   asserts zero failed resolves/fetches through acquire -> dual-serve ->
@@ -139,10 +167,14 @@
   name with generation +1. No viable provider or a failed replacement
   withdraws the endpoint and throws. Failover skips the ACK barrier because
   the dead tunnel cannot keep serving.
-- `failoverUnhealthy()` sweeps running plugins reporting `UNHEALTHY`,
-  replaces them, and rethrows the first failure after processing all.
-  `startMonitoring(Duration)` runs a daemon monitor (1 s in `RouterService`,
-  stopped on shutdown) that calls this sweep; `stopMonitoring()` stops it.
+- `failoverUnhealthy()` snapshots running plugins reporting `UNHEALTHY`,
+  fails each over independently outside the supervisor monitor, and rethrows
+  the first failure after processing all. `startMonitoring(Duration)` runs a
+  daemon monitor (1 s in `RouterService`, stopped on shutdown) that calls this
+  sweep; `stopMonitoring()` stops it. The supervisor monitor guards only short
+  map/registration transitions and endpoint flips; plugin start, startup
+  wait, health probe and stop run outside it, so a slow/bad service does not
+  block operations for others.
   `scripts/verify-failover.sh` kills a scripted tunnel process and checks
   `/_resolve/<service>` returns the next provider's endpoint with the same
   service name. Decision 0073.
@@ -159,70 +191,83 @@
   502; `DELETE` removes the config then stops the tunnel and withdraws the
   endpoint.
 - `TunnelSupervisor` owns one running plugin per service: select provider,
-  `plugin.start(localPort)`, register an `Endpoint` with gadget `phone`,
-  owner `supervised`, generation +1, `expiresAt`/`leaseExpiresAt` from the
-  plugin or a 24 h fallback for fixed-lifetime-less providers, health from
-  the plugin, empty fallback/candidates. Start failures stop the plugin and
-  leave no endpoint. `restart` stops the old plugin first, keeps the row to
-  advance the generation, and withdraws on failure; `stop`/`stopAll` stop
-  plugins and withdraw endpoints. `RouterHandler` wires the API and exposes
-  `tunnels()`; `RouterService` registers `CloudflaredRunner` through a
-  plugin factory and calls `stopAll()` on shutdown. Decision 0067; verify
-  with `scripts/verify-supervisor.sh`.
+  `registry.create(id, protocol)` then `plugin.start(localPort)`, register an
+  `Endpoint` with gadget `phone`, owner `supervised`, generation +1,
+  `expiresAt`/`leaseExpiresAt` from the plugin or a renewable 24 h fallback
+  for fixed-lifetime-less providers, health from the plugin, empty
+  fallback/candidates. Start failures stop the plugin and leave no endpoint.
+  `restart` stops the old plugin first, keeps the row to advance the
+  generation, and withdraws on failure; `stop`/`stopAll` stop plugins and
+  withdraw endpoints. `RouterHandler` wires the API and exposes `tunnels()`;
+  `BuiltInTunnelProviders.registry(knownHostsFile)` registers every runner in
+  production (cloudflared, Pinggy HTTP+TCP, localhost.run, Serveo, Tailscale
+  serve HTTP+TCP, zrok), and `RouterService` builds it with the app-private
+  `files/ssh/known_hosts` path and calls `stopAll()` on shutdown. Decision
+  0067, hardened in 0078; verify with `scripts/verify-supervisor.sh`.
 
 ## Process runner (T3.1.1)
 - `core.tunnel.ProcessRunner` supervises one external tunnel binary for the
   provider runners #60-#63. `ProcessRunnerConfig` carries the `command`,
   `maxRestarts` and `restartDelay`; an `EndpointParser` extracts the public
   endpoint address from one output line.
-- `start()` spawns the command with merged stdout/stderr, keeps the last 200
-  output lines in `output()`, and sets `endpoint()` plus state `RUNNING` on
-  the first parsed address. `ProcessState` is `STARTING`, `RUNNING`,
-  `BINARY_MISSING`, `FAILED` or `STOPPED`; a missing binary is a state, not
-  an exception. Unexpected exit clears the endpoint and restarts after the
-  delay up to `maxRestarts` times, then goes `FAILED`. `stop()` kills the
-  process forcibly and is safe at any time; `awaitReady(timeout)` waits for
-  the state to leave `STARTING`.
+- `start()` spawns the command with merged stdout/stderr, reads output on a
+  daemon reader thread while the supervisor waits on direct process exit
+  (not stdout EOF), keeps the last 200 output lines in `output()`, and sets
+  `endpoint()` plus state `RUNNING` on the first parsed address. A parser
+  exception on one line is ignored and cannot kill supervision. `ProcessState`
+  is `STARTING`, `RUNNING`, `BINARY_MISSING`, `FAILED` or `STOPPED`; a missing
+  binary is a state, not an exception. Unexpected exit clears the endpoint
+  and restarts after the delay up to `maxRestarts` times, then goes `FAILED`
+  with endpoint cleared. Death is detected even when a descendant holds the
+  output pipe wedged (reader join timeout then stream close). `stop()` kills
+  the process and its descendants forcibly and is safe at any time;
+  `awaitReady(timeout)` waits for the state to leave `STARTING`.
 - Tests in `ProcessRunnerTest` use fake `sh` scripts for spawn, endpoint
   parsing (stdout and stderr), kill, restart-on-death, restart cap,
   bounded output and binary-missing state; decision 0064.
 
 ## Pinggy runner (T3.1.4)
 - `core.tunnel.PinggyRunner` implements the SPI for `pinggy` in HTTP and TCP
-  modes (`PinggyRunner.http` / `.tcp`) on top of `ProcessRunner`: ssh
-  `-p 443 -T` with `BatchMode=yes` (keys only) and
-  `StrictHostKeyChecking=accept-new` (pin the host key on first use) forwards
+  modes (`PinggyRunner.http` / `.tcp`) as a subclass of shared
+  `SshTunnelRunner` (synchronized start/health/stop, no duplicated lifecycle):
+  ssh `-p 443 -T` with `BatchMode=yes` (keys only) forwards
   `-R0:localhost:<port>` to `free.pinggy.io` (HTTP) or `tcp@free.pinggy.io`
-  (TCP). `maxRestarts` is 0: a dead ssh turns `health` unhealthy so failover
-  can rotate instead of hiding a changed URL.
+  (TCP). Its capabilities report only the instance protocol. `maxRestarts` is
+  0: a dead ssh turns `health` unhealthy so failover can rotate instead of
+  hiding a changed URL.
 - `PinggyOutputParser` is the line parser: public hosts under Pinggy domains
   (pinggy.io/link/net/pinggy-free.link/online) pass, service hosts such as
   `free.pinggy.io` are rejected; HTTP URLs normalize to `https://<host>`,
-  TCP URLs keep `tcp://<host>:<port>`.
+  TCP URLs keep `tcp://<host>:<port>`. Ports longer than 5 digits or out of
+  1-65535 are ignored (no `NumberFormatException` escaping into supervision),
+  and parsing continues with later lines.
 - Endpoints expire 60 minutes after start. Startup waits up to 30s; a missing
   ssh binary, timeout or early exit fails fast with the captured output and
   stops the process. Health is healthy while `RUNNING`, unhealthy once the
-  process exits, unknown before start and after stop. Decision 0065.
+  process exits, unknown before start and after stop. Decision 0065;
+  deduplicated in 0078.
 
 ## localhost.run and Serveo runners (T3.1.5)
 - `core.tunnel.LocalhostRunRunner` implements the SPI for `localhost-run`
-  on `ProcessRunner`: `ssh -T -o BatchMode=yes -o
-  StrictHostKeyChecking=accept-new -o ServerAliveInterval=30
+  on shared `SshTunnelRunner`: `ssh -T -o BatchMode=yes
   -R80:localhost:<port> nokey@localhost.run` on default port 22 (port 443
   closed in live check 2026-12-18). Anonymous HTTP tunnel; rotating
   `*.lhr.life` domain, no fixed lifetime (no expiry), no interstitial, auth
   `ssh-key`, runner `ssh`.
-- `core.tunnel.ServeoRunner` implements `serveo` with `ssh -p 443 -T -o
-  StrictHostKeyChecking=accept-new -o ServerAliveInterval=30
+- `core.tunnel.ServeoRunner` implements `serveo` with `ssh -p 443 -T
   -R80:localhost:<port> serveo.net`. `BatchMode=yes` is omitted because
   Serveo's anonymous login uses zero-prompt keyboard-interactive, which
   BatchMode disables. Anonymous HTTP tunnel, 10-minute expiry, browser
   warning page, auth `ssh-key`, runner `ssh`.
-- Both extend package-private `SshTunnelRunner`: 30 s startup wait, no
-  restarts, missing ssh throws `TunnelBinaryMissingException` with the
-  Termux `pkg install openssh` hint, timeout/early exit throws
-  `TunnelStartupException` with captured output, health from process
-  state, idempotent stop.
+- All SSH runners share `SshTunnelRunner`, which adds
+  `-o ExitOnForwardFailure=yes`, `-o StrictHostKeyChecking=accept-new`,
+  `-o UserKnownHostsFile=<app-private known_hosts>`,
+  `-o GlobalKnownHostsFile=/dev/null` and `-o ServerAliveInterval=30` so the
+  host key is pinned only in the app-private file and a failed remote forward
+  does not leave an endpointless SSH session. It owns the 30 s startup wait,
+  no restarts, missing ssh `TunnelBinaryMissingException` with the Termux
+  `pkg install openssh` hint, timeout/early exit `TunnelStartupException` with
+  captured output, health from process state and idempotent stop.
 - `LocalhostRunOutputParser` accepts `lhr.life`/`localhost.run` subdomains
   and rejects service hosts (`admin.`, `docs.`, `www.`, apex);
   `ServeoOutputParser` accepts `serveo.net`/`serveousercontent.com`
@@ -240,9 +285,9 @@
   tcp://localhost:<port>` (optional `--socket=<path>` before `serve` for the
   Termux userspace/proot tailscaled socket) with no restarts, waits up to 30 s
   for a tailnet `*.ts.net` endpoint, maps process state to health, and stops
-  idempotently. Capabilities: HTTP+TCP, `public-url` shape (tailnet-only
-  host), no fixed lifetime, no interstitial, auth `account-token`, binary
-  `tailscale`.
+  idempotently. Capabilities report the instance protocol (`http` or `tcp`),
+  `public-url` shape (tailnet-only host), no fixed lifetime, no interstitial,
+  auth `account-token`, binary `tailscale`.
 - `TailscaleServeEndpointParser` accepts only HTTP/TCP URLs on a
   `<node>.<tailnet>.ts.net` host at token boundaries and rejects lookalikes,
   embedded query URLs and invalid ports.

@@ -44,6 +44,11 @@ public final class SqliteEndpointDao {
           + RegistrySchema.ENDPOINTS_TABLE
           + " SET health = ?, lease_expires_at = ?"
           + " WHERE service = ? AND generation = ? AND lease_expires_at > ?";
+  private static final String RENEW_SUPERVISED_LEASE =
+      "UPDATE "
+          + RegistrySchema.ENDPOINTS_TABLE
+          + " SET health = ?, expires_at = ?, lease_expires_at = ?"
+          + " WHERE service = ? AND generation = ? AND lease_expires_at > ?";
   private static final String CLEAR_FALLBACK =
       "UPDATE "
           + RegistrySchema.ENDPOINTS_TABLE
@@ -132,6 +137,33 @@ public final class SqliteEndpointDao {
                 requiredService,
                 Long.toString(generation),
                 Long.toString(update.now())));
+    return changed == 0 ? Optional.empty() : findByService(requiredService);
+  }
+
+  /**
+   * Extends a live supervised tunnel's endpoint expiry and lease on the matching generation; empty
+   * when the generation is stale or the lease already expired.
+   */
+  public Optional<Endpoint> renewSupervisedLease(
+      String service, long generation, long now, long expiresAt) {
+    String requiredService = RegistryValidation.requireText(service, "service");
+    if (generation < 1) {
+      throw new IllegalArgumentException("generation must be at least 1: " + generation);
+    }
+    RegistryValidation.requireNonNegative(now, "now");
+    if (expiresAt <= now) {
+      throw new IllegalArgumentException("expiresAt must be after now: " + expiresAt);
+    }
+    int changed =
+        database.execute(
+            RENEW_SUPERVISED_LEASE,
+            List.of(
+                EndpointHealth.HEALTHY.wireValue(),
+                Long.toString(expiresAt),
+                Long.toString(expiresAt),
+                requiredService,
+                Long.toString(generation),
+                Long.toString(now)));
     return changed == 0 ? Optional.empty() : findByService(requiredService);
   }
 

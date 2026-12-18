@@ -92,21 +92,21 @@ public final class ServeoRunnerTest {
   }
 
   private static void commandUsesServeoHostOverPort443() {
-    ServeoRunner runner = new ServeoRunner(() -> NOW);
+    List<String> command = new ServeoRunner(() -> NOW).command(8080);
 
-    assertEquals(
-        List.of(
-            "ssh",
-            "-p",
-            "443",
-            "-T",
-            "-o",
-            "StrictHostKeyChecking=accept-new",
-            "-o",
-            "ServerAliveInterval=30",
-            "-R80:localhost:8080",
-            "serveo.net"),
-        runner.command(8080));
+    assertEquals("ssh", command.get(0));
+    assertTrue(command.contains("ExitOnForwardFailure=yes"), "fails when forwarding fails");
+    assertTrue(command.contains("StrictHostKeyChecking=accept-new"), "pins on first use");
+    assertTrue(
+        command.stream()
+            .anyMatch(part -> part.startsWith("UserKnownHostsFile=") && part.length() > 18),
+        "pins known hosts in an explicit file");
+    assertTrue(command.contains("ServerAliveInterval=30"), "keepalive enabled");
+    assertTrue(command.contains("443"), "uses port 443");
+    assertTrue(command.contains("-T"), "no shell");
+    assertTrue(!command.contains("BatchMode=yes"), "keeps keyboard-interactive available");
+    assertTrue(command.contains("-R80:localhost:8080"), "forwards the local port");
+    assertEquals("serveo.net", command.get(command.size() - 1));
   }
 
   private static void runnerStartsSshAndReturnsTenMinuteEndpoint() throws IOException {

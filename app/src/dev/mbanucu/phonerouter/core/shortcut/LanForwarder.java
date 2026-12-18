@@ -346,6 +346,10 @@ public final class LanForwarder implements AutoCloseable {
                       + error.getMessage());
           continue;
         }
+        if (listenerClosed) {
+          closeQuietly(client);
+          return;
+        }
         dispatch(key, client);
       }
     }
@@ -353,6 +357,11 @@ public final class LanForwarder implements AutoCloseable {
     void close() {
       listenerClosed = true;
       closeQuietly(serverSocket);
+      try {
+        acceptThread.join(1000L);
+      } catch (InterruptedException error) {
+        Thread.currentThread().interrupt();
+      }
     }
   }
 
