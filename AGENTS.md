@@ -1,0 +1,55 @@
+# AGENTS.md — rules for every agent working in this repo
+
+Read this first, every session. Detail: docs/BRIEF.md (architecture),
+docs/DECISIONS.md (adopted decisions), docs/TASKS.md (epic/milestone/task
+split), docs/CLEAN_CODE.md (clean code rules).
+
+## Workflow
+- One GitHub issue at a time, in order. Mark it `status:in-progress`.
+- `main` is protected: **PRs only**, no direct pushes, no force-push.
+  Branch `task/<issue#>-<slug>`, push branch, open PR, stop; Muse reviews
+  and merges. Required checks: conventional-commits, build, test (strict:
+  branch must be up to date with main).
+- **Conventional Commits only**, CI-enforced on PR title and every commit:
+  `<type>(<scope>): <summary> (#<issue#>)`, type in feat|fix|docs|style|
+  refactor|perf|test|build|ci|chore|revert. PR title omits the issue number
+  (GitHub appends the PR number on squash merge); PR body has `Closes #<n>`
+  plus verify output.
+- If blocked: comment the exact error on the issue, move to the next
+  unblocked task. Never silently skip, never start a second issue.
+
+## Test-driven development
+- Red → green inside each PR: write the failing test first, run it, quote
+  the RED output, commit `test(<scope>): … (#<issue#>)`, then implement
+  until green. PR body quotes both runs.
+- Core logic: JVM tests via `./test.sh` (plain javac/java, no JUnit, no
+  external dependencies). Android/UI behavior: adb smoke verify (install,
+  launch, dumpsys, curl) quoted the same way.
+- Docs/tooling tasks with no testable behavior say so in the PR.
+
+## Clean code (Robert C. Martin, *Clean Code*)
+Full rules in docs/CLEAN_CODE.md. The short version:
+- Intention-revealing names; classes are nouns, methods are verbs; one word
+  per concept (`endpoint`, not mixed synonyms).
+- Small functions that do one thing at one abstraction level; ≤3 arguments;
+  no flag arguments. Classes have one responsibility; core logic stays
+  Android-free under `core/`, Android classes only adapt.
+- No duplication — extract on the third copy.
+- Comments explain *why*, never *what*; no commented-out code.
+- Exceptions over error codes; no `null` where empty/Optional/result type
+  works; validate at boundaries, fail fast with a clear message; never
+  swallow exceptions silently.
+- Tests are code: one concept per test, behavior-naming test methods.
+- Boy Scout rule: leave touched files cleaner; no drive-by rewrites.
+
+## Stack (decided, see docs/DECISIONS.md)
+- App: plain Java 17, **zero external dependencies**, no Gradle, no Kotlin.
+  Build via vendored termux-apkbuild: `./build.sh`; install/launch:
+  `./install.sh` (adb to the phone at 127.0.0.1:5555).
+- HTTP/WebSocket/SSE server is written in-repo (`core/http` etc.).
+- Gadget agent (Epic 5): Go, single binary, `coder/websocket` the one
+  allowed dependency.
+- Record every choice you make in docs/DECISIONS.md in the same PR.
+- Never commit secrets/tokens; tokens are generated on-device at runtime.
+- Never move the ngrok dev domain or start ngrok without Michael's
+  explicit go-ahead (Epic 7).
