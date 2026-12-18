@@ -255,7 +255,7 @@ public final class AppStateStoreTest {
 
     NgrokQuotaMeter recovered =
         NgrokQuotaMeter.local(
-            new NgrokQuotaSnapshot(14L, 3_600L), NgrokQuotaMeter.Source.SCOPED_PAT);
+            new NgrokQuotaSnapshot(14L, 3_600L), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN);
     fixture.store.updateNgrokQuota(recovered);
     assertEquals(1, fixture.auditLog.findAll().size());
     assertEquals(Optional.empty(), fixture.store.snapshot().ngrokQuota().fetchError());

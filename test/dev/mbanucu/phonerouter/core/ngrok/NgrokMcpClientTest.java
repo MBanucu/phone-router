@@ -48,11 +48,7 @@ public final class NgrokMcpClientTest {
     transport.responses.add(
         sseMessage(
             2L,
-            Map.of(
-                "content",
-                List.of(Map.of("type", "text", "text", report)),
-                "isError",
-                false),
+            Map.of("content", List.of(Map.of("type", "text", "text", report)), "isError", false),
             "\r\n"));
     transport.responses.add(
         sseMessage(
@@ -70,8 +66,7 @@ public final class NgrokMcpClientTest {
                             1_073_741_824L,
                             "usage",
                             16_537_067L),
-                        Map.of(
-                            "name", "tcp_connections", "limit", 5_000L, "usage", 0L)))),
+                        Map.of("name", "tcp_connections", "limit", 5_000L, "usage", 0L)))),
             "\n"));
 
     NgrokAccountUsage usage = new NgrokMcpClient(transport, CLOCK).fetch("  " + FAKE_TOKEN + "\n");
@@ -123,10 +118,7 @@ public final class NgrokMcpClientTest {
   }
 
   private static void assertToolRequest(
-      NgrokMcpTransport.Request request,
-      String tool,
-      long id,
-      Map<String, Object> arguments) {
+      NgrokMcpTransport.Request request, String tool, long id, Map<String, Object> arguments) {
     assertEquals("https://mcp.ngrok.com/mcp", request.url());
     assertEquals(FAKE_TOKEN, request.token());
     assertEquals("application/json, text/event-stream", request.accept());
@@ -229,19 +221,14 @@ public final class NgrokMcpClientTest {
             "id",
             2L,
             "result",
-            Map.of(
-                "content",
-                List.of(Map.of("type", "text", "text", report)),
-                "isError",
-                false));
+            Map.of("content", List.of(Map.of("type", "text", "text", report)), "isError", false));
     String body =
         ": keepalive\r\r"
             + "event: message\r"
             + "data: "
             + Json.stringify(List.of(usageMessage))
             + "\r\r";
-    transport.responses.add(
-        new NgrokMcpTransport.Response(200, "text/event-stream", body));
+    transport.responses.add(new NgrokMcpTransport.Response(200, "text/event-stream", body));
     transport.responses.add(
         sseMessage(
             3L,
@@ -264,8 +251,8 @@ public final class NgrokMcpClientTest {
 
   private static void rejectsHttpErrorsJsonRpcErrorsAndMalformedPayloads() {
     expectFailure(
-        failureTransport(
-            new NgrokMcpTransport.Response(401, "text/plain", "Unauthorized")), "HTTP status 401");
+        failureTransport(new NgrokMcpTransport.Response(401, "text/plain", "Unauthorized")),
+        "HTTP status 401");
     expectFailure(
         failureTransport(
             new NgrokMcpTransport.Response(
@@ -298,8 +285,7 @@ public final class NgrokMcpClientTest {
     Map<String, Object> errorEnvelope = Map.of("jsonrpc", "2.0", "id", 2L, "result", errorResult);
     expectFailure(
         failureTransport(
-            new NgrokMcpTransport.Response(
-                200, "application/json", Json.stringify(errorEnvelope))),
+            new NgrokMcpTransport.Response(200, "application/json", Json.stringify(errorEnvelope))),
         "token lacks ngrok:usage:read");
     Map<String, Object> missingEnvelope =
         Map.of(
@@ -412,15 +398,15 @@ public final class NgrokMcpClientTest {
     }
   }
 
-  private static NgrokMcpTransport.Response sseMessage(
-      long id, Object result, String lineEnding) {
-    return sse(
-        Json.stringify(Map.of("jsonrpc", "2.0", "id", id, "result", result)), lineEnding);
+  private static NgrokMcpTransport.Response sseMessage(long id, Object result, String lineEnding) {
+    return sse(Json.stringify(Map.of("jsonrpc", "2.0", "id", id, "result", result)), lineEnding);
   }
 
   private static NgrokMcpTransport.Response sse(String json, String lineEnding) {
     return new NgrokMcpTransport.Response(
-        200, "text/event-stream", "event: message" + lineEnding + "data: " + json + lineEnding + lineEnding);
+        200,
+        "text/event-stream",
+        "event: message" + lineEnding + "data: " + json + lineEnding + lineEnding);
   }
 
   private static final class FakeTransport implements NgrokMcpTransport {

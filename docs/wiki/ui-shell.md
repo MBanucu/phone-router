@@ -45,9 +45,13 @@ and bind address/port:
   request/byte/TCP meter bars. Offline same-month cache shows `Source: cached
   ngrok account (scoped PAT|OAuth) · fetched ...`; local fallback is labeled
   `Source: local count (selected|no token|offline)` with directory-counted
-  requests and bytes. OAuth is a fail-closed stub (#297) with no dashboard
-  cookies. Per-provider detail stays on Providers. Decisions 0131 and 0133;
-  see [ngrok MCP quota](../decisions/0133-ngrok-mcp-quota.md).
+  requests and bytes, plus an explicit `Fetch error: <bounded token-free
+  reason>` line whenever the last account fetch failed (cleared on success;
+  each new failure transition is audited as `ngrok-quota-error`). OAuth is a
+  fail-closed stub (#297) with no dashboard cookies. Per-provider detail stays
+  on Providers. Decisions 0131, 0133 and 0135; see
+  [ngrok MCP quota](../decisions/0133-ngrok-mcp-quota.md) and
+  [fetch fix](../decisions/0135-ngrok-mcp-quota-fetch-fix.md).
 - Needs attention card: shown only when the kill switch is engaged, the
   directory is stopped, or routes are missing/unhealthy/expired.
 - Kill switch card: prominent red action that still opens the existing
@@ -192,5 +196,6 @@ with existing `AdbControlWiringTest`/`KillSwitchWiringTest`/
   state, and discards stale results if token or chain selection changes
   mid-fetch. `NgrokQuotaViewModel` labels `OAUTH`/`CACHED_OAUTH`,
   `SCOPED_PAT`/`CACHED_SCOPED_PAT`, `LOCAL_SELECTED`, `LOCAL_NO_TOKEN` and
-  `LOCAL_OFFLINE` sources. Settings has a quota-source spinner + Save button.
-  Decision 0133.
+  `LOCAL_OFFLINE` sources and appends `Fetch error:` when present; failures
+  are logged and audited (`ngrok-quota-error`) rather than silently hidden.
+  Settings has a quota-source spinner + Save button. Decisions 0133 and 0135.

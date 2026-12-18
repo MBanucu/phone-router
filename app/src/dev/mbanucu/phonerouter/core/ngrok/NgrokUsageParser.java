@@ -116,20 +116,74 @@ final class NgrokUsageParser {
   }
 
   private static void parseText(String text, boolean preferLimits, Accumulator acc) {
-    for (String line : text.split("\\r?\\n")) {
-      if (line.isBlank()) {
+    Metric activeMetric = null;
+    for (String rawLine : text.split("\\r?\\n")) {
+      if (rawLine.isBlank()) {
+        activeMetric = null;
         continue;
       }
-      Matcher pair = PAIR_LINE.matcher(line);
+      Matcher pair = PAIR_LINE.matcher(rawLine);
       if (pair.find()) {
         recordPair(pair.group(1), pair.group(2), pair.group(3), preferLimits, acc);
         continue;
       }
-      Matcher row = TABLE_ROW.matcher(line);
+      Matcher row = TABLE_ROW.matcher(rawLine);
       if (row.matches()) {
         recordPair(row.group(1), row.group(2), row.group(3), preferLimits, acc);
+        continue;
+      }
+      activeMetric = parseKeyValueLine(rawLine, activeMetric, preferLimits, acc);
+    }
+  }
+
+  private static Metric parseKeyValueLine(
+      String rawLine, Metric activeMetric, boolean preferLimits, Accumulator acc) {
+    String line = rawLine.strip();
+    boolean bullet = line.startsWith("- ");
+    if (bullet) {
+      line = line.substring(2).strip();
+    }
+    if (line.startsWith("#")) {
+      return activeMetric;
+    }
+    int colon = line.indexOf(':');
+    if (colon <= 0) {
+      return peekIndent(rawLine) == 0 && !bullet ? null : activeMetric;
+    }
+    String key = normalize(line.substring(0, colon));
+    String value = line.substring(colon + 1).strip();
+    if (key.equals("name")) {
+      return classify(value);
+    }
+    if (activeMetric == null && value.isEmpty() && !key.isEmpty()) {
+      Metric named = classify(key);
+      if (named != null) {
+        return named;
       }
     }
+    if (activeMetric != null && USED_KEYS.contains(key)) {
+      Long parsed = parseNumberString(value, activeMetric, "");
+      if (parsed != null) {
+        acc.setUsed(activeMetric, parsed);
+      }
+    } else if (activeMetric != null && LIMIT_KEYS.contains(key)) {
+      Long parsed = parseNumberString(value, activeMetric, "");
+      if (parsed != null) {
+        acc.setLimit(activeMetric, parsed, preferLimits);
+      }
+    }
+    if (peekIndent(rawLine) == 0 && !bullet) {
+      return null;
+    }
+    return activeMetric;
+  }
+
+  private static int peekIndent(String rawLine) {
+    int indent = 0;
+    while (indent < rawLine.length() && rawLine.charAt(indent) == ' ') {
+      indent++;
+    }
+    return indent;
   }
 
   private static void recordPair(

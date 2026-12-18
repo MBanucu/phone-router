@@ -17,7 +17,8 @@ public enum AuditAction {
   ROTATE_DIRECTORY_TOKEN("rotate-directory-token"),
   START("start"),
   STOP("stop"),
-  SET_NGROK_TOKEN("set-ngrok-token");
+  SET_NGROK_TOKEN("set-ngrok-token"),
+  NGROK_QUOTA_ERROR("ngrok-quota-error");
 
   private final String wireValue;
 

@@ -9,8 +9,9 @@ screens and the shell-only adb surface until the screen split lands.
 - `AppStateSnapshot` is immutable and carries running/kill-switch state,
   `ServiceListSnapshot`, `ProviderQuotaSnapshot`, `NgrokQuotaMeter` (labeled
   QuotaSource live/cached account usage or local-count fallback with cache
-  timestamp), token view, gadget summaries (masked non-secret token id and
-  creation origin), `GadgetPresence` (connected + last seen), bounded recent
+  timestamp and optional bounded fetch error), token view, gadget summaries
+  (masked non-secret token id and creation origin), `GadgetPresence` (connected
+  + last seen), bounded recent
   `AppChange` entries (newest first, max 20), per-screen unread badge counts
   and the change sequence.
 - `AppChange` carries a monotonic sequence, timestamp, `ChangeActor`
@@ -35,7 +36,9 @@ screens and the shell-only adb surface until the screen split lands.
   record `row.actor` from the acting caller (`ui` or `adb`); directory
   start/stop also record actor-tagged `start`/`stop` audit actions, and
   `set-ngrok-token` records `ngrok MCP token updated (redacted)` without the
-  token value. Existing kill-switch/leak/emergency audit paths remain unchanged.
+  token value, and `ngrok-quota-error` records a new bounded ngrok MCP quota
+  fetch failure transition (`actor=system`, `service=ngrok`, no repeats per
+  tick). Existing kill-switch/leak/emergency audit paths remain unchanged.
 
 ## Production wiring
 
@@ -53,8 +56,8 @@ the Audit screen. An adb-originated change while open posts a toast from
 `announceAdbChanges`.
 
   `AppStateSnapshot` also carries `NgrokQuotaMeter`: real/cached ngrok MCP
-  account usage or labeled local-count fallback with timestamp (decisions 0131
-  and 0133). The shell, Status and Routes screens are in
+  account usage or labeled local-count fallback with timestamp and optional
+  bounded fetch error (decisions 0131, 0133 and 0135). The shell, Status and Routes screens are in
   [ui-shell](ui-shell.md) (decisions 0130, 0132); #272-#274 refine the other
   destinations.
   destinations.

@@ -1,16 +1,29 @@
 package dev.mbanucu.phonerouter.core.ngrok;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Ordered fallback chain over a selection (AUTO: OAuth -> scoped PAT -> local). */
 public final class QuotaSourceChain {
-  public record Result(QuotaReading reading, boolean accountFailure) {
+  public record Result(QuotaReading reading, Optional<String> failure) {
+    public Result(QuotaReading reading, boolean accountFailure) {
+      this(
+          reading,
+          accountFailure ? Optional.of("ngrok quota account fetch failed") : Optional.empty());
+    }
+
     public Result {
       Objects.requireNonNull(reading, "reading");
+      Objects.requireNonNull(failure, "failure");
+    }
+
+    public boolean accountFailure() {
+      return failure.isPresent();
     }
   }
 
@@ -62,7 +75,7 @@ public final class QuotaSourceChain {
    * next source, while LOCAL always yields a labeled local reading when in the chain.
    */
   public Result read() throws IOException {
-    boolean accountFailure = false;
+    List<String> failures = new ArrayList<>();
     RuntimeException lastRuntime = null;
     for (QuotaSource.Kind kind : selection.chain()) {
       QuotaSource source = sources.get(kind);
@@ -73,14 +86,27 @@ public final class QuotaSourceChain {
         if (!source.configured()) {
           continue;
         }
-        return new Result(source.read(), accountFailure);
+        QuotaReading reading = source.read();
+        return new Result(reading, failureSummary(failures));
       } catch (IOException | RuntimeException failure) {
         if (kind != QuotaSource.Kind.LOCAL) {
-          accountFailure = true;
+          failures.add(kind.label() + ": " + NgrokFailure.detail(failure));
           lastRuntime = failure instanceof RuntimeException runtime ? runtime : null;
         }
       }
     }
-    throw new IOException("no ngrok quota source succeeded", lastRuntime);
+    String detail = failureSummary(failures).orElse("");
+    throw new IOException(
+        detail.isEmpty()
+            ? "no ngrok quota source succeeded"
+            : "no ngrok quota source succeeded: " + detail,
+        lastRuntime);
+  }
+
+  private static Optional<String> failureSummary(List<String> failures) {
+    if (failures.isEmpty()) {
+      return Optional.empty();
+    }
+    return Optional.of(NgrokFailure.requireMessage(String.join("; ", failures)));
   }
 }

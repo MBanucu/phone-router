@@ -170,12 +170,11 @@ public final class NgrokQuotaViewModelTest {
   private static void rendersFetchErrorAlongsideFallbackAndCachedMeters() {
     NgrokQuotaViewModel viewModel = new NgrokQuotaViewModel();
     viewModel.replace(
-        NgrokQuotaMeter.local(
-                new NgrokQuotaSnapshot(7L, 70L), NgrokQuotaMeter.Source.LOCAL_OFFLINE)
+        NgrokQuotaMeter.local(new NgrokQuotaSnapshot(7L, 70L), NgrokQuotaMeter.Source.LOCAL_OFFLINE)
             .withFetchError("scoped PAT: ngrok MCP HTTP status 401"));
     assertContains("Source: local count (offline)", viewModel.view());
     assertContains("Fetch error: scoped PAT: ngrok MCP HTTP status 401", viewModel.view());
-    assertEquals(7_000, viewModel.requestPermille());
+    assertEquals(4, viewModel.requestPermille());
 
     NgrokAccountUsage usage =
         new NgrokAccountUsage(283L, 20_000L, 16_537_067L, 1_073_741_824L, 0L, 5_000L);

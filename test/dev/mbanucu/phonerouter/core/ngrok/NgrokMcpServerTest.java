@@ -118,8 +118,7 @@ public final class NgrokMcpServerTest {
           }
           return Response.text(404, "unknown tool");
         };
-    try (HttpServer server =
-        new HttpServer(InetAddress.getLoopbackAddress(), 0, handler)) {
+    try (HttpServer server = new HttpServer(InetAddress.getLoopbackAddress(), 0, handler)) {
       server.start();
       String endpoint = "http://127.0.0.1:" + server.port() + "/mcp";
       NgrokAccountUsage usage =
@@ -188,8 +187,7 @@ public final class NgrokMcpServerTest {
                       Map.of("name", "fake-ngrok", "version", "1"))),
               Map.of());
         };
-    try (HttpServer unauthorized =
-            new HttpServer(InetAddress.getLoopbackAddress(), 0, handler)) {
+    try (HttpServer unauthorized = new HttpServer(InetAddress.getLoopbackAddress(), 0, handler)) {
       unauthorized.start();
       String endpoint = "http://127.0.0.1:" + unauthorized.port() + "/mcp";
       try {
