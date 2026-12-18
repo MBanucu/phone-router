@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print a Markdown summary of a JaCoCo CSV report (report only, no gate)."""
+"""Print a Markdown summary of a JaCoCo CSV report with a mermaid chart."""
 import csv
 import sys
 from pathlib import Path
@@ -39,7 +39,7 @@ def load(path):
 
 def render(totals, packages):
     lines = [
-        "## Coverage (JaCoCo, report only)",
+        "## Coverage (JaCoCo)",
         "",
         "| Metric | Covered | Total | Percent |",
         "| --- | ---: | ---: | ---: |",
@@ -49,16 +49,30 @@ def render(totals, packages):
         total = covered + missed
         pct = percent(covered, missed)
         lines.append(f"| {label} | {covered} | {total} | {pct:.1f}% |")
+    line_pct = percent(*totals["LINE"])
+    branch_pct = percent(*totals["BRANCH"])
+    method_pct = percent(*totals["METHOD"])
     lines += [
         "",
-        "| Package | Line percent | Branch percent |",
-        "| --- | ---: | ---: |",
+        "```mermaid",
+        "xychart-beta",
+        '    title "Coverage by metric"',
+        "    x-axis [Lines, Branches, Methods]",
+        '    y-axis "Percent" 0 --> 100',
+        f"    bar [{line_pct:.1f}, {branch_pct:.1f}, {method_pct:.1f}]",
+        "```",
+        "",
+        "| Package | Line percent | Branch percent | Method percent |",
+        "| --- | ---: | ---: | ---: |",
     ]
     for name in sorted(packages):
         counts = packages[name]
         line_pct = percent(*counts["LINE"])
         branch_pct = percent(*counts["BRANCH"])
-        lines.append(f"| {name} | {line_pct:.1f}% | {branch_pct:.1f}% |")
+        method_pct = percent(*counts["METHOD"])
+        lines.append(
+            f"| {name} | {line_pct:.1f}% | {branch_pct:.1f}% | {method_pct:.1f}% |"
+        )
     return "\n".join(lines) + "\n"
 
 

@@ -25,6 +25,9 @@ Updated: 2026-12-18. Update at every milestone boundary.
 - Coverage measurement (#165): `./test.sh` runs JaCoCo 0.8.16 and writes a
   report plus summary to `out/coverage/` (report only, no gate); CI publishes
   the summary and uploads the `coverage-report` artifact.
+- Coverage gate (#189): `./test.sh` and CI fail when JaCoCo line coverage
+  < 85% or branch coverage < 70% (`scripts/coverage_gate.py`); the summary
+  adds a mermaid line/branch/method bar chart and per-package method column.
 
 ## In flight
 - M2.1 Agent WSS (#36): #37 WSS upgrade/echo, #38 manifest admission/lease,

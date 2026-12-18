@@ -14,10 +14,14 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   debuggable); `./build.sh debug` generates a manifest with
   `android:debuggable="true"` and builds `out/phone-router-debug.apk` for
   `adb run-as`. `./install.sh [release|debug]` installs the matching APK.
-- Coverage (#165): `./test.sh` runs the JVM tests with the pinned JaCoCo
-  0.8.16 agent and writes HTML/XML/CSV reports plus a Markdown summary under
-  `out/coverage/` (report only, no gate). CI writes the summary to the job
-  step summary and uploads the `coverage-report` artifact.
+- Coverage gate (#189): `./test.sh` runs the JVM tests with the pinned
+  JaCoCo 0.8.16 agent, writes HTML/XML/CSV reports plus a Markdown summary
+  under `out/coverage/`, and fails when line coverage is below 85% or branch
+  coverage is below 70% (`scripts/coverage_gate.py`; constants ratchet up as
+  coverage improves). The summary carries totals, a per-package table with
+  line/branch/method percent and a mermaid `xychart-beta` bar chart. CI
+  writes the summary to the job step summary and uploads the
+  `coverage-report` artifact, including when the gate fails.
 - Foreground service type specialUse; HTTP/1.1 + WebSocket + SSE server
   written in-repo (`core/http` etc.). Android built-in org.json + SQLite.
   Core logic Android-free under core/ so JVM tests run without an emulator
