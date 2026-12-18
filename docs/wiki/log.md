@@ -12,3 +12,4 @@
 - 2026-12-18 #13 server in service (PR #130), #14 /_health (PR #131).
 - 2026-12-18 LLM-wiki added (#133).
 - 2026-12-18 #15 bind-address setting (PR #132): loopback/lan/hotspot, applied on restart.
+- 2026-12-18 driving pattern: /new in freebuff before each issue.
