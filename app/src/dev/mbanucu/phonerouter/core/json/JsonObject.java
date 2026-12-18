@@ -1,0 +1,81 @@
+package dev.mbanucu.phonerouter.core.json;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/** Typed read access to one JSON object for registry deserialization. */
+public final class JsonObject {
+  private final Map<String, Object> fields;
+
+  private JsonObject(Map<String, Object> fields) {
+    this.fields = fields;
+  }
+
+  public static JsonObject parse(String text) {
+    Object parsed = Json.parse(text);
+    if (!(parsed instanceof Map)) {
+      throw new IllegalArgumentException("expected a JSON object");
+    }
+    return new JsonObject(castMap(parsed));
+  }
+
+  public String requireString(String name) {
+    Object value = requireField(name);
+    if (!(value instanceof String)) {
+      throw new IllegalArgumentException(name + " must be a string");
+    }
+    return (String) value;
+  }
+
+  public Optional<String> optionalString(String name) {
+    if (!fields.containsKey(name) || fields.get(name) == null) {
+      return Optional.empty();
+    }
+    Object value = fields.get(name);
+    if (!(value instanceof String)) {
+      throw new IllegalArgumentException(name + " must be a string");
+    }
+    return Optional.of((String) value);
+  }
+
+  public long requireLong(String name) {
+    Object value = requireField(name);
+    if (!(value instanceof Long)) {
+      throw new IllegalArgumentException(name + " must be an integer");
+    }
+    return (Long) value;
+  }
+
+  public List<JsonObject> requireObjectList(String name) {
+    Object value = requireField(name);
+    if (!(value instanceof List)) {
+      throw new IllegalArgumentException(name + " must be an array");
+    }
+    List<JsonObject> objects = new ArrayList<>();
+    for (Object item : (List<?>) value) {
+      if (!(item instanceof Map)) {
+        throw new IllegalArgumentException(name + " must contain objects");
+      }
+      objects.add(new JsonObject(castMap(item)));
+    }
+    return objects;
+  }
+
+  private Object requireField(String name) {
+    if (!fields.containsKey(name)) {
+      throw new IllegalArgumentException("missing field: " + name);
+    }
+    Object value = fields.get(name);
+    if (value == null) {
+      throw new IllegalArgumentException(name + " must not be null");
+    }
+    return value;
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Map<String, Object> castMap(Object value) {
+    return (Map<String, Object>) value;
+  }
+}
