@@ -45,3 +45,15 @@ Authorized clients only; per-service shortcutMode auto/never/local-only.
   checks resolve.
 - Phone-side candidate publishing into endpoint records/events and shortcut
   modes are still landing with M4.1 tasks #76-#77 and M4.3 #84. Decision 0072.
+
+## Interface enumeration (T4.1.1, #76)
+- `core.shortcut.InterfaceEnumerator` enumerates up interfaces via
+  `java.net.NetworkInterface` and keeps hotspot (`ap*`, `ap_br_ap*`,
+  `swlan*`, `softap*`), Wi-Fi (`wlan*`) and USB (`rndis*`, `usb*`), with
+  non-loopback/non-link-local IPv4+IPv6 addresses (IPv4 first). Other
+  interfaces (loopback, cellular, p2p) are skipped.
+- `RouterService` logs one deterministic info line per service start:
+  `local interfaces: hotspot ap0 [10.163.139.67, 2a02:...]; wifi wlan0
+  [...]; usb rndis0 [...]`, or `local interfaces: none`; enumeration errors
+  log a warning. Publishing candidates with TTL + withdraw events is #77.
+  Decision 0075.
