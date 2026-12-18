@@ -41,6 +41,9 @@ public final class TunnelRotationLoopTest {
       providerWithoutFixedLifetimeNeverRotates(directory.resolve("no-lifetime.db"));
       stopDuringHandoverStopsCurrentAndRetiringTunnels(directory.resolve("stop.db"));
       rotateUnknownServiceReturnsFalse(directory.resolve("unknown.db"));
+      rotationFailureBacksOffAndOtherServicesStillRotate(directory.resolve("backoff.db"));
+      rotationAbortsAndCleansUpWhenStoppedDuringAcquire(directory.resolve("race.db"));
+      runningTunnelLeaseIsRenewedBeforeExpiry(directory.resolve("renew.db"));
     } finally {
       deleteRecursively(directory);
     }
@@ -253,6 +256,97 @@ public final class TunnelRotationLoopTest {
     assertEquals(false, fixture.loop.rotate("missing", STARTED_AT));
   }
 
+  private static void rotationFailureBacksOffAndOtherServicesStillRotate(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    FakeTunnelFactory failing =
+        fixture.registerFactory(
+            TunnelProvider.CLOUDFLARE_QUICK, Optional.of(Duration.ofMinutes(2)));
+    FakeTunnelFactory healthy =
+        fixture.registerFactory(TunnelProvider.PINGGY, Optional.of(Duration.ofMinutes(2)));
+    fixture.supervisor.start(managed("broken", 7681, TunnelProvider.CLOUDFLARE_QUICK));
+    fixture.supervisor.start(managed("healthy", 7682, TunnelProvider.PINGGY));
+    long dueAt = STARTED_AT + 102_000L;
+    fixture.clock.set(dueAt);
+    failing.failNextStart();
+
+    assertEquals(List.of("healthy"), fixture.loop.rotateDue(dueAt));
+    assertEquals(2, failing.startAttempts());
+    assertEquals(2, healthy.startAttempts());
+    assertEquals(1L, fixture.endpoints.findByService("broken").orElseThrow().generation());
+    assertEquals(2L, fixture.endpoints.findByService("healthy").orElseThrow().generation());
+
+    fixture.clock.set(dueAt + 1_000L);
+    assertEquals(List.of(), fixture.loop.rotateDue(fixture.clock.getAsLong()));
+    assertEquals(2, failing.startAttempts());
+
+    fixture.clock.set(dueAt + 4_999L);
+    assertEquals(List.of(), fixture.loop.rotateDue(fixture.clock.getAsLong()));
+    assertEquals(2, failing.startAttempts());
+
+    fixture.clock.set(dueAt + 5_000L);
+    failing.failNextStart();
+    assertEquals(List.of(), fixture.loop.rotateDue(fixture.clock.getAsLong()));
+    assertEquals(3, failing.startAttempts());
+
+    fixture.clock.set(dueAt + 14_999L);
+    assertEquals(List.of(), fixture.loop.rotateDue(fixture.clock.getAsLong()));
+    assertEquals(3, failing.startAttempts());
+
+    fixture.clock.set(dueAt + 15_000L);
+    assertEquals(List.of("broken"), fixture.loop.rotateDue(fixture.clock.getAsLong()));
+    assertEquals(4, failing.startAttempts());
+    assertEquals(2L, fixture.endpoints.findByService("broken").orElseThrow().generation());
+  }
+
+  private static void rotationAbortsAndCleansUpWhenStoppedDuringAcquire(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    FakeTunnelFactory factory =
+        fixture.registerFactory(
+            TunnelProvider.CLOUDFLARE_QUICK, Optional.of(Duration.ofMinutes(2)));
+    fixture.supervisor.start(managed("herdr", 7681, TunnelProvider.CLOUDFLARE_QUICK));
+    factory.onNextStart(() -> fixture.supervisor.stop("herdr"));
+    long dueAt = STARTED_AT + 102_000L;
+    fixture.clock.set(dueAt);
+
+    try {
+      boolean rotated = fixture.loop.rotate("herdr", dueAt);
+      assertTrue(!rotated, "rotation aborts when the service stops during acquisition");
+    } catch (RuntimeException expected) {
+      // Aborting with an exception is also safe as long as the replacement is cleaned up.
+    }
+
+    List<FakePlugin> started = factory.startedPlugins();
+    assertEquals(2, started.size());
+    assertEquals(1, started.get(0).stopCount());
+    assertEquals(1, started.get(1).stopCount());
+    assertEquals(Optional.empty(), fixture.endpoints.findByService("herdr"));
+    assertEquals(Optional.empty(), fixture.supervisor.activeEndpoint("herdr"));
+  }
+
+  private static void runningTunnelLeaseIsRenewedBeforeExpiry(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    fixture.registerFactory(TunnelProvider.CLOUDFLARE_QUICK, Optional.empty());
+    fixture.supervisor.start(managed("herdr", 7681, TunnelProvider.CLOUDFLARE_QUICK));
+    Endpoint initial = fixture.endpoints.findByService("herdr").orElseThrow();
+    assertEquals(STARTED_AT + Duration.ofHours(24).toMillis(), initial.expiresAt());
+    assertEquals(initial.expiresAt(), initial.leaseExpiresAt());
+
+    long early = STARTED_AT + Duration.ofHours(1).toMillis();
+    fixture.clock.set(early);
+    fixture.loop.tick(early);
+    assertEquals(initial, fixture.endpoints.findByService("herdr").orElseThrow());
+
+    long renewAt = STARTED_AT + Duration.ofHours(13).toMillis();
+    fixture.clock.set(renewAt);
+    fixture.loop.tick(renewAt);
+
+    Endpoint renewed = fixture.endpoints.findByService("herdr").orElseThrow();
+    assertEquals(STARTED_AT + Duration.ofHours(13 + 24).toMillis(), renewed.expiresAt());
+    assertEquals(renewed.expiresAt(), renewed.leaseExpiresAt());
+    assertEquals(1L, renewed.generation());
+    assertEquals(Optional.of(renewed), fixture.supervisor.activeEndpoint("herdr"));
+  }
+
   private static ManagedService managed(String service, int port, TunnelProvider provider) {
     return new ManagedService(
         service,
@@ -344,6 +438,8 @@ public final class TunnelRotationLoopTest {
     private final FakeClock clock;
     private final List<FakePlugin> created = new ArrayList<>();
     private int addressSequence;
+    private boolean failNextStart;
+    private Runnable nextStartHook = () -> {};
 
     FakeTunnelFactory(TunnelProvider id, Optional<Duration> lifetime, FakeClock clock) {
       this.id = id;
@@ -370,9 +466,34 @@ public final class TunnelRotationLoopTest {
               capabilities,
               lifetime,
               clock,
-              "https://" + id.wireValue() + "-" + addressSequence + ".example");
+              "https://" + id.wireValue() + "-" + addressSequence + ".example",
+              this);
       created.add(plugin);
       return plugin;
+    }
+
+    void failNextStart() {
+      failNextStart = true;
+    }
+
+    void onNextStart(Runnable hook) {
+      nextStartHook = hook;
+    }
+
+    boolean consumeFailure() {
+      boolean fail = failNextStart;
+      failNextStart = false;
+      return fail;
+    }
+
+    Runnable consumeHook() {
+      Runnable hook = nextStartHook;
+      nextStartHook = () -> {};
+      return hook;
+    }
+
+    int startAttempts() {
+      return created.stream().mapToInt(FakePlugin::startCount).sum();
     }
 
     List<FakePlugin> startedPlugins() {
@@ -386,6 +507,7 @@ public final class TunnelRotationLoopTest {
     private final Optional<Duration> lifetime;
     private final FakeClock clock;
     private final String address;
+    private final FakeTunnelFactory factory;
     private EndpointHealth health = EndpointHealth.UNKNOWN;
     private int startedPort;
     private int startCount;
@@ -396,12 +518,14 @@ public final class TunnelRotationLoopTest {
         TunnelCapabilities capabilities,
         Optional<Duration> lifetime,
         FakeClock clock,
-        String address) {
+        String address,
+        FakeTunnelFactory factory) {
       this.id = id;
       this.capabilities = capabilities;
       this.lifetime = lifetime;
       this.clock = clock;
       this.address = address;
+      this.factory = factory;
     }
 
     String address() {
@@ -434,6 +558,10 @@ public final class TunnelRotationLoopTest {
     public TunnelEndpoint start(int localPort) {
       startCount++;
       startedPort = localPort;
+      if (factory.consumeFailure()) {
+        throw new IllegalStateException("forced start failure");
+      }
+      factory.consumeHook().run();
       health = EndpointHealth.HEALTHY;
       Optional<Long> expiresAt = lifetime.map(duration -> clock.getAsLong() + duration.toMillis());
       return new TunnelEndpoint(id, address, expiresAt);
@@ -469,6 +597,12 @@ public final class TunnelRotationLoopTest {
       throw new AssertionError("expected " + type.getSimpleName() + " but was " + error, error);
     }
     throw new AssertionError("expected " + type.getSimpleName() + " but nothing was thrown");
+  }
+
+  private static void assertTrue(boolean condition, String message) {
+    if (!condition) {
+      throw new AssertionError(message);
+    }
   }
 
   private static void assertContains(String expectedPart, String actual) {

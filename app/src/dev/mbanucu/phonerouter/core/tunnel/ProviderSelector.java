@@ -67,7 +67,7 @@ public final class ProviderSelector {
     if (!strategy.isAuto()) {
       return strategy.preferences();
     }
-    return registry.providers().stream().map(TunnelProviderPlugin::id).toList();
+    return registry.providerIds();
   }
 
   private Optional<String> rejection(
@@ -75,16 +75,20 @@ public final class ProviderSelector {
     if (excluded.contains(provider)) {
       return Optional.of("failed");
     }
-    Optional<TunnelProviderPlugin> found = registry.find(provider);
-    if (found.isEmpty()) {
+    Optional<TunnelProviderPlugin> registered = registry.find(provider);
+    if (registered.isEmpty()) {
       return Optional.of("not registered");
     }
-    TunnelProviderPlugin plugin = found.get();
+    Optional<TunnelProviderPlugin> variant = registry.find(provider, constraints.protocol());
+    if (variant.isEmpty()) {
+      return Optional.of("protocol " + constraints.protocol().wireValue() + " unsupported");
+    }
+    TunnelProviderPlugin plugin = variant.get();
     Optional<String> capabilityMismatch = capabilityMismatch(plugin.capabilities(), constraints);
     if (capabilityMismatch.isPresent()) {
       return capabilityMismatch;
     }
-    if (plugin.health() == EndpointHealth.UNHEALTHY) {
+    if (registry.health(provider, constraints.protocol()) == EndpointHealth.UNHEALTHY) {
       return Optional.of("unhealthy");
     }
     if (!quota.available(provider)) {

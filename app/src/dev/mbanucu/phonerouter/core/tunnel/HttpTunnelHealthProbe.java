@@ -2,11 +2,16 @@ package dev.mbanucu.phonerouter.core.tunnel;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Optional;
 
-/** Checks a tunnel endpoint end-to-end with an HTTP GET before the endpoint is registered. */
+/**
+ * Checks a tunnel endpoint before it is registered: an HTTP GET for http(s) endpoints and a TCP
+ * connection for tcp endpoints.
+ */
 public final class HttpTunnelHealthProbe implements TunnelHealthProbe {
   private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(5);
   private static final Duration DEFAULT_RETRY_DELAY = Duration.ofSeconds(2);
@@ -58,6 +63,10 @@ public final class HttpTunnelHealthProbe implements TunnelHealthProbe {
   }
 
   private boolean probeOnce(URI endpoint) {
+    return "tcp".equalsIgnoreCase(endpoint.getScheme()) ? probeTcp(endpoint) : probeHttp(endpoint);
+  }
+
+  private boolean probeHttp(URI endpoint) {
     HttpURLConnection connection = null;
     try {
       connection = (HttpURLConnection) endpoint.toURL().openConnection();
@@ -80,6 +89,15 @@ public final class HttpTunnelHealthProbe implements TunnelHealthProbe {
     }
   }
 
+  private boolean probeTcp(URI endpoint) {
+    try (Socket socket = new Socket()) {
+      socket.connect(new InetSocketAddress(endpoint.getHost(), endpoint.getPort()), timeoutMillis);
+      return true;
+    } catch (IOException | IllegalArgumentException error) {
+      return false;
+    }
+  }
+
   private static Optional<URI> parseEndpoint(String address) {
     URI uri;
     try {
@@ -88,13 +106,23 @@ public final class HttpTunnelHealthProbe implements TunnelHealthProbe {
       return Optional.empty();
     }
     String scheme = uri.getScheme();
-    if (scheme == null || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))) {
+    if (scheme == null) {
       return Optional.empty();
     }
     if (uri.getHost() == null || uri.getHost().isBlank()) {
       return Optional.empty();
     }
-    return Optional.of(uri);
+    if (scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https")) {
+      return Optional.of(uri);
+    }
+    if (scheme.equalsIgnoreCase("tcp")) {
+      int port = uri.getPort();
+      if (port < 1 || port > 65535) {
+        return Optional.empty();
+      }
+      return Optional.of(uri);
+    }
+    return Optional.empty();
   }
 
   private static boolean sleep(Duration delay) {

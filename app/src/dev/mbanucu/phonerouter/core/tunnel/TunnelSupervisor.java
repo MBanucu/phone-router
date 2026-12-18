@@ -8,6 +8,7 @@ import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -16,16 +17,24 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
 /**
  * Starts, restarts, rotates, fails over and stops phone-managed tunnels through provider plugins
  * and registers their endpoints in the directory.
+ *
+ * <p>Lock discipline: the intrinsic supervisor monitor guards only short in-memory state
+ * transitions (maps, generations, pending-operation tokens) and endpoint registry flips. It is
+ * never held while spawning a tunnel process, waiting for its startup, probing its health, or
+ * stopping a plugin, so a slow provider cannot block rotation, failover or admin operations for
+ * other services.
  */
 public final class TunnelSupervisor {
   private static final String PHONE_GADGET = "phone";
   private static final Duration DEFAULT_ENDPOINT_LIFETIME = Duration.ofHours(24);
+  private static final long RENEW_BEFORE_MILLIS = DEFAULT_ENDPOINT_LIFETIME.toMillis() / 2;
 
   private final TunnelProviderRegistry registry;
   private final ProviderSelector selector;
@@ -34,8 +43,10 @@ public final class TunnelSupervisor {
   private final TunnelHealthProbe healthProbe;
   private final Consumer<String> stopNotifier;
   private final Map<String, ActiveTunnel> running = new LinkedHashMap<>();
-  private final Map<RetiredKey, TunnelProviderPlugin> retiring = new HashMap<>();
+  private final Map<RetiredKey, TunnelProviderPlugin> retiring = new ConcurrentHashMap<>();
   private final List<Consumer<String>> stopListeners = new ArrayList<>();
+  private final Set<String> pending = new HashSet<>();
+  private final Map<String, Long> epochs = new HashMap<>();
   private Thread monitorThread;
   private boolean monitoring;
 
@@ -77,37 +88,45 @@ public final class TunnelSupervisor {
   }
 
   /** Selects a provider, starts its tunnel for the configured port and registers the endpoint. */
-  public synchronized Endpoint start(ManagedService service) {
+  public Endpoint start(ManagedService service) {
     Objects.requireNonNull(service, "service");
-    if (running.containsKey(service.service())) {
-      throw new IllegalStateException("tunnel already running for service: " + service.service());
-    }
+    String name = service.service();
     long now = clock.getAsLong();
-    ProviderSelection selection = selector.select(service.service(), service.strategy(), now);
-    List<TunnelProvider> viable = selection.viableProviders();
-    if (viable.isEmpty()) {
-      throw new IllegalStateException(
-          "no viable tunnel provider for " + service.service() + ": " + selection.reason());
+    long token = beginPending(name);
+    try {
+      ProviderSelection selection = selector.select(name, service.strategy(), now);
+      List<TunnelProvider> viable = selection.viableProviders();
+      if (viable.isEmpty()) {
+        throw new IllegalStateException(
+            "no viable tunnel provider for " + name + ": " + selection.reason());
+      }
+      return startViable(service, viable, now, token);
+    } finally {
+      finishPending(name, token);
     }
-    return startViable(service, viable, now);
   }
 
   /** Tries each viable provider in order until one starts and passes the health check. */
-  private Endpoint startViable(ManagedService service, List<TunnelProvider> viable, long now) {
+  private Endpoint startViable(
+      ManagedService service, List<TunnelProvider> viable, long now, long token) {
+    String name = service.service();
     List<String> failures = new ArrayList<>();
     RuntimeException lastFailure = null;
     for (TunnelProvider provider : viable) {
-      TunnelProviderPlugin plugin = registry.create(provider);
+      if (!isCurrent(name, token)) {
+        throw new OperationCancelled(name);
+      }
+      TunnelProviderPlugin plugin = null;
       try {
+        plugin = registry.create(provider, service.strategy().constraints().protocol());
         TunnelEndpoint tunnel = plugin.start(service.localPort());
-        requireHealthy(service.service(), tunnel.address());
-        Endpoint registered = register(service.service(), tunnel, now);
-        running.put(
-            service.service(),
-            new ActiveTunnel(service, plugin, registered, now, lifetime(tunnel, now)));
-        return registered;
+        requireHealthy(name, tunnel.address());
+        return commitStart(service, plugin, tunnel, now, token);
+      } catch (OperationCancelled cancelled) {
+        stopAfterFailure(plugin, cancelled);
+        throw cancelled;
       } catch (RuntimeException error) {
-        plugin.stop();
+        stopAfterFailure(plugin, error);
         failures.add(provider.wireValue() + " (" + error.getMessage() + ")");
         lastFailure = error;
       }
@@ -116,8 +135,26 @@ public final class TunnelSupervisor {
       throw lastFailure;
     }
     throw new IllegalStateException(
-        "all tunnel providers failed for " + service.service() + ": " + String.join(", ", failures),
+        "all tunnel providers failed for " + name + ": " + String.join(", ", failures),
         lastFailure);
+  }
+
+  private Endpoint commitStart(
+      ManagedService service,
+      TunnelProviderPlugin plugin,
+      TunnelEndpoint tunnel,
+      long now,
+      long token) {
+    synchronized (this) {
+      if (!isCurrentLocked(service.service(), token)) {
+        throw new OperationCancelled(service.service());
+      }
+      Endpoint registered = register(service.service(), tunnel, now);
+      running.put(
+          service.service(),
+          new ActiveTunnel(service, plugin, registered, now, lifetime(tunnel, now)));
+      return registered;
+    }
   }
 
   /**
@@ -125,7 +162,7 @@ public final class TunnelSupervisor {
    * old endpoint row so the new registration advances the generation, and withdraws the endpoint if
    * the replacement fails to start.
    */
-  public synchronized Endpoint restart(ManagedService service) {
+  public Endpoint restart(ManagedService service) {
     Objects.requireNonNull(service, "service");
     stopTunnels(service.service());
     try {
@@ -141,25 +178,71 @@ public final class TunnelSupervisor {
    * new endpoint is flipped under the same stable service name with the next generation, and the
    * endpoint is withdrawn when no provider can replace the dead tunnel.
    */
-  public synchronized Endpoint failover(String service) {
+  public Endpoint failover(String service) {
     String name = requireService(service);
-    return failoverService(name);
+    long now = clock.getAsLong();
+    ManagedService config;
+    TunnelProvider failed;
+    long token;
+    synchronized (this) {
+      ActiveTunnel current = running.get(name);
+      if (current == null) {
+        throw new IllegalStateException("no running tunnel for service: " + name);
+      }
+      if (pending.contains(name)) {
+        throw new IllegalStateException(
+            "tunnel operation already in progress for service: " + name);
+      }
+      config = current.service();
+      failed = current.plugin().id();
+      token = beginPendingLocked(name);
+    }
+    try {
+      ProviderSelection selection;
+      List<TunnelProviderPlugin> oldPlugins;
+      synchronized (this) {
+        if (!isCurrentLocked(name, token)) {
+          throw new OperationCancelled(name);
+        }
+        selection = selector.select(name, config.strategy(), now, Set.of(failed));
+        oldPlugins = detachRunningLocked(name);
+      }
+      List<TunnelProvider> viable = selection.viableProviders();
+      stopPlugins(oldPlugins);
+      if (viable.isEmpty()) {
+        withdrawIfCurrent(name, token);
+        throw new IllegalStateException(
+            "no failover tunnel provider for " + name + ": " + selection.reason());
+      }
+      try {
+        return startViable(config, viable, now, token);
+      } catch (RuntimeException error) {
+        withdrawIfCurrent(name, token);
+        throw error;
+      }
+    } finally {
+      finishPending(name, token);
+    }
   }
 
   /**
    * Fails over every running service whose tunnel plugin reports unhealthy; returns the replaced
    * endpoints and rethrows the first failure after processing all unhealthy services.
    */
-  public synchronized List<Endpoint> failoverUnhealthy() {
+  public List<Endpoint> failoverUnhealthy() {
+    List<String> unhealthy = new ArrayList<>();
+    synchronized (this) {
+      for (Map.Entry<String, ActiveTunnel> entry : running.entrySet()) {
+        if (entry.getValue().plugin().health() == EndpointHealth.UNHEALTHY) {
+          unhealthy.add(entry.getKey());
+        }
+      }
+    }
     List<Endpoint> replaced = new ArrayList<>();
     RuntimeException firstFailure = null;
-    for (String service : new ArrayList<>(running.keySet())) {
-      ActiveTunnel current = running.get(service);
-      if (current == null || current.plugin().health() != EndpointHealth.UNHEALTHY) {
-        continue;
-      }
+    for (String service : unhealthy) {
       try {
-        replaced.add(failoverService(service));
+        replaced.add(failover(service));
       } catch (RuntimeException error) {
         if (firstFailure == null) {
           firstFailure = error;
@@ -208,91 +291,188 @@ public final class TunnelSupervisor {
   /** Stops the service's running tunnel (if any) and withdraws its registered endpoint. */
   public void stop(String service) {
     String name = requireService(service);
+    List<TunnelProviderPlugin> plugins;
     List<Consumer<String>> listeners;
     synchronized (this) {
       stopNotifier.accept(name);
-      stopTunnels(name);
-      endpoints.withdrawByService(name);
+      plugins = detachTunnels(name);
       listeners = List.copyOf(stopListeners);
     }
-    for (Consumer<String> listener : listeners) {
-      listener.accept(name);
+    try {
+      stopPlugins(plugins);
+    } finally {
+      endpoints.withdrawByService(name);
+      for (Consumer<String> listener : listeners) {
+        listener.accept(name);
+      }
     }
   }
 
   /** Stops every running tunnel and withdraws its registered endpoint. */
   public void stopAll() {
-    Set<String> services;
+    Set<String> services = new LinkedHashSet<>();
     synchronized (this) {
-      services = new LinkedHashSet<>(running.keySet());
+      services.addAll(running.keySet());
       for (RetiredKey key : retiring.keySet()) {
         services.add(key.service());
       }
+      services.addAll(pending);
     }
+    RuntimeException firstFailure = null;
     for (String service : services) {
-      stop(service);
+      try {
+        stop(service);
+      } catch (RuntimeException error) {
+        if (firstFailure == null) {
+          firstFailure = error;
+        } else {
+          firstFailure.addSuppressed(error);
+        }
+      }
+    }
+    if (firstFailure != null) {
+      throw firstFailure;
     }
   }
 
   /** Configurations of all currently running managed tunnels, in start order. */
-  public synchronized List<ManagedService> activeServices() {
-    return running.values().stream().map(ActiveTunnel::service).toList();
+  public List<ManagedService> activeServices() {
+    synchronized (this) {
+      return running.values().stream().map(ActiveTunnel::service).toList();
+    }
   }
 
   /**
    * Epoch-millis instant at which a service's tunnel should rotate, or empty without a lifetime.
    */
-  public synchronized Optional<Long> rotationDueAt(String service) {
-    ActiveTunnel active = running.get(requireService(service));
-    if (active == null) {
-      return Optional.empty();
+  public Optional<Long> rotationDueAt(String service) {
+    String name = requireService(service);
+    synchronized (this) {
+      ActiveTunnel active = running.get(name);
+      if (active == null) {
+        return Optional.empty();
+      }
+      return active
+          .lifetime()
+          .map(lifetime -> ProviderLifetimeTable.acquireAt(active.issuedAt(), lifetime));
     }
-    return active
-        .lifetime()
-        .map(lifetime -> ProviderLifetimeTable.acquireAt(active.issuedAt(), lifetime));
   }
 
   /** Current registry endpoint of a running managed tunnel. */
-  public synchronized Optional<Endpoint> activeEndpoint(String service) {
-    ActiveTunnel active = running.get(requireService(service));
-    return active == null ? Optional.empty() : Optional.of(active.endpoint());
+  public Optional<Endpoint> activeEndpoint(String service) {
+    String name = requireService(service);
+    synchronized (this) {
+      ActiveTunnel active = running.get(name);
+      return active == null ? Optional.empty() : Optional.of(active.endpoint());
+    }
+  }
+
+  /**
+   * Renews the fabricated lease/expiry of running tunnels without a fixed provider lifetime before
+   * it expires; returns the number renewed.
+   */
+  public int renewLeases(long now) {
+    if (now < 0) {
+      throw new IllegalArgumentException("now must not be negative: " + now);
+    }
+    List<LeaseCandidate> candidates = new ArrayList<>();
+    synchronized (this) {
+      for (Map.Entry<String, ActiveTunnel> entry : running.entrySet()) {
+        ActiveTunnel active = entry.getValue();
+        if (active.lifetime().isPresent()) {
+          continue;
+        }
+        Endpoint endpoint = active.endpoint();
+        boolean leaseNearExpiry = endpoint.leaseExpiresAt() - now <= RENEW_BEFORE_MILLIS;
+        boolean expiryNearExpiry = endpoint.expiresAt() - now <= RENEW_BEFORE_MILLIS;
+        if (!leaseNearExpiry && !expiryNearExpiry) {
+          continue;
+        }
+        if (active.plugin().health() == EndpointHealth.UNHEALTHY) {
+          continue;
+        }
+        candidates.add(new LeaseCandidate(entry.getKey(), active.plugin(), endpoint.generation()));
+      }
+    }
+    int renewedCount = 0;
+    for (LeaseCandidate candidate : candidates) {
+      long expiresAt = now + DEFAULT_ENDPOINT_LIFETIME.toMillis();
+      Optional<Endpoint> renewed =
+          endpoints.renewSupervisedLease(
+              candidate.service(), candidate.generation(), now, expiresAt);
+      if (renewed.isEmpty()) {
+        continue;
+      }
+      synchronized (this) {
+        ActiveTunnel current = running.get(candidate.service());
+        if (current != null
+            && current.plugin() == candidate.plugin()
+            && current.endpoint().generation() == candidate.generation()) {
+          running.put(
+              candidate.service(),
+              new ActiveTunnel(
+                  current.service(),
+                  current.plugin(),
+                  renewed.get(),
+                  current.issuedAt(),
+                  current.lifetime()));
+          renewedCount++;
+        }
+      }
+    }
+    return renewedCount;
   }
 
   synchronized ManagedService requireActiveService(String service) {
-    ActiveTunnel active = running.get(requireService(service));
+    String name = requireService(service);
+    ActiveTunnel active = running.get(name);
     if (active == null) {
-      throw new IllegalStateException("tunnel not running for service: " + service);
+      throw new IllegalStateException("tunnel not running for service: " + name);
     }
     return active.service();
   }
 
-  /** Starts a healthy replacement tunnel without touching the current primary. */
-  synchronized TunnelAcquisition acquireReplacement(ManagedService service, long now) {
-    Objects.requireNonNull(service, "service");
-    ActiveTunnel current = running.get(service.service());
-    if (current == null) {
-      throw new IllegalStateException("tunnel not running for service: " + service.service());
+  synchronized Optional<RotationTarget> findRotationTarget(String service) {
+    String name = requireService(service);
+    ActiveTunnel active = running.get(name);
+    if (active == null) {
+      return Optional.empty();
     }
+    return Optional.of(new RotationTarget(active.service(), active.plugin(), active.endpoint()));
+  }
+
+  /** Starts a healthy replacement tunnel without touching the current primary. */
+  TunnelAcquisition acquireReplacement(RotationTarget target, long now) {
+    Objects.requireNonNull(target, "target");
+    ManagedService service = target.service();
     TunnelProvider provider = selectProvider(service, now);
-    TunnelProviderPlugin plugin = registry.create(provider);
+    TunnelProviderPlugin plugin =
+        registry.create(provider, service.strategy().constraints().protocol());
     try {
       TunnelEndpoint tunnel = plugin.start(service.localPort());
       requireHealthy(service.service(), tunnel.address());
-      long nextGeneration = current.endpoint().generation() + 1;
+      long nextGeneration = target.endpoint().generation() + 1;
       Endpoint proposal = proposal(service.service(), tunnel, now, nextGeneration);
       return new TunnelAcquisition(plugin, tunnel, proposal, now, lifetime(tunnel, now));
     } catch (RuntimeException error) {
-      plugin.stop();
+      stopAfterFailure(plugin, error);
       throw error;
     }
   }
 
   /** Makes a rotated replacement the service's primary tunnel, keeping the old one retiring. */
-  synchronized void promote(String service, TunnelAcquisition acquisition, Endpoint endpoint) {
+  synchronized void promote(
+      String service,
+      TunnelAcquisition acquisition,
+      Endpoint endpoint,
+      TunnelProviderPlugin expectedPlugin) {
     String name = requireService(service);
     ActiveTunnel current = running.get(name);
     if (current == null) {
       throw new IllegalStateException("tunnel not running for service: " + name);
+    }
+    if (current.plugin() != expectedPlugin) {
+      throw new IllegalStateException("service changed while rotating: " + name);
     }
     running.put(
         name,
@@ -304,18 +484,19 @@ public final class TunnelSupervisor {
             acquisition.lifetime()));
   }
 
-  synchronized void stopAcquisition(TunnelAcquisition acquisition) {
+  void stopAcquisition(TunnelAcquisition acquisition, RuntimeException failure) {
     Objects.requireNonNull(acquisition, "acquisition");
-    acquisition.plugin().stop();
+    stopAfterFailure(acquisition.plugin(), failure);
   }
 
-  synchronized void trackRetiring(String service, long oldGeneration) {
+  synchronized void trackRetiring(
+      String service, long oldGeneration, TunnelProviderPlugin expectedPlugin) {
     String name = requireService(service);
     ActiveTunnel active = running.get(name);
     if (active == null) {
       throw new IllegalStateException("tunnel not running for service: " + name);
     }
-    if (active.endpoint().generation() != oldGeneration) {
+    if (active.endpoint().generation() != oldGeneration || active.plugin() != expectedPlugin) {
       throw new IllegalStateException(
           "active generation for "
               + name
@@ -332,11 +513,11 @@ public final class TunnelSupervisor {
     retiring.put(key, active.plugin());
   }
 
-  synchronized void untrackRetiring(String service, long oldGeneration) {
+  void untrackRetiring(String service, long oldGeneration) {
     retiring.remove(new RetiredKey(requireService(service), oldGeneration));
   }
 
-  synchronized void retire(String service, long oldGeneration) {
+  void retire(String service, long oldGeneration) {
     TunnelProviderPlugin plugin =
         retiring.remove(new RetiredKey(requireService(service), oldGeneration));
     if (plugin != null) {
@@ -344,27 +525,108 @@ public final class TunnelSupervisor {
     }
   }
 
-  private Endpoint failoverService(String name) {
-    ActiveTunnel current = running.get(name);
-    if (current == null) {
-      throw new IllegalStateException("no running tunnel for service: " + name);
+  private long beginPending(String service) {
+    synchronized (this) {
+      if (running.containsKey(service) || pending.contains(service)) {
+        throw new IllegalStateException("tunnel already running for service: " + service);
+      }
+      return beginPendingLocked(service);
     }
-    ManagedService config = current.service();
-    TunnelProvider failed = current.plugin().id();
-    long now = clock.getAsLong();
-    ProviderSelection selection = selector.select(name, config.strategy(), now, Set.of(failed));
-    stopTunnels(name);
-    List<TunnelProvider> viable = selection.viableProviders();
-    if (viable.isEmpty()) {
-      endpoints.withdrawByService(name);
-      throw new IllegalStateException(
-          "no failover tunnel provider for " + name + ": " + selection.reason());
+  }
+
+  private long beginPendingLocked(String service) {
+    long token = epochs.getOrDefault(service, 0L) + 1;
+    epochs.put(service, token);
+    pending.add(service);
+    return token;
+  }
+
+  private boolean isCurrent(String service, long token) {
+    synchronized (this) {
+      return isCurrentLocked(service, token);
+    }
+  }
+
+  private boolean isCurrentLocked(String service, long token) {
+    return pending.contains(service) && epochs.getOrDefault(service, 0L) == token;
+  }
+
+  private void withdrawIfCurrent(String service, long token) {
+    synchronized (this) {
+      if (isCurrentLocked(service, token)) {
+        endpoints.withdrawByService(service);
+      }
+    }
+  }
+
+  private void finishPending(String service, long token) {
+    synchronized (this) {
+      if (isCurrentLocked(service, token)) {
+        pending.remove(service);
+      }
+    }
+  }
+
+  private static void cancelPendingLocked(
+      String service, Map<String, Long> epochs, Set<String> pending) {
+    epochs.put(service, epochs.getOrDefault(service, 0L) + 1);
+    pending.remove(service);
+  }
+
+  private List<TunnelProviderPlugin> detachTunnels(String service) {
+    synchronized (this) {
+      cancelPendingLocked(service, epochs, pending);
+      return detachRunningLocked(service);
+    }
+  }
+
+  private List<TunnelProviderPlugin> detachRunningLocked(String service) {
+    List<TunnelProviderPlugin> detached = new ArrayList<>();
+    ActiveTunnel active = running.remove(service);
+    if (active != null) {
+      detached.add(active.plugin());
+    }
+    Iterator<Map.Entry<RetiredKey, TunnelProviderPlugin>> iterator = retiring.entrySet().iterator();
+    while (iterator.hasNext()) {
+      Map.Entry<RetiredKey, TunnelProviderPlugin> entry = iterator.next();
+      if (entry.getKey().service().equals(service)) {
+        iterator.remove();
+        detached.add(entry.getValue());
+      }
+    }
+    return detached;
+  }
+
+  private void stopTunnels(String service) {
+    stopPlugins(detachTunnels(service));
+  }
+
+  private static void stopPlugins(List<TunnelProviderPlugin> plugins) {
+    RuntimeException firstFailure = null;
+    for (TunnelProviderPlugin plugin : plugins) {
+      try {
+        plugin.stop();
+      } catch (RuntimeException error) {
+        if (firstFailure == null) {
+          firstFailure = error;
+        } else {
+          firstFailure.addSuppressed(error);
+        }
+      }
+    }
+    if (firstFailure != null) {
+      throw firstFailure;
+    }
+  }
+
+  private static void stopAfterFailure(TunnelProviderPlugin plugin, RuntimeException failure) {
+    if (plugin == null) {
+      return;
     }
     try {
-      return startViable(config, viable, now);
-    } catch (RuntimeException error) {
-      endpoints.withdrawByService(name);
-      throw error;
+      plugin.stop();
+    } catch (RuntimeException stopError) {
+      failure.addSuppressed(stopError);
     }
   }
 
@@ -380,11 +642,11 @@ public final class TunnelSupervisor {
         if (!monitoring) {
           return;
         }
-        try {
-          failoverUnhealthy();
-        } catch (RuntimeException error) {
-          // Failover already withdrew the dead endpoint; keep watching the other services.
-        }
+      }
+      try {
+        failoverUnhealthy();
+      } catch (RuntimeException error) {
+        // Failover already withdrew the dead endpoint; keep watching the other services.
       }
     }
   }
@@ -396,21 +658,6 @@ public final class TunnelSupervisor {
         .orElseThrow(() ->
             new IllegalStateException(
                 "no viable tunnel provider for " + service.service() + ": " + selection.reason()));
-  }
-
-  private void stopTunnels(String service) {
-    ActiveTunnel active = running.remove(service);
-    if (active != null) {
-      active.plugin().stop();
-    }
-    Iterator<Map.Entry<RetiredKey, TunnelProviderPlugin>> iterator = retiring.entrySet().iterator();
-    while (iterator.hasNext()) {
-      Map.Entry<RetiredKey, TunnelProviderPlugin> entry = iterator.next();
-      if (entry.getKey().service().equals(service)) {
-        iterator.remove();
-        entry.getValue().stop();
-      }
-    }
   }
 
   private void requireHealthy(String service, String address) {
@@ -456,6 +703,10 @@ public final class TunnelSupervisor {
     return service;
   }
 
+  record RotationTarget(ManagedService service, TunnelProviderPlugin plugin, Endpoint endpoint) {}
+
+  private record LeaseCandidate(String service, TunnelProviderPlugin plugin, long generation) {}
+
   private record ActiveTunnel(
       ManagedService service,
       TunnelProviderPlugin plugin,
@@ -464,4 +715,10 @@ public final class TunnelSupervisor {
       Optional<Duration> lifetime) {}
 
   private record RetiredKey(String service, long generation) {}
+
+  private static final class OperationCancelled extends RuntimeException {
+    OperationCancelled(String service) {
+      super("tunnel operation cancelled for service: " + service);
+    }
+  }
 }

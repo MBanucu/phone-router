@@ -64,10 +64,15 @@ public final class PinggyOutputParser {
   }
 
   private static Optional<Integer> parsePort(String digits) {
-    if (digits == null) {
+    if (digits == null || digits.length() > 5) {
       return Optional.empty();
     }
-    int port = Integer.parseInt(digits);
+    int port;
+    try {
+      port = Integer.parseInt(digits);
+    } catch (NumberFormatException overflow) {
+      return Optional.empty();
+    }
     if (port < 1 || port > 65535) {
       return Optional.empty();
     }

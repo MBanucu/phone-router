@@ -14,6 +14,8 @@ public final class HttpTunnelHealthProbeTest {
     serverErrorsAreUnhealthy();
     transientServerErrorsAreRetriedUntilHealthy();
     unreachableAndUnsupportedAddressesAreUnhealthy();
+    listeningTcpEndpointIsHealthy();
+    refusedAndMalformedTcpEndpointsAreUnhealthy();
     timeoutsAreUnhealthy();
     invalidInputsAreRejected();
     System.out.println("PASS HttpTunnelHealthProbeTest");
@@ -58,6 +60,26 @@ public final class HttpTunnelHealthProbeTest {
     assertEquals(false, probe.isHealthy("http://127.0.0.1:" + unusedPort() + "/"));
     assertEquals(false, probe.isHealthy("ftp://127.0.0.1/"));
     assertEquals(false, probe.isHealthy("not a url"));
+  }
+
+  private static void listeningTcpEndpointIsHealthy() throws Exception {
+    try (java.net.ServerSocket socket =
+        new java.net.ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+      HttpTunnelHealthProbe probe =
+          new HttpTunnelHealthProbe(Duration.ofMillis(500), Duration.ZERO, 1);
+
+      assertEquals(true, probe.isHealthy("tcp://127.0.0.1:" + socket.getLocalPort()));
+    }
+  }
+
+  private static void refusedAndMalformedTcpEndpointsAreUnhealthy() {
+    HttpTunnelHealthProbe probe =
+        new HttpTunnelHealthProbe(Duration.ofMillis(300), Duration.ZERO, 1);
+
+    assertEquals(false, probe.isHealthy("tcp://127.0.0.1:" + unusedPort()));
+    assertEquals(false, probe.isHealthy("tcp://127.0.0.1"));
+    assertEquals(false, probe.isHealthy("tcp://127.0.0.1:70000"));
+    assertEquals(false, probe.isHealthy("tcp://:22"));
   }
 
   private static void timeoutsAreUnhealthy() throws Exception {

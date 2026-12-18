@@ -91,6 +91,13 @@ Updated: 2026-12-18. Update at every milestone boundary.
   managed/registered services, follows the 1 s interface tick, caps workers,
   closes idle connections and fails closed on bind/SSRF checks; decision
   0079.
+- Tunnel runtime hardening (#218): all built-in runners wired through
+  `BuiltInTunnelProviders`, protocol-keyed registry and TCP health probe,
+  per-service rotation backoff with atomic cleanup and non-blocking
+  supervisor I/O, direct process-exit death detection with descendant kill,
+  shared hardened SSH lifecycle (`ExitOnForwardFailure`, app-private
+  known_hosts), Pinggy parser bounds and running lease renewal; decision
+  0078, in review.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 
