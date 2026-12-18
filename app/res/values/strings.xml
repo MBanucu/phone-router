@@ -47,4 +47,22 @@
     <string name="message_service_not_running">Start the service first</string>
     <string name="action_request_battery_exemption">Request battery exemption</string>
     <string name="message_battery_settings_unavailable">Battery optimization settings unavailable</string>
+    <string name="settings_ngrok_usage_title">Ngrok account usage (MCP)</string>
+    <string name="settings_ngrok_token_hint">Scoped PAT (ngrok:usage:read, ngrok:limits:read)</string>
+    <string name="settings_quota_source_title">Quota source</string>
+    <string name="settings_quota_source_hint">Auto falls back OAuth -&gt; scoped PAT -&gt; local counting. OAuth is fail-closed until configured; no dashboard cookies are used.</string>
+    <string name="action_save_quota_source">Save quota source</string>
+    <string name="message_quota_source_saved">Quota source saved</string>
+    <string name="message_quota_source_save_failed">Failed to save quota source</string>
+    <string name="action_save_ngrok_token">Save ngrok token</string>
+    <string name="action_clear_ngrok_token">Clear ngrok token</string>
+    <string name="settings_ngrok_import_hint">Or push a token file, then start/resume the app:\nadb push ngrok-token /sdcard/Android/data/dev.mbanucu.phonerouter/files/ngrok-token\nThe app imports it into app-private storage and deletes the file.</string>
+    <string name="settings_ngrok_token_saved_status">Token: saved in app-private storage (MCP usage enabled)</string>
+    <string name="settings_ngrok_token_missing_status">Token: not set (showing local count fallback)</string>
+    <string name="message_ngrok_token_saved">Ngrok token saved in app-private storage</string>
+    <string name="message_ngrok_token_cleared">Ngrok token cleared</string>
+    <string name="message_ngrok_token_invalid">Invalid ngrok token</string>
+    <string name="message_ngrok_token_save_failed">Failed to save ngrok token</string>
+    <string name="message_ngrok_token_imported">Ngrok token imported from file</string>
+    <string name="message_ngrok_token_import_failed">Failed to import ngrok token file</string>
 </resources>

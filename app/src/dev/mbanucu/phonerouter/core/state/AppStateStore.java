@@ -4,6 +4,7 @@ import dev.mbanucu.phonerouter.core.RouteRotation;
 import dev.mbanucu.phonerouter.core.audit.AuditAction;
 import dev.mbanucu.phonerouter.core.audit.AuditEntry;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
@@ -65,7 +66,8 @@ public final class AppStateStore {
   private boolean killSwitchEngaged;
   private ServiceListSnapshot services = ServiceListSnapshot.empty();
   private ProviderQuotaSnapshot quota = ProviderQuotaSnapshot.empty();
-  private NgrokQuotaSnapshot ngrokQuota = NgrokQuotaSnapshot.empty();
+  private NgrokQuotaMeter ngrokQuota =
+      NgrokQuotaMeter.local(NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN);
   private int changeSequence;
 
   public AppStateStore(AuditSink auditSink, LongSupplier clock) {
@@ -219,8 +221,8 @@ public final class AppStateStore {
     }
   }
 
-  public void updateNgrokQuota(NgrokQuotaSnapshot updated) {
-    NgrokQuotaSnapshot required = Objects.requireNonNull(updated, "updated");
+  public void updateNgrokQuota(NgrokQuotaMeter updated) {
+    NgrokQuotaMeter required = Objects.requireNonNull(updated, "updated");
     boolean changed;
     synchronized (lock) {
       changed = !ngrokQuota.equals(required);
@@ -253,6 +255,21 @@ public final class AppStateStore {
     if (changed) {
       publishState();
     }
+  }
+
+  /** Records a redacted ngrok MCP token update from UI or app import. */
+  public void ngrokTokenUpdated(ChangeActor actor) {
+    Objects.requireNonNull(actor, "actor");
+    recordAudit(
+        new AuditEntry(
+            clock.getAsLong(),
+            AuditAction.SET_NGROK_TOKEN,
+            "ngrok",
+            actor.wireValue(),
+            0L,
+            "ngrok MCP token updated (redacted)"));
+    recordChange(
+        actor, AppScreen.SETTINGS, "set-ngrok-token", "ngrok MCP token updated (redacted)");
   }
 
   /** Records a directory start action from UI, adb or system caller. */

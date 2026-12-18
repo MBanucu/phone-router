@@ -1,6 +1,6 @@
 package dev.mbanucu.phonerouter.core.state;
 
-import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
 import dev.mbanucu.phonerouter.core.ui.ProviderQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.ui.ServiceListSnapshot;
@@ -18,7 +18,7 @@ public record AppStateSnapshot(
     boolean tokensAvailable,
     ServiceListSnapshot services,
     ProviderQuotaSnapshot quota,
-    NgrokQuotaSnapshot ngrokQuota,
+    NgrokQuotaMeter ngrokQuota,
     TokenManagementView tokens,
     List<GadgetSummary> gadgets,
     List<AppChange> recentChanges,

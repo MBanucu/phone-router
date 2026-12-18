@@ -7,6 +7,7 @@ import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.DirectoryTokenProvisioner;
 import dev.mbanucu.phonerouter.core.auth.GadgetTokens;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
@@ -41,6 +42,7 @@ public final class AppStateStoreTest {
       detachTokensMakesOperationsUnavailable(directory.resolve("detach.db"));
       lifecycleChangesRecordActorBadgesAndAudit(directory.resolve("lifecycle.db"));
       routeRotationRecordsRoutesEventBadgeAndAudit(directory.resolve("route-rotate.db"));
+      ngrokTokenUpdatesRecordChangeAndAuditWithoutToken(directory.resolve("ngrok.db"));
       observerFailuresDoNotBlockOthersAndCloseStopsNotifications(directory.resolve("observers.db"));
     } finally {
       deleteRecursively(directory);
@@ -187,7 +189,10 @@ public final class AppStateStoreTest {
     fixture.store.updateServices(services);
     fixture.store.updateQuota(
         new ProviderQuotaSnapshot(List.of(new ProviderQuotaEntry("pinggy", 1, Optional.empty()))));
-    fixture.store.updateNgrokQuota(new NgrokQuotaSnapshot(12L, 3_456L));
+    NgrokQuotaMeter meter =
+        NgrokQuotaMeter.local(
+            new NgrokQuotaSnapshot(12L, 3_456L), NgrokQuotaMeter.Source.LOCAL_OFFLINE);
+    fixture.store.updateNgrokQuota(meter);
 
     assertEquals(true, presented.size() >= 3);
     AppStateSnapshot state = fixture.store.snapshot();
@@ -195,13 +200,30 @@ public final class AppStateStoreTest {
     assertEquals("herdr", state.services().entries().get(0).name());
     assertEquals(1, state.quota().entries().size());
     assertEquals("pinggy", state.quota().entries().get(0).provider());
-    assertEquals(new NgrokQuotaSnapshot(12L, 3_456L), state.ngrokQuota());
+    assertEquals(meter, state.ngrokQuota());
     assertEquals(initialSequence, state.changeSequence());
     assertEquals(0, state.recentChanges().size());
     assertEquals(0, state.totalUnreadChanges());
     fixture.store.updateServices(services);
     fixture.store.updateQuota(fixture.store.snapshot().quota());
     fixture.store.updateNgrokQuota(fixture.store.snapshot().ngrokQuota());
+  }
+
+  private static void ngrokTokenUpdatesRecordChangeAndAuditWithoutToken(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+
+    fixture.store.ngrokTokenUpdated(ChangeActor.UI);
+
+    AppStateSnapshot state = fixture.store.snapshot();
+    assertEquals("set-ngrok-token", state.recentChanges().get(0).action());
+    assertEquals(AppScreen.SETTINGS, state.recentChanges().get(0).screen());
+    assertContains("redacted", state.recentChanges().get(0).summary());
+    assertNotContains(state.recentChanges().get(0).summary(), "ngrok_pat_");
+    AuditEntry audit = lastAudit(fixture.auditLog);
+    assertEquals(AuditAction.SET_NGROK_TOKEN, audit.action());
+    assertEquals("ngrok", audit.service());
+    assertEquals("ui", audit.actor());
+    assertContains("redacted", audit.reason());
   }
 
   private static void detachTokensMakesOperationsUnavailable(Path databaseFile) {

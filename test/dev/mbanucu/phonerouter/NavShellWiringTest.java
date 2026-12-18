@@ -25,14 +25,15 @@ public final class NavShellWiringTest {
     String service = read("app/src/dev/mbanucu/phonerouter/RouterService.java");
 
     assertContains(service, "new NgrokQuotaTracker(new NgrokUsageStore(this)");
-    assertContains(service, "STORE.updateNgrokQuota(ngrokQuotaTracker.snapshot())");
+    assertContains(service, "new NgrokQuotaMonitor(");
+    assertContains(service, "STORE::updateNgrokQuota");
     assertContains(service, "new NgrokUsageListener(");
     assertContains(service, "new NgrokTrafficClassifier(this::configuredDirectoryDomain)");
     assertContains(service, "ngrokUsage");
     assertContains(service, "new HttpServer(");
     assertContains(service, "new LanDirectoryConfig(");
     assertContains(service, "refreshNgrokQuota();");
-    assertContains(service, "STORE.updateNgrokQuota(tracker.flush())");
+    assertContains(service, "monitor.updateLocal(tracker.flush())");
     assertContains(service, "ServerSettings.directoryDomainFromStoredValue");
     String rotationLoop = service.substring(service.indexOf("private void startRotationLoop()"));
     assertContains(rotationLoop, "refreshNgrokQuota();");
@@ -67,6 +68,7 @@ public final class NavShellWiringTest {
     assertContains(activity, "statusQuotaView.setText(ngrokQuotaViewModel.view())");
     assertContains(activity, "requestMeter.setProgress(ngrokQuotaViewModel.requestPermille())");
     assertContains(activity, "byteMeter.setProgress(ngrokQuotaViewModel.bytePermille())");
+    assertContains(activity, "tcpMeter.setProgress(ngrokQuotaViewModel.tcpPermille())");
     assertContains(activity, "createUsageMeter()");
     assertNotContains(activity, "quotaViewModel.summary()");
     String status = methodBody(activity, "private View buildStatusScreen()");

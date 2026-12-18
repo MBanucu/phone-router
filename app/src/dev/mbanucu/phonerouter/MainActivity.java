@@ -15,6 +15,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
@@ -32,6 +33,8 @@ import dev.mbanucu.phonerouter.core.LeakRotation;
 import dev.mbanucu.phonerouter.core.RouteRotation;
 import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.ServiceState;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokTokenImporter;
+import dev.mbanucu.phonerouter.core.ngrok.QuotaSourceSelection;
 import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.state.AppChange;
 import dev.mbanucu.phonerouter.core.state.AppScreen;
@@ -47,6 +50,7 @@ import dev.mbanucu.phonerouter.core.ui.StatusView;
 import dev.mbanucu.phonerouter.core.ui.StatusViewModel;
 import dev.mbanucu.phonerouter.core.ui.TokenManagementView;
 import dev.mbanucu.phonerouter.db.RegistryDatabase;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -95,6 +99,7 @@ public final class MainActivity extends Activity {
   private TextView attentionView;
   private ProgressBar requestMeter;
   private ProgressBar byteMeter;
+  private ProgressBar tcpMeter;
   private TextView changeBadgeView;
   private TextView recentEventsView;
   private TextView batteryStatusView;
@@ -116,6 +121,13 @@ public final class MainActivity extends Activity {
   private Button copyDirectoryTokenButton;
   private Button rotateDirectoryTokenButton;
   private Button dismissTokenButton;
+  private NgrokTokenStore ngrokTokenStore;
+  private Spinner quotaSourceSpinner;
+  private Button saveQuotaSourceButton;
+  private EditText ngrokTokenInput;
+  private TextView ngrokTokenStatusView;
+  private Button saveNgrokTokenButton;
+  private Button clearNgrokTokenButton;
   private TokenManagementView tokenManagementView =
       new TokenManagementView("", Optional.empty(), Optional.empty());
   private long lastAnnouncedChangeSequence;
@@ -124,6 +136,7 @@ public final class MainActivity extends Activity {
   protected void onCreate(Bundle state) {
     super.onCreate(state);
     registryDatabase = new RegistryDatabase(this);
+    ngrokTokenStore = new NgrokTokenStore(this);
     killSwitchStore = new KillSwitchStore(this);
     RouterService.syncKillSwitch(killSwitchStore.isEngaged());
     routeEditorViewModel = new RouteEditorViewModel(registryDatabase.routes());
@@ -132,6 +145,7 @@ public final class MainActivity extends Activity {
       restoreScreen(state);
     }
     setContentView(createContentView());
+    importNgrokTokenFile();
     requestNotificationPermission();
     if (!killSwitchStore.isEngaged()) {
       startRouter();
@@ -273,6 +287,8 @@ public final class MainActivity extends Activity {
     quotaCard.addView(requestMeter);
     byteMeter = createUsageMeter();
     quotaCard.addView(byteMeter);
+    tcpMeter = createUsageMeter();
+    quotaCard.addView(tcpMeter);
     TextView quotaNote =
         AppTheme.text(this, getString(R.string.status_quota_note), 12f, AppTheme.TEXT_MUTED, false);
     quotaNote.setPadding(0, AppTheme.dp(this, 8), 0, 0);
@@ -424,6 +440,61 @@ public final class MainActivity extends Activity {
     addButton(domainCard, saveDomainButton);
     content.addView(domainCard);
 
+    LinearLayout ngrokCard = AppTheme.card(this);
+    ngrokCard.addView(AppTheme.sectionLabel(this, getString(R.string.settings_ngrok_usage_title)));
+    ngrokTokenStatusView = AppTheme.body(this, "");
+    ngrokCard.addView(ngrokTokenStatusView);
+    TextView sourceLabel =
+        AppTheme.text(
+            this,
+            getString(R.string.settings_quota_source_title),
+            14f,
+            AppTheme.TEXT_PRIMARY,
+            true);
+    sourceLabel.setPadding(0, AppTheme.dp(this, 12), 0, 4);
+    ngrokCard.addView(sourceLabel);
+    quotaSourceSpinner = createQuotaSourceSpinner();
+    ngrokCard.addView(quotaSourceSpinner);
+    saveQuotaSourceButton =
+        AppTheme.button(
+            this,
+            getString(R.string.action_save_quota_source),
+            AppTheme.BUTTON,
+            view -> saveQuotaSource());
+    addButton(ngrokCard, saveQuotaSourceButton);
+    TextView sourceHint =
+        AppTheme.text(
+            this, getString(R.string.settings_quota_source_hint), 12f, AppTheme.TEXT_MUTED, false);
+    sourceHint.setPadding(0, AppTheme.dp(this, 4), 0, 0);
+    ngrokCard.addView(sourceHint);
+    ngrokTokenInput = new EditText(this);
+    ngrokTokenInput.setHint(R.string.settings_ngrok_token_hint);
+    ngrokTokenInput.setSingleLine(true);
+    ngrokTokenInput.setInputType(
+        InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+    ngrokCard.addView(ngrokTokenInput);
+    saveNgrokTokenButton =
+        AppTheme.button(
+            this,
+            getString(R.string.action_save_ngrok_token),
+            AppTheme.BUTTON,
+            view -> saveNgrokToken());
+    addButton(ngrokCard, saveNgrokTokenButton);
+    clearNgrokTokenButton =
+        AppTheme.button(
+            this,
+            getString(R.string.action_clear_ngrok_token),
+            AppTheme.BUTTON,
+            view -> clearNgrokToken());
+    addButton(ngrokCard, clearNgrokTokenButton);
+    TextView importHint =
+        AppTheme.text(
+            this, getString(R.string.settings_ngrok_import_hint), 12f, AppTheme.TEXT_MUTED, false);
+    importHint.setPadding(0, AppTheme.dp(this, 8), 0, 0);
+    importHint.setTextIsSelectable(true);
+    ngrokCard.addView(importHint);
+    content.addView(ngrokCard);
+
     LinearLayout reliabilityCard = AppTheme.card(this);
     reliabilityCard.addView(
         AppTheme.sectionLabel(this, getString(R.string.settings_reliability_title)));
@@ -503,6 +574,96 @@ public final class MainActivity extends Activity {
     refreshUi();
   }
 
+  private QuotaSourceSelection configuredQuotaSourceSelection() {
+    String stored =
+        getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE)
+            .getString(ServerSettings.QUOTA_SOURCE_KEY, QuotaSourceSelection.AUTO.wireValue());
+    return QuotaSourceSelection.fromStoredValue(stored);
+  }
+
+  private void saveQuotaSource() {
+    int position = Math.max(0, quotaSourceSpinner.getSelectedItemPosition());
+    QuotaSourceSelection selection =
+        QuotaSourceSelection.values()[position % QuotaSourceSelection.values().length];
+    boolean persisted =
+        getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE)
+            .edit()
+            .putString(ServerSettings.QUOTA_SOURCE_KEY, selection.wireValue())
+            .commit();
+    if (!persisted) {
+      showMessage(R.string.message_quota_source_save_failed);
+      return;
+    }
+    showMessage(R.string.message_quota_source_saved);
+    refreshUi();
+  }
+
+  private void importNgrokTokenFile() {
+    NgrokTokenStore store = ngrokTokenStore;
+    if (store == null) {
+      return;
+    }
+    try {
+      NgrokTokenImporter.Outcome outcome = store.importPending();
+      if (outcome == NgrokTokenImporter.Outcome.IMPORTED) {
+        new NgrokQuotaCacheStore(this).clear();
+        RouterService.ngrokTokenUpdated(ChangeActor.UI);
+        showMessage(R.string.message_ngrok_token_imported);
+        refreshUi();
+      } else if (outcome == NgrokTokenImporter.Outcome.INVALID) {
+        showMessage(R.string.message_ngrok_token_invalid);
+      }
+    } catch (IOException | RuntimeException error) {
+      showMessage(R.string.message_ngrok_token_import_failed);
+    }
+  }
+
+  private void saveNgrokToken() {
+    String raw = ngrokTokenInput.getText().toString();
+    try {
+      ngrokTokenStore.save(raw);
+      new NgrokQuotaCacheStore(this).clear();
+    } catch (IllegalArgumentException invalid) {
+      showMessage(R.string.message_ngrok_token_invalid);
+      return;
+    } catch (IllegalStateException failed) {
+      showMessage(R.string.message_ngrok_token_save_failed);
+      return;
+    }
+    ngrokTokenInput.setText("");
+    RouterService.ngrokTokenUpdated(ChangeActor.UI);
+    showMessage(R.string.message_ngrok_token_saved);
+    refreshUi();
+  }
+
+  private void clearNgrokToken() {
+    try {
+      ngrokTokenStore.clear();
+      new NgrokQuotaCacheStore(this).clear();
+    } catch (IllegalStateException failed) {
+      showMessage(R.string.message_ngrok_token_save_failed);
+      return;
+    }
+    ngrokTokenInput.setText("");
+    RouterService.ngrokTokenUpdated(ChangeActor.UI);
+    showMessage(R.string.message_ngrok_token_cleared);
+    refreshUi();
+  }
+
+  private void refreshNgrokTokenUi() {
+    if (ngrokTokenStatusView == null || ngrokTokenStore == null) {
+      return;
+    }
+    boolean hasToken = ngrokTokenStore.hasToken();
+    ngrokTokenStatusView.setText(
+        hasToken
+            ? R.string.settings_ngrok_token_saved_status
+            : R.string.settings_ngrok_token_missing_status);
+    if (clearNgrokTokenButton != null) {
+      clearNgrokTokenButton.setEnabled(hasToken);
+    }
+  }
+
   private void selectScreen(AppScreen screen) {
     navigationViewModel.select(screen);
     RouterService.markScreenSeen(screen);
@@ -524,6 +685,21 @@ public final class MainActivity extends Activity {
     if (navigationBar != null) {
       navigationBar.render(RouterService.appState(), screen);
     }
+  }
+
+  private Spinner createQuotaSourceSpinner() {
+    Spinner spinner = new Spinner(this);
+    QuotaSourceSelection[] selections = QuotaSourceSelection.values();
+    String[] labels = new String[selections.length];
+    for (int index = 0; index < selections.length; index++) {
+      labels[index] = selections[index].label();
+    }
+    ArrayAdapter<String> adapter =
+        new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, labels);
+    adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+    spinner.setAdapter(adapter);
+    spinner.setSelection(configuredQuotaSourceSelection().ordinal());
+    return spinner;
   }
 
   private Spinner createProviderSpinner() {
@@ -666,6 +842,8 @@ public final class MainActivity extends Activity {
     statusQuotaView.setText(ngrokQuotaViewModel.view());
     requestMeter.setProgress(ngrokQuotaViewModel.requestPermille());
     byteMeter.setProgress(ngrokQuotaViewModel.bytePermille());
+    tcpMeter.setProgress(ngrokQuotaViewModel.tcpPermille());
+    refreshNgrokTokenUi();
     changeBadgeView.setText(renderBadge(snapshot));
     changeBadgeView.setEnabled(snapshot.totalUnreadChanges() > 0);
     changeBadgeView.setTextColor(
@@ -862,6 +1040,7 @@ public final class MainActivity extends Activity {
   protected void onResume() {
     super.onResume();
     resumed = true;
+    importNgrokTokenFile();
     AppStateSnapshot initial = RouterService.appState();
     lastAnnouncedChangeSequence = initial.changeSequence();
     refreshUi(initial);

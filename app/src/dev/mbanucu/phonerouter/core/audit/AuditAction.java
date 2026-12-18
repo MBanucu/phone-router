@@ -16,7 +16,8 @@ public enum AuditAction {
   CREATE_GADGET("create-gadget"),
   ROTATE_DIRECTORY_TOKEN("rotate-directory-token"),
   START("start"),
-  STOP("stop");
+  STOP("stop"),
+  SET_NGROK_TOKEN("set-ngrok-token");
 
   private final String wireValue;
 

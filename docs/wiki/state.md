@@ -71,6 +71,19 @@ Updated: 2026-12-18. Update at every milestone boundary.
   `RouteUiWiringTest`, `ServiceListWiringTest`, `NavShellWiringTest`,
   `ShellControlTest`, `AppStateStoreTest`, `AuditActionTest`,
   `AdbControlWiringTest`.
+- #294 ngrok account quota via MCP (decision 0133, this branch): QuotaSource
+  SPI (`OAuthQuotaSource` fail-closed stub #297, `PatQuotaSource`,
+  `LocalQuotaSource`) with Settings selection and AUTO fallback OAuth -> scoped
+  PAT -> local counting; Status meter fetches real current-cycle
+  usage/limits (`platform_get_usage` + `platform_get_limits`) from
+  `https://mcp.ngrok.com/mcp` over JSON/SSE with a Settings-entered or
+  app-external `ngrok-token` file imported app-privately and deleted, caches
+  last fetch/source + timestamp, labels source/cached/offline/selected local
+  fallback counts, discards stale token/source races, redacts audit/export
+  tokens, and runs async fetches off the 1 s tick; tests `NgrokMcpClientTest`,
+  `QuotaSourceTest`, `NgrokQuotaMonitorTest`, `NgrokTokenTest`,
+  `NgrokQuotaViewModelTest`, `NgrokMcpWiringTest`.
+ (feat(ngrok): fetch account quota via MCP with source fallback (#294))
 - #283 verify-script sleeps/timeouts audit (decision 0129, this branch):
   `RotationLiveVerify` forced lifetime 2m -> 5s (acquire 4.25s) with
   `elapsed >= dueAt - startedAt`; `verify-coverage-trend.sh` uses a

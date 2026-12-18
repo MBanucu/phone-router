@@ -54,6 +54,16 @@ public final class ServerSettingsTest {
     assertEquals("ngrok_usage_month", ServerSettings.NGROK_USAGE_MONTH_KEY);
     assertEquals("ngrok_usage_requests", ServerSettings.NGROK_USAGE_REQUESTS_KEY);
     assertEquals("ngrok_usage_bytes", ServerSettings.NGROK_USAGE_BYTES_KEY);
+    assertEquals("ngrok_access_token", ServerSettings.NGROK_TOKEN_KEY);
+    assertEquals("quota_source", ServerSettings.QUOTA_SOURCE_KEY);
+    assertEquals("ngrok_account_source", ServerSettings.NGROK_CACHE_SOURCE_KEY);
+    assertEquals("ngrok_account_http_requests", ServerSettings.NGROK_CACHE_HTTP_REQUESTS_KEY);
+    assertEquals("ngrok_account_http_limit", ServerSettings.NGROK_CACHE_HTTP_LIMIT_KEY);
+    assertEquals("ngrok_account_bytes_out", ServerSettings.NGROK_CACHE_BYTES_OUT_KEY);
+    assertEquals("ngrok_account_byte_limit", ServerSettings.NGROK_CACHE_BYTE_LIMIT_KEY);
+    assertEquals("ngrok_account_tcp_connections", ServerSettings.NGROK_CACHE_TCP_CONNECTIONS_KEY);
+    assertEquals("ngrok_account_tcp_limit", ServerSettings.NGROK_CACHE_TCP_LIMIT_KEY);
+    assertEquals("ngrok_account_fetched_at", ServerSettings.NGROK_CACHE_FETCHED_AT_KEY);
     assertEquals(
         "t-shirt-selected-stingily.ngrok-free.dev",
         ServerSettings.directoryDomainFromStoredValue(

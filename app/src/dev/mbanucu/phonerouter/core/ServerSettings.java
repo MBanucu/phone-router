@@ -12,6 +12,16 @@ public final class ServerSettings {
   public static final String NGROK_USAGE_MONTH_KEY = "ngrok_usage_month";
   public static final String NGROK_USAGE_REQUESTS_KEY = "ngrok_usage_requests";
   public static final String NGROK_USAGE_BYTES_KEY = "ngrok_usage_bytes";
+  public static final String NGROK_TOKEN_KEY = "ngrok_access_token";
+  public static final String QUOTA_SOURCE_KEY = "quota_source";
+  public static final String NGROK_CACHE_SOURCE_KEY = "ngrok_account_source";
+  public static final String NGROK_CACHE_HTTP_REQUESTS_KEY = "ngrok_account_http_requests";
+  public static final String NGROK_CACHE_HTTP_LIMIT_KEY = "ngrok_account_http_limit";
+  public static final String NGROK_CACHE_BYTES_OUT_KEY = "ngrok_account_bytes_out";
+  public static final String NGROK_CACHE_BYTE_LIMIT_KEY = "ngrok_account_byte_limit";
+  public static final String NGROK_CACHE_TCP_CONNECTIONS_KEY = "ngrok_account_tcp_connections";
+  public static final String NGROK_CACHE_TCP_LIMIT_KEY = "ngrok_account_tcp_limit";
+  public static final String NGROK_CACHE_FETCHED_AT_KEY = "ngrok_account_fetched_at";
   public static final int DEFAULT_PORT = 8787;
   public static final BindMode DEFAULT_BIND_MODE = BindMode.LOOPBACK;
   private static final int MIN_PORT = 1;
