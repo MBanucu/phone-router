@@ -42,6 +42,11 @@ import dev.mbanucu.phonerouter.core.shortcut.CandidatePublicationLoop;
 import dev.mbanucu.phonerouter.core.shortcut.CandidatePublisher;
 import dev.mbanucu.phonerouter.core.shortcut.CandidateSourceRegistry;
 import dev.mbanucu.phonerouter.core.shortcut.EndpointCandidatePublisher;
+import dev.mbanucu.phonerouter.core.shortcut.ForwarderConfig;
+import dev.mbanucu.phonerouter.core.shortcut.ForwarderLog;
+import dev.mbanucu.phonerouter.core.shortcut.InterfaceEnumerator;
+import dev.mbanucu.phonerouter.core.shortcut.LanForwarder;
+import dev.mbanucu.phonerouter.core.shortcut.ShortcutForwardTargets;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.tunnel.HttpTunnelHealthProbe;
 import dev.mbanucu.phonerouter.core.tunnel.ProviderQuota;
@@ -348,6 +353,20 @@ public final class RouterHandler implements HttpServer.Handler {
     EndpointCandidatePublisher endpointPublisher =
         new EndpointCandidatePublisher(endpoints, candidatePublisher);
     return new CandidatePublicationLoop(endpointPublisher, endpoints, routeDao, tunnelSupervisor);
+  }
+
+  /** LAN forwarder wired with the shared interface enumerator, DAOs and tunnel supervisor. */
+  public LanForwarder localForwarder(InterfaceEnumerator interfaces, ForwarderLog log) {
+    if (interfaces == null) {
+      throw new IllegalArgumentException("interfaces must not be null");
+    }
+    if (log == null) {
+      throw new IllegalArgumentException("log must not be null");
+    }
+    return new LanForwarder(
+        interfaces,
+        new ShortcutForwardTargets(endpoints, routeDao, tunnelSupervisor),
+        ForwarderConfig.defaults(log));
   }
 
   @Override

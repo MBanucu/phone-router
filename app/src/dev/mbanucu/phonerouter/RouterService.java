@@ -27,7 +27,9 @@ import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.rate.FailedAuthThrottle;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.shortcut.CandidatePublicationLoop;
+import dev.mbanucu.phonerouter.core.shortcut.ForwarderLog;
 import dev.mbanucu.phonerouter.core.shortcut.InterfaceEnumerator;
+import dev.mbanucu.phonerouter.core.shortcut.LanForwarder;
 import dev.mbanucu.phonerouter.core.shortcut.ShortcutCandidateSources;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.tunnel.CloudflaredRunner;
@@ -50,6 +52,7 @@ public final class RouterService extends Service {
   private RegistryDatabase registryDatabase;
   private RouterHandler routerHandler;
   private CandidatePublicationLoop candidatePublication;
+  private LanForwarder lanForwarder;
   private Thread rotationThread;
 
   public static boolean isRunning() {
@@ -148,6 +151,14 @@ public final class RouterService extends Service {
                     Log.w(TAG, "shortcut candidate tick failed", error);
                   }
                 }
+                LanForwarder forwarder = lanForwarder;
+                if (forwarder != null) {
+                  try {
+                    forwarder.tick();
+                  } catch (RuntimeException error) {
+                    Log.w(TAG, "lan forwarder tick failed", error);
+                  }
+                }
                 try {
                   Thread.sleep(ROTATION_TICK_MILLIS);
                 } catch (InterruptedException interrupted) {
@@ -214,6 +225,7 @@ public final class RouterService extends Service {
     routing.tunnels().startMonitoring(FAILOVER_MONITOR_INTERVAL);
     candidatePublication =
         routing.candidatePublication(ShortcutCandidateSources.system(interfaceEnumerator));
+    lanForwarder = routing.localForwarder(interfaceEnumerator, androidForwarderLog());
     HttpServer.Handler browserGuard =
         new BrowserAuth(
             routing, path -> routes.findByPublicPath(path).map(route -> route.auth()), sessions);
@@ -221,6 +233,20 @@ public final class RouterService extends Service {
     HttpServer.Handler loginPage =
         new LoginPage(browserGuard, directoryVerifier, sessions, failedAuth);
     return new TokenAuth(loginPage, directoryVerifier, failedAuth);
+  }
+
+  private static ForwarderLog androidForwarderLog() {
+    return new ForwarderLog() {
+      @Override
+      public void info(String message) {
+        Log.i(TAG, message);
+      }
+
+      @Override
+      public void warn(String message) {
+        Log.w(TAG, message);
+      }
+    };
   }
 
   private static TunnelProviderRegistry tunnelProviders() {
@@ -260,9 +286,18 @@ public final class RouterService extends Service {
       routerHandler = null;
     }
     candidatePublication = null;
+    closeLanForwarder();
     if (registryDatabase != null) {
       registryDatabase.close();
       registryDatabase = null;
+    }
+  }
+
+  private void closeLanForwarder() {
+    LanForwarder forwarder = lanForwarder;
+    lanForwarder = null;
+    if (forwarder != null) {
+      forwarder.close();
     }
   }
 
