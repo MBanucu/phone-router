@@ -18,7 +18,7 @@ split), docs/CLEAN_CODE.md (clean code rules).
 - `main` is protected: **PRs only**, no direct pushes, no force-push.
   Branch `task/<issue#>-<slug>`, push branch, open PR, stop; Muse reviews
   and merges. Required checks: conventional-commits, build, test, format,
-  architecture, test-presence (strict:
+  architecture, test-presence, wiki (strict:
   branch must be up to date with main).
 - **Conventional Commits only**, CI-enforced on PR title and every commit:
   `<type>(<scope>): <summary> (#<issue#>)`, type in feat|fix|docs|style|
