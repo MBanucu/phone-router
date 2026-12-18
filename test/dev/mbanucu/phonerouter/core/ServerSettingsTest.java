@@ -6,6 +6,9 @@ public final class ServerSettingsTest {
     defaultPortIs8787();
     validStoredPortIsUsed();
     invalidStoredPortFallsBackToDefault();
+    defaultBindModeIsLoopback();
+    storedBindModesAreParsed();
+    invalidBindModeFallsBackToLoopback();
     System.out.println("PASS ServerSettingsTest");
   }
 
@@ -24,6 +27,32 @@ public final class ServerSettingsTest {
     assertEquals(8787, ServerSettings.portFromStoredValue(0));
     assertEquals(8787, ServerSettings.portFromStoredValue(-1));
     assertEquals(8787, ServerSettings.portFromStoredValue(65536));
+  }
+
+  private static void defaultBindModeIsLoopback() {
+    assertEquals("bind_mode", ServerSettings.BIND_MODE_KEY);
+    assertEquals(ServerSettings.BindMode.LOOPBACK, ServerSettings.DEFAULT_BIND_MODE);
+    assertEquals(ServerSettings.BindMode.LOOPBACK, ServerSettings.bindModeFromStoredValue(null));
+    assertEquals("loopback", ServerSettings.BindMode.LOOPBACK.storedValue());
+    assertEquals("127.0.0.1", ServerSettings.BindMode.LOOPBACK.address());
+  }
+
+  private static void storedBindModesAreParsed() {
+    assertEquals(
+        ServerSettings.BindMode.LOOPBACK, ServerSettings.bindModeFromStoredValue("loopback"));
+    assertEquals(ServerSettings.BindMode.LAN, ServerSettings.bindModeFromStoredValue("lan"));
+    assertEquals(
+        ServerSettings.BindMode.HOTSPOT, ServerSettings.bindModeFromStoredValue("hotspot"));
+    assertEquals("0.0.0.0", ServerSettings.BindMode.LAN.address());
+    assertEquals("0.0.0.0", ServerSettings.BindMode.HOTSPOT.address());
+  }
+
+  private static void invalidBindModeFallsBackToLoopback() {
+    assertEquals(ServerSettings.BindMode.LOOPBACK, ServerSettings.bindModeFromStoredValue(""));
+    assertEquals(
+        ServerSettings.BindMode.LOOPBACK, ServerSettings.bindModeFromStoredValue("bogus"));
+    assertEquals(
+        ServerSettings.BindMode.LOOPBACK, ServerSettings.bindModeFromStoredValue("0.0.0.0"));
   }
 
   private static void assertEquals(Object expected, Object actual) {
