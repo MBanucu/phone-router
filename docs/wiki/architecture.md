@@ -379,6 +379,13 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   and stops all managed tunnels on shutdown. Decision 0067;
   `scripts/verify-supervisor.sh` drives POST config -> live cloudflared
   tunnel -> `/_resolve` -> fetch through the endpoint -> DELETE 204 -> 404.
+- Health probes (#194): `core.health.HealthProbe` SPI (kinds http, tcp,
+  ssh-banner, websocket, process-alive, script) with a capability descriptor,
+  `HealthProbeRegistry` and markdown capability table; typed `HealthTarget`
+  records and `ProbeResult`. `HealthProbeStrategy {probes, mode}` plus
+  `HealthProbeEvaluator` evaluate first-success or all-must-pass per
+  service; built-in probes use a 2 s default timeout. Decision 0068;
+  details in [health](health.md).
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).
