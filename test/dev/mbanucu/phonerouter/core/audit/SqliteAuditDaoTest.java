@@ -1,0 +1,115 @@
+package dev.mbanucu.phonerouter.core.audit;
+
+import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
+import dev.mbanucu.phonerouter.core.sql.SqliteCliDatabase;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.List;
+
+/** JVM tests for the SQLite audit log DAO, run against the sqlite3 CLI. */
+public final class SqliteAuditDaoTest {
+  public static void main(String[] args) throws Exception {
+    Path directory = Files.createTempDirectory("phone-router-audit-dao-test");
+    try {
+      recordAndFindEntry(directory);
+      findAllReturnsEntriesInAppendOrder(directory);
+      entryRejectsInvalidFields();
+      jsonUsesCamelCaseFieldsAndWireAction();
+      actionParsesWireValues();
+    } finally {
+      deleteRecursively(directory);
+    }
+    System.out.println("PASS SqliteAuditDaoTest");
+  }
+
+  private static void recordAndFindEntry(Path directory) {
+    SqliteAuditDao dao = openDao(directory.resolve("record.db"));
+    AuditEntry entry =
+        new AuditEntry(1_800_000_000_000L, AuditAction.REDIRECT, "herdr", "192.0.2.10", 3L);
+
+    dao.record(entry);
+
+    assertEquals(List.of(entry), dao.findAll());
+  }
+
+  private static void findAllReturnsEntriesInAppendOrder(Path directory) {
+    SqliteAuditDao dao = openDao(directory.resolve("order.db"));
+    AuditEntry first = new AuditEntry(20L, AuditAction.REGISTER, "herdr", "laptop", 1L);
+    AuditEntry second = new AuditEntry(10L, AuditAction.RESOLVE, "herdr", "phone", 2L);
+
+    dao.record(first);
+    dao.record(second);
+
+    assertEquals(List.of(first, second), dao.findAll());
+  }
+
+  private static void entryRejectsInvalidFields() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new AuditEntry(-1L, AuditAction.RESOLVE, "herdr", "phone", 1L));
+    assertThrows(
+        IllegalArgumentException.class, () -> new AuditEntry(1L, null, "herdr", "phone", 1L));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new AuditEntry(1L, AuditAction.RESOLVE, " ", "phone", 1L));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new AuditEntry(1L, AuditAction.RESOLVE, "herdr", "", 1L));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new AuditEntry(1L, AuditAction.RESOLVE, "herdr", "phone", -1L));
+  }
+
+  private static void jsonUsesCamelCaseFieldsAndWireAction() {
+    AuditEntry entry =
+        new AuditEntry(1_700_000_000_000L, AuditAction.RESOLVE, "herdr", "10.0.0.2", 2L);
+
+    assertEquals(
+        "{\"occurredAt\":1700000000000,\"action\":\"resolve\",\"service\":\"herdr\","
+            + "\"actor\":\"10.0.0.2\",\"generation\":2}",
+        entry.toJson());
+  }
+
+  private static void actionParsesWireValues() {
+    assertEquals(AuditAction.RESOLVE, AuditAction.fromWire("resolve"));
+    assertEquals(AuditAction.REDIRECT, AuditAction.fromWire("redirect"));
+    assertEquals(AuditAction.REGISTER, AuditAction.fromWire("register"));
+    assertThrows(IllegalArgumentException.class, () -> AuditAction.fromWire("bogus"));
+  }
+
+  private static SqliteAuditDao openDao(Path databaseFile) {
+    SqliteCliDatabase database = new SqliteCliDatabase(databaseFile);
+    for (String statement : RegistrySchema.CREATE_STATEMENTS) {
+      database.execute(statement, List.of());
+    }
+    return new SqliteAuditDao(database);
+  }
+
+  private static void deleteRecursively(Path directory) throws IOException {
+    try (var paths = Files.walk(directory)) {
+      for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+        Files.deleteIfExists(path);
+      }
+    }
+  }
+
+  private static <T extends RuntimeException> T assertThrows(Class<T> type, Runnable action) {
+    try {
+      action.run();
+    } catch (RuntimeException error) {
+      if (type.isInstance(error)) {
+        return type.cast(error);
+      }
+      throw new AssertionError("expected " + type.getSimpleName() + " but was " + error, error);
+    }
+    throw new AssertionError("expected " + type.getSimpleName() + " but nothing was thrown");
+  }
+
+  private static void assertEquals(Object expected, Object actual) {
+    if (!expected.equals(actual)) {
+      throw new AssertionError("expected <" + expected + "> but was <" + actual + ">");
+    }
+  }
+}
