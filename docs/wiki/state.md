@@ -32,6 +32,7 @@ Updated: 2026-12-18. Update at every milestone boundary.
   window in review.
 - M2.3 Commands + ACK handover (#49): #51 handover state machine in review;
   #50 command channel next.
+- M2.4 Webhooks (#54): #55 HMAC-signed event POST + timestamp in review.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 

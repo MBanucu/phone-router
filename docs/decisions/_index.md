@@ -61,3 +61,4 @@
 - [SSE events variant with short-lived ticket (T2.2.6)](0055-events-sse-ticket.md) - GET /_events/sse streams snapshot, replay and new events over Server-Sent Events; a single-use 60 s ticket issued by POST /_events/ticket replaces the bearer header. (accepted)
 - [Handover state machine (T2.3.2)](0055-handover-state-machine.md) - Pure ACK-barrier state machine: required-set snapshot, ACK collection, deadline, drain grace, and leak/revoke skip. (accepted)
 - [Per-service handover mode (T2.3.4)](0056-per-service-handover-mode.md) - Handover state machine honors the service route's handoverMode: ack-barrier waits for ACKs, overlap-timer retires at the deadline, immediate retires at start. (accepted)
+- [HMAC-signed webhook event POST (T2.4.1)](0056-webhook-hmac.md) - WebhookPoster POSTs event JSON with an epoch-seconds timestamp header and an HMAC-SHA256 signature header computed over '<timestamp>.<body>'. (accepted)

@@ -253,6 +253,15 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   frames, and keeps `: keep-alive` comments every 15 s.
   `scripts/verify-events-sse.sh` issues a ticket with curl, streams with
   `curl -N` and asserts snapshot plus `endpoint.changed`.
+- Webhook event POST (T2.4.1): `core.webhook.WebhookPoster` POSTs event JSON
+  with `Content-Type: application/json; charset=utf-8`,
+  `X-Phone-Router-Timestamp` (epoch seconds) and
+  `X-Phone-Router-Signature: sha256=<hex>`. `WebhookSignature` computes
+  HMAC-SHA256 over `<timestamp>.<body>` and matches constant-time; the
+  timestamp is bound to the request. Connect/read timeouts are 5 s, a 2xx
+  status is accepted (`WebhookResult.accepted`), and network errors throw
+  `IOException`. `WebhookHmacTest` drives a receiver double that recomputes
+  the HMAC independently. Retries, backoff and SSRF guard are T2.4.2.
 - Handover state machine (T2.3.2): `core.handover.HandoverStateMachine` is a
   pure, I/O-free state machine for one endpoint handover defined by
   `HandoverStart` (handover id, service, old/new generation, reason,
