@@ -167,6 +167,40 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
 - Phone: Blackview XPLORE 2, Android 15, arm64, Termux; JDK 21, Go, adb, gh.
 
 ## Components
+- Bottom navigation shell and Status screen (#270, decision 0130):
+  `BottomNavigationBar` exposes the six `AppScreen` destinations with unread
+  counts; `core.ui.NavigationViewModel` holds active-screen state and labels;
+  `MainActivity` swaps six `ScrollView` destinations while preserving existing
+  views and saving the selected destination. `core.ui.StatusViewModel`/
+  `StatusView` render directory health, domain, listening/health line, route
+  health, Needs attention, confirmed kill switch and recent events from
+  `AppStateSnapshot`; `core.ui.NgrokQuotaViewModel` renders the Status-only
+  ngrok quota meter from directory-counted usage (20,000 requests / 1 GB per
+  UTC month; per-provider quota stays on Providers; decision 0131). Header
+  `synced` pill and live adb sync remain. Other destinations host existing
+  sections as-is (Routes: service list + route editor; Gadgets: token controls;
+  Providers: quota view; Audit: `AuditLogPanel`; Settings: battery, Start/Stop,
+  Rotate all and directory-token copy/rotate) until #271-#274 refine them.
+  `AppTheme`/`styles.xml` supply the dark platform-view shell. Tests
+  `StatusViewModelTest`, `NavigationViewModelTest`, `NavShellWiringTest` plus
+  existing wiring tests. See [ui-shell](ui-shell.md).
+- Directory-counted ngrok quota meter (#270, decision 0131):
+  `core.ngrok.NgrokQuotaSnapshot`/`NgrokQuotaTracker` count ngrok
+  control-plane requests and raw connection bytes per UTC month against the
+  free 20,000 request / 1 GB limits and persist on dirty flush through
+  `Store` (`NgrokUsageStore` writes `ngrok_usage_month/requests/bytes` prefs).
+  `NgrokTrafficClassifier` selects only loopback requests with
+  `X-Forwarded-For` or a configured-domain `Host`/`X-Forwarded-Host`;
+  `NgrokUsageListener` implements `HttpServer.TrafficListener`, whose
+  per-connection counting streams include request, response and streamed
+  WebSocket/SSE bytes. `RouterService` wires the listener into the loopback
+  `HttpServer`, flushes/publishes `AppStateSnapshot.ngrokQuota`
+  (`AppStateStore.updateNgrokQuota`) on the 1 s tick and stop, and reloads
+  persisted usage on create. Status renders only the ngrok quota meter
+  (requests/bytes vs limits with meter bars); Settings saves the normalized
+  `directory_domain` used by Status and the classifier; route health comes
+  from real services. Covered by `NgrokQuotaTest`, `NgrokQuotaViewModelTest`,
+  `ServerSettingsTest`, `AppStateStoreTest` and `NavShellWiringTest`.
 - Shared app state store (#269, decision 0127): Android-free
   `core.state.AppStateStore` is the single source of truth for `AppStateSnapshot`
   (running/kill switch, service list, quota, token view, gadgets, bounded recent
@@ -175,8 +209,8 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `RouterService`; observers get immutable snapshots outside state locks and a
   failing observer does not block others. Gadget issue/revoke and directory-token
   rotation record actor-tagged audit entries, and `MainActivity` renders from
-  the snapshot with live badge, recent-events list and adb toast. Foundation for
-  Epic 8 screens #270-#274; no screen split yet. See
+  the snapshot with live badge, recent-events list and adb toast; the six
+  bottom navigation destinations were built on this store in #270. See
   [app-state](app-state.md).
 - Shell-only adb control surface (#266, decision 0124):
   `ShellControlProvider` (exported `content://dev.mbanucu.phonerouter.control`

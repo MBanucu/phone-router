@@ -2,6 +2,25 @@
 <resources>
     <string name="app_name">phone-router</string>
     <string name="action_start">Start</string>
+    <string name="status_synced">synced</string>
+    <string name="status_quota_title">Ngrok quota meter</string>
+    <string name="status_quota_note">Service traffic bypasses ngrok via ephemeral tunnels — only control-plane traffic counts here.</string>
+    <string name="status_attention_title">Needs attention</string>
+    <string name="status_kill_switch_title">Kill switch</string>
+    <string name="status_kill_switch_message">Stops the directory and withdraws every endpoint immediately.</string>
+    <string name="status_recent_events_title">Recent events</string>
+    <string name="routes_screen_title">Routes</string>
+    <string name="routes_services_title">Services</string>
+    <string name="providers_screen_title">Provider pool &amp; quota</string>
+    <string name="settings_reliability_title">Reliability</string>
+    <string name="settings_lifecycle_title">Directory lifecycle</string>
+    <string name="settings_danger_title">Danger zone</string>
+    <string name="settings_domain_title">Ngrok domain</string>
+    <string name="settings_domain_hint">name.ngrok-free.dev</string>
+    <string name="action_save_domain">Save domain</string>
+    <string name="message_domain_saved">Domain saved</string>
+    <string name="message_invalid_domain">Enter a valid domain</string>
+    <string name="message_domain_save_failed">Failed to save domain</string>
     <string name="action_stop">Stop</string>
     <string name="action_rotate_all">Rotate all tunnels</string>
     <string name="confirm_rotate_all_title">Rotate all tunnels</string>

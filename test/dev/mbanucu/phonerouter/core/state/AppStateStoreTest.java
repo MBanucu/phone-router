@@ -6,6 +6,7 @@ import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.DirectoryTokenProvisioner;
 import dev.mbanucu.phonerouter.core.auth.GadgetTokens;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
 import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
@@ -184,18 +185,21 @@ public final class AppStateStoreTest {
     fixture.store.updateServices(services);
     fixture.store.updateQuota(
         new ProviderQuotaSnapshot(List.of(new ProviderQuotaEntry("pinggy", 1, Optional.empty()))));
+    fixture.store.updateNgrokQuota(new NgrokQuotaSnapshot(12L, 3_456L));
 
-    assertEquals(true, presented.size() >= 2);
+    assertEquals(true, presented.size() >= 3);
     AppStateSnapshot state = fixture.store.snapshot();
     assertEquals(1, state.services().entries().size());
     assertEquals("herdr", state.services().entries().get(0).name());
     assertEquals(1, state.quota().entries().size());
     assertEquals("pinggy", state.quota().entries().get(0).provider());
+    assertEquals(new NgrokQuotaSnapshot(12L, 3_456L), state.ngrokQuota());
     assertEquals(initialSequence, state.changeSequence());
     assertEquals(0, state.recentChanges().size());
     assertEquals(0, state.totalUnreadChanges());
     fixture.store.updateServices(services);
     fixture.store.updateQuota(fixture.store.snapshot().quota());
+    fixture.store.updateNgrokQuota(fixture.store.snapshot().ngrokQuota());
   }
 
   private static void detachTokensMakesOperationsUnavailable(Path databaseFile) {

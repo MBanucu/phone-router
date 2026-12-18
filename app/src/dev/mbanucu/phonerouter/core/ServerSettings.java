@@ -8,6 +8,10 @@ public final class ServerSettings {
   public static final String AUTH_TOKEN_HASH_KEY = "auth_token_hash";
   public static final String SERVICE_WAS_RUNNING_KEY = "service_was_running";
   public static final String KILL_SWITCH_KEY = "kill_switch_engaged";
+  public static final String DOMAIN_KEY = "directory_domain";
+  public static final String NGROK_USAGE_MONTH_KEY = "ngrok_usage_month";
+  public static final String NGROK_USAGE_REQUESTS_KEY = "ngrok_usage_requests";
+  public static final String NGROK_USAGE_BYTES_KEY = "ngrok_usage_bytes";
   public static final int DEFAULT_PORT = 8787;
   public static final BindMode DEFAULT_BIND_MODE = BindMode.LOOPBACK;
   private static final int MIN_PORT = 1;
@@ -44,6 +48,24 @@ public final class ServerSettings {
       return DEFAULT_PORT;
     }
     return storedPort;
+  }
+
+  /** Normalizes a stored domain or URL to its lowercase public host, or empty when invalid. */
+  public static String directoryDomainFromStoredValue(String storedValue) {
+    if (storedValue == null) {
+      return "";
+    }
+    String stripped = storedValue.strip();
+    if (stripped.isEmpty()) {
+      return "";
+    }
+    String candidate = stripped.contains("://") ? stripped : "https://" + stripped;
+    try {
+      String host = java.net.URI.create(candidate).getHost();
+      return host == null ? "" : host.toLowerCase(java.util.Locale.ROOT);
+    } catch (IllegalArgumentException error) {
+      return "";
+    }
   }
 
   public static BindMode bindModeFromStoredValue(String storedValue) {

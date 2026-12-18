@@ -22,7 +22,7 @@ public final class ClientIdentity {
     return first.isEmpty() ? remote : first;
   }
 
-  private static boolean isLoopback(String address) {
+  public static boolean isLoopback(String address) {
     return "127.0.0.1".equals(address)
         || "::1".equals(address)
         || "0:0:0:0:0:0:0:1".equals(address);

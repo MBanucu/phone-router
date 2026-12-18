@@ -7,24 +7,29 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.View;
-import android.view.WindowInsets;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 import dev.mbanucu.phonerouter.core.BatteryExemptionStatus;
 import dev.mbanucu.phonerouter.core.LeakRotation;
+import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.ServiceState;
 import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.state.AppChange;
@@ -33,24 +38,35 @@ import dev.mbanucu.phonerouter.core.state.AppStateSnapshot;
 import dev.mbanucu.phonerouter.core.state.AppStateStore;
 import dev.mbanucu.phonerouter.core.state.ChangeActor;
 import dev.mbanucu.phonerouter.core.ui.AuditLogViewModel;
+import dev.mbanucu.phonerouter.core.ui.NavigationViewModel;
+import dev.mbanucu.phonerouter.core.ui.NgrokQuotaViewModel;
 import dev.mbanucu.phonerouter.core.ui.ProviderQuotaViewModel;
 import dev.mbanucu.phonerouter.core.ui.RouteEditorViewModel;
 import dev.mbanucu.phonerouter.core.ui.ServiceListViewModel;
+import dev.mbanucu.phonerouter.core.ui.StatusView;
+import dev.mbanucu.phonerouter.core.ui.StatusViewModel;
 import dev.mbanucu.phonerouter.core.ui.TokenManagementView;
 import dev.mbanucu.phonerouter.db.RegistryDatabase;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
-/** Main screen with service status, live service list, token management and Start/Stop controls. */
+/** Bottom-navigation shell hosting Status, Routes, Gadgets, Providers, Audit and Settings. */
 public final class MainActivity extends Activity {
   private static final int NOTIFICATION_PERMISSION_REQUEST = 1;
   private static final int LAYOUT_PADDING_DP = 16;
   private static final long REFRESH_INITIAL_DELAY_MS = 200L;
   private static final long REFRESH_INTERVAL_MS = 1000L;
+  private static final String EXTRA_SCREEN = "dev.mbanucu.phonerouter.extra.SCREEN";
 
   private final ServiceListViewModel serviceListViewModel = new ServiceListViewModel();
   private final ProviderQuotaViewModel quotaViewModel = new ProviderQuotaViewModel();
+  private final NgrokQuotaViewModel ngrokQuotaViewModel = new NgrokQuotaViewModel();
+  private final StatusViewModel statusViewModel = new StatusViewModel();
+  private final NavigationViewModel navigationViewModel = new NavigationViewModel();
+  private final EnumMap<AppScreen, View> screenViews = new EnumMap<>(AppScreen.class);
   private AppStateStore.Subscription changeSubscription;
   private RegistryDatabase registryDatabase;
   private KillSwitchStore killSwitchStore;
@@ -58,6 +74,7 @@ public final class MainActivity extends Activity {
   private RouteEditorPanel routeEditorPanel;
   private AuditLogViewModel auditLogViewModel;
   private AuditLogPanel auditLogPanel;
+  private BottomNavigationBar navigationBar;
   private final Runnable refreshTask =
       new Runnable() {
         @Override
@@ -69,7 +86,16 @@ public final class MainActivity extends Activity {
         }
       };
   private boolean resumed;
+  private TextView titleView;
+  private TextView syncedView;
   private TextView statusView;
+  private TextView statusHeadlineView;
+  private TextView directoryDotView;
+  private TextView statusQuotaView;
+  private LinearLayout attentionCard;
+  private TextView attentionView;
+  private ProgressBar requestMeter;
+  private ProgressBar byteMeter;
   private TextView changeBadgeView;
   private TextView recentEventsView;
   private TextView batteryStatusView;
@@ -78,6 +104,8 @@ public final class MainActivity extends Activity {
   private EditText gadgetNameInput;
   private Spinner providerSpinner;
   private TextView quotaView;
+  private EditText domainInput;
+  private Button saveDomainButton;
   private Button startButton;
   private Button stopButton;
   private Button rotateAllButton;
@@ -102,6 +130,9 @@ public final class MainActivity extends Activity {
     RouterService.syncKillSwitch(killSwitchStore.isEngaged());
     routeEditorViewModel = new RouteEditorViewModel(registryDatabase.routes());
     auditLogViewModel = new AuditLogViewModel(registryDatabase.auditLog());
+    if (state != null) {
+      restoreScreen(state);
+    }
     setContentView(createContentView());
     requestNotificationPermission();
     if (!killSwitchStore.isEngaged()) {
@@ -109,168 +140,401 @@ public final class MainActivity extends Activity {
     }
   }
 
+  private void restoreScreen(Bundle state) {
+    String saved = state.getString(EXTRA_SCREEN);
+    if (saved == null) {
+      return;
+    }
+    for (AppScreen screen : AppScreen.values()) {
+      if (screen.name().equals(saved)) {
+        navigationViewModel.select(screen);
+        return;
+      }
+    }
+  }
+
   private View createContentView() {
-    LinearLayout layout = createLayout();
-    TextView titleView = new TextView(this);
-    titleView.setText(R.string.app_name);
-    statusView = new TextView(this);
-    changeBadgeView = new TextView(this);
+    LinearLayout root = new LinearLayout(this);
+    root.setOrientation(LinearLayout.VERTICAL);
+    root.setBackgroundColor(AppTheme.BACKGROUND);
+    applyInsets(root);
+    root.addView(createHeader());
+    changeBadgeView = AppTheme.body(this, "No new changes");
+    changeBadgeView.setPadding(
+        AppTheme.dp(this, LAYOUT_PADDING_DP),
+        AppTheme.dp(this, 2),
+        AppTheme.dp(this, LAYOUT_PADDING_DP),
+        AppTheme.dp(this, 8));
     changeBadgeView.setOnClickListener(view -> {
       RouterService.markChangesSeen();
       refreshUi();
     });
-    recentEventsView = new TextView(this);
-    recentEventsView.setTextIsSelectable(true);
-    batteryStatusView = new TextView(this);
-    servicesView = new TextView(this);
-    tokensView = new TextView(this);
-    tokensView.setTextIsSelectable(true);
-    gadgetNameInput = new EditText(this);
-    gadgetNameInput.setHint(R.string.gadget_name_hint);
-    providerSpinner = createProviderSpinner();
-    quotaView = new TextView(this);
-    startButton =
-        createButton(
-            R.string.action_start,
-            new View.OnClickListener() {
-              @Override
-              public void onClick(View view) {
-                startRouter();
-              }
-            });
-    stopButton =
-        createButton(
-            R.string.action_stop,
-            new View.OnClickListener() {
-              @Override
-              public void onClick(View view) {
-                stopRouter();
-              }
-            });
-    rotateAllButton =
-        createButton(
-            R.string.action_rotate_all,
-            new View.OnClickListener() {
-              @Override
-              public void onClick(View view) {
-                confirmRotateAll();
-              }
-            });
-    killSwitchButton =
-        createButton(
-            R.string.action_kill_switch,
-            new View.OnClickListener() {
-              @Override
-              public void onClick(View view) {
-                confirmKillSwitch();
-              }
-            });
-    reenableButton =
-        createButton(
-            R.string.action_reenable,
-            new View.OnClickListener() {
-              @Override
-              public void onClick(View view) {
-                reenableRouter();
-              }
-            });
-    requestBatteryExemptionButton =
-        createButton(
-            R.string.action_request_battery_exemption,
-            new View.OnClickListener() {
-              @Override
-              public void onClick(View view) {
-                requestBatteryExemption();
-              }
-            });
-    createTokenButton =
-        createButton(
-            R.string.action_create_token,
-            new View.OnClickListener() {
-              @Override
-              public void onClick(View view) {
-                createGadgetToken();
-              }
-            });
-    revokeTokenButton =
-        createButton(
-            R.string.action_revoke_token,
-            new View.OnClickListener() {
-              @Override
-              public void onClick(View view) {
-                confirmRevokeGadget();
-              }
-            });
-    copyGadgetTokenButton =
-        createButton(
-            R.string.action_copy_token,
-            new View.OnClickListener() {
-              @Override
-              public void onClick(View view) {
-                copyToken(tokenManagementView.revealedGadgetToken());
-              }
-            });
-    copyDirectoryTokenButton =
-        createButton(
-            R.string.action_copy_directory_token,
-            new View.OnClickListener() {
-              @Override
-              public void onClick(View view) {
-                copyToken(tokenManagementView.directoryToken());
-              }
-            });
-    rotateDirectoryTokenButton =
-        createButton(
-            R.string.action_rotate_directory_token,
-            new View.OnClickListener() {
-              @Override
-              public void onClick(View view) {
-                rotateDirectoryToken();
-              }
-            });
-    dismissTokenButton =
-        createButton(
-            R.string.action_dismiss_token,
-            new View.OnClickListener() {
-              @Override
-              public void onClick(View view) {
-                RouterService.dismissRevealedGadgetToken();
-                refreshUi();
-              }
-            });
-    TextView tokensTitle = new TextView(this);
-    tokensTitle.setText(R.string.tokens_title);
-    layout.addView(titleView);
-    layout.addView(statusView);
-    layout.addView(changeBadgeView);
-    layout.addView(recentEventsView);
-    layout.addView(batteryStatusView);
-    layout.addView(requestBatteryExemptionButton);
-    layout.addView(servicesView);
-    layout.addView(tokensTitle);
-    layout.addView(tokensView);
-    layout.addView(gadgetNameInput);
-    layout.addView(providerSpinner);
-    layout.addView(createTokenButton);
-    layout.addView(revokeTokenButton);
-    layout.addView(copyGadgetTokenButton);
-    layout.addView(copyDirectoryTokenButton);
-    layout.addView(rotateDirectoryTokenButton);
-    layout.addView(dismissTokenButton);
-    layout.addView(quotaView);
-    layout.addView(startButton);
-    layout.addView(stopButton);
-    layout.addView(rotateAllButton);
-    layout.addView(killSwitchButton);
-    layout.addView(reenableButton);
-    routeEditorPanel = new RouteEditorPanel(this, routeEditorViewModel);
-    layout.addView(routeEditorPanel);
-    auditLogPanel = new AuditLogPanel(this, auditLogViewModel);
-    layout.addView(auditLogPanel);
+    root.addView(changeBadgeView);
+    FrameLayout screenContainer = new FrameLayout(this);
+    screenContainer.setLayoutParams(
+        new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+    root.addView(screenContainer);
+    registerScreens(screenContainer);
+    navigationBar = new BottomNavigationBar(this, this::selectScreen);
+    root.addView(navigationBar);
+    showScreen(navigationViewModel.activeScreen());
+    return root;
+  }
+
+  private void applyInsets(LinearLayout root) {
+    root.setOnApplyWindowInsetsListener((view, insets) -> {
+      view.setPadding(
+          insets.getSystemWindowInsetLeft(),
+          insets.getSystemWindowInsetTop(),
+          insets.getSystemWindowInsetRight(),
+          insets.getSystemWindowInsetBottom());
+      return insets;
+    });
+  }
+
+  private View createHeader() {
+    LinearLayout header = new LinearLayout(this);
+    header.setOrientation(LinearLayout.HORIZONTAL);
+    header.setGravity(Gravity.CENTER_VERTICAL);
+    header.setPadding(
+        AppTheme.dp(this, LAYOUT_PADDING_DP),
+        AppTheme.dp(this, 12),
+        AppTheme.dp(this, LAYOUT_PADDING_DP),
+        AppTheme.dp(this, 6));
+    titleView =
+        AppTheme.text(
+            this, navigationViewModel.activeScreen().label(), 24f, AppTheme.TEXT_PRIMARY, true);
+    titleView.setLayoutParams(
+        new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+    header.addView(titleView);
+    syncedView = AppTheme.pill(this, getString(R.string.status_synced), AppTheme.GREEN);
+    header.addView(syncedView);
+    return header;
+  }
+
+  private void registerScreens(FrameLayout container) {
+    screenViews.put(AppScreen.STATUS, buildStatusScreen());
+    screenViews.put(AppScreen.ROUTES, buildRoutesScreen());
+    screenViews.put(AppScreen.GADGETS, buildGadgetsScreen());
+    screenViews.put(AppScreen.PROVIDERS, buildProvidersScreen());
+    screenViews.put(AppScreen.AUDIT, buildAuditScreen());
+    screenViews.put(AppScreen.SETTINGS, buildSettingsScreen());
+    for (Map.Entry<AppScreen, View> entry : screenViews.entrySet()) {
+      container.addView(
+          entry.getValue(),
+          new FrameLayout.LayoutParams(
+              FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+  }
+
+  private LinearLayout createScreenContent() {
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    content.setPadding(
+        AppTheme.dp(this, LAYOUT_PADDING_DP),
+        AppTheme.dp(this, 4),
+        AppTheme.dp(this, LAYOUT_PADDING_DP),
+        AppTheme.dp(this, 24));
+    return content;
+  }
+
+  private View createScreen(LinearLayout content) {
     ScrollView scroll = new ScrollView(this);
     scroll.setFillViewport(true);
-    scroll.addView(layout);
+    scroll.setBackgroundColor(AppTheme.BACKGROUND);
+    scroll.addView(content);
     return scroll;
+  }
+
+  private View buildStatusScreen() {
+    LinearLayout content = createScreenContent();
+    LinearLayout directoryCard = AppTheme.card(this);
+    LinearLayout headlineRow = new LinearLayout(this);
+    headlineRow.setOrientation(LinearLayout.HORIZONTAL);
+    headlineRow.setGravity(Gravity.CENTER_VERTICAL);
+    directoryDotView = AppTheme.text(this, "\u25CF", 14f, AppTheme.GREEN, false);
+    headlineRow.addView(directoryDotView);
+    statusHeadlineView = AppTheme.headline(this, "Directory stopped");
+    LinearLayout.LayoutParams headlineParams =
+        new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    headlineParams.leftMargin = AppTheme.dp(this, 8);
+    headlineRow.addView(statusHeadlineView, headlineParams);
+    directoryCard.addView(headlineRow);
+    statusView = AppTheme.body(this, "");
+    statusView.setTextIsSelectable(true);
+    directoryCard.addView(statusView);
+    content.addView(directoryCard);
+
+    LinearLayout quotaCard = AppTheme.card(this);
+    quotaCard.addView(AppTheme.sectionLabel(this, getString(R.string.status_quota_title)));
+    statusQuotaView = AppTheme.body(this, "No tunnel providers");
+    statusQuotaView.setTextIsSelectable(true);
+    quotaCard.addView(statusQuotaView);
+    requestMeter = createUsageMeter();
+    quotaCard.addView(requestMeter);
+    byteMeter = createUsageMeter();
+    quotaCard.addView(byteMeter);
+    TextView quotaNote =
+        AppTheme.text(this, getString(R.string.status_quota_note), 12f, AppTheme.TEXT_MUTED, false);
+    quotaNote.setPadding(0, AppTheme.dp(this, 8), 0, 0);
+    quotaCard.addView(quotaNote);
+    content.addView(quotaCard);
+
+    attentionCard = AppTheme.card(this);
+    attentionCard.addView(AppTheme.sectionLabel(this, getString(R.string.status_attention_title)));
+    attentionView = AppTheme.body(this, "");
+    attentionView.setTextColor(AppTheme.AMBER);
+    attentionCard.addView(attentionView);
+    attentionCard.setVisibility(View.GONE);
+    content.addView(attentionCard);
+
+    LinearLayout killCard = AppTheme.card(this);
+    killCard.addView(AppTheme.sectionLabel(this, getString(R.string.status_kill_switch_title)));
+    TextView killDescription = AppTheme.body(this, getString(R.string.status_kill_switch_message));
+    killCard.addView(killDescription);
+    killSwitchButton =
+        AppTheme.dangerButton(
+            this, getString(R.string.action_kill_switch), view -> confirmKillSwitch());
+    reenableButton =
+        AppTheme.button(
+            this, getString(R.string.action_reenable), AppTheme.BUTTON, view -> reenableRouter());
+    LinearLayout killActions = new LinearLayout(this);
+    killActions.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout.LayoutParams actionParams =
+        new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+    actionParams.topMargin = AppTheme.dp(this, 12);
+    int gap = AppTheme.dp(this, 8);
+    actionParams.rightMargin = gap;
+    killActions.addView(killSwitchButton, actionParams);
+    LinearLayout.LayoutParams reenableParams =
+        new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+    reenableParams.topMargin = AppTheme.dp(this, 12);
+    killActions.addView(reenableButton, reenableParams);
+    killCard.addView(killActions);
+    content.addView(killCard);
+
+    LinearLayout eventsCard = AppTheme.card(this);
+    eventsCard.addView(AppTheme.sectionLabel(this, getString(R.string.status_recent_events_title)));
+    recentEventsView = AppTheme.body(this, "No recent events");
+    recentEventsView.setTextIsSelectable(true);
+    eventsCard.addView(recentEventsView);
+    content.addView(eventsCard);
+    return createScreen(content);
+  }
+
+  private ProgressBar createUsageMeter() {
+    ProgressBar meter = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+    meter.setMax(10_000);
+    meter.setProgressTintList(ColorStateList.valueOf(AppTheme.ACCENT));
+    meter.setProgressBackgroundTintList(ColorStateList.valueOf(AppTheme.SURFACE_ALT));
+    LinearLayout.LayoutParams params =
+        new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, AppTheme.dp(this, 8));
+    params.topMargin = AppTheme.dp(this, 8);
+    meter.setLayoutParams(params);
+    return meter;
+  }
+
+  private View buildRoutesScreen() {
+    LinearLayout content = createScreenContent();
+    LinearLayout servicesCard = AppTheme.card(this);
+    servicesCard.addView(AppTheme.sectionLabel(this, getString(R.string.routes_services_title)));
+    servicesView = AppTheme.body(this, "No services yet");
+    servicesView.setTextIsSelectable(true);
+    servicesCard.addView(servicesView);
+    content.addView(servicesCard);
+    routeEditorPanel = new RouteEditorPanel(this, routeEditorViewModel);
+    content.addView(routeEditorPanel);
+    return createScreen(content);
+  }
+
+  private View buildGadgetsScreen() {
+    LinearLayout content = createScreenContent();
+    LinearLayout tokensCard = AppTheme.card(this);
+    tokensCard.addView(AppTheme.headline(this, getString(R.string.tokens_title)));
+    tokensView = AppTheme.body(this, "");
+    tokensView.setTextIsSelectable(true);
+    tokensCard.addView(tokensView);
+    content.addView(tokensCard);
+
+    LinearLayout createCard = AppTheme.card(this);
+    gadgetNameInput = new EditText(this);
+    gadgetNameInput.setHint(R.string.gadget_name_hint);
+    gadgetNameInput.setSingleLine(true);
+    createCard.addView(gadgetNameInput);
+    providerSpinner = createProviderSpinner();
+    createCard.addView(providerSpinner);
+    createTokenButton =
+        AppTheme.button(
+            this,
+            getString(R.string.action_create_token),
+            AppTheme.BUTTON,
+            view -> createGadgetToken());
+    revokeTokenButton =
+        AppTheme.button(
+            this,
+            getString(R.string.action_revoke_token),
+            AppTheme.BUTTON,
+            view -> confirmRevokeGadget());
+    copyGadgetTokenButton =
+        AppTheme.button(
+            this,
+            getString(R.string.action_copy_token),
+            AppTheme.BUTTON,
+            view -> copyToken(tokenManagementView.revealedGadgetToken()));
+    dismissTokenButton =
+        AppTheme.button(
+            this,
+            getString(R.string.action_dismiss_token),
+            AppTheme.BUTTON,
+            view -> {
+              RouterService.dismissRevealedGadgetToken();
+              refreshUi();
+            });
+    addButton(createCard, createTokenButton);
+    addButton(createCard, revokeTokenButton);
+    addButton(createCard, copyGadgetTokenButton);
+    addButton(createCard, dismissTokenButton);
+    content.addView(createCard);
+    return createScreen(content);
+  }
+
+  private View buildProvidersScreen() {
+    LinearLayout content = createScreenContent();
+    LinearLayout quotaCard = AppTheme.card(this);
+    quotaCard.addView(AppTheme.headline(this, getString(R.string.providers_screen_title)));
+    quotaView = AppTheme.body(this, "No tunnel providers");
+    quotaView.setTextIsSelectable(true);
+    quotaCard.addView(quotaView);
+    content.addView(quotaCard);
+    return createScreen(content);
+  }
+
+  private View buildAuditScreen() {
+    LinearLayout content = createScreenContent();
+    auditLogPanel = new AuditLogPanel(this, auditLogViewModel);
+    content.addView(auditLogPanel);
+    return createScreen(content);
+  }
+
+  private View buildSettingsScreen() {
+    LinearLayout content = createScreenContent();
+    LinearLayout domainCard = AppTheme.card(this);
+    domainCard.addView(AppTheme.sectionLabel(this, getString(R.string.settings_domain_title)));
+    domainInput = new EditText(this);
+    domainInput.setHint(R.string.settings_domain_hint);
+    domainInput.setSingleLine(true);
+    domainInput.setText(configuredDomain());
+    domainCard.addView(domainInput);
+    saveDomainButton =
+        AppTheme.button(
+            this, getString(R.string.action_save_domain), AppTheme.BUTTON, view -> saveDomain());
+    addButton(domainCard, saveDomainButton);
+    content.addView(domainCard);
+
+    LinearLayout reliabilityCard = AppTheme.card(this);
+    reliabilityCard.addView(
+        AppTheme.sectionLabel(this, getString(R.string.settings_reliability_title)));
+    batteryStatusView = AppTheme.body(this, "");
+    reliabilityCard.addView(batteryStatusView);
+    requestBatteryExemptionButton =
+        AppTheme.button(
+            this,
+            getString(R.string.action_request_battery_exemption),
+            AppTheme.BUTTON,
+            view -> requestBatteryExemption());
+    addButton(reliabilityCard, requestBatteryExemptionButton);
+    content.addView(reliabilityCard);
+
+    LinearLayout lifecycleCard = AppTheme.card(this);
+    lifecycleCard.addView(
+        AppTheme.sectionLabel(this, getString(R.string.settings_lifecycle_title)));
+    startButton =
+        AppTheme.button(
+            this, getString(R.string.action_start), AppTheme.BUTTON, view -> startRouter());
+    stopButton =
+        AppTheme.button(
+            this, getString(R.string.action_stop), AppTheme.BUTTON, view -> stopRouter());
+    addButton(lifecycleCard, startButton);
+    addButton(lifecycleCard, stopButton);
+    content.addView(lifecycleCard);
+
+    LinearLayout dangerCard = AppTheme.card(this);
+    dangerCard.addView(AppTheme.sectionLabel(this, getString(R.string.settings_danger_title)));
+    rotateAllButton =
+        AppTheme.dangerButton(
+            this, getString(R.string.action_rotate_all), view -> confirmRotateAll());
+    copyDirectoryTokenButton =
+        AppTheme.button(
+            this,
+            getString(R.string.action_copy_directory_token),
+            AppTheme.BUTTON,
+            view -> copyToken(tokenManagementView.directoryToken()));
+    rotateDirectoryTokenButton =
+        AppTheme.dangerButton(
+            this,
+            getString(R.string.action_rotate_directory_token),
+            view -> rotateDirectoryToken());
+    addButton(dangerCard, rotateAllButton);
+    addButton(dangerCard, copyDirectoryTokenButton);
+    addButton(dangerCard, rotateDirectoryTokenButton);
+    content.addView(dangerCard);
+    return createScreen(content);
+  }
+
+  private void addButton(LinearLayout parent, Button button) {
+    LinearLayout.LayoutParams params =
+        new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    params.topMargin = AppTheme.dp(this, 8);
+    parent.addView(button, params);
+  }
+
+  private void saveDomain() {
+    String raw = domainInput.getText().toString().trim();
+    String domain = ServerSettings.directoryDomainFromStoredValue(raw);
+    if (!raw.isEmpty() && domain.isEmpty()) {
+      showMessage(R.string.message_invalid_domain);
+      return;
+    }
+    boolean persisted =
+        getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE)
+            .edit()
+            .putString(ServerSettings.DOMAIN_KEY, domain)
+            .commit();
+    if (!persisted) {
+      showMessage(R.string.message_domain_save_failed);
+      return;
+    }
+    domainInput.setText(domain);
+    showMessage(R.string.message_domain_saved);
+    refreshUi();
+  }
+
+  private void selectScreen(AppScreen screen) {
+    navigationViewModel.select(screen);
+    RouterService.markScreenSeen(screen);
+    showScreen(screen);
+    if (screen == AppScreen.ROUTES) {
+      routeEditorViewModel.refresh();
+      routeEditorPanel.refresh();
+    } else if (screen == AppScreen.AUDIT) {
+      auditLogViewModel.refresh();
+      auditLogPanel.refresh();
+    }
+    refreshUi();
+  }
+
+  private void showScreen(AppScreen screen) {
+    for (Map.Entry<AppScreen, View> entry : screenViews.entrySet()) {
+      entry.getValue().setVisibility(entry.getKey() == screen ? View.VISIBLE : View.GONE);
+    }
+    if (titleView != null) {
+      titleView.setText(screen.label());
+    }
+    if (navigationBar != null) {
+      navigationBar.render(RouterService.appState(), screen);
+    }
   }
 
   private Spinner createProviderSpinner() {
@@ -285,33 +549,6 @@ public final class MainActivity extends Activity {
     adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
     spinner.setAdapter(adapter);
     return spinner;
-  }
-
-  private LinearLayout createLayout() {
-    final int pad = Math.round(LAYOUT_PADDING_DP * getResources().getDisplayMetrics().density);
-    LinearLayout layout = new LinearLayout(this);
-    layout.setOrientation(LinearLayout.VERTICAL);
-    layout.setPadding(pad, pad, pad, pad);
-    layout.setOnApplyWindowInsetsListener(
-        new View.OnApplyWindowInsetsListener() {
-          @Override
-          public WindowInsets onApplyWindowInsets(View view, WindowInsets insets) {
-            view.setPadding(
-                pad,
-                insets.getSystemWindowInsetTop() + pad,
-                pad,
-                insets.getSystemWindowInsetBottom() + pad);
-            return insets;
-          }
-        });
-    return layout;
-  }
-
-  private Button createButton(int labelResource, View.OnClickListener listener) {
-    Button button = new Button(this);
-    button.setText(labelResource);
-    button.setOnClickListener(listener);
-    return button;
   }
 
   private void requestNotificationPermission() {
@@ -415,22 +652,52 @@ public final class MainActivity extends Activity {
     if (snapshot.running()) {
       state.start();
     }
-    statusView.setText(state.text());
+    statusViewModel.setDirectory(configuredDomain(), configuredListenAddress());
+    long now = System.currentTimeMillis();
+    StatusView status = statusViewModel.view(snapshot, now);
+    statusHeadlineView.setText(status.headline());
+    directoryDotView.setTextColor(headlineColor(status));
+    statusView.setText(
+        status.domainLine() + "\n" + status.listenLine() + "\n" + status.routesLine());
+    attentionView.setText(status.attentionText());
+    attentionCard.setVisibility(status.needsAttention() ? View.VISIBLE : View.GONE);
     boolean killed = snapshot.killSwitchEngaged();
     startButton.setEnabled(state.startEnabled() && !killed);
     stopButton.setEnabled(state.stopEnabled());
     rotateAllButton.setEnabled(snapshot.running());
     killSwitchButton.setEnabled(!killed);
     reenableButton.setEnabled(killed);
+    reenableButton.setVisibility(killed ? View.VISIBLE : View.GONE);
     refreshBatteryExemption();
     serviceListViewModel.replace(snapshot.services());
     servicesView.setText(serviceListViewModel.view(System.currentTimeMillis()).text());
     refreshTokenUi(snapshot);
     quotaViewModel.replace(snapshot.quota());
     quotaView.setText(quotaViewModel.view());
+    ngrokQuotaViewModel.replace(snapshot.ngrokQuota());
+    statusQuotaView.setText(ngrokQuotaViewModel.view());
+    requestMeter.setProgress(ngrokQuotaViewModel.requestPermille());
+    byteMeter.setProgress(ngrokQuotaViewModel.bytePermille());
     changeBadgeView.setText(renderBadge(snapshot));
     changeBadgeView.setEnabled(snapshot.totalUnreadChanges() > 0);
+    changeBadgeView.setTextColor(
+        snapshot.totalUnreadChanges() > 0 ? AppTheme.ACCENT : AppTheme.TEXT_MUTED);
     recentEventsView.setText(renderRecentEvents(snapshot));
+    AppScreen screen = navigationViewModel.activeScreen();
+    if (titleView != null) {
+      titleView.setText(screen.label());
+    }
+    if (navigationBar != null) {
+      navigationBar.render(snapshot, screen);
+    }
+    announceAdbChanges(snapshot);
+  }
+
+  private static int headlineColor(StatusView status) {
+    if (status.running()) {
+      return AppTheme.GREEN;
+    }
+    return status.killSwitchEngaged() ? AppTheme.RED : AppTheme.AMBER;
   }
 
   private static String renderBadge(AppStateSnapshot snapshot) {
@@ -450,11 +717,14 @@ public final class MainActivity extends Activity {
 
   private static String renderRecentEvents(AppStateSnapshot snapshot) {
     if (snapshot.recentChanges().isEmpty()) {
-      return "Recent events\nNo recent events";
+      return "No recent events";
     }
-    StringBuilder text = new StringBuilder("Recent events");
+    StringBuilder text = new StringBuilder();
     for (AppChange change : snapshot.recentChanges()) {
-      text.append("\n").append(change.renderLine());
+      if (text.length() > 0) {
+        text.append("\n");
+      }
+      text.append(change.renderLine());
     }
     return text.toString();
   }
@@ -470,6 +740,26 @@ public final class MainActivity extends Activity {
     boolean ignoring =
         powerManager != null && powerManager.isIgnoringBatteryOptimizations(getPackageName());
     return BatteryExemptionStatus.fromIgnoringOptimizations(ignoring);
+  }
+
+  private String configuredDomain() {
+    SharedPreferences preferences =
+        getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE);
+    String stored = preferences.getString(ServerSettings.DOMAIN_KEY, "");
+    return ServerSettings.directoryDomainFromStoredValue(stored);
+  }
+
+  private String configuredListenAddress() {
+    SharedPreferences preferences =
+        getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE);
+    int port =
+        ServerSettings.portFromStoredValue(
+            preferences.getInt(ServerSettings.PORT_KEY, ServerSettings.DEFAULT_PORT));
+    String storedMode =
+        preferences.getString(
+            ServerSettings.BIND_MODE_KEY, ServerSettings.DEFAULT_BIND_MODE.storedValue());
+    ServerSettings.BindMode mode = ServerSettings.bindModeFromStoredValue(storedMode);
+    return mode.address() + ":" + port;
   }
 
   private void refreshTokenUi(AppStateSnapshot snapshot) {
@@ -572,8 +862,8 @@ public final class MainActivity extends Activity {
     super.onResume();
     resumed = true;
     AppStateSnapshot initial = RouterService.appState();
-    refreshUi(initial);
     lastAnnouncedChangeSequence = initial.changeSequence();
+    refreshUi(initial);
     closeChangeSubscription();
     changeSubscription =
         RouterService.observeChanges(snapshot ->
@@ -585,7 +875,6 @@ public final class MainActivity extends Activity {
                   auditLogViewModel.refresh();
                   auditLogPanel.refresh();
                 }
-                announceAdbChanges(snapshot);
               }
             }));
     routeEditorViewModel.refresh();
@@ -603,6 +892,12 @@ public final class MainActivity extends Activity {
         showMessage(change.summary());
       }
     }
+  }
+
+  @Override
+  protected void onSaveInstanceState(Bundle outState) {
+    super.onSaveInstanceState(outState);
+    outState.putString(EXTRA_SCREEN, navigationViewModel.activeScreen().name());
   }
 
   @Override

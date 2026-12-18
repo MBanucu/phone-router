@@ -70,6 +70,21 @@ Updated: 2026-12-18. Update at every milestone boundary.
   non-`docs/` path or filter failure runs full CI, quality jobs stay
   unconditional; `scripts/ci_wiring_check.py` and `verify-ci-gates.sh` enforce
   and self-test the wiring.
+- #270 bottom navigation shell + Status screen (decision 0130, this branch):
+  six destinations Status/Routes/Gadgets/Providers/Audit/Settings in
+  `BottomNavigationBar`/`core.ui.NavigationViewModel` with per-tab unread
+  counts and saved selection; complete Status screen from
+  `core.ui.StatusViewModel`/`StatusView` (directory health/domain/listening,
+  route health, needs attention, ngrok-only quota meter card via
+  `NgrokQuotaViewModel` showing directory-counted requests/bytes vs 20k/1GB,
+  confirmed kill switch, recent events, synced indicator); per-provider quota
+  stays on Providers; Settings domain card stores normalized
+  `directory_domain`; `core.ngrok.NgrokQuotaTracker`/`NgrokUsageListener` count
+  ngrok control-plane requests/raw bytes vs 20k/1GB persisted per UTC month
+  (decision 0131); other destinations host existing sections as-is; dark
+  `AppTheme`; tests `StatusViewModelTest`, `NavigationViewModelTest`,
+  `NgrokQuotaViewModelTest`, `NgrokQuotaTest`, `HttpTrafficListenerTest`,
+  `NavShellWiringTest`.
 - #280 parallel verify shards with shared compiled core classes (decision 0125,
   this branch): `verify-classes` compiles core once to `out/verify-classes`
   and uploads `verify-classes`; the `verify` matrix shards (`local`,
@@ -86,9 +101,9 @@ Updated: 2026-12-18. Update at every milestone boundary.
   are equal callers through actor-tagged `RouterService` store operations;
   adb gadget/directory-token actions record `actor=adb` audit entries;
   `MainActivity` renders from the snapshot with live badge, Status recent
-  events and adb toast. Foundation for #270-#274, no screen split. Tests
-  `AppStateStoreTest`, `TokenManagementViewModelTest`, `GadgetTokensTest`,
-  `AuditActionTest`, updated wiring tests.
+  events and adb toast. Foundation for #270-#274; the shell and Status screen
+  landed in #270. Tests `AppStateStoreTest`, `TokenManagementViewModelTest`,
+  `GadgetTokensTest`, `AuditActionTest`, updated wiring tests.
 - #266 shell-only adb control surface (decision 0124, this branch): exported
   `ShellControlProvider` guarded by `android.permission.DUMP` and
   `Binder.getCallingUid()` shell/root check dispatches `status`, `list`,
