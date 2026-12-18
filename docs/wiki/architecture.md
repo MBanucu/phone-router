@@ -311,6 +311,12 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   time as an argument; callers sweep deadlines.
   `scripts/verify-command-channel.sh` runs a fake agent that ACKs
   `rotate-now` (endpoint kept) and ignores `teardown` (endpoint withdrawn).
+- Supervised mode (T3.2.5): `CommandType.SUPERVISE` sends an ordered concrete
+  `providers` list plus `deadline` over /_agent; `SupervisedMode` sends the
+  selector's viable order (audited `select-provider`), the stub
+  `SupervisedExecutor` walks the order before the deadline and fails over on a
+  launch failure, an ACK clears pending, and an ignored order escalates at the
+  deadline by withdrawing the service endpoint. Decision 0070.
 - Handover state machine (T2.3.2): `core.handover.HandoverStateMachine` is a
   pure, I/O-free state machine for one endpoint handover defined by
   `HandoverStart` (handover id, service, old/new generation, reason,
