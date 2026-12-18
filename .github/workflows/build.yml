@@ -20,6 +20,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Cache JaCoCo jars
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/phone-router
+          key: phone-router-jacoco-${{ runner.os }}-0.8.16-37ae2f374ad77e85c59c6e5b46565226c3ac3cb460ac19de0bcb844ac2f43e33-1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a
+
       - name: Run JVM tests
         run: ./test.sh
 
@@ -131,7 +137,14 @@ jobs:
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: agent/go.mod
-          cache: false
+          cache: true
+          cache-dependency-path: agent/go.sum
+
+      - name: Cache JaCoCo jars
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/phone-router
+          key: phone-router-jacoco-${{ runner.os }}-0.8.16-37ae2f374ad77e85c59c6e5b46565226c3ac3cb460ac19de0bcb844ac2f43e33-1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a
 
       - name: Download compiled core classes
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8

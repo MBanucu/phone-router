@@ -66,6 +66,16 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   assignment, exclusion of every live script and explicit comment,
   compile/artifact/env wiring, no direct `javac` in verify scripts, and
   explicit classification of every `*Verify.java` class; decision 0111.
+- CI caching (#281, decision 0126): `build.yml` `test`/`verify` cache the pinned
+  JaCoCo jars and `quality.yml` `format` caches google-java-format via pinned
+  `actions/cache` under `~/.cache/phone-router`, keyed by runner OS, version and
+  full SHA-256 with no `restore-keys` (scripts still fail closed on checksum
+  mismatch). `setup-go` enables its module/build cache (`cache: true`,
+  `cache-dependency-path: agent/go.sum`) in both Go jobs. `setup-java` dependency caching is not applicable (no Maven/Gradle/SBT),
+  and the Android SDK is not cached because the hosted image already ships
+  android-35/build-tools 35.0.0. `scripts/ci_wiring_check.py` parses the
+  `test.sh`/`format.sh` pins and fails on missing or stale cache keys or disabled
+  Go cache; `scripts/verify-ci-gates.sh` covers bad fixtures.
 - Foreground service type specialUse; HTTP/1.1 + WebSocket + SSE server
   written in-repo (`core/http` etc.). Android built-in org.json + SQLite.
   Core logic Android-free under core/ so JVM tests run without an emulator

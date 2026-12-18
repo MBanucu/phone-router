@@ -15,7 +15,8 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: agent/go.mod
-          cache: false
+          cache: true
+          cache-dependency-path: agent/go.sum
       - name: Vet, test, redacted print and cross-compile Go agent
         working-directory: agent
         run: |
@@ -45,6 +46,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - name: Cache google-java-format jar
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/phone-router
+          key: phone-router-format-${{ runner.os }}-2.0.0-c78feb48c549fa7114b7ea11db3b456808f7b371ffe84e6643a44dd2f9588639
       - name: Check Java formatting
         run: ./format.sh --check
   architecture:

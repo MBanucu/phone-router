@@ -261,6 +261,155 @@ def check_quality_wiring(root, workflows, errors):
             errors.append("build job does not run scripts/verify-release-variant.sh")
 
 
+def job_block(workflow, job):
+    jobs_at = workflow.find("\njobs:")
+    if jobs_at == -1:
+        return None
+    jobs = workflow[jobs_at:]
+    match = re.search(rf"(?m)^  {re.escape(job)}:\s*$", jobs)
+    if not match:
+        return None
+    rest = jobs[match.end():]
+    next_job = re.search(r"(?m)^  [A-Za-z0-9_-]+:\s*$", rest)
+    return rest[:next_job.start()] if next_job else rest
+
+
+def job_steps(block):
+    return re.split(r"(?m)^      - ", block)[1:]
+
+
+def tool_pins(root, errors):
+    test_path = root / "test.sh"
+    format_path = root / "format.sh"
+    if not test_path.is_file() or not format_path.is_file():
+        errors.append("missing test.sh or format.sh for cache key check")
+        return None
+    test_text = test_path.read_text(encoding="utf-8")
+    format_text = format_path.read_text(encoding="utf-8")
+    jacoco_version = re.search(
+        r"(?m)^jacoco_version=([0-9A-Za-z._-]+)\s*$", test_text
+    )
+    jacoco_hashes = re.findall(r"(?m)^\s*([0-9a-f]{64})\s*$", test_text)
+    format_version = re.search(r"(?m)^version=([0-9A-Za-z._-]+)\s*$", format_text)
+    format_hash = re.search(r"(?m)^sha256=([0-9a-f]{64})\s*$", format_text)
+    if not jacoco_version or len(jacoco_hashes) != 2:
+        errors.append("test.sh: could not extract JaCoCo version and 2 sha256 pins")
+        return None
+    if not format_version or not format_hash:
+        errors.append("format.sh: could not extract google-java-format version and sha256 pin")
+        return None
+    return {
+        "jacoco_version": jacoco_version.group(1),
+        "jacoco_hashes": jacoco_hashes,
+        "format_version": format_version.group(1),
+        "format_hashes": [format_hash.group(1)],
+    }
+
+
+def check_tool_cache(workflow_name, workflow, job, tool, version, hashes, errors):
+    block = job_block(workflow, job)
+    if block is None:
+        errors.append(f"{workflow_name}: missing job {job}")
+        return
+    cache_steps = [step for step in job_steps(block) if "actions/cache@" in step]
+    label = f"{workflow_name} {job}: {tool} jar cache"
+    if not cache_steps:
+        errors.append(f"{label} step missing (actions/cache)")
+        return
+    reasons = []
+    for step in cache_steps:
+        path_match = re.search(r"(?m)^\s*path:\s*(.+?)\s*$", step)
+        key_match = re.search(r"(?m)^\s*key:\s*(.+?)\s*$", step)
+        cache_path = path_match.group(1).strip("\"'") if path_match else ""
+        key = key_match.group(1) if key_match else ""
+        if cache_path != "~/.cache/phone-router":
+            reasons.append(f"path must be ~/.cache/phone-router (got {cache_path!r})")
+            continue
+        if version not in key or any(sha not in key for sha in hashes):
+            reasons.append(
+                f"key must include version {version} and sha256 {', '.join(hashes)}"
+            )
+            continue
+        if "restore-keys" in step:
+            reasons.append(
+                "must not use restore-keys (a stale jar fails the checksum check)"
+            )
+            continue
+        return
+    for reason in reasons:
+        errors.append(f"{label} {reason}")
+
+
+def check_go_cache(workflow_name, workflow, job, errors):
+    block = job_block(workflow, job)
+    if block is None:
+        errors.append(f"{workflow_name}: missing job {job}")
+        return
+    go_steps = [step for step in job_steps(block) if "actions/setup-go@" in step]
+    if not go_steps:
+        errors.append(f"{workflow_name} {job}: setup-go step missing")
+        return
+    enabled = [
+        step
+        for step in go_steps
+        if re.search(r"(?m)^\s*cache:\s*true\s*(?:#.*)?$", step)
+    ]
+    if not enabled:
+        errors.append(
+            f"{workflow_name} {job}: setup-go must enable module/build cache with cache: true"
+        )
+        return
+    if not any(
+        re.search(
+            r"(?m)^\s*cache-dependency-path:\s*agent/go\.sum\s*(?:#.*)?$", step
+        )
+        for step in enabled
+    ):
+        errors.append(
+            f"{workflow_name} {job}: setup-go cache: true must set cache-dependency-path: agent/go.sum"
+        )
+
+
+def check_ci_caching(root, workflows, errors):
+    pins = tool_pins(root, errors)
+    if pins is None:
+        return
+    if not (root / "agent" / "go.sum").is_file():
+        errors.append("missing agent/go.sum for setup-go cache-dependency-path")
+        return
+    build_path = workflows / "build.yml"
+    quality_path = workflows / "quality.yml"
+    if build_path.is_file():
+        build = build_path.read_text(encoding="utf-8")
+        for job in ("test", "verify"):
+            check_tool_cache(
+                "build.yml",
+                build,
+                job,
+                "JaCoCo",
+                pins["jacoco_version"],
+                pins["jacoco_hashes"],
+                errors,
+            )
+        check_go_cache("build.yml", build, "verify", errors)
+    else:
+        errors.append("missing .github/workflows/build.yml")
+    if quality_path.is_file():
+        quality = quality_path.read_text(encoding="utf-8")
+        check_tool_cache(
+            "quality.yml",
+            quality,
+            "format",
+            "google-java-format",
+            pins["format_version"],
+            pins["format_hashes"],
+            errors,
+        )
+        check_go_cache("quality.yml", quality, "agent", errors)
+    else:
+        errors.append("missing .github/workflows/quality.yml")
+
+
 def main():
     root = Path(sys.argv[1]) if len(sys.argv) == 2 else ROOT
     workflows = root / ".github" / "workflows"
@@ -272,6 +421,7 @@ def main():
     check_verify_shards(workflows, errors)
     check_shared_verify_classes(root, workflows, errors)
     check_quality_wiring(root, workflows, errors)
+    check_ci_caching(root, workflows, errors)
     if errors:
         fail(errors)
     print(
