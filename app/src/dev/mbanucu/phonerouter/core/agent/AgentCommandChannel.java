@@ -1,6 +1,7 @@
 package dev.mbanucu.phonerouter.core.agent;
 
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
+import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -54,7 +55,20 @@ public final class AgentCommandChannel {
    */
   public AgentCommand order(String gadget, String service, CommandType type, long deadline) {
     requireText(gadget, "gadget");
-    AgentCommand command = new AgentCommand(commandIds.get(), service, type, deadline);
+    return send(gadget, new AgentCommand(commandIds.get(), service, type, deadline));
+  }
+
+  /** Sends a supervised provider order and deadline; the owner ACKs once it accepts the plan. */
+  public AgentCommand supervise(
+      String gadget, String service, List<TunnelProvider> providerOrder, long deadline) {
+    requireText(gadget, "gadget");
+    return send(
+        gadget,
+        new AgentCommand(
+            commandIds.get(), service, CommandType.SUPERVISE, deadline, providerOrder));
+  }
+
+  private AgentCommand send(String gadget, AgentCommand command) {
     synchronized (pending) {
       pending.put(command.commandId(), command);
     }

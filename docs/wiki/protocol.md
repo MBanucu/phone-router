@@ -21,7 +21,11 @@
   `teardown`, `revoke` as `{type:"command", commandId, command, service,
   deadline}`; the owner ACKs with `{type:"command.ack", commandId, service}`.
   A command that misses its deadline (or has no live agent socket)
-  escalates by withdrawing the service endpoint.
+  escalates by withdrawing the service endpoint. Supervised mode adds
+  `command:"supervise"` with an ordered concrete `providers` list plus
+  `deadline`: the phone sends its viable provider order from the service
+  strategy, the owner executes the order (failing over along the list before
+  the deadline) and ACKs, and an ignored order escalates at the deadline.
 - Agent socket (T2.1.1): `WSS /_agent` (TLS at ngrok; plain `ws` on loopback)
   upgrades with the per-gadget bearer token, resolves the gadget from the
   token hash, registers the socket for phone commands, routes `command.ack`

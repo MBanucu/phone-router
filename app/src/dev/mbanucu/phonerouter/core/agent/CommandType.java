@@ -4,7 +4,8 @@ package dev.mbanucu.phonerouter.core.agent;
 public enum CommandType {
   ROTATE_NOW("rotate-now"),
   TEARDOWN("teardown"),
-  REVOKE("revoke");
+  REVOKE("revoke"),
+  SUPERVISE("supervise");
 
   private final String wireValue;
 

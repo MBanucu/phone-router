@@ -1,5 +1,7 @@
 package dev.mbanucu.phonerouter.core.agent;
 
+import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
+import java.util.List;
 import java.util.Optional;
 
 /** JVM tests for phone-to-owner command and acknowledgement wire messages. */
@@ -19,7 +21,9 @@ public final class CommandMessageTest {
       String json =
           "{\"type\":\"command\",\"commandId\":\"cmd-1\",\"command\":\""
               + type.wireValue()
-              + "\",\"service\":\"herdr\",\"deadline\":1700000015000}";
+              + "\",\"service\":\"herdr\",\"deadline\":1700000015000"
+              + (type == CommandType.SUPERVISE ? ",\"providers\":[\"pinggy\"]" : "")
+              + "}";
 
       AgentCommand command = AgentCommand.fromJson(json);
 
@@ -27,6 +31,9 @@ public final class CommandMessageTest {
       assertEquals("herdr", command.service());
       assertEquals(type, command.type());
       assertEquals(1_700_000_015_000L, command.deadline());
+      assertEquals(
+          type == CommandType.SUPERVISE ? List.of(TunnelProvider.PINGGY) : List.of(),
+          command.providerOrder());
       assertEquals(json, command.toJson());
     }
   }

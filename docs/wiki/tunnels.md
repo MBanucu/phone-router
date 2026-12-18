@@ -53,6 +53,23 @@
   `phone`, generation 0) with a reason naming the pick and skipped
   providers; decision 0063.
 
+## Supervised mode (T3.2.5)
+- `CommandType.SUPERVISE` (`supervise`) extends the /_agent command JSON with
+  an ordered `providers` list (concrete ids, non-empty, unique) plus the
+  existing `deadline`; `rotate-now`/`teardown`/`revoke` carry no providers and
+  keep their wire shape. The phone resolves the viable order through
+  `ProviderSelector` (`SupervisedMode.order`, audited `select-provider`) and
+  sends it with `AgentCommandChannel.supervise`; no viable provider fails
+  before sending.
+- The owner ACKs when it accepts the order; an ignored order or an offline
+  agent escalates at the deadline by withdrawing the service endpoint, reusing
+  T2.3.1. The stub agent-side `SupervisedExecutor.execute(command, launcher)`
+  walks the provider order, checks the injected clock against the deadline
+  before each launch, fails over on a launch exception, returns the started
+  provider, and throws `SupervisedOrderException` when the deadline passes or
+  every provider fails. Epic 5 Go agent adopts the same wire contract later.
+  Decision 0070; verify with `scripts/verify-supervised-mode.sh`.
+
 ## Provider lifetimes and rotation timing (T3.2.1)
 - `core.tunnel.ProviderLifetimeTable` holds the fixed free-tier lifetimes: Pinggy 60 min
   (HTTP/TCP), Serveo 10 min; Cloudflare Quick, localhost.run, bore, zrok,
