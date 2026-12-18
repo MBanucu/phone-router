@@ -177,9 +177,10 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `AppStateSnapshot`; `core.ui.NgrokQuotaViewModel` renders the Status-only
   ngrok quota meter from directory-counted usage (20,000 requests / 1 GB per
   UTC month; per-provider quota stays on Providers; decision 0131). Header
-  `synced` pill and live adb sync remain. Routes, Gadgets, Providers and Audit
-  now host their dedicated screens; Settings keeps battery, Start/Stop, Rotate
-  all and directory-token copy/rotate until #274 refines it.
+  `synced` pill and live adb sync remain. Routes, Gadgets, Providers, Audit and
+  Settings now host their dedicated screens; `SettingsPanel` (#274,
+  decision 0137) uses clickable section tiles leading to reliability, adb
+  surface, ngrok, domain, lifecycle and confirmed danger subpages.
   `AppTheme`/`styles.xml` supply the dark platform-view shell. Tests
   `StatusViewModelTest`, `NavigationViewModelTest`, `NavShellWiringTest` plus
   existing wiring tests. See [ui-shell](ui-shell.md).
