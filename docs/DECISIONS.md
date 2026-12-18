@@ -241,6 +241,18 @@ recorded here so any of them can be flipped deliberately later.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).
+- **Rate limit directory/redirect — T1.4.5 (2026-12-18)**:
+  `core.rate.TokenBucketRateLimiter` keeps one token bucket per client IP
+  (default burst 10 tokens, refill 1 token/s; nano clock injectable for
+  tests). `HttpServer` records `Request.remoteAddress()` from the socket
+  peer; `RouterHandler` rate limits every path except `/_health` and
+  `/_admin*` and returns `429 Too Many Requests` with `Retry-After` seconds
+  when a bucket is empty. Admin stays exempt so internal CRUD does not burn
+  the public budget; admin throttling belongs to later hardening. Behind the
+  loopback ngrok agent every remote client currently shares socket peer
+  `127.0.0.1`; trusted `X-Forwarded-For` parsing is deferred until the
+  external proxy path lands (Epic 3/7). Buckets idle longer than 10 minutes
+  are pruned once 1024 addresses are tracked.
 
 ## Non-negotiables from the design
 

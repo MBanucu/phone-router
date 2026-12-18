@@ -72,7 +72,10 @@ public final class HttpServer implements AutoCloseable {
       try {
         request =
             HttpParser.parse(
-                new BufferedInputStream(open.getInputStream()), MAX_HEADER_BYTES, MAX_BODY_BYTES);
+                    new BufferedInputStream(open.getInputStream()),
+                    MAX_HEADER_BYTES,
+                    MAX_BODY_BYTES)
+                .withRemoteAddress(open.getInetAddress().getHostAddress());
       } catch (HttpProtocolException e) {
         writeResponse(open.getOutputStream(), Response.text(e.status(), e.getMessage()));
         return;

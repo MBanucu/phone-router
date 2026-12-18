@@ -3,7 +3,6 @@ package dev.mbanucu.phonerouter.core;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
 import dev.mbanucu.phonerouter.core.rate.TokenBucketRateLimiter;
-import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.sql.SqlRow;
 import java.nio.charset.StandardCharsets;
@@ -55,7 +54,7 @@ public final class RouterHandlerRateLimitTest {
   private static RouterHandler handler() {
     AtomicLong clock = new AtomicLong();
     TokenBucketRateLimiter limiter = new TokenBucketRateLimiter(2, 1.0, clock::get);
-    return new RouterHandler(new SqliteRouteDao(unusedDatabase()), limiter);
+    return new RouterHandler(unusedDatabase(), limiter);
   }
 
   private static SqlDatabase unusedDatabase() {

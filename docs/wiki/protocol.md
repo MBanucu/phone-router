@@ -18,6 +18,8 @@
 - Auth: per-gadget tokens (hashed at rest) + directory login + service's
   own auth. Unauthenticated callers learn nothing, including existence,
   except public routes. Revoking a gadget withdraws its endpoints.
+- Rate limit: directory/redirect requests use a per-IP token bucket
+  (429 + Retry-After on empty bucket); /_health and /_admin are exempt.
 - Resolution: browsers get 302 to ephemeral origin; programs get JSON
   from /_resolve/<service>. During overlap the lookup returns
   `{primary, fallback, retireAfter}`: the higher endpoint generation is
