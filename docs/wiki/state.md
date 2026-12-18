@@ -56,19 +56,11 @@ Updated: 2026-12-18. Update at every milestone boundary.
   service merged; provider lifetime table + 85% acquire formula #66 merged
   (#206); through-tunnel health check before flip #67 merged (#207); #194
   health probe SPI, built-in probes and per-service strategy merged (#208);
-  rotation loop #68 in review; failover #69 next.
+  rotation loop #68 merged (#210); supervised mode #70 merged (#211);
+  failover #69 in review.
 - M3.3 ngrok control plane (Epic 3): #72 ngrok-java spike evidence recorded
   (1.2.1 loads on phone Termux JVM; no session started; decision 0071);
-  external agent path #73 remains next/current control-plane path.
-  zrok evaluation merged (#209); shared `ProcessTunnelRunner` extracted.
-- M3.2 Rotation + failover (Epic 3): #167 provider selection strategy per
-  service merged; provider lifetime table + 85% acquire formula #66 merged
-  (#206); through-tunnel health check before flip #67 merged (#207); health
-  probe SPI #194 merged (#208); rotation loop #68 and failover #69 next;
-  supervised mode #70 (provider order + deadline command, stub agent
-  executor) in review.
-  #73 external agent path script/config/docs in review
-  (`scripts/ngrok-agent.sh`, decision 0072); M3.3 done once merged.
+  external agent path #73 merged (#213, decision 0072).
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 

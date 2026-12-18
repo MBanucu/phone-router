@@ -194,8 +194,8 @@ public final class RouterService extends Service {
       }
     }
     if (routerHandler != null) {
-      stopRotationLoop();
       routerHandler.tunnels().stopMonitoring();
+      stopRotationLoop();
       routerHandler.tunnels().stopAll();
       routerHandler = null;
     }

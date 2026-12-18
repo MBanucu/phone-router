@@ -125,6 +125,28 @@
   asserts zero failed resolves/fetches through acquire -> dual-serve ->
   flip -> handover -> retire.
 
+## Failover on spawn failure and early death (T3.2.4)
+- `TunnelSupervisor.start` walks the ordered viable providers with fresh
+  `registry.create` plugins: a spawn failure or unhealthy endpoint stops
+  that plugin and tries the next viable provider with the same local port.
+  One failed provider rethrows its original error; several failures throw an
+  `IllegalStateException` naming each attempt. The running `ActiveTunnel`
+  keeps the service config, endpoint, issuedAt and lifetime for rotation.
+- `ProviderSelector.select(..., excluded)` skips an excluded provider as
+  `(failed)`. `TunnelSupervisor.failover(service)` excludes the dead
+  provider, stops the service's running and retiring plugins, tries the next
+  viable provider and flips a new endpoint under the same stable service
+  name with generation +1. No viable provider or a failed replacement
+  withdraws the endpoint and throws. Failover skips the ACK barrier because
+  the dead tunnel cannot keep serving.
+- `failoverUnhealthy()` sweeps running plugins reporting `UNHEALTHY`,
+  replaces them, and rethrows the first failure after processing all.
+  `startMonitoring(Duration)` runs a daemon monitor (1 s in `RouterService`,
+  stopped on shutdown) that calls this sweep; `stopMonitoring()` stops it.
+  `scripts/verify-failover.sh` kills a scripted tunnel process and checks
+  `/_resolve/<service>` returns the next provider's endpoint with the same
+  service name. Decision 0073.
+
 ## Phone-managed services and supervisor (T3.1.6)
 - `core.tunnel.ManagedService` is the JSON config `{service, localPort,
   strategy}` (port 1-65535, non-blank service without `/`, non-null
