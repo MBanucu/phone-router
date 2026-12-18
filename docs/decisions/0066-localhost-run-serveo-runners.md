@@ -1,0 +1,20 @@
+---
+title: localhost.run and Serveo ssh -R runners (T3.1.5)
+description: "LocalhostRunRunner and ServeoRunner implement TunnelProviderPlugin on ProcessRunner with endpoint parsers, fail-fast startup errors, a shared ssh tunnel lifecycle, no fixed localhost.run expiry and the 10-minute Serveo anonymous lifetime."
+status: accepted
+date: 2026-12-18
+tags: [tunnel, provider, localhost-run, serveo, runner, parser]
+type: decision
+---
+
+# localhost.run and Serveo ssh -R runners (T3.1.5)
+
+`core.tunnel.LocalhostRunRunner` implements `TunnelProviderPlugin` for `localhost-run` and `core.tunnel.ServeoRunner` for `serveo`, both on `ProcessRunner` (#59, decision 0064) through a package-private `SshTunnelRunner` base. The base owns one `ProcessRunner` with `maxRestarts` 0 and zero restart delay (a dead ssh turns `health()` unhealthy so failover can rotate instead of hiding a changed URL), validates the local port, rejects a second start while running, waits up to 30s for `awaitReady`, maps `RUNNING` to `healthy`, `FAILED`/`BINARY_MISSING` to `unhealthy`, and no runner/`STARTING`/`STOPPED` to `unknown`, and stops idempotently. Startup failures stop the process and throw the SPI error types: `ProcessState.BINARY_MISSING` throws `TunnelBinaryMissingException` with the configured ssh binary and the install hint (Termux `pkg install openssh`); timeout or early exit throws `TunnelStartupException` with the reason and captured output.
+
+`LocalhostRunRunner` runs `ssh -T -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -R80:localhost:<port> nokey@localhost.run` (default SSH port 22: live check on 2026-12-18 showed port 443 closes the connection). `nokey@` selects the anonymous free tunnel. Capabilities: HTTP, `public-url`, no fixed lifetime (`expiryKnown` false), no interstitial, auth `ssh-key`, runner `ssh`, quota notes "no signup, rotating lhr.life domains, shared bandwidth". `LocalhostRunOutputParser` accepts public hosts under `lhr.life` and `localhost.run`, rejects service hosts (`admin.`, `docs.`, `www.`, apex), normalizes HTTP URLs to `https://<host>`, and ignores lookalike hosts and URLs embedded in query strings.
+
+`ServeoRunner` runs `ssh -p 443 -T -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -R80:localhost:<port> serveo.net`. `BatchMode=yes` is intentionally omitted because Serveo's anonymous login uses a zero-prompt keyboard-interactive method that `BatchMode=yes` disables (live check returned `Permission denied (publickey,keyboard-interactive)` with BatchMode on); no password prompt appears. Capabilities: HTTP, `public-url`, `PT10M` lifetime with known expiry, browser warning page interstitial, auth `ssh-key`, runner `ssh`, quota notes "anonymous 10 min, browser warning page". Endpoints expire 10 minutes after start from the injected clock. `ServeoOutputParser` accepts public hosts under `serveo.net` and `serveousercontent.com` (live output uses `*.serveousercontent.com`), rejects apex and `www.`/`console.`/`status.` service hosts, and normalizes to HTTPS. Both parsers share `HostUrlEndpointParser`, which matches HTTP(S) URLs only at token boundaries.
+
+Verify: `scripts/verify-ssh-runners.sh` starts a dummy loopback HTTP server, runs each runner, fetches the public URL, checks the dummy body, and stops the runner; when ssh is absent it prints the binary-missing install path. `LocalhostRunRunnerTest` and `ServeoRunnerTest` drive both runners with fake executable `sh` scripts for command, endpoint parsing, health transitions, stop/restart, invalid input, concurrent start, missing binary, early exit and timeout.
+
+Alternatives: writing a separate process lifecycle per runner (rejected: shared `SshTunnelRunner` keeps both runners to command, capability and lifetime); using `BatchMode=yes` for Serveo (rejected: anonymous login fails); using port 443 for localhost.run (rejected: connection closed in live check); accepting Serveo's apex or `serveousercontent.com` as the endpoint (rejected: service hosts are not tunnel URLs); treating localhost.run as having a fixed lifetime (rejected: docs publish no fixed lifetime for free tunnels).

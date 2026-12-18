@@ -87,6 +87,35 @@
   stops the process. Health is healthy while `RUNNING`, unhealthy once the
   process exits, unknown before start and after stop. Decision 0065.
 
+## localhost.run and Serveo runners (T3.1.5)
+- `core.tunnel.LocalhostRunRunner` implements the SPI for `localhost-run`
+  on `ProcessRunner`: `ssh -T -o BatchMode=yes -o
+  StrictHostKeyChecking=accept-new -o ServerAliveInterval=30
+  -R80:localhost:<port> nokey@localhost.run` on default port 22 (port 443
+  closed in live check 2026-12-18). Anonymous HTTP tunnel; rotating
+  `*.lhr.life` domain, no fixed lifetime (no expiry), no interstitial, auth
+  `ssh-key`, runner `ssh`.
+- `core.tunnel.ServeoRunner` implements `serveo` with `ssh -p 443 -T -o
+  StrictHostKeyChecking=accept-new -o ServerAliveInterval=30
+  -R80:localhost:<port> serveo.net`. `BatchMode=yes` is omitted because
+  Serveo's anonymous login uses zero-prompt keyboard-interactive, which
+  BatchMode disables. Anonymous HTTP tunnel, 10-minute expiry, browser
+  warning page, auth `ssh-key`, runner `ssh`.
+- Both extend package-private `SshTunnelRunner`: 30 s startup wait, no
+  restarts, missing ssh throws `TunnelBinaryMissingException` with the
+  Termux `pkg install openssh` hint, timeout/early exit throws
+  `TunnelStartupException` with captured output, health from process
+  state, idempotent stop.
+- `LocalhostRunOutputParser` accepts `lhr.life`/`localhost.run` subdomains
+  and rejects service hosts (`admin.`, `docs.`, `www.`, apex);
+  `ServeoOutputParser` accepts `serveo.net`/`serveousercontent.com`
+  subdomains and rejects apex/`www.`/`console.`/`status.`. Both share
+  `HostUrlEndpointParser`: token-boundary URL match, HTTPS normalization,
+  lookalike and embedded-query rejection.
+- `scripts/verify-ssh-runners.sh` runs the live dummy-service check for
+  both runners (or prints the ssh-missing install path when ssh is absent).
+  Decision 0066.
+
 ## Providers
 - HTTP: Cloudflare Quick primary; Pinggy/localhost.run/Serveo/zrok failover.
 - SSH: bore.pub DNS verified dead 2026-12-18 (REFUSED) — not usable;
