@@ -12,6 +12,7 @@ import java.util.Locale;
 public final class AdbControlWiringTest {
   public static void main(String[] args) throws IOException {
     manifestExportsDumpGuardedProvider();
+    manifestExportsDumpGuardedServiceForShellColdStart();
     providerChecksCallingUidBeforeDispatchingAndNeverLogs();
     routerServiceSharesStateAndNotifiesObservers();
     mainActivityObservesChangesAndRefreshesOnResume();
@@ -28,6 +29,20 @@ public final class AdbControlWiringTest {
     assertContains(provider, "android:exported=\"true\"");
     assertContains(provider, "android:permission=\"android.permission.DUMP\"");
     assertNotContains(provider, "android:exported=\"false\"");
+  }
+
+  private static void manifestExportsDumpGuardedServiceForShellColdStart() throws IOException {
+    String manifest = Files.readString(Path.of("app/AndroidManifest.xml"));
+    int start = manifest.indexOf("<service");
+    int end = manifest.indexOf(">", start);
+    if (start < 0 || end < start) {
+      throw new AssertionError("manifest must declare a service element");
+    }
+    String service = manifest.substring(start, end);
+    assertContains(service, "android:name=\".RouterService\"");
+    assertContains(service, "android:exported=\"true\"");
+    assertContains(service, "android:permission=\"android.permission.DUMP\"");
+    assertContains(service, "android:foregroundServiceType=\"specialUse\"");
   }
 
   private static String providerBlock(String manifest) {
@@ -107,8 +122,7 @@ public final class AdbControlWiringTest {
 
     assertContains(wiki, base + "status");
     assertContains(wiki, base + "list");
-    assertContains(
-        wiki, base + "create-gadget --arg laptop-agent --extra provider:s:nixos");
+    assertContains(wiki, base + "create-gadget --arg laptop-agent --extra provider:s:nixos");
     assertContains(wiki, base + "revoke-gadget --arg laptop-agent");
     assertContains(wiki, base + "rotate-directory-token");
     assertContains(wiki, base + "start");
@@ -116,6 +130,14 @@ public final class AdbControlWiringTest {
     assertContains(wiki, base + "leak-rotate");
     assertContains(wiki, base + "kill-switch-on");
     assertContains(wiki, base + "kill-switch-off");
+    assertContains(
+        wiki,
+        "adb shell am start-foreground-service -n dev.mbanucu.phonerouter/.RouterService"
+            + " -a dev.mbanucu.phonerouter.action.START");
+    assertContains(
+        wiki,
+        "adb shell am start-foreground-service -n dev.mbanucu.phonerouter/.RouterService"
+            + " -a dev.mbanucu.phonerouter.action.REENABLE");
     assertContains(wiki, "android.permission.DUMP");
     assertContains(wiki, "never logged");
   }

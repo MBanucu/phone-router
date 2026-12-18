@@ -89,6 +89,15 @@ public final class TokenManagementViewModelTest {
     assertTrue(notifications.size() > afterCreate, "adb revoke must notify observers");
     assertContains("laptop-agent (nixos) token: revoked", viewModel.view().text());
 
+    IssuedGadgetToken uiShown = viewModel.createGadgetToken("laptop-agent", Provider.NIXOS);
+    assertEquals(Optional.of(uiShown.token()), viewModel.view().revealedGadgetToken());
+    IssuedGadgetToken adbReissue = viewModel.issueGadgetToken("laptop-agent", Provider.TERMUX);
+    TokenManagementView reissued = viewModel.view();
+    assertEquals(Optional.empty(), reissued.revealedGadgetToken());
+    assertNotContains(reissued.text(), uiShown.token());
+    assertContains("laptop-agent (termux) token: active", reissued.text());
+    assertNotContains(reissued.text(), adbReissue.token());
+
     subscription.close();
     int afterClose = notifications.size();
     viewModel.issueGadgetToken("other-agent", Provider.TERMUX);

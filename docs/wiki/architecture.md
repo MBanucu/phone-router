@@ -145,6 +145,22 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
 - Phone: Blackview XPLORE 2, Android 15, arm64, Termux; JDK 21, Go, adb, gh.
 
 ## Components
+- Shell-only adb control surface (#266, decision 0124):
+  `ShellControlProvider` (exported `content://dev.mbanucu.phonerouter.control`
+  with `android.permission.DUMP` and a `Binder.getCallingUid` shell/root
+  check) delegates to Android-free `core.control.ShellControl` for status,
+  list, gadget create/revoke, directory-token rotate, start/stop, leak-rotate
+  and kill-switch on/off; operations reuse `RouterService` shared state and
+  results come back as string extras with plaintext tokens only in adb
+  result extras and never logged. `RouterService` is also exported with
+  `android.permission.DUMP` so shell can cold-start or re-enable it via
+  `am start-foreground-service` (Android 12+ blocks background FGS starts
+  from the app). `core.ChangeHub` observable state plus
+  `MainActivity` resume refresh and change observation keep an open or
+  later-opened UI synced with adb actions. Exact `adb shell content call`
+  commands and examples are in [adb-control](adb-control.md). Covered by
+  `ShellControlTest`, `TokenManagementViewModelTest` and
+  `AdbControlWiringTest`.
 - Admin UI service list (#99, decision 0117): `core.ui.ServiceCatalog` joins
   `SqliteRouteDao` routes and `SqliteEndpointDao` endpoints into a sorted
   immutable snapshot (route-only services show no endpoint; endpoint-only

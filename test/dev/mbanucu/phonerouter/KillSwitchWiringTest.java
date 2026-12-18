@@ -66,8 +66,8 @@ public final class KillSwitchWiringTest {
     assertContains(activity, "confirmRotateAll()");
     assertContains(activity, "confirmKillSwitch()");
     assertContains(activity, "RouterService.rotateAllOnLeak()");
-    assertContains(activity, "ServiceState.ACTION_KILL");
-    assertContains(activity, "ServiceState.ACTION_REENABLE");
+    assertContains(activity, "RouterService.kill(this)");
+    assertContains(activity, "RouterService.reenable(this)");
     assertContains(activity, "new AlertDialog.Builder(this)");
     assertContains(activity, "killSwitchStore.isEngaged()");
   }

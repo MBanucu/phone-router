@@ -105,8 +105,7 @@ public final class ShellControlTest {
     assertEquals(false, badProvider.field("token").isPresent());
 
     ControlReply created =
-        control.execute(
-            ShellControl.CREATE_GADGET, " laptop-agent ", Map.of("provider", "nixos"));
+        control.execute(ShellControl.CREATE_GADGET, " laptop-agent ", Map.of("provider", "nixos"));
     assertEquals(true, created.ok());
     assertEquals("laptop-agent", created.field("gadgetName").orElseThrow());
     assertEquals("nixos", created.field("provider").orElseThrow());
@@ -141,15 +140,13 @@ public final class ShellControlTest {
     FakeOperations operations = new FakeOperations();
     ShellControl control = new ShellControl(operations);
 
-    ControlReply rotated =
-        control.execute(ShellControl.ROTATE_DIRECTORY_TOKEN, null, Map.of());
+    ControlReply rotated = control.execute(ShellControl.ROTATE_DIRECTORY_TOKEN, null, Map.of());
     assertEquals(true, rotated.ok());
     assertEquals("dir-secret", rotated.field("token").orElseThrow());
     assertEquals(1, operations.rotateCalls);
 
     operations.running = false;
-    ControlReply stopped =
-        control.execute(ShellControl.ROTATE_DIRECTORY_TOKEN, null, Map.of());
+    ControlReply stopped = control.execute(ShellControl.ROTATE_DIRECTORY_TOKEN, null, Map.of());
     assertEquals(false, stopped.ok());
     assertEquals(false, stopped.field("token").isPresent());
     assertEquals(1, operations.rotateCalls);
@@ -181,10 +178,8 @@ public final class ShellControlTest {
 
     ControlReply reply = control.execute(ShellControl.LEAK_ROTATE, null, Map.of());
     assertEquals(true, reply.ok());
-    assertEquals(
-        List.of("mail"), parseArray(reply.field("rotatedManaged").orElseThrow()));
-    assertEquals(
-        List.of("herdr"), parseArray(reply.field("rotatedAgents").orElseThrow()));
+    assertEquals(List.of("mail"), parseArray(reply.field("rotatedManaged").orElseThrow()));
+    assertEquals(List.of("herdr"), parseArray(reply.field("rotatedAgents").orElseThrow()));
     assertEquals(1, operations.leakCalls);
 
     operations.running = false;
@@ -230,10 +225,8 @@ public final class ShellControlTest {
       System.setOut(capture);
       System.setErr(capture);
       ControlReply created =
-          control.execute(
-              ShellControl.CREATE_GADGET, "laptop-agent", Map.of("provider", "nixos"));
-      ControlReply rotated =
-          control.execute(ShellControl.ROTATE_DIRECTORY_TOKEN, null, Map.of());
+          control.execute(ShellControl.CREATE_GADGET, "laptop-agent", Map.of("provider", "nixos"));
+      ControlReply rotated = control.execute(ShellControl.ROTATE_DIRECTORY_TOKEN, null, Map.of());
       ControlReply failed =
           control.execute(ShellControl.CREATE_GADGET, "laptop-agent", Map.of("provider", "bad"));
       assertEquals("tok-secret", created.field("token").orElseThrow());
