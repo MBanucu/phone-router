@@ -63,7 +63,9 @@ Updated: 2026-12-18. Update at every milestone boundary.
   external agent path #73 merged (#213, decision 0072).
 - M4.1 Candidate publisher (Epic 4): #195 CandidateSource SPI/sources/merge/
   publisher merged (#215, decision 0072); #78 agent-registered LAN/overlay
-  candidates stored in endpoint record and returned by resolve (decision 0074).
+  candidates stored in endpoint record and returned by resolve (decision 0074);
+  #76 local interface enumeration (hotspot/Wi-Fi/USB) + service log line in
+  review; #77 candidate publishing with TTL/withdraw event next.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 
