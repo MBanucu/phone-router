@@ -102,7 +102,20 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   failures and server `revoke`/`teardown` commands kill the whole process tree
   (revoke/teardown mark the service disabled and send `command.ack`). Heartbeat,
   rotation/order execution and remaining command handling (#91) stay staged.
-  Cache/subscriber rotation and heartbeat/rotation/ACK (#91/#96) remain staged.
+  Subscriber daemon (#96, decision 0088): `phone-router-agent daemon
+  [--cache FILE]` runs `agent/subscriber`, which subscribes configured
+  services on `/_events` with `since` from the cache, requires subscribed
+  plus one snapshot before live events, applies only generation-monotonic
+  endpoint changes, and persists a versioned cache file atomically (temp
+  file + fsync + rename + dir fsync, mode 0600, no token). `endpoint.ack`
+  is sent with `activeSessionsOnOld: 0` only after the cache fsync and an
+  applied `handoverId`; duplicate/old generations are ignored with no ACK.
+  Reconnect snapshots reconcile higher/equal generations, ignore lower
+  positives and drop `generation: 0` services; stale unexpired cache reads
+  carry age/stale warnings and expired entries fail closed. When WSS is
+  down the daemon polls `/_resolve/<service>` at the poll interval as the
+  pull fallback (no ACK), keeping cached entries until expiry. Heartbeat,
+  rotation/order execution and command ACK handling (#91) remain staged.
 - Phone: Blackview XPLORE 2, Android 15, arm64, Termux; JDK 21, Go, adb, gh.
 
 ## Components

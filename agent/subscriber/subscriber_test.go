@@ -127,7 +127,7 @@ func TestRunAppliesFlipPersistsCacheAndAcksAfterFsync(t *testing.T) {
 			serverDone <- errors.New("cache file leaked the token")
 			return
 		}
-		view, err := LoadCache(cachePath, time.Now(), DefaultStaleAfter)
+		view, err := LoadCache(cachePath, time.UnixMilli(1_700_000_000_500), DefaultStaleAfter)
 		if err != nil {
 			serverDone <- err
 			return
@@ -328,7 +328,7 @@ func TestDuplicateAndStaleGenerationsAreIgnoredWithoutAckRegression(t *testing.T
 	}
 	cancel()
 	<-runDone
-	view, err := LoadCache(cachePath, time.Now(), DefaultStaleAfter)
+	view, err := LoadCache(cachePath, time.UnixMilli(1_700_000_000_500), DefaultStaleAfter)
 	if err != nil {
 		t.Fatalf("LoadCache: %v", err)
 	}
@@ -342,6 +342,7 @@ func TestReconnectSnapshotReconcilesCache(t *testing.T) {
 	dir := t.TempDir()
 	cachePath := filepath.Join(dir, "cache.json")
 	applied := make(chan Entry, 8)
+	firstApplied := make(chan Entry, 1)
 	var connections atomic.Int32
 	serverDone := make(chan error, 4)
 
@@ -382,7 +383,7 @@ func TestReconnectSnapshotReconcilesCache(t *testing.T) {
 				return
 			}
 			select {
-			case entry := <-applied:
+			case entry := <-firstApplied:
 				if entry.Generation != 1 {
 					serverDone <- errors.New("first snapshot was not generation 1")
 					return
@@ -422,7 +423,13 @@ func TestReconnectSnapshotReconcilesCache(t *testing.T) {
 		Backoff: client.Backoff{
 			Initial: 5 * time.Millisecond, Max: 20 * time.Millisecond, Multiplier: 2, Jitter: 0,
 		},
-		OnApplied: func(entry Entry) { applied <- entry },
+		OnApplied: func(entry Entry) {
+			applied <- entry
+			select {
+			case firstApplied <- entry:
+			default:
+			}
+		},
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -435,7 +442,7 @@ func TestReconnectSnapshotReconcilesCache(t *testing.T) {
 	waitForAppliedGeneration(t, applied, 3)
 	cancel()
 	<-runDone
-	view, err := LoadCache(cachePath, time.Now(), DefaultStaleAfter)
+	view, err := LoadCache(cachePath, time.UnixMilli(1_700_000_000_500), DefaultStaleAfter)
 	if err != nil {
 		t.Fatalf("LoadCache: %v", err)
 	}
@@ -504,7 +511,7 @@ func TestPullFallbackPollsResolveWhenWSSDown(t *testing.T) {
 	}
 	cancel()
 	<-runDone
-	view, err := LoadCache(cachePath, time.Now(), DefaultStaleAfter)
+	view, err := LoadCache(cachePath, time.UnixMilli(1_700_000_000_500), DefaultStaleAfter)
 	if err != nil {
 		t.Fatalf("LoadCache: %v", err)
 	}
@@ -555,6 +562,100 @@ func TestLoadCacheServesStaleEntryWithAgeWarningAndRefusesExpired(t *testing.T) 
 	}
 	if _, ok := expiredView.Service("herdr"); ok {
 		t.Fatal("expired cache entry must fail closed")
+	}
+}
+
+func TestDaemonWarnsWhenStartingFromStaleCache(t *testing.T) {
+	dir := t.TempDir()
+	cachePath := filepath.Join(dir, "cache.json")
+	now := time.UnixMilli(1_700_000_000_000)
+	store, err := newStore(cachePath, func() time.Time { return now })
+	if err != nil {
+		t.Fatalf("newStore: %v", err)
+	}
+	entry := Entry{
+		Service: "herdr", Provider: "cloudflare-quick", Endpoint: "https://one.example.test",
+		Generation: 1, IssuedAt: now.UnixMilli(), ExpiresAt: now.Add(10 * time.Minute).UnixMilli(),
+		Health: "healthy", Candidates: []resolve.Candidate{},
+	}
+	if _, err := store.applyLookup(entry.Lookup()); err != nil {
+		t.Fatalf("applyLookup: %v", err)
+	}
+	directory := newFakeDirectory(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "down", http.StatusServiceUnavailable)
+	})
+	warning := make(chan string, 4)
+	sub, err := New(testConfig(directory.URL), Options{
+		CachePath:  cachePath,
+		StaleAfter: time.Minute,
+		Backoff: client.Backoff{
+			Initial: 10 * time.Millisecond, Max: 20 * time.Millisecond, Multiplier: 2, Jitter: 0,
+		},
+		Now:       func() time.Time { return now.Add(2 * time.Minute) },
+		OnWarning: func(message string) { warning <- message },
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	runDone := make(chan error, 1)
+	go func() { runDone <- sub.Run(ctx) }()
+	select {
+	case message := <-warning:
+		if !strings.Contains(message, "stale") || !strings.Contains(message, "2m") {
+			t.Fatalf("warning = %q, want stale age warning", message)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for stale cache warning")
+	}
+	cancel()
+	<-runDone
+}
+
+func TestSnapshotIgnoresLowerGenerationAndDropsAbsentService(t *testing.T) {
+	dir := t.TempDir()
+	cachePath := filepath.Join(dir, "cache.json")
+	now := time.UnixMilli(1_700_000_000_000)
+	store, err := newStore(cachePath, func() time.Time { return now })
+	if err != nil {
+		t.Fatalf("newStore: %v", err)
+	}
+	high := Entry{
+		Service: "herdr", Provider: "cloudflare-quick", Endpoint: "https://high.example.test",
+		Generation: 5, IssuedAt: now.UnixMilli(), ExpiresAt: now.Add(10 * time.Minute).UnixMilli(),
+		Health: "healthy", Candidates: []resolve.Candidate{},
+	}
+	if _, err := store.applySnapshot([]SnapshotService{{
+		Service: high.Service, Generation: high.Generation, Endpoint: high.Endpoint,
+		Provider: high.Provider, IssuedAt: high.IssuedAt, ExpiresAt: high.ExpiresAt,
+		Health: high.Health, Candidates: high.Candidates,
+	}}); err != nil {
+		t.Fatalf("applySnapshot high: %v", err)
+	}
+	lower := high
+	lower.Generation = 3
+	lower.Endpoint = "https://lower.example.test"
+	result, err := store.applySnapshot([]SnapshotService{{
+		Service: lower.Service, Generation: lower.Generation, Endpoint: lower.Endpoint,
+		Provider: lower.Provider, IssuedAt: lower.IssuedAt, ExpiresAt: lower.ExpiresAt,
+		Health: lower.Health, Candidates: lower.Candidates,
+	}})
+	if err != nil || result.Applied {
+		t.Fatalf("lower snapshot result=%+v err=%v, want ignored", result, err)
+	}
+	view := store.view(now, DefaultStaleAfter)
+	entry, ok := view.Service("herdr")
+	if !ok || entry.Generation != 5 || entry.Endpoint != "https://high.example.test" {
+		t.Fatalf("after lower snapshot = %+v ok=%v", entry, ok)
+	}
+	if result, err := store.applySnapshot([]SnapshotService{{
+		Service: "herdr", Generation: 0,
+	}}); err != nil || !result.Applied {
+		t.Fatalf("absent snapshot result=%+v err=%v, want removal", result, err)
+	}
+	if _, ok := store.view(now, DefaultStaleAfter).Service("herdr"); ok {
+		t.Fatal("absent snapshot generation 0 did not drop the cached endpoint")
 	}
 }
 
