@@ -17,7 +17,8 @@ at a time; `main` is PR-only, Muse reviews and merges.
 
 ## Where everything lives
 - [docs/wiki/](docs/wiki/index.md) — compiled project knowledge (topic
-  pages: state, architecture, protocol, tunnels, shortcuts, workflow, log)
+  pages: state, architecture, protocol, tunnels, shortcuts, workflow; log
+  shelf in `docs/wiki/log/`)
 - [docs/BRIEF.md](docs/BRIEF.md) — architecture brief and protocols
 - [docs/DECISIONS.md](docs/DECISIONS.md) — adopted decisions and choices
 - GitHub issues — epic → milestone → task split (old list archived in
@@ -29,7 +30,7 @@ at a time; `main` is PR-only, Muse reviews and merges.
 | Task | Go to |
 |------|-------|
 | Implement an issue | `clean-code-tdd` + `llm-wiki` skills, wiki `index.md`, `state.md`, `workflow.md` |
-| Open a PR, update wiki | `llm-wiki` skill, wiki `workflow.md`, `docs/wiki/log.md` |
+| Open a PR, update wiki | `llm-wiki` skill, wiki `workflow.md`, `docs/wiki/log/` shelf |
 | Build, install, stack rules | wiki `architecture.md`; `./build.sh`, `./install.sh` |
 | Write or review code | `docs/CLEAN_CODE.md`; `./format.sh`; wiki `workflow.md` |
 | Make or flip a decision | `docs/DECISIONS.md` (record it in the same PR) |
@@ -40,5 +41,6 @@ at a time; `main` is PR-only, Muse reviews and merges.
 - Workflow, TDD, PR, issue-state and gates: wiki `workflow.md`.
 - Stack, dependencies, Android-free `core/`: wiki `architecture.md`.
 - Clean code and formatting: `docs/CLEAN_CODE.md`.
-- Wiki upkeep: `llm-wiki` skill; every PR updates touched pages + one log line.
+- Wiki upkeep: `llm-wiki` skill; every PR updates touched pages + adds one
+  file in `docs/wiki/log/` (never append to a shared log).
 - Secrets never committed; tokens generated on-device.
