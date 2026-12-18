@@ -1,5 +1,8 @@
 package dev.mbanucu.phonerouter.core.auth;
 
+import dev.mbanucu.phonerouter.core.audit.AuditAction;
+import dev.mbanucu.phonerouter.core.audit.AuditEntry;
+import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.EndpointHealth;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
@@ -28,6 +31,7 @@ public final class GadgetTokensTest {
       reinstallingTokenRevokesOldOwnerBeforeReplacingHash(directory.resolve("reissue.db"));
       listsSummariesSortedWithoutTokenHashes(directory.resolve("list.db"));
       revokesTokenAndWithdrawsEndpoints(directory.resolve("revoke.db"));
+      issueAndRevokeAuditRequestedActor(directory.resolve("audit.db"));
     } finally {
       deleteRecursively(directory);
     }
@@ -99,6 +103,25 @@ public final class GadgetTokensTest {
     assertEquals(Optional.empty(), new SqliteEndpointDao(fixture.database).findByService("herdr"));
     assertEquals(
         Optional.empty(), fixture.gadgets.findByTokenHash(GadgetToken.hash(issued.token())));
+  }
+
+  private static void issueAndRevokeAuditRequestedActor(Path databaseFile) {
+    Fixture fixture = Fixture.open(databaseFile);
+    SqliteAuditDao auditLog = new SqliteAuditDao(fixture.database);
+
+    fixture.tokens.issue("laptop-agent", Provider.NIXOS, "adb");
+    List<AuditEntry> afterIssue = auditLog.findAll();
+    AuditEntry created = afterIssue.get(afterIssue.size() - 1);
+    assertEquals(AuditAction.CREATE_GADGET, created.action());
+    assertEquals("laptop-agent", created.service());
+    assertEquals("adb", created.actor());
+
+    fixture.tokens.revoke("laptop-agent", "adb");
+    List<AuditEntry> afterRevoke = auditLog.findAll();
+    AuditEntry revoked = afterRevoke.get(afterRevoke.size() - 1);
+    assertEquals(AuditAction.REVOKE, revoked.action());
+    assertEquals("laptop-agent", revoked.service());
+    assertEquals("adb", revoked.actor());
   }
 
   private static Endpoint endpoint(String gadget) {
