@@ -22,7 +22,10 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   for now (interface-specific binding in Epic 4); invalid values fall back
   to `loopback`. The debug APK is debuggable so `adb run-as` can set prefs.
 - core.RouterHandler: routing; GET /_health, 404 otherwise (routes land M1.3+).
-- Registry (M1.3): routes + endpoints with generations and leases.
+- Registry (M1.3): routes + endpoints with generations and leases. Data
+  records `Route`, `Endpoint`, `Candidate`, `Gadget` and BRIEF wire enums live
+  in `core.registry` with zero-dependency JSON (`core.json`); persistence and
+  DAOs are next.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).
