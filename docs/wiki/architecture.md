@@ -16,8 +16,11 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
 - Phone: Blackview XPLORE 2, Android 15, arm64, Termux; JDK 21, Go, adb, gh.
 
 ## Components
-- RouterService: foreground service hosting HttpServer (default
-  127.0.0.1:8787, port/bind from SharedPreferences).
+- RouterService: foreground service hosting HttpServer. Port and bind mode
+  come from `settings` SharedPreferences and apply on restart: `bind_mode`
+  defaults to `loopback` (`127.0.0.1`); `lan` and `hotspot` bind `0.0.0.0`
+  for now (interface-specific binding in Epic 4); invalid values fall back
+  to `loopback`. The debug APK is debuggable so `adb run-as` can set prefs.
 - core.RouterHandler: routing; GET /_health, 404 otherwise (routes land M1.3+).
 - Registry (M1.3): routes + endpoints with generations and leases.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
