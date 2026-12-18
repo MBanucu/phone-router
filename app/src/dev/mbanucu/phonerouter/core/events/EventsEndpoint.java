@@ -32,11 +32,14 @@ public final class EventsEndpoint implements HttpServer.Handler {
   private final ServiceAcl acl;
   private final SqliteEndpointDao endpoints;
   private final EventReplay eventReplay;
+  private final EventHub hub;
 
-  public EventsEndpoint(ServiceAcl acl, SqliteEndpointDao endpoints, EventReplay eventReplay) {
+  public EventsEndpoint(
+      ServiceAcl acl, SqliteEndpointDao endpoints, EventReplay eventReplay, EventHub hub) {
     this.acl = Objects.requireNonNull(acl, "acl");
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
     this.eventReplay = Objects.requireNonNull(eventReplay, "eventReplay");
+    this.hub = Objects.requireNonNull(hub, "hub");
   }
 
   @Override
@@ -49,6 +52,7 @@ public final class EventsEndpoint implements HttpServer.Handler {
   }
 
   private void serve(WebSocketConnection connection, String token) throws IOException {
+    EventHub.Subscription subscription = null;
     try {
       Optional<SubscribeMessage> subscribe = readSubscribe(connection);
       if (subscribe.isEmpty()) {
@@ -60,11 +64,22 @@ public final class EventsEndpoint implements HttpServer.Handler {
       SubscribeMessage allowed = subscribe.get();
       connection.send(textFrame(subscribedJson(allowed)));
       connection.send(textFrame(EventSnapshot.current(endpoints, allowed.services()).toJson()));
+      subscription = subscribe(connection, allowed);
       replayMissed(connection, allowed);
       awaitClose(connection);
     } catch (WebSocketProtocolException e) {
       connection.sendClose(e.statusCode(), e.getMessage());
+    } finally {
+      if (subscription != null) {
+        subscription.close();
+      }
     }
+  }
+
+  private EventHub.Subscription subscribe(
+      WebSocketConnection connection, SubscribeMessage subscribe) {
+    return hub.subscribe(
+        Set.copyOf(subscribe.services()), payload -> connection.send(textFrame(payload)));
   }
 
   private static Optional<SubscribeMessage> readSubscribe(WebSocketConnection connection)

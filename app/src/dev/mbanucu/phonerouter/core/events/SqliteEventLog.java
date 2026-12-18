@@ -22,6 +22,11 @@ public final class SqliteEventLog implements EventReplay {
       "SELECT id, occurred_at, event_type, payload FROM "
           + RegistrySchema.EVENT_LOG_TABLE
           + " WHERE service = ? AND generation > ? ORDER BY id";
+  private static final String SELECT_INSERTED_ID =
+      "SELECT id FROM "
+          + RegistrySchema.EVENT_LOG_TABLE
+          + " WHERE service = ? AND generation = ? AND event_type = ?"
+          + " ORDER BY id DESC LIMIT 1";
   private static final String DELETE_OLDER =
       "DELETE FROM " + RegistrySchema.EVENT_LOG_TABLE + " WHERE occurred_at < ?";
 
@@ -46,8 +51,11 @@ public final class SqliteEventLog implements EventReplay {
     this.retentionMillis = retentionMillis;
   }
 
-  /** Appends one endpoint.changed event and prunes entries past the retention window. */
-  public void recordEndpointChanged(Endpoint endpoint, long occurredAt) {
+  /**
+   * Appends one endpoint.changed event, prunes entries past the retention window, and returns the
+   * stored event with its assigned seq.
+   */
+  public EndpointEvent recordEndpointChanged(Endpoint endpoint, long occurredAt) {
     Objects.requireNonNull(endpoint, "endpoint");
     if (occurredAt < 0) {
       throw new IllegalArgumentException("occurredAt must not be negative: " + occurredAt);
@@ -60,7 +68,24 @@ public final class SqliteEventLog implements EventReplay {
             endpoint.service(),
             Long.toString(endpoint.generation()),
             endpoint.toJson()));
+    long seq = insertedSeq(endpoint);
     prune(occurredAt);
+    return new EndpointEvent(seq, EndpointEvent.ENDPOINT_CHANGED, endpoint, occurredAt);
+  }
+
+  private long insertedSeq(Endpoint endpoint) {
+    List<SqlRow> rows =
+        database.query(
+            SELECT_INSERTED_ID,
+            List.of(
+                endpoint.service(),
+                Long.toString(endpoint.generation()),
+                EndpointEvent.ENDPOINT_CHANGED));
+    if (rows.isEmpty()) {
+      throw new IllegalStateException(
+          "logged endpoint.changed event not found for " + endpoint.service());
+    }
+    return Long.parseLong(rows.get(0).text("id"));
   }
 
   @Override

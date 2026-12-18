@@ -167,10 +167,14 @@ public final class EventsPushTest {
 
   private static void subscribe(Socket socket, String service) throws IOException {
     TestWebSocketClient.sendText(socket, "{\"services\":[\"" + service + "\"]}");
-    Frame frame = TestWebSocketClient.readFrame(socket.getInputStream());
-    JsonObject ack = JsonObject.parse(new String(frame.payload(), StandardCharsets.UTF_8));
+    Frame ackFrame = TestWebSocketClient.readFrame(socket.getInputStream());
+    JsonObject ack = JsonObject.parse(new String(ackFrame.payload(), StandardCharsets.UTF_8));
     assertEquals("subscribed", ack.requireString("type"));
     assertEquals(List.of(service), ack.optionalStringList("services"));
+    Frame snapshotFrame = TestWebSocketClient.readFrame(socket.getInputStream());
+    JsonObject snapshot =
+        JsonObject.parse(new String(snapshotFrame.payload(), StandardCharsets.UTF_8));
+    assertEquals("snapshot", snapshot.requireString("type"));
   }
 
   private static void sendCloseAndExpectClose(Socket socket) throws IOException {
