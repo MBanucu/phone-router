@@ -55,7 +55,9 @@ public final class CommandChannelVerify {
     endpoints.flip(endpoint("https://herdr.example"));
     AgentCommandChannel channel = new AgentCommandChannel(endpoints);
     startEscalationSweeper(channel);
-    AgentEndpoint agentEndpoint = new AgentEndpoint(channel, new TokenGadgetLookup(database));
+    AgentService service =
+        new AgentService(endpoints, channel, System::currentTimeMillis, 15 * 60 * 1000L);
+    AgentEndpoint agentEndpoint = new AgentEndpoint(service, new TokenGadgetLookup(database));
     TokenVerifier verifier = TOKEN::equals;
     TokenAuth secured =
         new TokenAuth(request -> route(request, agentEndpoint, endpoints, channel), verifier);

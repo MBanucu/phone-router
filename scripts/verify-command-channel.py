@@ -100,10 +100,18 @@ def read_json_frame(sock):
 
 
 def await_agent_ready(sock):
-    send_frame(sock, OPCODE_TEXT, b"agent-ready")
-    opcode, payload = read_frame(sock)
-    if opcode != OPCODE_TEXT or payload != b"agent-ready":
-        raise AssertionError(f"agent socket not ready: opcode={opcode} payload={payload!r}")
+    manifest = {
+        "type": "manifest",
+        "service": "ready",
+        "tunnelOwner": "service",
+        "prefer": [],
+        "constraints": {},
+        "upstream": "https://ready.example",
+    }
+    send_frame(sock, OPCODE_TEXT, json.dumps(manifest).encode())
+    reply = read_json_frame(sock)
+    if not reply.get("admitted"):
+        raise AssertionError(f"agent socket not ready: {reply!r}")
 
 
 def post_command(base_url, service, command, deadline):

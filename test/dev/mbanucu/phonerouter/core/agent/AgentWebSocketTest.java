@@ -34,7 +34,7 @@ public final class AgentWebSocketTest {
   public static void main(String[] args) throws Exception {
     upgradeWithoutTokenIsRejected();
     upgradeWithValidTokenSwitchesProtocols();
-    textFrameIsEchoed();
+    unknownTextMessageGetsErrorFrame();
     pingFrameGetsPongWithSamePayload();
     closeFrameEndsConnection();
     nonUpgradeGetReturnsUpgradeRequired();
@@ -72,16 +72,20 @@ public final class AgentWebSocketTest {
     }
   }
 
-  private static void textFrameIsEchoed() throws Exception {
+  private static void unknownTextMessageGetsErrorFrame() throws Exception {
     Fixture fixture = new Fixture();
     try (HttpServer server = fixture.server()) {
       Socket socket = upgradedSocket(server, fixture.rawToken());
       try {
-        send(socket, maskedFrame(OPCODE_TEXT, "hello agent".getBytes(StandardCharsets.UTF_8)));
+        send(
+            socket,
+            maskedFrame(OPCODE_TEXT, "{\"type\":\"mystery\"}".getBytes(StandardCharsets.UTF_8)));
         Frame reply = readFrame(socket.getInputStream());
 
         assertEquals(OPCODE_TEXT, reply.opcode());
-        assertEquals("hello agent", new String(reply.payload(), StandardCharsets.UTF_8));
+        String body = new String(reply.payload(), StandardCharsets.UTF_8);
+        assertTrue(body.contains("\"type\":\"error\""), "error frame: " + body);
+        assertTrue(body.contains("unknown message type"), "error reason: " + body);
       } finally {
         socket.close();
       }

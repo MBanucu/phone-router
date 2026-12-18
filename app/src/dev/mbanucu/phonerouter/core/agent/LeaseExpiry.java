@@ -20,6 +20,11 @@ public final class LeaseExpiry {
 
   /** Removes expired endpoints and returns how many were withdrawn. */
   public int withdrawExpired() {
-    return endpoints.withdrawExpired(clock.getAsLong());
+    return withdrawExpired(clock.getAsLong());
+  }
+
+  /** Removes endpoints expired at {@code now} and returns how many were withdrawn. */
+  public int withdrawExpired(long now) {
+    return endpoints.withdrawExpired(now);
   }
 }

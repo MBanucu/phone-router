@@ -78,6 +78,14 @@ Updated: 2026-12-18. Update at every milestone boundary.
   rejection, endpoint ownership fencing, withdraw/revoke/import audit+events,
   bounded paginated audit log, and tokenHash-free Gadget JSON; decision 0077,
   in review.
+- Agent protocol wiring (#217): `/_agent` dispatches `manifest`/`register`/
+  `reconnect`/`heartbeat`/`command.ack` (unknown type error + close),
+  `AgentService` wires admission/registrar/reconciler/heartbeat/expiry/
+  commands, 1 s tick sweeps overdue commands and expired leases,
+  rotate/teardown/revoke issue from handover/supervisor/revocation paths,
+  `WebhookNotifier` delivers `WebhookDelivery`/`WebhookPoster` events on
+  flips/retirements with the production SSRF guard, end-to-end
+  `AgentWiringTest` covers the fake-gadget socket flow (decision 0079).
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 

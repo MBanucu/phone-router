@@ -4,35 +4,45 @@
   plus lookup GETs. No polling.
 - Agent flow: manifest declare -> admission -> lease -> register
   endpoint/candidates -> heartbeat/health. A register message
-  `{service, provider, endpoint, expiresAt, candidates[]}` from an admitted
-  gadget flips the registry at the lease generation; a stale lease is
-  rejected and resolve returns the new endpoint. Heartbeat `{service,
-  generation, health}` renews the lease window; an unrenewed lease is
-  withdrawn at `leaseExpiresAt` and lookups return 404. A stale generation
-  or late heartbeat cannot renew or revive a lease. On reconnect the agent
-  re-registers with its existing lease: unchanged tunnels keep their
-  generation (no mass rotation), only a changed tunnel advances that
-  service, stale generations are rejected, and a phone that is behind (or
-  missed the row) adopts the live agent's generation.
-- Admission: manifest `{service, tunnelOwner, prefer[], constraints,
-  upstream}` -> lease `{leaseId, generation, rotateBy}` or refusal with a
-  reason. `supervised`/`phone` (phone-managed) with a remote upstream is
-  refused; `service` may use remote upstreams. Phone orders `rotate-now`,
-  `teardown`, `revoke` as `{type:"command", commandId, command, service,
-  deadline}`; the owner ACKs with `{type:"command.ack", commandId, service}`.
-  A command that misses its deadline (or has no live agent socket)
+  `{type:"register", service, provider, endpoint, expiresAt, candidates[]}`
+  from an admitted gadget flips the registry at the lease generation; a
+  stale lease is rejected and resolve returns the new endpoint. Heartbeat
+  `{type:"heartbeat", service, generation, health}` renews the lease window;
+  an unrenewed lease is withdrawn at `leaseExpiresAt` and lookups return 404.
+  A stale generation or late heartbeat cannot renew or revive a lease. On
+  reconnect the agent sends `{type:"reconnect", ..., lease?}` with its
+  existing lease: unchanged tunnels keep their generation (no mass rotation),
+  only a changed tunnel advances that service, stale generations are
+  rejected, and a phone that is behind (or missed the row) adopts the live
+  agent's generation. The 1 s server tick sweeps overdue command deadlines
+  and expired leases.
+- Admission: manifest `{type:"manifest", service, tunnelOwner, prefer[],
+  constraints, upstream}` -> lease `{leaseId, generation, rotateBy}` or
+  refusal with a reason. `supervised`/`phone` (phone-managed) with a remote
+  upstream is refused; `service` may use remote upstreams. Phone orders
+  `rotate-now`, `teardown`, `revoke` as `{type:"command", commandId, command,
+  service, deadline}`; the owner ACKs with `{type:"command.ack", commandId,
+  service}`. A command that misses its deadline (or has no live agent socket)
   escalates by withdrawing the service endpoint. Supervised mode adds
   `command:"supervise"` with an ordered concrete `providers` list plus
   `deadline`: the phone sends its viable provider order from the service
   strategy, the owner executes the order (failing over along the list before
   the deadline) and ACKs, and an ignored order escalates at the deadline.
+  The server issues `rotate-now`/`teardown`/`revoke` from handover, supervisor
+  stop and gadget-revocation paths to connected agent owners with a 15 s ACK
+  deadline.
 - Agent socket (T2.1.1): `WSS /_agent` (TLS at ngrok; plain `ws` on loopback)
   upgrades with the per-gadget bearer token, resolves the gadget from the
   token hash (missing bearer 401; unknown gadget closes 1008), registers the
-  socket for phone commands, routes `command.ack` frames to the command
-  channel only for pending commands targeting that gadget before their
-  deadline (cross-gadget and late ACKs are ignored), echoes other text
-  messages, and answers ping with pong until manifest/admission/lease land.
+  socket for phone commands, and dispatches text frames by `type`:
+  `manifest` (admit, reply with the lease decision, remember the per-service
+  admitted agent), `register` (admitted service, foreign-owner rejection,
+  `EndpointRegistrar.flip`), `reconnect` (existing or nested `lease`,
+  `ReconnectReconciler`), `heartbeat` (ownership check,
+  `LeaseHeartbeat.renew`), and `command.ack` (gadget+deadline bound). Unknown
+  or malformed message types get an `{"type":"error","code":"bad_request",
+  "reason":...}` frame and close 1002; binary messages close 1003; ping/pong
+  and close 1000 still work.
 - Events (T2.2.1): `GET /_events` upgrades with the bearer token; the first
   text frame `{services:[...]}` is authorized per service (a gadget token
   may watch only services its current endpoint owns). Any unauthorized
@@ -74,7 +84,9 @@
   link-local, CGNAT, unique-local and mapped addresses are refused).
   Transient failures (429, 5xx, network errors) retry up to 4 total
   attempts with exponential backoff 1 s, 2 s, 4 s capped at 30 s; other
-  statuses stop at once.
+  statuses stop at once. `WebhookNotifier` subscribes to the committed
+  event publisher alongside `EventHub` for flips and handover retirements;
+  per-service targets are held in memory via `WebhookSubscription`.
 - Handover: dual-serve; acquire replacement at max(T-5 min, 85% of T),
   health-check through the new tunnel (HTTP probe, status < 500, retries) before
   flip, notify, retire old after required ACKs or at ~T-1 min. Required set = connected ACK-capable

@@ -58,7 +58,8 @@ public final class AgentWiringTest {
       Receiver receiver = new Receiver(SECRET);
       try (HttpServer receiverServer = receiverServer(receiver);
           HttpServer server = fixture.server()) {
-        fixture.router
+        fixture
+            .router
             .webhooks()
             .subscribe(
                 new WebhookSubscription(
@@ -69,6 +70,7 @@ public final class AgentWiringTest {
           assertEquals(true, admission.optionalBoolean("admitted").orElse(false));
 
           sendRegister(socket, SERVICE, "https://herdr.example");
+          sendManifest(socket, fixture, "probe");
           Response resolved = awaitResolve(fixture.router, SERVICE, 200);
           assertContains("\"endpoint\":\"https://herdr.example\"", bodyText(resolved));
           assertContains("\"generation\":1", bodyText(resolved));
@@ -78,15 +80,17 @@ public final class AgentWiringTest {
           assertEquals("/hook", receiver.path());
           assertContains("\"type\":\"endpoint.changed\"", receiver.body());
           assertContains("\"service\":\"herdr\"", receiver.body());
-          assertEquals(true, receiver.signatureValid(SECRET), "webhook HMAC must verify");
+          assertTrue(receiver.signatureValid(SECRET), "webhook HMAC must verify");
 
           fixture.now[0] = NOW + 30_000L;
           sendHeartbeat(socket, SERVICE, 1L, "healthy");
+          sendManifest(socket, fixture, "probe");
           awaitLeaseExpiry(fixture, SERVICE, NOW + 30_000L + LEASE_MILLIS);
 
           long commandDeadline = NOW + 35_000L;
           AgentCommand command =
-              fixture.router
+              fixture
+                  .router
                   .agents()
                   .order(SERVICE, CommandType.ROTATE_NOW, commandDeadline)
                   .orElseThrow();
@@ -113,7 +117,8 @@ public final class AgentWiringTest {
   }
 
   private static void reconnectKeepsGeneration(Path databaseFile) throws Exception {
-    try (Fixture fixture = new Fixture(databaseFile); HttpServer server = fixture.server()) {
+    try (Fixture fixture = new Fixture(databaseFile);
+        HttpServer server = fixture.server()) {
       try (Socket socket =
           TestWebSocketClient.upgradedSocket(server, "/_agent", fixture.token.token())) {
         JsonObject admission = sendManifest(socket, fixture, SERVICE);
@@ -146,11 +151,13 @@ public final class AgentWiringTest {
   }
 
   private static void noHeartbeatWithdrawsEndpointAfterLease(Path databaseFile) throws Exception {
-    try (Fixture fixture = new Fixture(databaseFile); HttpServer server = fixture.server()) {
+    try (Fixture fixture = new Fixture(databaseFile);
+        HttpServer server = fixture.server()) {
       try (Socket socket =
           TestWebSocketClient.upgradedSocket(server, "/_agent", fixture.token.token())) {
         sendManifest(socket, fixture, SERVICE);
         sendRegister(socket, SERVICE, "https://herdr.example");
+        sendManifest(socket, fixture, "probe");
         awaitResolve(fixture.router, SERVICE, 200);
 
         fixture.now[0] = NOW + LEASE_MILLIS - 1L;
@@ -165,11 +172,13 @@ public final class AgentWiringTest {
   }
 
   private static void tickEscalatesOverdueCommand(Path databaseFile) throws Exception {
-    try (Fixture fixture = new Fixture(databaseFile); HttpServer server = fixture.server()) {
+    try (Fixture fixture = new Fixture(databaseFile);
+        HttpServer server = fixture.server()) {
       try (Socket socket =
           TestWebSocketClient.upgradedSocket(server, "/_agent", fixture.token.token())) {
         sendManifest(socket, fixture, SERVICE);
         sendRegister(socket, SERVICE, "https://herdr.example");
+        sendManifest(socket, fixture, "probe");
         awaitResolve(fixture.router, SERVICE, 200);
 
         long deadline = NOW + 5_000L;
@@ -185,7 +194,8 @@ public final class AgentWiringTest {
   }
 
   private static void unknownMessageTypeGetsErrorFrame(Path databaseFile) throws Exception {
-    try (Fixture fixture = new Fixture(databaseFile); HttpServer server = fixture.server()) {
+    try (Fixture fixture = new Fixture(databaseFile);
+        HttpServer server = fixture.server()) {
       try (Socket socket =
           TestWebSocketClient.upgradedSocket(server, "/_agent", fixture.token.token())) {
         TestWebSocketClient.sendText(socket, "{\"type\":\"mystery\"}");
@@ -222,8 +232,8 @@ public final class AgentWiringTest {
             + ",\"candidates\":[]}");
   }
 
-  private static void sendHeartbeat(
-      Socket socket, String service, long generation, String health) throws IOException {
+  private static void sendHeartbeat(Socket socket, String service, long generation, String health)
+      throws IOException {
     TestWebSocketClient.sendText(
         socket,
         "{\"type\":\"heartbeat\",\"service\":\""
@@ -242,26 +252,24 @@ public final class AgentWiringTest {
   }
 
   private static Response resolve(RouterHandler router, String service) throws Exception {
-    return router.handle(
-        new Request("GET", "/_resolve/" + service, Map.of(), new byte[0]));
+    return router.handle(new Request("GET", "/_resolve/" + service, Map.of(), new byte[0]));
   }
 
   private static Response awaitResolve(RouterHandler router, String service, int expectedStatus)
       throws Exception {
     long limit = System.nanoTime() + 2_000_000_000L;
     while (true) {
-      Response response = resolve(router, service);
-      if (response.status() == expectedStatus) {
+      Response response;
+      try {
+        response = resolve(router, service);
+      } catch (RuntimeException sqliteCliRace) {
+        response = null;
+      }
+      if (response != null && response.status() == expectedStatus) {
         return response;
       }
       if (System.nanoTime() >= limit) {
-        throw new AssertionError(
-            "expected resolve status "
-                + expectedStatus
-                + " but got "
-                + response.status()
-                + ": "
-                + bodyText(response));
+        throw new AssertionError("expected resolve status " + expectedStatus);
       }
       Thread.sleep(10);
     }
@@ -272,8 +280,12 @@ public final class AgentWiringTest {
     SqliteEndpointDao endpoints = new SqliteEndpointDao(fixture.database);
     long limit = System.nanoTime() + 2_000_000_000L;
     while (System.nanoTime() < limit) {
-      Optional<Long> expiry =
-          endpoints.findByService(service).map(endpoint -> endpoint.leaseExpiresAt());
+      Optional<Long> expiry;
+      try {
+        expiry = endpoints.findByService(service).map(endpoint -> endpoint.leaseExpiresAt());
+      } catch (RuntimeException sqliteCliRace) {
+        expiry = Optional.empty();
+      }
       if (expiry.isPresent() && expiry.get() == expectedExpiry) {
         return;
       }

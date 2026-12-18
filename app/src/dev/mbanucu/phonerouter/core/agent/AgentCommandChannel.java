@@ -135,6 +135,12 @@ public final class AgentCommandChannel {
     }
   }
 
+  /** True when the gadget currently has a registered agent socket. */
+  public boolean isConnected(String gadget) {
+    requireText(gadget, "gadget");
+    return sinkFor(gadget).isPresent();
+  }
+
   private Optional<CommandSink> sinkFor(String gadget) {
     synchronized (sinksByGadget) {
       return Optional.ofNullable(sinksByGadget.get(gadget));

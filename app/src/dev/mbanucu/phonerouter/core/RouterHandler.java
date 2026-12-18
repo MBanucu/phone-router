@@ -5,12 +5,14 @@ import dev.mbanucu.phonerouter.core.admin.AdminGadgets;
 import dev.mbanucu.phonerouter.core.admin.AdminRoutes;
 import dev.mbanucu.phonerouter.core.admin.AdminServices;
 import dev.mbanucu.phonerouter.core.admin.RegistryTransfer;
-import dev.mbanucu.phonerouter.core.agent.AgentCommandChannel;
 import dev.mbanucu.phonerouter.core.agent.AgentEndpoint;
-import dev.mbanucu.phonerouter.core.agent.LeaseExpiry;
+import dev.mbanucu.phonerouter.core.agent.AgentService;
+import dev.mbanucu.phonerouter.core.agent.CommandType;
+import dev.mbanucu.phonerouter.core.agent.ManifestAdmission;
 import dev.mbanucu.phonerouter.core.agent.TokenGadgetLookup;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
+import dev.mbanucu.phonerouter.core.events.EndpointEventPublisher;
 import dev.mbanucu.phonerouter.core.events.EventHub;
 import dev.mbanucu.phonerouter.core.events.EventsEndpoint;
 import dev.mbanucu.phonerouter.core.events.GadgetServiceAcl;
@@ -19,13 +21,16 @@ import dev.mbanucu.phonerouter.core.events.SqliteEventLog;
 import dev.mbanucu.phonerouter.core.events.SseEndpoint;
 import dev.mbanucu.phonerouter.core.events.SseTicketEndpoint;
 import dev.mbanucu.phonerouter.core.events.SseTicketStore;
+import dev.mbanucu.phonerouter.core.handover.HandoverCommandHook;
 import dev.mbanucu.phonerouter.core.handover.HandoverCoordinator;
+import dev.mbanucu.phonerouter.core.handover.HandoverReason;
 import dev.mbanucu.phonerouter.core.http.ClientIdentity;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
 import dev.mbanucu.phonerouter.core.rate.RateLimitResponse;
 import dev.mbanucu.phonerouter.core.rate.TokenBucketRateLimiter;
+import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.HandoverMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteManagedServiceDao;
@@ -44,7 +49,10 @@ import dev.mbanucu.phonerouter.core.tunnel.TunnelHealthProbe;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelRotationLoop;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelSupervisor;
+import dev.mbanucu.phonerouter.core.webhook.WebhookDelivery;
+import dev.mbanucu.phonerouter.core.webhook.WebhookNotifier;
 import java.util.Objects;
+import java.util.function.LongSupplier;
 
 /** Routes directory requests: health, resolution, admin API, registry transfer, and 404. */
 public final class RouterHandler implements HttpServer.Handler {
@@ -53,6 +61,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private static final String HEALTH_JSON = "{\"ok\":true,\"version\":\"" + AppInfo.VERSION + "\"}";
   private static final int DEFAULT_BURST = 10;
   private static final double DEFAULT_REFILL_PER_SECOND = 1.0;
+  private static final long COMMAND_DEADLINE_MILLIS = 15_000L;
 
   private final AdminRoutes adminRoutes;
   private final AdminGadgets adminGadgets;
@@ -63,6 +72,8 @@ public final class RouterHandler implements HttpServer.Handler {
   private final RedirectRoutes redirectRoutes;
   private final AdminAudit adminAudit;
   private final AgentEndpoint agentEndpoint;
+  private final AgentService agentService;
+  private final WebhookNotifier webhookNotifier;
   private final EventsEndpoint eventsEndpoint;
   private final HandoverCoordinator handoverCoordinator;
   private final SseEndpoint sseEndpoint;
@@ -71,7 +82,6 @@ public final class RouterHandler implements HttpServer.Handler {
   private final TunnelRotationLoop rotationLoop;
   private final SqliteEndpointDao endpoints;
   private final SqliteRouteDao routeDao;
-  private final LeaseExpiry leaseExpiry;
 
   public RouterHandler(SqlDatabase database) {
     this(
@@ -122,7 +132,10 @@ public final class RouterHandler implements HttpServer.Handler {
         candidateToken -> false,
         new EventHub(),
         tunnelProviders,
-        tunnelHealthProbe);
+        tunnelHealthProbe,
+        new WebhookDelivery(),
+        System::currentTimeMillis,
+        ManifestAdmission.DEFAULT_LEASE_MILLIS);
   }
 
   public RouterHandler(
@@ -141,7 +154,10 @@ public final class RouterHandler implements HttpServer.Handler {
         verifier,
         new EventHub(),
         tunnelProviders,
-        tunnelHealthProbe);
+        tunnelHealthProbe,
+        new WebhookDelivery(),
+        System::currentTimeMillis,
+        ManifestAdmission.DEFAULT_LEASE_MILLIS);
   }
 
   public RouterHandler(
@@ -150,7 +166,35 @@ public final class RouterHandler implements HttpServer.Handler {
       TokenVerifier verifier,
       EventHub eventHub,
       TunnelProviderRegistry tunnelProviders) {
-    this(database, rateLimiter, verifier, eventHub, tunnelProviders, new HttpTunnelHealthProbe());
+    this(
+        database,
+        rateLimiter,
+        verifier,
+        eventHub,
+        tunnelProviders,
+        new HttpTunnelHealthProbe(),
+        new WebhookDelivery(),
+        System::currentTimeMillis,
+        ManifestAdmission.DEFAULT_LEASE_MILLIS);
+  }
+
+  public RouterHandler(
+      SqlDatabase database,
+      TokenVerifier verifier,
+      TunnelProviderRegistry tunnelProviders,
+      WebhookDelivery webhookDelivery,
+      LongSupplier clock,
+      long leaseMillis) {
+    this(
+        database,
+        defaultRateLimiter(),
+        verifier,
+        new EventHub(),
+        tunnelProviders,
+        new HttpTunnelHealthProbe(),
+        webhookDelivery,
+        clock,
+        leaseMillis);
   }
 
   private RouterHandler(
@@ -159,7 +203,10 @@ public final class RouterHandler implements HttpServer.Handler {
       TokenVerifier verifier,
       EventHub eventHub,
       TunnelProviderRegistry tunnelProviders,
-      TunnelHealthProbe tunnelHealthProbe) {
+      TunnelHealthProbe tunnelHealthProbe,
+      WebhookDelivery webhookDelivery,
+      LongSupplier clock,
+      long leaseMillis) {
     SqlDatabase required = Objects.requireNonNull(database, "database");
     TokenVerifier requiredVerifier = Objects.requireNonNull(verifier, "verifier");
     EventHub requiredHub = Objects.requireNonNull(eventHub, "eventHub");
@@ -167,45 +214,105 @@ public final class RouterHandler implements HttpServer.Handler {
         Objects.requireNonNull(tunnelProviders, "tunnelProviders");
     TunnelHealthProbe requiredHealthProbe =
         Objects.requireNonNull(tunnelHealthProbe, "tunnelHealthProbe");
+    LongSupplier requiredClock = Objects.requireNonNull(clock, "clock");
     SqliteAuditDao auditLog = new SqliteAuditDao(required);
-    SqliteEndpointDao endpoints = new SqliteEndpointDao(required, requiredHub);
+    this.webhookNotifier = new WebhookNotifier(Objects.requireNonNull(webhookDelivery, "delivery"));
+    EndpointEventPublisher publisher =
+        event -> {
+          requiredHub.publish(event);
+          webhookNotifier.publish(event);
+        };
+    SqliteEndpointDao endpoints = new SqliteEndpointDao(required, publisher);
     SqliteRouteDao routeDao = new SqliteRouteDao(required);
     this.endpoints = endpoints;
     this.routeDao = routeDao;
-    this.adminRoutes = new AdminRoutes(routeDao);
-    this.adminGadgets = new AdminGadgets(required, requiredHub);
-    this.registryTransfer = new RegistryTransfer(required, requiredHub);
     this.rateLimiter = Objects.requireNonNull(rateLimiter, "rateLimiter");
     this.resolutionRoutes = new ResolutionRoutes(endpoints, requiredVerifier, auditLog);
     this.redirectRoutes = new RedirectRoutes(endpoints, routeDao, auditLog);
     this.adminAudit = new AdminAudit(auditLog);
-    this.leaseExpiry = new LeaseExpiry(endpoints);
-    this.agentEndpoint =
-        new AgentEndpoint(new AgentCommandChannel(endpoints), new TokenGadgetLookup(required));
     SqliteEventLog eventLog = new SqliteEventLog(required);
-    this.handoverCoordinator = new HandoverCoordinator(endpoints, eventLog, requiredHub);
+    ProviderSelector selector =
+        new ProviderSelector(requiredProviders, ProviderQuota.allAvailable(), auditLog);
+    this.agentService = new AgentService(endpoints, requiredClock, leaseMillis, selector);
+    this.agentEndpoint = new AgentEndpoint(agentService, new TokenGadgetLookup(required));
+    this.handoverCoordinator =
+        new HandoverCoordinator(
+            endpoints, eventLog, requiredHub, publisher, handoverCommandHook(agentService));
+    this.adminRoutes = new AdminRoutes(routeDao);
+    this.adminGadgets =
+        new AdminGadgets(
+            required,
+            publisher,
+            gadget ->
+                agentService.revokeGadget(
+                    gadget, requiredClock.getAsLong() + COMMAND_DEADLINE_MILLIS));
+    this.registryTransfer = new RegistryTransfer(required, publisher);
     ServiceAcl serviceAcl = new GadgetServiceAcl(required);
     this.eventsEndpoint =
         new EventsEndpoint(serviceAcl, endpoints, eventLog, requiredHub, handoverCoordinator);
     SseTicketStore sseTickets = new SseTicketStore();
     this.sseEndpoint = new SseEndpoint(serviceAcl, endpoints, eventLog, requiredHub, sseTickets);
     this.sseTicketEndpoint = new SseTicketEndpoint(sseTickets);
-    ProviderSelector selector =
-        new ProviderSelector(requiredProviders, ProviderQuota.allAvailable(), auditLog);
     this.tunnelSupervisor =
         new TunnelSupervisor(
-            requiredProviders, selector, endpoints, System::currentTimeMillis, requiredHealthProbe);
+            requiredProviders,
+            selector,
+            endpoints,
+            requiredClock,
+            requiredHealthProbe,
+            service ->
+                agentService.teardownAgentOwned(
+                    service, requiredClock.getAsLong() + COMMAND_DEADLINE_MILLIS));
     this.adminServices = new AdminServices(new SqliteManagedServiceDao(required), tunnelSupervisor);
     this.rotationLoop =
         new TunnelRotationLoop(
             tunnelSupervisor,
             handoverCoordinator,
-            System::currentTimeMillis,
+            requiredClock,
             service ->
                 routeDao
                     .findByName(service)
                     .map(route -> route.handoverMode())
                     .orElse(HandoverMode.ACK_BARRIER));
+  }
+
+  private static HandoverCommandHook handoverCommandHook(AgentService agents) {
+    return (Endpoint displaced, HandoverReason reason, long now) -> {
+      if (!agents.isConnected(displaced.gadget())) {
+        return;
+      }
+      long deadline = now + COMMAND_DEADLINE_MILLIS;
+      agents.orderForGadget(displaced.gadget(), displaced.service(), commandFor(reason), deadline);
+    };
+  }
+
+  private static CommandType commandFor(HandoverReason reason) {
+    switch (reason) {
+      case ROTATION:
+        return CommandType.ROTATE_NOW;
+      case REVOKE:
+        return CommandType.REVOKE;
+      case LEAK:
+      case FAILOVER:
+      default:
+        return CommandType.TEARDOWN;
+    }
+  }
+
+  /** Sends committed endpoint events to the subscribed webhook receiver. */
+  public WebhookNotifier webhooks() {
+    return webhookNotifier;
+  }
+
+  /** Agent protocol services wired into the directory. */
+  public AgentService agents() {
+    return agentService;
+  }
+
+  /** One server tick: handovers/rotations plus agent command and lease deadline sweeps. */
+  public void tick(long now) {
+    rotationLoop.tick(now);
+    agentService.tick(now);
   }
 
   /** Handover wiring shared with the event socket; callers start and sweep handovers here. */
@@ -225,7 +332,7 @@ public final class RouterHandler implements HttpServer.Handler {
 
   /** Withdraws endpoints whose tunnel lease has expired; called from the 1 s service tick. */
   public int withdrawExpiredLeases() {
-    return leaseExpiry.withdrawExpired();
+    return agentService.expiry().withdrawExpired();
   }
 
   /** Candidate publication loop wired with real sources, endpoint/route DAOs and the supervisor. */

@@ -151,8 +151,9 @@ public final class CommandChannelTest {
   private static void agentSocketReceivesCommandAndAckClearsDeadline(Path databaseFile)
       throws Exception {
     Fixture fixture = fixture(databaseFile);
-    AgentEndpoint endpoint =
-        new AgentEndpoint(fixture.channel, new TokenGadgetLookup(fixture.database), () -> NOW);
+    AgentService service =
+        new AgentService(fixture.endpoints, fixture.channel, () -> NOW, 15 * 60 * 1000L);
+    AgentEndpoint endpoint = new AgentEndpoint(service, new TokenGadgetLookup(fixture.database));
     HttpServer server =
         new HttpServer(InetAddress.getLoopbackAddress(), 0, new TokenAuth(endpoint, TOKEN::equals));
     server.start();
@@ -186,8 +187,9 @@ public final class CommandChannelTest {
 
   private static void agentSocketWithoutAckEscalatesAtDeadline(Path databaseFile) throws Exception {
     Fixture fixture = fixture(databaseFile);
-    AgentEndpoint endpoint =
-        new AgentEndpoint(fixture.channel, new TokenGadgetLookup(fixture.database), () -> NOW);
+    AgentService service =
+        new AgentService(fixture.endpoints, fixture.channel, () -> NOW, 15 * 60 * 1000L);
+    AgentEndpoint endpoint = new AgentEndpoint(service, new TokenGadgetLookup(fixture.database));
     HttpServer server =
         new HttpServer(InetAddress.getLoopbackAddress(), 0, new TokenAuth(endpoint, TOKEN::equals));
     server.start();
@@ -214,10 +216,15 @@ public final class CommandChannelTest {
   }
 
   private static void awaitAgentReady(Socket socket) throws IOException {
-    TestWebSocketClient.sendText(socket, "agent-ready");
-    Frame echo = TestWebSocketClient.readFrame(socket.getInputStream());
-    assertEquals(TestWebSocketClient.OPCODE_TEXT, echo.opcode());
-    assertEquals("agent-ready", new String(echo.payload(), StandardCharsets.UTF_8));
+    TestWebSocketClient.sendText(
+        socket,
+        "{\"type\":\"manifest\",\"service\":\"ready\",\"tunnelOwner\":\"service\","
+            + "\"prefer\":[],\"constraints\":{},\"upstream\":\"https://ready.example\"}");
+    Frame admission = TestWebSocketClient.readFrame(socket.getInputStream());
+    assertEquals(TestWebSocketClient.OPCODE_TEXT, admission.opcode());
+    assertTrue(
+        new String(admission.payload(), StandardCharsets.UTF_8).contains("\"admitted\":true"),
+        "manifest must be admitted before commands");
   }
 
   private static void awaitPendingCleared(AgentCommandChannel channel, String commandId)
