@@ -250,6 +250,13 @@ EOF
         python3 "$lint" "$case_dir"
 
     reset_case
+    cp "$case_dir/docs/decisions/0001-test.md" "$case_dir/docs/decisions/0001-duplicate.md"
+    printf -- '- [Duplicate](0001-duplicate.md) - A duplicate number. (accepted)\n' \
+        >> "$case_dir/docs/decisions/_index.md"
+    expect_fail_contains "wiki lint duplicate decision number" "duplicate decision number 0001" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
     sed -i 's/status: accepted/status: maybe/' "$case_dir/docs/decisions/0001-test.md"
     expect_fail_contains "wiki lint invalid decision status" "status must be" \
         python3 "$lint" "$case_dir"
