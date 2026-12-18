@@ -30,7 +30,7 @@ public final class BrowserAuth implements HttpServer.Handler {
   }
 
   private boolean isOpen(Request request) {
-    Optional<AuthMode> authMode = routes.authForPath(request.path());
+    Optional<AuthMode> authMode = routes.authForPath(servicePath(request.path()));
     if (authMode.isEmpty()) {
       return true;
     }
@@ -42,5 +42,11 @@ public final class BrowserAuth implements HttpServer.Handler {
 
   private boolean hasValidSession(Request request) {
     return SessionCookie.valueFrom(request).map(sessions::isValid).orElse(false);
+  }
+
+  /** Route auth applies to the service path in the first URL segment. */
+  private static String servicePath(String path) {
+    int slash = path.indexOf('/', 1);
+    return slash < 0 ? path : path.substring(0, slash);
   }
 }
