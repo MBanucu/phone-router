@@ -151,6 +151,7 @@ public final class RegistryModelsTest {
     assertEquals("bore", TunnelProvider.BORE.wireValue());
     assertEquals("zrok", TunnelProvider.ZROK.wireValue());
     assertEquals("tailscale-funnel", TunnelProvider.TAILSCALE_FUNNEL.wireValue());
+    assertEquals("tailscale-serve", TunnelProvider.TAILSCALE_SERVE.wireValue());
     assertEquals("ngrok-direct", TunnelProvider.NGROK_DIRECT.wireValue());
 
     assertEquals("redirect", ResolutionMode.REDIRECT.wireValue());

@@ -50,7 +50,8 @@ Updated: 2026-12-18. Update at every milestone boundary.
   merged (#201); #60 cloudflared runner merged (#202); #62 Pinggy ssh -R
   runner merged (#203); #63 localhost.run + Serveo ssh -R runners merged
   (#204); #64 phone-managed service config + tunnel supervisor merged
-  (#205); #61 bore runner next.
+  (#205); #61 repurposed (bore.pub DNS dead) to Tailscale serve runner +
+  zrok evaluation, in review; shared `ProcessTunnelRunner` extracted.
 - M3.2 Rotation + failover (Epic 3): #167 provider selection strategy per
   service merged; provider lifetime table + 85% acquire formula #66 merged;
   through-tunnel health check before flip #67 in review; rotation loop #68,
@@ -60,6 +61,9 @@ Updated: 2026-12-18. Update at every milestone boundary.
 - M3.2 Rotation + failover (Epic 3): #167 provider selection strategy per
   service merged; #194 health probe SPI, built-in probes and per-service
   strategy in review; lifetime table #66, failover #69 next.
+  service merged; provider lifetime table + 85% acquire formula #66 merged
+  (#206); through-tunnel health check before flip #67 merged (#207); rotation
+  loop #68, failover #69 next.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 

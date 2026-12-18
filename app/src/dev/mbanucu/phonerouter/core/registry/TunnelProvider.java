@@ -10,6 +10,7 @@ public enum TunnelProvider implements WireValue {
   BORE("bore"),
   ZROK("zrok"),
   TAILSCALE_FUNNEL("tailscale-funnel"),
+  TAILSCALE_SERVE("tailscale-serve"),
   NGROK_DIRECT("ngrok-direct");
 
   private final String wireValue;
