@@ -25,6 +25,7 @@ import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.tunnel.CloudflaredRunner;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
+import dev.mbanucu.phonerouter.core.tunnel.TunnelRotationLoop;
 import dev.mbanucu.phonerouter.db.RegistryDatabase;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -32,11 +33,13 @@ import java.net.InetAddress;
 /** Foreground service hosting the phone-router directory. */
 public final class RouterService extends Service {
   private static final String TAG = "RouterService";
+  private static final long ROTATION_TICK_MILLIS = 1000L;
   private static final ServiceState STATE = new ServiceState();
 
   private HttpServer httpServer;
   private RegistryDatabase registryDatabase;
   private RouterHandler routerHandler;
+  private Thread rotationThread;
 
   public static boolean isRunning() {
     return STATE.isRunning();
@@ -95,8 +98,51 @@ public final class RouterService extends Service {
           new HttpServer(InetAddress.getByName(address), port, authenticatedRouterHandler());
       server.start();
       httpServer = server;
+      startRotationLoop();
     } catch (IOException e) {
       throw new IOException("cannot bind HTTP server to " + address + ":" + port, e);
+    }
+  }
+
+  private void startRotationLoop() {
+    if (routerHandler == null || rotationThread != null) {
+      return;
+    }
+    TunnelRotationLoop rotation = routerHandler.rotation();
+    Thread thread =
+        new Thread(
+            () -> {
+              while (!Thread.currentThread().isInterrupted()) {
+                try {
+                  rotation.tick(System.currentTimeMillis());
+                } catch (RuntimeException error) {
+                  Log.w(TAG, "tunnel rotation tick failed", error);
+                }
+                try {
+                  Thread.sleep(ROTATION_TICK_MILLIS);
+                } catch (InterruptedException interrupted) {
+                  Thread.currentThread().interrupt();
+                  return;
+                }
+              }
+            },
+            "tunnel-rotation-loop");
+    thread.setDaemon(true);
+    rotationThread = thread;
+    thread.start();
+  }
+
+  private void stopRotationLoop() {
+    Thread thread = rotationThread;
+    rotationThread = null;
+    if (thread == null) {
+      return;
+    }
+    thread.interrupt();
+    try {
+      thread.join(2000L);
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
     }
   }
 
@@ -116,7 +162,7 @@ public final class RouterService extends Service {
 
   private static TunnelProviderRegistry tunnelProviders() {
     TunnelProviderRegistry providers = new TunnelProviderRegistry();
-    providers.register(new CloudflaredRunner());
+    providers.registerFactory(CloudflaredRunner::new);
     return providers;
   }
 
@@ -145,6 +191,7 @@ public final class RouterService extends Service {
       }
     }
     if (routerHandler != null) {
+      stopRotationLoop();
       routerHandler.tunnels().stopAll();
       routerHandler = null;
     }

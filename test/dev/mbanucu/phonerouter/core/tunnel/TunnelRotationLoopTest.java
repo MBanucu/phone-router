@@ -175,9 +175,9 @@ public final class TunnelRotationLoopTest {
             TunnelUnhealthyException.class,
             () -> fixture.loop.rotate("herdr", fixture.clock.getAsLong()));
 
-    assertContains(oldPlugin.address(), error.getMessage());
     List<FakePlugin> startedPlugins = factory.startedPlugins();
     assertEquals(2, startedPlugins.size());
+    assertContains(startedPlugins.get(1).address(), error.getMessage());
     assertEquals(1, startedPlugins.get(1).stopCount());
     assertEquals(0, oldPlugin.stopCount());
     Endpoint unchanged = fixture.endpoints.findByService("herdr").orElseThrow();

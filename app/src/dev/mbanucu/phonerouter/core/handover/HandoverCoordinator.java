@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -26,6 +27,7 @@ public final class HandoverCoordinator {
   private final EventHub hub;
   private final Supplier<String> handoverIds;
   private final Map<String, ActiveHandover> active = new LinkedHashMap<>();
+  private final List<Consumer<HandoverRetirement>> retirementListeners = new ArrayList<>();
 
   public HandoverCoordinator(SqliteEndpointDao endpoints, SqliteEventLog eventLog, EventHub hub) {
     this(endpoints, eventLog, hub, () -> "handover-" + UUID.randomUUID());
@@ -40,6 +42,14 @@ public final class HandoverCoordinator {
     this.eventLog = Objects.requireNonNull(eventLog, "eventLog");
     this.hub = Objects.requireNonNull(hub, "hub");
     this.handoverIds = Objects.requireNonNull(handoverIds, "handoverIds");
+  }
+
+  /** Registers a callback invoked whenever an old endpoint is retired. */
+  public synchronized void addRetirementListener(Consumer<HandoverRetirement> listener) {
+    if (listener == null) {
+      throw new IllegalArgumentException("listener must not be null");
+    }
+    retirementListeners.add(listener);
   }
 
   /** Flips the registry to the replacement and announces the handover to subscribers. */
@@ -122,6 +132,9 @@ public final class HandoverCoordinator {
     EndpointEvent event =
         eventLog.recordEndpointRetired(handover.oldEndpoint(), System.currentTimeMillis());
     hub.publish(event.withHandover(notice));
+    for (Consumer<HandoverRetirement> listener : List.copyOf(retirementListeners)) {
+      listener.accept(retirement);
+    }
   }
 
   private static Endpoint withFallback(Endpoint replacement, String fallback, long generation) {
