@@ -9,6 +9,9 @@
   reason. `supervised`/`phone` (phone-managed) with a remote upstream is
   refused; `service` may use remote upstreams. Phone commands rotate-now,
   teardown, revoke with ACK/deadline.
+- Agent socket (T2.1.1): `WSS /_agent` (TLS at ngrok; plain `ws` on loopback)
+  upgrades with the per-gadget bearer token, then echoes text messages and
+  answers ping with pong until manifest/admission/lease land.
 - Events: endpoint.prepared/changed/retired, service.offline. Snapshot on
   subscribe/reconnect, bounded replay, generation fencing, per-service ACL.
   Push + snapshot; pull-only/webhook allowed per service.

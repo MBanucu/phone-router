@@ -123,6 +123,19 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   row with the request peer address as actor and the endpoint generation.
   `GET /_admin/audit` returns rows as a JSON array in append order (405 for
   other methods).
+- Agent WebSocket upgrade (T2.1.1): `core.http.WebSocketHandshake` validates
+  RFC 6455 upgrade requests and computes `Sec-WebSocket-Accept`; a valid
+  request gets `101 Switching Protocols` whose `Response` carries a
+  `WebSocketHandler`, and `HttpServer` runs that handler on the same socket
+  after writing the head (no `Content-Length`/`Connection: close`, socket
+  timeout disabled). `core.http.WebSocketConnection`/`WebSocketFrame` read
+  masked client frames (max 1 MiB; violations close 1002/1009) and write
+  unmasked server frames. `core.agent.AgentEndpoint` serves `GET /_agent`:
+  non-upgrade or wrong-version requests get `426 Upgrade Required` with
+  `Sec-WebSocket-Version: 13`, a missing key gets 400, and an upgraded
+  connection echoes text/binary messages and answers ping with pong; close
+  replies close 1000. Token auth reuses `TokenAuth` on `/_agent` (401 before
+  the handshake). TLS terminates at ngrok; the phone side is plain `ws`.
 - Agent manifest admission (T2.1.2): `core.agent.AgentManifest` parses
   `{service, tunnelOwner, prefer[], constraints, upstream}` (omitted
   `tunnelOwner` defaults to `supervised`; `prefer`/`constraints` default
