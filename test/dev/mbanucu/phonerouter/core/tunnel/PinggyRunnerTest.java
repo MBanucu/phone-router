@@ -27,6 +27,7 @@ public final class PinggyRunnerTest {
     parserExtractsHttpsEndpointFromPinggyOutput();
     parserExtractsTcpEndpointWithPort();
     parserRejectsNonPinggyAndReservedHosts();
+    parserIgnoresOverflowingPortAndContinues();
     runnerCapabilitiesMatchPinggyDescriptor();
     httpCommandUsesPinggyHost();
     tcpCommandUsesTcpDestination();
@@ -86,47 +87,62 @@ public final class PinggyRunnerTest {
     assertContains("output", nullOutput.getMessage());
   }
 
-  private static void runnerCapabilitiesMatchPinggyDescriptor() {
-    PinggyRunner runner = PinggyRunner.http(() -> NOW);
+  private static void parserIgnoresOverflowingPortAndContinues() {
+    assertEquals(
+        Optional.empty(),
+        PinggyOutputParser.findEndpoint("tcp://abc.a.pinggy.link:999999999999999999999999"));
+    assertEquals(
+        Optional.of("https://abc.a.pinggy.link"),
+        PinggyOutputParser.findEndpoint(
+            "tcp://abc.a.pinggy.link:999999999999999999999999\nhttps://abc.a.pinggy.link"));
+  }
 
-    assertEquals(TunnelProvider.PINGGY, runner.id());
-    TunnelCapabilities capabilities = runner.capabilities();
-    assertEquals(EnumSet.of(TunnelProtocol.HTTP, TunnelProtocol.TCP), capabilities.protocols());
-    assertEquals(AddressShape.PUBLIC_URL, capabilities.addressShape());
-    assertEquals(Optional.of(Duration.ofMinutes(60)), capabilities.lifetime());
-    assertTrue(capabilities.expiryKnown(), "pinggy expiry is known");
-    assertTrue(capabilities.interstitial(), "pinggy shows a screening page");
-    assertEquals(Set.of(TunnelAuth.SSH_KEY), capabilities.authModes());
-    assertEquals(RunnerRequirement.ssh(), capabilities.runner());
-    assertEquals("60 min free, screening page", capabilities.quotaNotes());
-    assertEquals(EndpointHealth.UNKNOWN, runner.health());
+  private static void runnerCapabilitiesMatchPinggyDescriptor() {
+    PinggyRunner http = PinggyRunner.http(() -> NOW);
+    PinggyRunner tcp = PinggyRunner.tcp(() -> NOW);
+
+    assertEquals(TunnelProvider.PINGGY, http.id());
+    TunnelCapabilities httpCaps = http.capabilities();
+    assertEquals(EnumSet.of(TunnelProtocol.HTTP), httpCaps.protocols());
+    assertEquals(EnumSet.of(TunnelProtocol.TCP), tcp.capabilities().protocols());
+    assertEquals(AddressShape.PUBLIC_URL, httpCaps.addressShape());
+    assertEquals(Optional.of(Duration.ofMinutes(60)), httpCaps.lifetime());
+    assertTrue(httpCaps.expiryKnown(), "pinggy expiry is known");
+    assertTrue(httpCaps.interstitial(), "pinggy shows a screening page");
+    assertEquals(Set.of(TunnelAuth.SSH_KEY), httpCaps.authModes());
+    assertEquals(RunnerRequirement.ssh(), httpCaps.runner());
+    assertEquals("60 min free, screening page", httpCaps.quotaNotes());
+    assertEquals(EndpointHealth.UNKNOWN, http.health());
   }
 
   private static void httpCommandUsesPinggyHost() {
     PinggyRunner runner = PinggyRunner.http(() -> NOW);
+    List<String> command = runner.command(8080);
 
-    assertEquals(
-        List.of(
-            "ssh",
-            "-p",
-            "443",
-            "-T",
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "StrictHostKeyChecking=accept-new",
-            "-o",
-            "ServerAliveInterval=30",
-            "-R0:localhost:8080",
-            "free.pinggy.io"),
-        runner.command(8080));
+    assertEquals("ssh", command.get(0));
+    assertContainsOption(command, "ExitOnForwardFailure=yes");
+    assertContainsOption(command, "StrictHostKeyChecking=accept-new");
+    assertContainsOption(command, "ServerAliveInterval=30");
+    assertTrue(
+        command.stream()
+            .anyMatch(part -> part.startsWith("UserKnownHostsFile=") && part.length() > 18),
+        "pins known hosts in an explicit file");
+    assertTrue(command.contains("BatchMode=yes"), "keeps ssh key-only");
+    assertTrue(command.contains("-R0:localhost:8080"), "forwards the local port");
+    assertEquals("free.pinggy.io", command.get(command.size() - 1));
+  }
+
+  private static void assertContainsOption(List<String> command, String option) {
+    assertTrue(command.contains(option), "command contains option " + option + ": " + command);
   }
 
   private static void tcpCommandUsesTcpDestination() {
     PinggyRunner runner = PinggyRunner.tcp(() -> NOW);
+    List<String> command = runner.command(22);
 
-    assertEquals("tcp@free.pinggy.io", runner.command(22).get(11));
-    assertTrue(runner.command(22).contains("-R0:localhost:22"), "forwards the local port");
+    assertEquals("tcp@free.pinggy.io", command.get(command.size() - 1));
+    assertTrue(command.contains("-R0:localhost:22"), "forwards the local port");
+    assertTrue(command.contains("ExitOnForwardFailure=yes"), "fails when forwarding fails");
   }
 
   private static void httpRunnerStartsSshAndReturnsEndpoint() throws IOException {
@@ -249,12 +265,11 @@ public final class PinggyRunnerTest {
               () -> NOW,
               Duration.ofSeconds(5));
 
-      IllegalStateException error =
-          assertThrows(IllegalStateException.class, () -> runner.start(8080));
+      TunnelBinaryMissingException error =
+          assertThrows(TunnelBinaryMissingException.class, () -> runner.start(8080));
 
       assertContains("ssh", error.getMessage());
-      assertContains("pinggy", error.getMessage());
-      assertContains("not found", error.getMessage());
+      assertContains("pkg install openssh", error.getMessage());
       assertEquals(EndpointHealth.UNKNOWN, runner.health());
       runner.stop();
     }
@@ -266,9 +281,10 @@ public final class PinggyRunnerTest {
           workspace.script("fake-ssh-denied.sh", "echo 'Permission denied (publickey).'\nexit 1\n");
       PinggyRunner runner = runner(TunnelProtocol.HTTP, script, Duration.ofSeconds(5));
 
-      IllegalStateException error =
-          assertThrows(IllegalStateException.class, () -> runner.start(8080));
+      TunnelStartupException error =
+          assertThrows(TunnelStartupException.class, () -> runner.start(8080));
 
+      assertContains("pinggy", error.getMessage());
       assertContains("public endpoint", error.getMessage());
       assertContains("Permission denied", error.getMessage());
       assertEquals(EndpointHealth.UNKNOWN, runner.health());
@@ -282,9 +298,10 @@ public final class PinggyRunnerTest {
           workspace.script("fake-ssh-silent.sh", "echo $$ > '" + pidFile + "'\nexec sleep 300\n");
       PinggyRunner runner = runner(TunnelProtocol.HTTP, script, Duration.ofMillis(500));
 
-      IllegalStateException error =
-          assertThrows(IllegalStateException.class, () -> runner.start(8080));
+      TunnelStartupException error =
+          assertThrows(TunnelStartupException.class, () -> runner.start(8080));
 
+      assertContains("pinggy", error.getMessage());
       assertContains("within 500ms", error.getMessage());
       assertTrue(Files.exists(pidFile), "silent ssh script ran");
       assertTrue(waitUntil(() -> !pidAlive(pidFile)), "timed-out ssh process is killed");

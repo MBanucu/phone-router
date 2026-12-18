@@ -98,21 +98,20 @@ public final class LocalhostRunRunnerTest {
   }
 
   private static void commandUsesNokeyLocalhostRunOnDefaultPort() {
-    LocalhostRunRunner runner = new LocalhostRunRunner(() -> NOW);
+    List<String> command = new LocalhostRunRunner(() -> NOW).command(8080);
 
-    assertEquals(
-        List.of(
-            "ssh",
-            "-T",
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "StrictHostKeyChecking=accept-new",
-            "-o",
-            "ServerAliveInterval=30",
-            "-R80:localhost:8080",
-            "nokey@localhost.run"),
-        runner.command(8080));
+    assertEquals("ssh", command.get(0));
+    assertTrue(command.contains("ExitOnForwardFailure=yes"), "fails when forwarding fails");
+    assertTrue(command.contains("StrictHostKeyChecking=accept-new"), "pins on first use");
+    assertTrue(
+        command.stream()
+            .anyMatch(part -> part.startsWith("UserKnownHostsFile=") && part.length() > 18),
+        "pins known hosts in an explicit file");
+    assertTrue(command.contains("ServerAliveInterval=30"), "keepalive enabled");
+    assertTrue(command.contains("-T"), "no shell");
+    assertTrue(command.contains("BatchMode=yes"), "keeps ssh key-only");
+    assertTrue(command.contains("-R80:localhost:8080"), "forwards the local port");
+    assertEquals("nokey@localhost.run", command.get(command.size() - 1));
   }
 
   private static void runnerStartsSshAndReturnsEndpointWithoutExpiry() throws IOException {

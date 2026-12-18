@@ -32,6 +32,7 @@ public final class ProviderSelectionTest {
       browserConstraintRejectsInterstitialProvider(directory.resolve("browser.db"));
       lifetimeNeedRejectsShortLivedProvider(directory.resolve("lifetime.db"));
       sshConstraintSelectsTcpProvider(directory.resolve("ssh.db"));
+      selectorPicksTcpVariantForTcpConstraint(directory.resolve("tcp-variant.db"));
       failoverWalksViableProvidersInOrder(directory.resolve("failover.db"));
       autoSelectsFirstViableProviderInRegistryOrder(directory.resolve("auto.db"));
       unhealthyAndExhaustedQuotaProvidersAreSkipped(directory.resolve("availability.db"));
@@ -125,6 +126,24 @@ public final class ProviderSelectionTest {
     assertEquals(List.of(TunnelProvider.PINGGY, TunnelProvider.BORE), selection.viableProviders());
     assertEquals(
         "selected pinggy; skipped cloudflare-quick (protocol tcp unsupported)", selection.reason());
+  }
+
+  private static void selectorPicksTcpVariantForTcpConstraint(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    fixture.registerFactory(() -> new FakeTunnelProvider(TunnelProvider.PINGGY, httpOnlyPinggy()));
+    fixture.registerFactory(() -> new FakeTunnelProvider(TunnelProvider.PINGGY, tcpOnlyPinggy()));
+
+    ProviderSelection selection =
+        fixture.select(
+            "ssh",
+            strategy(
+                List.of(TunnelProvider.PINGGY),
+                new ProviderConstraints(
+                    TunnelProtocol.TCP, Optional.of(Duration.ofMinutes(60)), false)));
+
+    assertEquals(Optional.of(TunnelProvider.PINGGY), selection.chosen());
+    assertEquals(List.of(TunnelProvider.PINGGY), selection.viableProviders());
+    assertEquals("selected pinggy", selection.reason());
   }
 
   private static void failoverWalksViableProvidersInOrder(Path databaseFile) {
@@ -375,6 +394,10 @@ public final class ProviderSelectionTest {
       return provider;
     }
 
+    private void registerFactory(TunnelProviderPluginFactory factory) {
+      registry.registerFactory(factory);
+    }
+
     private void markHealth(TunnelProvider id, EndpointHealth health) {
       providers.get(id).setHealth(health);
     }
@@ -451,6 +474,30 @@ public final class ProviderSelectionTest {
   private static TunnelCapabilities pinggyCapabilities() {
     return new TunnelCapabilities(
         EnumSet.of(TunnelProtocol.HTTP, TunnelProtocol.TCP),
+        AddressShape.PUBLIC_URL,
+        Optional.of(Duration.ofMinutes(60)),
+        true,
+        true,
+        Set.of(TunnelAuth.SSH_KEY),
+        RunnerRequirement.ssh(),
+        "60 min free, browser screening page");
+  }
+
+  private static TunnelCapabilities httpOnlyPinggy() {
+    return new TunnelCapabilities(
+        EnumSet.of(TunnelProtocol.HTTP),
+        AddressShape.PUBLIC_URL,
+        Optional.of(Duration.ofMinutes(60)),
+        true,
+        true,
+        Set.of(TunnelAuth.SSH_KEY),
+        RunnerRequirement.ssh(),
+        "60 min free, browser screening page");
+  }
+
+  private static TunnelCapabilities tcpOnlyPinggy() {
+    return new TunnelCapabilities(
+        EnumSet.of(TunnelProtocol.TCP),
         AddressShape.PUBLIC_URL,
         Optional.of(Duration.ofMinutes(60)),
         true,

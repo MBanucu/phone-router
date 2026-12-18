@@ -29,6 +29,7 @@ public final class TunnelSupervisorTest {
     Path directory = Files.createTempDirectory("phone-router-supervisor-test");
     try {
       startSelectsProviderAndRegistersEndpoint(directory.resolve("start.db"));
+      tcpEndpointStartsViaSupervisorWithTcpRunner(directory.resolve("tcp.db"));
       startWithoutProviderExpiryUsesDefaultWindow(directory.resolve("default-window.db"));
       startWithAutoStrategyPicksRegisteredProvider(directory.resolve("auto.db"));
       startFailsWhenNoProviderIsViable(directory.resolve("no-provider.db"));
@@ -82,6 +83,42 @@ public final class TunnelSupervisorTest {
             List.of()),
         endpoint);
     assertEquals(Optional.of(endpoint), fixture.endpoints.findByService("herdr"));
+  }
+
+  private static void tcpEndpointStartsViaSupervisorWithTcpRunner(Path databaseFile)
+      throws IOException {
+    try (java.net.ServerSocket listener =
+        new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
+      Fixture fixture =
+          fixtureWithHealthProbe(
+              databaseFile, new HttpTunnelHealthProbe(Duration.ofMillis(500), Duration.ZERO, 1));
+      FakePlugin http =
+          fixture.registerFactory(
+              TunnelProvider.PINGGY,
+              pinggyProtocolCapabilities(TunnelProtocol.HTTP),
+              "https://http.a.pinggy.link");
+      FakePlugin tcp =
+          fixture.registerFactory(
+              TunnelProvider.PINGGY,
+              pinggyProtocolCapabilities(TunnelProtocol.TCP),
+              "tcp://127.0.0.1:" + listener.getLocalPort());
+      ManagedService service =
+          new ManagedService(
+              "ssh",
+              22,
+              new ProviderStrategy(
+                  List.of(TunnelProvider.PINGGY),
+                  new ProviderConstraints(TunnelProtocol.TCP, Optional.empty(), false)));
+
+      Endpoint endpoint = fixture.supervisor.start(service);
+
+      assertEquals(TunnelProvider.PINGGY, endpoint.provider());
+      assertEquals(tcp.address(), endpoint.endpoint());
+      assertEquals(22, tcp.startedPort());
+      assertEquals(0, http.startedPort());
+      assertEquals(Optional.of(endpoint), fixture.endpoints.findByService("ssh"));
+      fixture.supervisor.stopAll();
+    }
   }
 
   private static void startWithoutProviderExpiryUsesDefaultWindow(Path databaseFile) {
@@ -170,7 +207,7 @@ public final class TunnelSupervisorTest {
     FakePlugin cloudflare =
         fixture.register(TunnelProvider.CLOUDFLARE_QUICK, cloudflareCapabilities());
     FakePlugin pinggy = fixture.register(TunnelProvider.PINGGY, pinggyCapabilities());
-    fixture.probe.unhealthyAddress(cloudflare.address());
+    fixture.fakeProbe().unhealthyAddress(cloudflare.address());
 
     Endpoint endpoint =
         fixture.supervisor.start(
@@ -227,7 +264,7 @@ public final class TunnelSupervisorTest {
     FakePlugin cloudflare =
         fixture.register(TunnelProvider.CLOUDFLARE_QUICK, cloudflareCapabilities());
     cloudflare.address("https://unhealthy.trycloudflare.com");
-    fixture.probe.healthy(false);
+    fixture.fakeProbe().healthy(false);
 
     TunnelUnhealthyException error =
         assertThrows(
@@ -236,7 +273,7 @@ public final class TunnelSupervisorTest {
                 fixture.supervisor.start(managed("herdr", 7681, TunnelProvider.CLOUDFLARE_QUICK)));
 
     assertContains("unhealthy.trycloudflare.com", error.getMessage());
-    assertEquals(cloudflare.address(), fixture.probe.lastAddress());
+    assertEquals(cloudflare.address(), fixture.fakeProbe().lastAddress());
     assertEquals(1, cloudflare.stopCount());
     assertEquals(Optional.of(current), fixture.endpoints.findByService("herdr"));
   }
@@ -491,6 +528,10 @@ public final class TunnelSupervisorTest {
   }
 
   private static Fixture fixture(Path databaseFile) {
+    return fixtureWithHealthProbe(databaseFile, new FakeHealthProbe());
+  }
+
+  private static Fixture fixtureWithHealthProbe(Path databaseFile, TunnelHealthProbe healthProbe) {
     SqliteCliDatabase database = new SqliteCliDatabase(databaseFile);
     for (String statement : RegistrySchema.CREATE_STATEMENTS) {
       database.execute(statement, List.of());
@@ -500,10 +541,9 @@ public final class TunnelSupervisorTest {
     SqliteEndpointDao endpoints = new SqliteEndpointDao(database);
     ProviderSelector selector =
         new ProviderSelector(registry, ProviderQuota.allAvailable(), auditLog);
-    FakeHealthProbe probe = new FakeHealthProbe();
     TunnelSupervisor supervisor =
-        new TunnelSupervisor(registry, selector, endpoints, () -> NOW, probe);
-    return new Fixture(registry, endpoints, supervisor, probe);
+        new TunnelSupervisor(registry, selector, endpoints, () -> NOW, healthProbe);
+    return new Fixture(registry, endpoints, supervisor, healthProbe);
   }
 
   private static TunnelCapabilities cloudflareCapabilities() {
@@ -519,8 +559,12 @@ public final class TunnelSupervisorTest {
   }
 
   private static TunnelCapabilities pinggyCapabilities() {
+    return pinggyProtocolCapabilities(TunnelProtocol.HTTP);
+  }
+
+  private static TunnelCapabilities pinggyProtocolCapabilities(TunnelProtocol protocol) {
     return new TunnelCapabilities(
-        EnumSet.of(TunnelProtocol.HTTP),
+        EnumSet.of(protocol),
         AddressShape.PUBLIC_URL,
         Optional.of(java.time.Duration.ofMinutes(60)),
         true,
@@ -534,22 +578,33 @@ public final class TunnelSupervisorTest {
     final TunnelProviderRegistry registry;
     final SqliteEndpointDao endpoints;
     final TunnelSupervisor supervisor;
-    final FakeHealthProbe probe;
+    final TunnelHealthProbe probe;
 
     Fixture(
         TunnelProviderRegistry registry,
         SqliteEndpointDao endpoints,
         TunnelSupervisor supervisor,
-        FakeHealthProbe probe) {
+        TunnelHealthProbe probe) {
       this.registry = registry;
       this.endpoints = endpoints;
       this.supervisor = supervisor;
       this.probe = probe;
     }
 
+    FakeHealthProbe fakeProbe() {
+      return (FakeHealthProbe) probe;
+    }
+
     FakePlugin register(TunnelProvider id, TunnelCapabilities capabilities) {
       FakePlugin plugin = new FakePlugin(id, capabilities);
       registry.register(plugin);
+      return plugin;
+    }
+
+    FakePlugin registerFactory(TunnelProvider id, TunnelCapabilities capabilities, String address) {
+      FakePlugin plugin = new FakePlugin(id, capabilities);
+      plugin.address(address);
+      registry.registerFactory(() -> plugin);
       return plugin;
     }
   }
