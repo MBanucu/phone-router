@@ -76,3 +76,14 @@ Authorized clients only; per-service shortcutMode auto/never/local-only.
   still get only tunnel/proxy-fallback candidates. Decision 0076;
   `scripts/verify-candidates.sh` toggles a fake hotspot interface and shows
   resolve output plus `candidates.changed` events before and after.
+- Production wiring: `ShortcutCandidateSources.system(InterfaceEnumerator)`
+  registers `InterfaceCandidateSource` + `UsbCandidateSource` over the #76
+  enumerator (`NetworkAddresses.from`); `RouterHandler.candidatePublication`
+  builds `CandidatePublicationLoop`; `RouterService` ticks it in the existing
+  1 s rotation thread. Every tick sweeps expired candidates; every 5 s
+  (`DEFAULT_SYNC_INTERVAL_MILLIS`) it syncs running managed services plus
+  registered endpoints with phone-local route upstreams (`localhost`,
+  `127.x.x.x`, `::1` with an explicit port), skipping remote upstreams.
+  `TunnelSupervisor` stop listeners call `EndpointCandidatePublisher.withdraw`
+  when a service stops; `CandidatePublicationWiringTest` proves tick -> endpoint
+  record -> resolve, throttling, sweep and stop withdrawal.

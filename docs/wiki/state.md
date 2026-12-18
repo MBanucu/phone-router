@@ -66,7 +66,8 @@ Updated: 2026-12-18. Update at every milestone boundary.
   candidates stored in endpoint record and returned by resolve (decision 0074);
   #76 local interface enumeration (hotspot/Wi-Fi/USB) + service log line merged
   (#223, decision 0075); #77 endpoint candidate publication with TTL,
-  withdrawal and `candidates.changed` events in review (decision 0076).
+  withdrawal, `candidates.changed` events and RouterService tick wiring in
+  review (decision 0076).
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 

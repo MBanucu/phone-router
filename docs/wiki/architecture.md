@@ -424,9 +424,14 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   list changes, and publishes it after commit through the shared `EventHub`.
   Candidates from other sources (agent registrations, `tunnel`,
   `proxy-fallback`) stay; authorized `/_resolve` returns local candidates,
-  unauthorized callers do not. Decision 0076;
-  `scripts/verify-candidates.sh` toggles a fake hotspot and shows resolve
-  before/after plus the events.
+  unauthorized callers do not. Production caller: `CandidatePublicationLoop`
+  ticks in `RouterService`'s existing 1 s rotation thread (sweep every tick,
+  sync every 5 s for running managed services and phone-local route upstreams,
+  withdraw via `TunnelSupervisor` stop listeners); sources come from
+  `ShortcutCandidateSources.system(InterfaceEnumerator)` (interface + USB over
+  the #76 enumeration). Decision 0076; `scripts/verify-candidates.sh` toggles a
+  fake hotspot and shows resolve before/after plus the events;
+  `CandidatePublicationWiringTest` proves the tick wiring.
 - Health probes (#194): `core.health.HealthProbe` SPI (kinds http, tcp,
   ssh-banner, websocket, process-alive, script) with a capability descriptor,
   `HealthProbeRegistry` and markdown capability table; typed `HealthTarget`
