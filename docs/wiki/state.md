@@ -145,6 +145,13 @@ Updated: 2026-12-18. Update at every milestone boundary.
   successes; thin Android `NsdManager` adapter wired into the 1 s `RouterService`
   tick; decision 0082, `scripts/verify-mdns.sh` notes
   `avahi-browse -rt _phone-router._tcp`.
+- Control-plane transport SPI (#197, decision 0089):
+  `core.controlplane.ControlPlaneTransport` with four built-ins (`ngrok`,
+  `cloudflare-quick`, `tailscale-serve`, `direct-lan`) wrapping existing
+  paths, capability/status reporting, ordered fallback strategy with
+  fail-closed selector, and `GET /_admin/control-plane` status wired through
+  `RouterHandler`/`RouterService`; no tunnel started and activation staged for
+  Epic 7, default behavior unchanged.
 - M4.3 shortcut modes (#84): `shortcutMode` enforced on every surface — tunnel
   start/stop, resolve public/local candidates, redirect, forwarder, LAN
   directory and mDNS; runtime mode flips take effect next tick; decision 0084,

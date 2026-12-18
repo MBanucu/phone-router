@@ -639,6 +639,20 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `MdnsAdvertisementRegistrar` is the thin `NsdManager` adapter, `RouterService`
   ticks and closes it, decision 0082; `scripts/verify-mdns.sh` (laptop check
   `avahi-browse -rt _phone-router._tcp`).
+- Control-plane transports (#197, decision 0089):
+  `core.controlplane.ControlPlaneTransport` SPI with kinds `ngrok`,
+  `cloudflare-quick`, `tailscale-serve`, `direct-lan`, capability descriptor
+  (reachability, stable address, account, DNS TXT pointer), status
+  `{health, detail}`, registry and capability table. `BuiltInControlPlaneTransports`
+  wraps the existing ngrok external-agent path, `CloudflaredRunner` and
+  `TailscaleServeRunner` health plus `LanDirectoryServer` listener status
+  without starting any process or moving the dev domain;
+  `ControlPlaneTransportStrategy` defaults to `ngrok -> cloudflare-quick ->
+  tailscale-serve -> direct-lan` and `ControlPlaneTransportSelector` falls back
+  fail-closed. `GET /_admin/control-plane` reports strategy, selection reason
+  and per-transport health; `RouterService` wires live LAN status through
+  `RouterHandler`. Activation/failover stays staged for Epic 7; default
+  behavior is unchanged. Details in [tunnels](tunnels.md).
 - Event transports (#196, decision 0086): `core.events.EventTransport` SPI
   with kinds `wss`, `sse`, `webhook`, `pull`, capability descriptor
   (`push`, `deliveryReceipts`, `ackCapable`, description), registry and

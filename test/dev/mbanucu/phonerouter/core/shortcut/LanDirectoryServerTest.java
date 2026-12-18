@@ -155,6 +155,7 @@ public final class LanDirectoryServerTest {
     directory.tick();
     assertEquals(0, directory.bindingCount());
     directory.close();
+    assertEquals(0, directory.bindingCount());
   }
 
   private static void validatesConfiguration(String host) throws Exception {

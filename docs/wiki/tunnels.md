@@ -375,6 +375,37 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
   the live dev domain. Decision 0072; a real live start/domain move still waits
   for Michael's Epic 7 go-ahead.
 
+## Control-plane transports (#197)
+- `core.controlplane.ControlPlaneTransport` is the directory-reachability SPI
+  (`kind`, `capabilities {reachability, stableAddress, requiresAccount,
+  dnsPointerRequired, description}`, `status {health, detail}`,
+  `rejection(ControlPlaneTransportRequest)`). It is passive: `status()` only
+  reports health and never starts ngrok, cloudflared, tailscale or LAN binds.
+- `ControlPlaneTransportKind` is `ngrok`, `cloudflare-quick`,
+  `tailscale-serve`, `direct-lan`; `ControlPlaneTransportRegistry` lists the
+  four built-ins sorted, rejects duplicates/missing capabilities and renders
+  `ControlPlaneTransportCapabilityTable`.
+- `BuiltInControlPlaneTransports.registry([directLanStatus])` wraps existing
+  paths unchanged: external ngrok agent script #73 (unknown, never started by
+  the app; public, stable, account), `CloudflaredRunner` health (public,
+  ephemeral trycloudflare.com, no account, needs DNS TXT pointer),
+  `TailscaleServeRunner.http()` health (tailnet, stable ts.net, account) and
+  `LanDirectoryServer.bindingCount()` listeners (LAN only). Selection never
+  invokes runner `start`; the dev domain is not moved.
+- `ControlPlaneTransportStrategy` defaults to `ngrok -> cloudflare-quick ->
+  tailscale-serve -> direct-lan` (JSON `{"transports":[...]}`);
+  `ControlPlaneTransportSelector` picks the first viable transport, skipping
+  unavailable/unregistered/unhealthy/capability-rejecting/throwing ones, with
+  unknown health viable and no viable transport failing closed. Iteration
+  evaluates the whole chain so the reason lists all skipped transports.
+- `GET /_admin/control-plane` (directory-admin auth, GET only) reports the
+  configured strategy, selected transport, reason and each transport's
+  capabilities plus live health/detail; `RouterHandler` wires it and exposes
+  `controlPlaneTransports()`/`controlPlaneStrategy()`, and `RouterService`
+  supplies live direct-LAN listener status. Activation/failover remains staged
+  for Epic 7 with Michael's go-ahead; default behavior is unchanged. Decision
+  0089.
+
 ## Providers
 - HTTP: Cloudflare Quick primary; Pinggy/localhost.run/Serveo/zrok failover.
 - SSH: bore.pub DNS verified dead 2026-12-18 (REFUSED) — not usable;

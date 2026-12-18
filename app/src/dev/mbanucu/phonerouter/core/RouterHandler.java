@@ -14,6 +14,10 @@ import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.SessionStore;
 import dev.mbanucu.phonerouter.core.auth.TokenEndpointAuthorizer;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
+import dev.mbanucu.phonerouter.core.controlplane.BuiltInControlPlaneTransports;
+import dev.mbanucu.phonerouter.core.controlplane.ControlPlaneStatusEndpoint;
+import dev.mbanucu.phonerouter.core.controlplane.ControlPlaneTransportRegistry;
+import dev.mbanucu.phonerouter.core.controlplane.ControlPlaneTransportStrategy;
 import dev.mbanucu.phonerouter.core.events.BuiltInEventTransports;
 import dev.mbanucu.phonerouter.core.events.EndpointEventPublisher;
 import dev.mbanucu.phonerouter.core.events.EventHub;
@@ -104,6 +108,9 @@ public final class RouterHandler implements HttpServer.Handler {
   private final SqliteEndpointDao endpoints;
   private final SqliteRouteDao routeDao;
   private final EventTransportRegistry eventTransports;
+  private final ControlPlaneTransportRegistry controlPlaneTransports;
+  private final ControlPlaneTransportStrategy controlPlaneStrategy;
+  private final ControlPlaneStatusEndpoint controlPlaneStatus;
 
   public RouterHandler(SqlDatabase database) {
     this(
@@ -216,6 +223,22 @@ public final class RouterHandler implements HttpServer.Handler {
       EventTransportRegistry eventTransports) {
     this(
         database,
+        verifier,
+        tunnelProviders,
+        sessions,
+        eventTransports,
+        BuiltInControlPlaneTransports.registry());
+  }
+
+  public RouterHandler(
+      SqlDatabase database,
+      TokenVerifier verifier,
+      TunnelProviderRegistry tunnelProviders,
+      SessionStore sessions,
+      EventTransportRegistry eventTransports,
+      ControlPlaneTransportRegistry controlPlaneTransports) {
+    this(
+        database,
         defaultRateLimiter(),
         verifier,
         new EventHub(),
@@ -225,7 +248,9 @@ public final class RouterHandler implements HttpServer.Handler {
         System::currentTimeMillis,
         ManifestAdmission.DEFAULT_LEASE_MILLIS,
         Objects.requireNonNull(sessions, "sessions"),
-        Objects.requireNonNull(eventTransports, "eventTransports"));
+        Objects.requireNonNull(eventTransports, "eventTransports"),
+        Objects.requireNonNull(controlPlaneTransports, "controlPlaneTransports"),
+        ControlPlaneTransportStrategy.defaults());
   }
 
   public RouterHandler(
@@ -328,6 +353,36 @@ public final class RouterHandler implements HttpServer.Handler {
       long leaseMillis,
       SessionStore sessions,
       EventTransportRegistry eventTransports) {
+    this(
+        database,
+        rateLimiter,
+        verifier,
+        eventHub,
+        tunnelProviders,
+        tunnelHealthProbe,
+        webhookDelivery,
+        clock,
+        leaseMillis,
+        sessions,
+        eventTransports,
+        BuiltInControlPlaneTransports.registry(),
+        ControlPlaneTransportStrategy.defaults());
+  }
+
+  private RouterHandler(
+      SqlDatabase database,
+      TokenBucketRateLimiter rateLimiter,
+      TokenVerifier verifier,
+      EventHub eventHub,
+      TunnelProviderRegistry tunnelProviders,
+      TunnelHealthProbe tunnelHealthProbe,
+      WebhookDelivery webhookDelivery,
+      LongSupplier clock,
+      long leaseMillis,
+      SessionStore sessions,
+      EventTransportRegistry eventTransports,
+      ControlPlaneTransportRegistry controlPlaneTransports,
+      ControlPlaneTransportStrategy controlPlaneStrategy) {
     SqlDatabase required = Objects.requireNonNull(database, "database");
     TokenVerifier requiredVerifier = Objects.requireNonNull(verifier, "verifier");
     EventHub requiredHub = Objects.requireNonNull(eventHub, "eventHub");
@@ -339,6 +394,12 @@ public final class RouterHandler implements HttpServer.Handler {
     EventTransportRegistry requiredTransports =
         Objects.requireNonNull(eventTransports, "eventTransports");
     this.eventTransports = requiredTransports;
+    this.controlPlaneTransports =
+        Objects.requireNonNull(controlPlaneTransports, "controlPlaneTransports");
+    this.controlPlaneStrategy =
+        Objects.requireNonNull(controlPlaneStrategy, "controlPlaneStrategy");
+    this.controlPlaneStatus =
+        new ControlPlaneStatusEndpoint(this.controlPlaneTransports, this.controlPlaneStrategy);
     SqliteAuditDao auditLog = new SqliteAuditDao(required);
     this.webhookNotifier = new WebhookNotifier(Objects.requireNonNull(webhookDelivery, "delivery"));
     EndpointEventPublisher publisher =
@@ -454,6 +515,16 @@ public final class RouterHandler implements HttpServer.Handler {
     return eventTransports;
   }
 
+  /** Control-plane transport registry reported by the directory admin status surface. */
+  public ControlPlaneTransportRegistry controlPlaneTransports() {
+    return controlPlaneTransports;
+  }
+
+  /** Control-plane fallback strategy used for directory reachability status reporting. */
+  public ControlPlaneTransportStrategy controlPlaneStrategy() {
+    return controlPlaneStrategy;
+  }
+
   /** Agent protocol services wired into the directory. */
   public AgentService agents() {
     return agentService;
@@ -566,6 +637,9 @@ public final class RouterHandler implements HttpServer.Handler {
     }
     if (AdminServices.matchesPath(request.path())) {
       return adminServices.handle(request);
+    }
+    if (ControlPlaneStatusEndpoint.PATH.equals(request.path())) {
+      return controlPlaneStatus.handle(request);
     }
     if (AgentEndpoint.PATH.equals(request.path())) {
       return agentEndpoint.handle(request);
