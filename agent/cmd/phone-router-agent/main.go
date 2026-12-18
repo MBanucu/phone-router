@@ -108,6 +108,21 @@ func runAgent(ctx context.Context, cfg config.Config, stdout, stderr io.Writer) 
 		OnRetry: func(attempt int, delay time.Duration, err error) {
 			fmt.Fprintf(stderr, "reconnecting in %s (attempt %d): %v\n", delay, attempt, err)
 		},
+		OnRegistered: func(service, endpoint string) {
+			fmt.Fprintf(stdout, "registered service=%s endpoint=%s\n", service, endpoint)
+		},
+		OnTunnelRetry: func(service string, attempt int, delay time.Duration, err error) {
+			fmt.Fprintf(
+				stderr,
+				"restarting tunnel for %s in %s (attempt %d): %v\n",
+				service,
+				delay,
+				attempt,
+				err)
+		},
+		OnTunnelError: func(service string, err error) {
+			fmt.Fprintf(stderr, "tunnel registration error for %s: %v\n", service, err)
+		},
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)

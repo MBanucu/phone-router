@@ -7,9 +7,11 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/url"
+	"sync"
 	"time"
 
 	"github.com/MBanucu/phone-router/agent/config"
+	"github.com/MBanucu/phone-router/agent/tunnel"
 	"github.com/coder/websocket"
 )
 
@@ -20,34 +22,56 @@ const (
 	defaultPingInterval       = 30 * time.Second
 	defaultPingTimeout        = 10 * time.Second
 	handshakeCloseReadTimeout = 2 * time.Second
+	registerWriteTimeout      = 5 * time.Second
 )
 
 // Options tune the agent connection lifecycle. Zero values select defaults;
 // a negative PingInterval disables client pings.
 type Options struct {
-	Backoff      Backoff
-	DialTimeout  time.Duration
-	PingInterval time.Duration
-	PingTimeout  time.Duration
-	OnAdmitted   func(service string, lease Lease)
-	OnRetry      func(attempt int, delay time.Duration, err error)
-	HTTPClient   *http.Client
-	Random       func() float64
+	Backoff       Backoff
+	DialTimeout   time.Duration
+	PingInterval  time.Duration
+	PingTimeout   time.Duration
+	OnAdmitted    func(service string, lease Lease)
+	OnRetry       func(attempt int, delay time.Duration, err error)
+	OnRegistered  func(service, endpoint string)
+	OnTunnelRetry func(service string, attempt int, delay time.Duration, err error)
+	OnTunnelError func(service string, err error)
+	HTTPClient    *http.Client
+	Random        func() float64
+	Tunnel        tunnel.Options
 }
 
 // Client holds one gadget's authenticated WSS control connection.
 type Client struct {
-	services     []config.Service
-	token        config.Token
-	endpoint     string
-	backoff      Backoff
-	dialTimeout  time.Duration
-	pingInterval time.Duration
-	pingTimeout  time.Duration
-	onAdmitted   func(string, Lease)
-	onRetry      func(int, time.Duration, error)
-	httpClient   *http.Client
-	random       func() float64
+	services      []config.Service
+	token         config.Token
+	endpoint      string
+	backoff       Backoff
+	dialTimeout   time.Duration
+	pingInterval  time.Duration
+	pingTimeout   time.Duration
+	onAdmitted    func(string, Lease)
+	onRetry       func(int, time.Duration, error)
+	onRegistered  func(service, endpoint string)
+	onTunnelRetry func(service string, attempt int, delay time.Duration, err error)
+	onTunnelError func(service string, err error)
+	httpClient    *http.Client
+	random        func() float64
+	supervisors   map[string]*tunnel.Supervisor
+
+	mu        sync.Mutex
+	session   *connectionSession
+	endpoints map[string]tunnel.Endpoint
+	disabled  map[string]bool
+}
+
+type connectionSession struct {
+	conn       *websocket.Conn
+	leases     map[string]Lease
+	writeMu    sync.Mutex
+	regMu      sync.Mutex
+	registered map[string]tunnel.Endpoint
 }
 
 // New validates the configuration and prepares the WSS client. No connection is made until Run.
@@ -66,7 +90,7 @@ func New(cfg config.Config, opts Options) (*Client, error) {
 	if backoff == (Backoff{}) {
 		backoff = DefaultBackoff()
 	}
-	if err := backoff.validate(); err != nil {
+	if err := backoff.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid backoff: %w", err)
 	}
 	dialTimeout := opts.DialTimeout
@@ -89,19 +113,42 @@ func New(cfg config.Config, opts Options) (*Client, error) {
 	if random == nil {
 		random = rand.Float64
 	}
-	return &Client{
-		services:     append([]config.Service(nil), cfg.Services...),
-		token:        cfg.Token,
-		endpoint:     endpoint,
-		backoff:      backoff,
-		dialTimeout:  dialTimeout,
-		pingInterval: pingInterval,
-		pingTimeout:  pingTimeout,
-		onAdmitted:   opts.OnAdmitted,
-		onRetry:      opts.OnRetry,
-		httpClient:   opts.HTTPClient,
-		random:       random,
-	}, nil
+	client := &Client{
+		services:      append([]config.Service(nil), cfg.Services...),
+		token:         cfg.Token,
+		endpoint:      endpoint,
+		backoff:       backoff,
+		dialTimeout:   dialTimeout,
+		pingInterval:  pingInterval,
+		pingTimeout:   pingTimeout,
+		onAdmitted:    opts.OnAdmitted,
+		onRetry:       opts.OnRetry,
+		onRegistered:  opts.OnRegistered,
+		onTunnelRetry: opts.OnTunnelRetry,
+		onTunnelError: opts.OnTunnelError,
+		httpClient:    opts.HTTPClient,
+		random:        random,
+		supervisors:   make(map[string]*tunnel.Supervisor, len(cfg.Services)),
+		endpoints:     make(map[string]tunnel.Endpoint),
+		disabled:      make(map[string]bool),
+	}
+	callbacks := tunnel.Callbacks{
+		OnEndpoint: client.onTunnelEndpoint,
+		OnGone:     client.onTunnelGone,
+		OnRetry: func(service string, attempt int, delay time.Duration, err error) {
+			if client.onTunnelRetry != nil {
+				client.onTunnelRetry(service, attempt, delay, err)
+			}
+		},
+	}
+	for _, service := range client.services {
+		supervisor, err := tunnel.NewSupervisor(service, opts.Tunnel, callbacks)
+		if err != nil {
+			return nil, fmt.Errorf("service %s: %w", service.Name, err)
+		}
+		client.supervisors[service.Name] = supervisor
+	}
+	return client, nil
 }
 
 // Run connects, declares every configured manifest, serves the connection, and
@@ -111,9 +158,14 @@ func (c *Client) Run(ctx context.Context) error {
 	if ctx == nil {
 		return errors.New("context must not be nil")
 	}
+	runCtx, cancel := context.WithCancel(ctx)
+	defer func() {
+		cancel()
+		c.stopAllTunnels()
+	}()
 	attempt := 0
 	for {
-		established, err := c.runOnce(ctx)
+		established, err := c.runOnce(runCtx)
 		if err == nil {
 			return nil
 		}
@@ -131,7 +183,10 @@ func (c *Client) Run(ctx context.Context) error {
 		if c.onRetry != nil {
 			c.onRetry(attempt, delay, err)
 		}
-		if err := waitForRetry(ctx, delay); err != nil {
+		if err := waitForRetry(runCtx, delay); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			return err
 		}
 	}
@@ -144,10 +199,20 @@ func (c *Client) runOnce(ctx context.Context) (bool, error) {
 	}
 	defer conn.CloseNow()
 	conn.SetReadLimit(maxMessageBytes)
-	if _, err := c.handshake(ctx, conn); err != nil {
+	leases, err := c.handshake(ctx, conn)
+	if err != nil {
 		return false, err
 	}
-	return true, c.serve(ctx, conn)
+	session := &connectionSession{
+		conn:       conn,
+		leases:     leases,
+		registered: make(map[string]tunnel.Endpoint),
+	}
+	if err := c.activate(ctx, session); err != nil {
+		return true, err
+	}
+	defer c.deactivate(session)
+	return true, c.serve(ctx, session)
 }
 
 func (c *Client) dial(ctx context.Context) (*websocket.Conn, error) {
@@ -185,6 +250,9 @@ func handshakeFailure(response *http.Response) error {
 func (c *Client) handshake(ctx context.Context, conn *websocket.Conn) (map[string]Lease, error) {
 	leases := make(map[string]Lease, len(c.services))
 	for _, service := range c.services {
+		if c.isDisabled(service.Name) {
+			continue
+		}
 		payload, err := encodeManifest(service)
 		if err != nil {
 			return nil, &ProtocolError{Reason: err.Error()}
@@ -237,15 +305,15 @@ func readAdmission(ctx context.Context, conn *websocket.Conn, service string) (L
 	return parseAdmissionFrame(payload, service)
 }
 
-func (c *Client) serve(ctx context.Context, conn *websocket.Conn) error {
+func (c *Client) serve(ctx context.Context, session *connectionSession) error {
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	pingFailure := make(chan error, 1)
 	if c.pingInterval > 0 {
-		go c.pingLoop(runCtx, conn, pingFailure, cancel)
+		go c.pingLoop(runCtx, session.conn, pingFailure, cancel)
 	}
 	for {
-		messageType, payload, err := conn.Read(runCtx)
+		messageType, payload, err := session.conn.Read(runCtx)
 		if err != nil {
 			select {
 			case err := <-pingFailure:
@@ -260,9 +328,170 @@ func (c *Client) serve(ctx context.Context, conn *websocket.Conn) error {
 		if messageType != websocket.MessageText {
 			return &ProtocolError{Reason: "server sent a non-text frame"}
 		}
-		if err := parseServerFrame(payload); err != nil {
+		action, err := parseServerFrame(payload)
+		if err != nil {
 			return err
 		}
+		if action.stopService != "" {
+			if err := c.stopServiceAndAcknowledge(ctx, session, action); err != nil {
+				return classifyConnectionError(ctx, err)
+			}
+		}
+	}
+}
+
+func (c *Client) activate(ctx context.Context, session *connectionSession) error {
+	c.mu.Lock()
+	c.session = session
+	c.mu.Unlock()
+	for _, service := range c.services {
+		if c.isDisabled(service.Name) {
+			continue
+		}
+		if _, admitted := session.leases[service.Name]; !admitted {
+			continue
+		}
+		c.supervisors[service.Name].Start(ctx)
+	}
+	for _, service := range c.services {
+		if c.isDisabled(service.Name) {
+			continue
+		}
+		if _, admitted := session.leases[service.Name]; !admitted {
+			continue
+		}
+		if err := c.registerService(ctx, service.Name); err != nil {
+			c.reportTunnelError(service.Name, err)
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *Client) deactivate(session *connectionSession) {
+	c.mu.Lock()
+	if c.session == session {
+		c.session = nil
+	}
+	c.mu.Unlock()
+}
+
+func (c *Client) isDisabled(service string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.disabled[service]
+}
+
+func (c *Client) stopServiceAndAcknowledge(
+	ctx context.Context,
+	session *connectionSession,
+	action serverAction) error {
+	c.mu.Lock()
+	c.disabled[action.stopService] = true
+	delete(c.endpoints, action.stopService)
+	supervisor := c.supervisors[action.stopService]
+	c.mu.Unlock()
+	if supervisor != nil {
+		supervisor.Stop()
+	}
+	payload, err := encodeCommandAck(action.commandID, action.stopService)
+	if err != nil {
+		return err
+	}
+	return c.writeSessionText(ctx, session, payload)
+}
+
+func (c *Client) onTunnelEndpoint(ctx context.Context, endpoint tunnel.Endpoint) {
+	c.mu.Lock()
+	if c.disabled[endpoint.Service] {
+		c.mu.Unlock()
+		return
+	}
+	c.endpoints[endpoint.Service] = endpoint
+	c.mu.Unlock()
+	if err := c.registerService(ctx, endpoint.Service); err != nil {
+		c.reportTunnelError(endpoint.Service, err)
+	}
+}
+
+func (c *Client) onTunnelGone(service string) {
+	c.mu.Lock()
+	delete(c.endpoints, service)
+	if c.session != nil {
+		delete(c.session.registered, service)
+	}
+	c.mu.Unlock()
+}
+
+func (c *Client) registerService(ctx context.Context, service string) error {
+	c.mu.Lock()
+	session := c.session
+	if session == nil || c.disabled[service] {
+		c.mu.Unlock()
+		return nil
+	}
+	if _, ok := c.endpoints[service]; !ok {
+		c.mu.Unlock()
+		return nil
+	}
+	c.mu.Unlock()
+
+	session.regMu.Lock()
+	defer session.regMu.Unlock()
+	c.mu.Lock()
+	if c.session != session || c.disabled[service] {
+		c.mu.Unlock()
+		return nil
+	}
+	endpoint, ok := c.endpoints[service]
+	if !ok {
+		c.mu.Unlock()
+		return nil
+	}
+	if previous, done := session.registered[service]; done && previous == endpoint {
+		c.mu.Unlock()
+		return nil
+	}
+	c.mu.Unlock()
+
+	payload, err := encodeRegisterFrame(endpoint)
+	if err != nil {
+		return err
+	}
+	if err := c.writeSessionText(ctx, session, payload); err != nil {
+		return fmt.Errorf("register endpoint for %s: %w", service, err)
+	}
+	c.mu.Lock()
+	if c.session == session {
+		session.registered[service] = endpoint
+	}
+	c.mu.Unlock()
+	if c.onRegistered != nil {
+		c.onRegistered(service, endpoint.Address)
+	}
+	return nil
+}
+
+func (c *Client) writeSessionText(
+	ctx context.Context,
+	session *connectionSession,
+	payload []byte) error {
+	writeCtx, cancel := context.WithTimeout(ctx, registerWriteTimeout)
+	defer cancel()
+	session.writeMu.Lock()
+	defer session.writeMu.Unlock()
+	return session.conn.Write(writeCtx, websocket.MessageText, payload)
+}
+
+func (c *Client) reportTunnelError(service string, err error) {
+	if c.onTunnelError != nil {
+		c.onTunnelError(service, err)
+	}
+}
+
+func (c *Client) stopAllTunnels() {
+	for _, supervisor := range c.supervisors {
+		supervisor.Stop()
 	}
 }
 

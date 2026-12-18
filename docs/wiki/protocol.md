@@ -56,9 +56,20 @@
   terminal fail-closed errors with no retry; transport drops reconnect with
   exponential backoff 1 s→30 s and jitter, answering server pings and sending
   periodic client pings. Context cancellation stops the client promptly.
-  Tunnel spawn (#90) and heartbeat/rotation/ACK (#91) are not wired yet;
-  decision 0085, verified against the real Java fixture by
-  `scripts/verify-agent-client.sh`.
+  Tunnel spawn/registration (#90, decision 0087): after admission the agent
+  spawns one provider tunnel per service (argv templates mirroring the Java
+  runners, no shell interpolation), parses the endpoint with Java-equivalent
+  rules, validates it with the server address rules, probes the local upstream
+  (HTTP status < 500, bounded retries) before sending the exact
+  `{type:"register", service, provider, endpoint, expiresAt, candidates:[]}`
+  frame (provider fixed lifetime or 24 h fallback). Tunnel deaths clear the
+  endpoint and restart with 1 s→30 s exponential backoff+jitter; live endpoints
+  are re-registered after control reconnect; shutdown, terminal failures and
+  server `revoke`/`teardown` commands kill the process-group tree (revoke/
+  teardown disable the service and send `command.ack`). Heartbeat, rotation/
+  order execution and remaining command ACK handling (#91) are not wired yet.
+  Verified against the real Java fixture by `scripts/verify-agent-client.sh`
+  (resolve returns the fake tunnel endpoint; shutdown kills the tunnel).
 - Events (T2.2.1): `GET /_events` upgrades with the bearer token; the first
   text frame `{services:[...]}` is authorized per service (a gadget token
   may watch only services its current endpoint owns). Any unauthorized

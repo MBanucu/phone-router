@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/MBanucu/phone-router/agent/config"
+	"github.com/MBanucu/phone-router/agent/tunnel"
 )
 
 // Lease is the admission lease granted for one service manifest.
@@ -135,24 +136,159 @@ func validLeaseID(value string) bool {
 	return true
 }
 
-func parseServerFrame(data []byte) error {
+type serverAction struct {
+	stopService string
+	commandID   string
+}
+
+func parseServerFrame(data []byte) (serverAction, error) {
 	var probe struct {
 		Type *string `json:"type"`
 	}
 	if err := json.Unmarshal(data, &probe); err != nil {
-		return &ProtocolError{Reason: fmt.Sprintf("malformed server frame: %v", err)}
+		return serverAction{}, &ProtocolError{Reason: fmt.Sprintf("malformed server frame: %v", err)}
 	}
 	if probe.Type == nil {
-		return &ProtocolError{Reason: "malformed server frame: missing type"}
+		return serverAction{}, &ProtocolError{Reason: "malformed server frame: missing type"}
 	}
-	if *probe.Type == "error" {
+	switch *probe.Type {
+	case "error":
 		serverErr, err := parseErrorFrame(data)
 		if err != nil {
-			return err
+			return serverAction{}, err
 		}
-		return serverErr
+		return serverAction{}, serverErr
+	case "command":
+		return parseCommandFrame(data)
+	default:
+		return serverAction{}, &ProtocolError{Reason: fmt.Sprintf("unexpected server frame type %q", *probe.Type)}
 	}
-	return &ProtocolError{Reason: fmt.Sprintf("unexpected server frame type %q", *probe.Type)}
+}
+
+type commandWire struct {
+	Type      *string   `json:"type"`
+	CommandID *string   `json:"commandId"`
+	Command   *string   `json:"command"`
+	Service   *string   `json:"service"`
+	Deadline  *int64    `json:"deadline"`
+	Providers *[]string `json:"providers"`
+}
+
+func parseCommandFrame(data []byte) (serverAction, error) {
+	var wire commandWire
+	if err := decodeStrict(data, &wire); err != nil {
+		return serverAction{}, &ProtocolError{Reason: fmt.Sprintf("malformed command frame: %v", err)}
+	}
+	if wire.Type == nil || *wire.Type != "command" {
+		return serverAction{}, &ProtocolError{Reason: "malformed command frame: type must be command"}
+	}
+	if wire.CommandID == nil || !validLeaseID(*wire.CommandID) {
+		return serverAction{}, &ProtocolError{Reason: "malformed command frame: invalid commandId"}
+	}
+	if wire.Service == nil || !validLeaseID(*wire.Service) {
+		return serverAction{}, &ProtocolError{Reason: "malformed command frame: invalid service"}
+	}
+	if wire.Deadline == nil || *wire.Deadline < 0 {
+		return serverAction{}, &ProtocolError{Reason: "malformed command frame: invalid deadline"}
+	}
+	if wire.Command == nil {
+		return serverAction{}, &ProtocolError{Reason: "malformed command frame: missing command"}
+	}
+	command := *wire.Command
+	if err := validateCommandProviders(command, wire.Providers); err != nil {
+		return serverAction{}, err
+	}
+	switch command {
+	case "rotate-now", "supervise":
+		return serverAction{}, nil
+	case "revoke", "teardown":
+		return serverAction{stopService: *wire.Service, commandID: *wire.CommandID}, nil
+	default:
+		return serverAction{}, &ProtocolError{Reason: fmt.Sprintf("malformed command frame: unknown command %q", command)}
+	}
+}
+
+func validateCommandProviders(command string, providers *[]string) error {
+	var list []string
+	if providers != nil {
+		list = *providers
+	}
+	if command == "supervise" {
+		if len(list) == 0 {
+			return &ProtocolError{Reason: "malformed command frame: supervise requires providers"}
+		}
+		seen := make(map[string]bool, len(list))
+		for _, provider := range list {
+			if !validLeaseID(provider) || provider == "auto" {
+				return &ProtocolError{Reason: "malformed command frame: invalid provider"}
+			}
+			if seen[provider] {
+				return &ProtocolError{Reason: "malformed command frame: duplicate provider"}
+			}
+			seen[provider] = true
+		}
+		return nil
+	}
+	if len(list) > 0 {
+		return &ProtocolError{Reason: "malformed command frame: providers are only valid for supervise"}
+	}
+	return nil
+}
+
+type registerFrame struct {
+	Type       string          `json:"type"`
+	Service    string          `json:"service"`
+	Provider   string          `json:"provider"`
+	Endpoint   string          `json:"endpoint"`
+	ExpiresAt  int64           `json:"expiresAt"`
+	Candidates []candidateWire `json:"candidates"`
+}
+
+type candidateWire struct{}
+
+func encodeRegisterFrame(endpoint tunnel.Endpoint) ([]byte, error) {
+	if err := config.ValidateServiceName(endpoint.Service); err != nil {
+		return nil, fmt.Errorf("invalid register service: %w", err)
+	}
+	if !validLeaseID(endpoint.Provider) {
+		return nil, errors.New("invalid register provider")
+	}
+	if err := tunnel.ValidateAddress(endpoint.Address, "endpoint"); err != nil {
+		return nil, err
+	}
+	if endpoint.ExpiresAt <= 0 {
+		return nil, fmt.Errorf("invalid register expiresAt: %d", endpoint.ExpiresAt)
+	}
+	payload, err := json.Marshal(registerFrame{
+		Type:       "register",
+		Service:    endpoint.Service,
+		Provider:   endpoint.Provider,
+		Endpoint:   endpoint.Address,
+		ExpiresAt:  endpoint.ExpiresAt,
+		Candidates: []candidateWire{},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("encode register frame for %s: %w", endpoint.Service, err)
+	}
+	return payload, nil
+}
+
+type commandAckFrame struct {
+	Type      string `json:"type"`
+	CommandID string `json:"commandId"`
+	Service   string `json:"service"`
+}
+
+func encodeCommandAck(commandID, service string) ([]byte, error) {
+	payload, err := json.Marshal(commandAckFrame{
+		Type:      "command.ack",
+		CommandID: commandID,
+		Service:   service,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("encode command.ack for %s: %w", service, err)
+	}
+	return payload, nil
 }
 
 func parseErrorFrame(data []byte) (*ServerError, error) {
