@@ -184,6 +184,16 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   matching generation (no mass rotation); `scripts/verify-reconnect.sh`
   drives a reconnect of two services against real SQLite and checks the
   generations stay sane.
+- Events subscribe (T2.2.1): `GET /_events` upgrades to WebSocket behind the
+  bearer token; the first text message `{services:[...]}` is checked per
+  service by `core.events.ServiceAcl` (`GadgetServiceAcl` allows only the
+  services owned by the token's gadget via `gadgets.token_hash` and
+  `endpoints.gadget`). Unauthorized services are refused as a whole with an
+  `error` frame (`code: forbidden`, `service`) and close 1008; allowed
+  subscriptions get `{"type":"subscribed","services":[...]}`. Malformed
+  subscribe gets `bad_request` + close 1002 (binary 1003). Snapshot and
+  event pushes follow with T2.2.2+. `scripts/verify-events-subscribe.py`
+  verifies 401, refusal and optional allowed subscribe on a live endpoint.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).

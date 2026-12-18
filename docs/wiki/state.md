@@ -23,14 +23,15 @@ Updated: 2026-12-18. Update at every milestone boundary.
 
 ## In flight
 - M2.1 Agent WSS (#36): #37 WSS upgrade/echo, #38 manifest admission/lease,
-  #39 register endpoint, and #40 heartbeat/lease expiry merged; #41
-  reconnect reconciliation in review.
+  #39 register endpoint, #40 heartbeat/lease expiry, and #41 reconnect
+  reconciliation merged.
+- M2.2 Events (#42): #43 `/_events` subscribe with per-service ACL in
+  review.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 
 ## Next
-- M2.1 done after #41; next events (M2.2).
-
-## Blockers / open
+- M2.2 next: #44 snapshot on subscribe, #45 endpoint.changed push, #46
+  replay/since, #47 snapshot fallback, #48 SSE variant.## Blockers / open
 - Embedded ngrok termination is a spike (Epic 3); external ngrok agent in
   Termux is the fallback. Never move the ngrok dev domain without Michael.

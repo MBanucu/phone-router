@@ -22,7 +22,12 @@
 - Agent socket (T2.1.1): `WSS /_agent` (TLS at ngrok; plain `ws` on loopback)
   upgrades with the per-gadget bearer token, then echoes text messages and
   answers ping with pong until manifest/admission/lease land.
-- Events: endpoint.prepared/changed/retired, service.offline. Snapshot on
+- Events (T2.2.1): `GET /_events` upgrades with the bearer token; the first
+  text frame `{services:[...]}` is authorized per service (a gadget token
+  may watch only services its current endpoint owns). Any unauthorized
+  service refuses the whole subscription (`error`/`forbidden`, close 1008);
+  allowed subscribe gets `{"type":"subscribed","services":[...]}`. Then
+  endpoint.prepared/changed/retired, service.offline; snapshot on
   subscribe/reconnect, bounded replay, generation fencing, per-service ACL.
   Push + snapshot; pull-only/webhook allowed per service.
 - Handover: dual-serve; acquire replacement ~5 min before expiry (or
