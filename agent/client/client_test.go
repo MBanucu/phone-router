@@ -15,6 +15,7 @@ import (
 
 	"github.com/MBanucu/phone-router/agent/client"
 	"github.com/MBanucu/phone-router/agent/config"
+	"github.com/MBanucu/phone-router/agent/tunnel"
 	"github.com/coder/websocket"
 )
 
@@ -81,6 +82,11 @@ func fastOptions(onAdmitted func(string, client.Lease)) client.Options {
 		PingTimeout:  time.Second,
 		OnAdmitted:   onAdmitted,
 		Random:       func() float64 { return 0.5 },
+		Tunnel: tunnel.Options{
+			Command: func(config.Service, string) ([]string, error) {
+				return []string{"sleep", "60"}, nil
+			},
+		},
 	}
 }
 
