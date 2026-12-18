@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Verify phone->owner commands: fake agent ACKs; a missing ACK escalates."""
+import argparse
+import base64
+import json
+import os
+import socket
+import ssl
+import struct
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+OPCODE_TEXT = 0x1
+OPCODE_CLOSE = 0x8
+
+
+def open_connection(url, token):
+    parsed = urllib.parse.urlparse(url)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or (443 if parsed.scheme == "wss" else 80)
+    sock = socket.create_connection((host, port), timeout=5)
+    if parsed.scheme == "wss":
+        sock = ssl.create_default_context().wrap_socket(sock, server_hostname=host)
+    key = base64.b64encode(os.urandom(16)).decode()
+    path = parsed.path or "/"
+    lines = [
+        f"GET {path} HTTP/1.1",
+        f"Host: {host}:{port}",
+        "Upgrade: websocket",
+        "Connection: Upgrade",
+        f"Sec-WebSocket-Key: {key}",
+        "Sec-WebSocket-Version: 13",
+        f"Authorization: Bearer {token}",
+    ]
+    sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("iso-8859-1"))
+    status_line = read_head(sock).split("\r\n", 1)[0]
+    if " 101 " not in status_line:
+        sock.close()
+        raise AssertionError(f"upgrade failed: {status_line}")
+    return sock
+
+
+def read_head(sock):
+    data = b""
+    while b"\r\n\r\n" not in data:
+        chunk = sock.recv(4096)
+        if not chunk:
+            break
+        data += chunk
+    return data.split(b"\r\n\r\n", 1)[0].decode("iso-8859-1")
+
+
+def send_frame(sock, opcode, payload):
+    mask = os.urandom(4)
+    header = bytearray([0x80 | opcode])
+    length = len(payload)
+    if length <= 125:
+        header.append(0x80 | length)
+    elif length <= 0xFFFF:
+        header.append(0x80 | 126)
+        header += struct.pack("!H", length)
+    else:
+        header.append(0x80 | 127)
+        header += struct.pack("!Q", length)
+    masked = bytes(byte ^ mask[i % 4] for i, byte in enumerate(payload))
+    sock.sendall(bytes(header) + mask + masked)
+
+
+def read_exact(sock, length):
+    data = b""
+    while len(data) < length:
+        chunk = sock.recv(length - len(data))
+        if not chunk:
+            raise ConnectionError("connection closed inside a frame")
+        data += chunk
+    return data
+
+
+def read_frame(sock):
+    first, second = read_exact(sock, 2)
+    opcode = first & 0x0F
+    length = second & 0x7F
+    if length == 126:
+        length = struct.unpack("!H", read_exact(sock, 2))[0]
+    elif length == 127:
+        length = struct.unpack("!Q", read_exact(sock, 8))[0]
+    if second & 0x80:
+        raise ValueError("server frame must not be masked")
+    return opcode, read_exact(sock, length)
+
+
+def read_json_frame(sock):
+    opcode, payload = read_frame(sock)
+    if opcode != OPCODE_TEXT:
+        raise AssertionError(f"expected text frame, got opcode={opcode}")
+    return json.loads(payload.decode())
+
+
+def await_agent_ready(sock):
+    send_frame(sock, OPCODE_TEXT, b"agent-ready")
+    opcode, payload = read_frame(sock)
+    if opcode != OPCODE_TEXT or payload != b"agent-ready":
+        raise AssertionError(f"agent socket not ready: opcode={opcode} payload={payload!r}")
+
+
+def post_command(base_url, service, command, deadline):
+    body = json.dumps(
+        {"service": service, "command": command, "deadline": deadline}
+    ).encode()
+    request = urllib.request.Request(
+        f"{base_url}/_verify/command",
+        data=body,
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=5) as response:
+        if response.status != 200:
+            raise AssertionError(f"order failed: HTTP {response.status}")
+        return json.loads(response.read().decode())
+
+
+def get_json(url):
+    try:
+        with urllib.request.urlopen(url, timeout=5) as response:
+            return response.status, json.loads(response.read().decode())
+    except urllib.error.HTTPError as error:
+        return error.code, None
+
+
+def close_socket(sock):
+    send_frame(sock, OPCODE_CLOSE, struct.pack("!H", 1000))
+    read_frame(sock)
+    sock.close()
+
+
+def verify_ack(url, base_url, token):
+    sock = open_connection(url, token)
+    try:
+        await_agent_ready(sock)
+        deadline = int(time.time() * 1000) + 600
+        ordered = post_command(base_url, "herdr", "rotate-now", deadline)
+        if ordered.get("type") != "command" or ordered.get("command") != "rotate-now":
+            raise AssertionError(f"unexpected ordered command: {ordered}")
+        if ordered.get("service") != "herdr" or ordered.get("deadline") != deadline:
+            raise AssertionError(f"command fields wrong: {ordered}")
+
+        received = read_json_frame(sock)
+        if received != ordered:
+            raise AssertionError(f"agent received different command: {received}")
+        print(f"fake agent received command: {json.dumps(received, separators=(',', ':'))}")
+
+        ack = {
+            "type": "command.ack",
+            "commandId": received["commandId"],
+            "service": "herdr",
+        }
+        send_frame(sock, OPCODE_TEXT, json.dumps(ack).encode())
+        print(f"fake agent sent ack: {json.dumps(ack, separators=(',', ':'))}")
+
+        time.sleep(0.95)
+        status, endpoint = get_json(f"{base_url}/_verify/endpoint/herdr")
+        if status != 200:
+            raise AssertionError(f"acked command escalated: HTTP {status}")
+        _, state = get_json(f"{base_url}/_verify/status")
+        if received["commandId"] in state.get("escalated", []):
+            raise AssertionError(f"acked command listed as escalated: {state}")
+        print(f"after deadline endpoint kept: {endpoint.get('endpoint')}")
+        close_socket(sock)
+    finally:
+        sock.close()
+
+
+def verify_no_ack(url, base_url, token):
+    sock = open_connection(url, token)
+    try:
+        await_agent_ready(sock)
+        deadline = int(time.time() * 1000) + 500
+        ordered = post_command(base_url, "herdr", "teardown", deadline)
+        received = read_json_frame(sock)
+        if received != ordered:
+            raise AssertionError(f"agent received different command: {received}")
+        print(f"fake agent ignored command: {json.dumps(received, separators=(',', ':'))}")
+
+        time.sleep(0.9)
+        status, _ = get_json(f"{base_url}/_verify/endpoint/herdr")
+        if status != 404:
+            raise AssertionError(f"no-ACK command did not withdraw endpoint: HTTP {status}")
+        _, state = get_json(f"{base_url}/_verify/status")
+        if received["commandId"] not in state.get("escalated", []):
+            raise AssertionError(f"no-ACK command not escalated: {state}")
+        print(f"no-ACK escalated: {json.dumps(state, separators=(',', ':'))}")
+        close_socket(sock)
+    finally:
+        sock.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", required=True)
+    parser.add_argument("--base-url", required=True)
+    parser.add_argument("--token", required=True)
+    args = parser.parse_args()
+    verify_ack(args.url, args.base_url, args.token)
+    verify_no_ack(args.url, args.base_url, args.token)
+    print("PASS verify-command-channel")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        print(f"FAIL verify-command-channel: {error}", file=sys.stderr)
+        sys.exit(1)

@@ -17,11 +17,16 @@
 - Admission: manifest `{service, tunnelOwner, prefer[], constraints,
   upstream}` -> lease `{leaseId, generation, rotateBy}` or refusal with a
   reason. `supervised`/`phone` (phone-managed) with a remote upstream is
-  refused; `service` may use remote upstreams. Phone commands rotate-now,
-  teardown, revoke with ACK/deadline.
+  refused; `service` may use remote upstreams. Phone orders `rotate-now`,
+  `teardown`, `revoke` as `{type:"command", commandId, command, service,
+  deadline}`; the owner ACKs with `{type:"command.ack", commandId, service}`.
+  A command that misses its deadline (or has no live agent socket)
+  escalates by withdrawing the service endpoint.
 - Agent socket (T2.1.1): `WSS /_agent` (TLS at ngrok; plain `ws` on loopback)
-  upgrades with the per-gadget bearer token, then echoes text messages and
-  answers ping with pong until manifest/admission/lease land.
+  upgrades with the per-gadget bearer token, resolves the gadget from the
+  token hash, registers the socket for phone commands, routes `command.ack`
+  frames to the command channel, echoes other text messages, and answers
+  ping with pong until manifest/admission/lease land.
 - Events (T2.2.1): `GET /_events` upgrades with the bearer token; the first
   text frame `{services:[...]}` is authorized per service (a gadget token
   may watch only services its current endpoint owns). Any unauthorized

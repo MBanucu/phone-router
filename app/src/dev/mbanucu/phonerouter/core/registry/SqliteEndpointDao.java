@@ -34,6 +34,8 @@ public final class SqliteEndpointDao {
           + "candidates = ? WHERE service = ?";
   private static final String DELETE_BY_GADGET =
       "DELETE FROM " + RegistrySchema.ENDPOINTS_TABLE + " WHERE gadget = ?";
+  private static final String DELETE_BY_SERVICE =
+      "DELETE FROM " + RegistrySchema.ENDPOINTS_TABLE + " WHERE service = ?";
   private static final String DELETE_EXPIRED =
       "DELETE FROM " + RegistrySchema.ENDPOINTS_TABLE + " WHERE lease_expires_at <= ?";
   private static final String RENEW_LEASE =
@@ -69,6 +71,12 @@ public final class SqliteEndpointDao {
   public int withdrawByGadget(String gadget) {
     return database.execute(
         DELETE_BY_GADGET, List.of(RegistryValidation.requireText(gadget, "gadget")));
+  }
+
+  /** Withdraws the current endpoint of one service and returns the number removed. */
+  public int withdrawByService(String service) {
+    return database.execute(
+        DELETE_BY_SERVICE, List.of(RegistryValidation.requireText(service, "service")));
   }
 
   /** Extends an active lease and records health; empty when the generation is stale or expired. */

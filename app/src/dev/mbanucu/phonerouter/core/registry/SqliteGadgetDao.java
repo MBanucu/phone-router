@@ -40,6 +40,14 @@ public final class SqliteGadgetDao {
     return rows.isEmpty() ? Optional.empty() : Optional.of(gadgetFrom(rows.get(0)));
   }
 
+  public Optional<Gadget> findByTokenHash(String tokenHash) {
+    List<SqlRow> rows =
+        database.query(
+            SELECT + " WHERE token_hash = ?",
+            List.of(RegistryValidation.requireText(tokenHash, "tokenHash")));
+    return rows.isEmpty() ? Optional.empty() : Optional.of(gadgetFrom(rows.get(0)));
+  }
+
   /** Removes the stored token hash so the gadget cannot authenticate; false when no such gadget. */
   public boolean clearTokenHash(String name) {
     return database.execute(

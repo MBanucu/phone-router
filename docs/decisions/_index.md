@@ -62,3 +62,4 @@
 - [Handover state machine (T2.3.2)](0055-handover-state-machine.md) - Pure ACK-barrier state machine: required-set snapshot, ACK collection, deadline, drain grace, and leak/revoke skip. (accepted)
 - [Per-service handover mode (T2.3.4)](0056-per-service-handover-mode.md) - Handover state machine honors the service route's handoverMode: ack-barrier waits for ACKs, overlap-timer retires at the deadline, immediate retires at start. (accepted)
 - [HMAC-signed webhook event POST (T2.4.1)](0056-webhook-hmac.md) - WebhookPoster POSTs event JSON with an epoch-seconds timestamp header and an HMAC-SHA256 signature header computed over '<timestamp>.<body>'. (accepted)
+- [Phone-to-owner command channel with ACK and deadline (T2.3.1)](0057-command-channel.md) - Commands rotate-now, teardown and revoke travel over /_agent with a commandId and deadline; an ACK clears pending, a missed deadline escalates by withdrawing the service endpoint. (accepted)

@@ -262,6 +262,20 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   status is accepted (`WebhookResult.accepted`), and network errors throw
   `IOException`. `WebhookHmacTest` drives a receiver double that recomputes
   the HMAC independently. Retries, backoff and SSRF guard are T2.4.2.
+- Agent command channel (T2.3.1): `core.agent.AgentCommandChannel` tracks
+  pending commands (`AgentCommand {commandId, service, type, deadline}`,
+  `CommandAck {commandId, service}`) per gadget socket: `connect` registers
+  a sink, `order` sends the command frame, `acknowledge` clears it only on
+  matching commandId and service before the deadline, and
+  `escalateOverdue(now)` fails closed by withdrawing the service endpoint
+  (`SqliteEndpointDao.withdrawByService`). An offline agent or failed send
+  escalates immediately. `AgentEndpoint /_agent` resolves the bearer token
+  through `TokenGadgetLookup` (`gadgets.token_hash`), registers the socket
+  as the gadget's command sink, and feeds `command.ack` text frames to the
+  channel without echoing; other messages keep echo/ping-pong. Core takes
+  time as an argument; callers sweep deadlines.
+  `scripts/verify-command-channel.sh` runs a fake agent that ACKs
+  `rotate-now` (endpoint kept) and ignores `teardown` (endpoint withdrawn).
 - Handover state machine (T2.3.2): `core.handover.HandoverStateMachine` is a
   pure, I/O-free state machine for one endpoint handover defined by
   `HandoverStart` (handover id, service, old/new generation, reason,
