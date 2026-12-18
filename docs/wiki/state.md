@@ -16,13 +16,15 @@ Updated: 2026-12-18. Update at every milestone boundary.
   (format/architecture/test-presence) required.
 
 ## In flight
-- M1.4 Auth (#23): token generation (#24) merged; middleware/revoke/login
-  (#25-#27) and rate limit (#28) in review.
+- M1.4 Auth (#23): #24 token hashing, #25 middleware, #26 revoke,
+  #28 rate limit merged; #27 directory login in progress (paused WIP).
+- M1.5 Resolution (#29): #31 overlap merged; #30 /_resolve and
+  #34 audit log PRs in merge sequence; #32 redirect, #33 deep-path next.
+- Parallel driving: up to 3 freebuff sessions (usage meter), one git
+  worktree per issue; idle tabs hold concurrent-session slots, close them.
 
 ## Next
-- M1.4 Auth (#23): gadget token hashing, token auth middleware for
-  /_admin, /_resolve, /_agent, /_events, revocation, login, rate limit.
-- Then M1.5 Resolution (#29), Epic 2 agent protocol.
+- Finish #27, #30, #34, then #32/#33; Epic 2 agent protocol after.
 
 ## Blockers / open
 - Embedded ngrok termination is a spike (Epic 3); external ngrok agent in

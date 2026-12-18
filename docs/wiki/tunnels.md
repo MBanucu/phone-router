@@ -1,7 +1,9 @@
 # Tunnels
 
 - HTTP: Cloudflare Quick primary; Pinggy/localhost.run/Serveo/zrok failover.
-- SSH: bore.pub primary; Pinggy TCP failover. Keys only, pinned host key.
+- SSH: bore.pub DNS verified dead 2026-12-18 (REFUSED) — not usable;
+  Pinggy TCP works (60-min expiry); Tailscale serve also works for
+  phone sshd. Re-decide SSH data plane in Epic 3. Keys only, pinned host key.
 - One tunnel per service; rotation for expiry/failover only; respect free
   provider terms, no quota evasion.
 - Ngrok dev domain = stable name + control plane only, base URL is config
