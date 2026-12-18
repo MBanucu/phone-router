@@ -31,24 +31,48 @@ Authorized clients only; per-service shortcutMode auto/never/local-only.
   tunnel → proxy fallback (then address/kind). `CandidatePublisher` stores
   offers per source/service with TTL (`refresh`/`refreshAll`/`publish`),
   supports `withdraw`/`withdrawAll` and returns merged ranked `candidates`.
-- The source SPI itself has no Android/router wiring yet; endpoint publication
-  lands with #77 below, while #76 interface logging, #78 agent candidates and
-  #82 remain. Decision 0072.
+
+## Agent-registered candidates (#78)
+- `AgentCandidatePublisher` registers agent-supplied LAN/overlay candidates
+  for an existing endpoint: it validates local kinds via `AgentCandidateSource`,
+  publishes remaining-TTL offers through `CandidatePublisher` (`agent` source)
+  and writes the merged ranked list to the endpoint record with
+  `SqliteEndpointDao.updateCandidates` without advancing the generation.
+  Other sources' candidates are preserved; re-registering replaces only the
+  previous agent candidates; `withdraw` removes them. `GET /_resolve/<service>`
+  returns them to authorized callers only. Decision 0074;
+  `scripts/verify-agent-candidates.sh` drives a fake agent registration and
+  checks resolve.
+- Shortcut modes and their enforcement remain in M4.3 #84. Decision 0072.
+
+## Interface enumeration (T4.1.1, #76)
+- `core.shortcut.InterfaceEnumerator` enumerates up interfaces via
+  `java.net.NetworkInterface` and keeps hotspot (`ap*`, `ap_br_ap*`,
+  `swlan*`, `softap*`), Wi-Fi (`wlan*`) and USB (`rndis*`, `usb*`), with
+  non-loopback/non-link-local IPv4+IPv6 addresses (IPv4 first). Other
+  interfaces (loopback, cellular, p2p) are skipped.
+- `RouterService` logs one deterministic info line per service start:
+  `local interfaces: hotspot ap0 [10.163.139.67, 2a02:...]; wifi wlan0
+  [...]; usb rndis0 [...]`, or `local interfaces: none`; enumeration errors
+  log a warning. #77 below publishes TTL candidates into endpoint records
+  and emits withdrawal events. Decision 0075.
 
 ## Endpoint publication (#77)
 - `EndpointCandidatePublisher` takes `SqliteEndpointDao` plus `CandidatePublisher`:
   `sync(service, port, now)` refreshes all sources and writes the merged ranked
   local candidates into the current endpoint record; `withdraw(service, now)`
-  withdraws all source offers and removes local candidates; `sweep(now)` removes
-  expired candidates from every endpoint record. Non-local candidates already on
-  the endpoint (`tunnel`, `proxy-fallback`) are kept.
+  withdraws all source offers and removes this publisher's candidates;
+  `sweep(now)` removes expired candidates from every endpoint record. Candidates
+  from other sources (agent registrations, tunnel/proxy-fallback) are kept; this
+  publisher only replaces the candidates it previously published.
 - `SqliteEndpointDao.updateCandidates(service, generation, candidates)` updates
   only `candidates` under a service+generation fence and does not advance the
-  generation, so an agent's lease heartbeat stays valid. It records a
+  generation, so an agent's lease heartbeat stays valid. The 2-argument overload
+  (agent publication, #78) delegates to the same fenced path. It records a
   `candidates.changed` event in `event_log` only when the list changes and
   publishes it after commit through the shared `EventHub`; reconnect snapshots
   carry the current candidate list.
 - Authorized `/_resolve` shows published local candidates; unauthorized callers
-  still get only tunnel/proxy-fallback candidates. Decision 0074;
+  still get only tunnel/proxy-fallback candidates. Decision 0076;
   `scripts/verify-candidates.sh` toggles a fake hotspot interface and shows
   resolve output plus `candidates.changed` events before and after.

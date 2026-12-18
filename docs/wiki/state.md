@@ -61,9 +61,12 @@ Updated: 2026-12-18. Update at every milestone boundary.
 - M3.3 ngrok control plane (Epic 3): #72 ngrok-java spike evidence recorded
   (1.2.1 loads on phone Termux JVM; no session started; decision 0071);
   external agent path #73 merged (#213, decision 0072).
-- M4.1 Candidate publisher (Epic 4): #195 candidate-source SPI merged (#215);
-  #77 endpoint candidate publication with TTL, withdrawal and
-  `candidates.changed` events in review (decision 0074).
+- M4.1 Candidate publisher (Epic 4): #195 CandidateSource SPI/sources/merge/
+  publisher merged (#215, decision 0072); #78 agent-registered LAN/overlay
+  candidates stored in endpoint record and returned by resolve (decision 0074);
+  #76 local interface enumeration (hotspot/Wi-Fi/USB) + service log line merged
+  (#223, decision 0075); #77 endpoint candidate publication with TTL,
+  withdrawal and `candidates.changed` events in review (decision 0076).
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 

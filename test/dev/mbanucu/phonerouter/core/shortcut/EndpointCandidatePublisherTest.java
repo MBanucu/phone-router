@@ -36,12 +36,15 @@ public final class EndpointCandidatePublisherTest {
       new Candidate(CandidateKind.TUNNEL, "https://herdr.example", 3600, ENDPOINT_EXPIRES_AT);
   private static final Candidate HOTSPOT =
       new Candidate(CandidateKind.HOTSPOT, "192.168.43.10:7681", 30, NOW + 30_000L);
+  private static final Candidate AGENT_LAN =
+      new Candidate(CandidateKind.LAN, "192.168.1.50:7681", 300, ENDPOINT_EXPIRES_AT);
 
   public static void main(String[] args) throws Exception {
     Path directory = Files.createTempDirectory("phone-router-endpoint-candidates-test");
     try {
       syncPublishesHotspotCandidateWithTtlAndEvent(directory.resolve("publish.db"));
       syncWithoutHotspotWithdrawsCandidateAndPublishesEvent(directory.resolve("toggle.db"));
+      syncPreservesOtherSourceLocalCandidates(directory.resolve("preserve.db"));
       withdrawRemovesPublishedCandidatesAndPublishesEvent(directory.resolve("withdraw.db"));
       sweepWithdrawsExpiredCandidatesAndPublishesEvent(directory.resolve("sweep.db"));
       unchangedSyncDoesNotWriteOrPublishEvent(directory.resolve("unchanged.db"));
@@ -97,6 +100,19 @@ public final class EndpointCandidatePublisherTest {
     assertEquals(1, fixture.events.size());
     assertEquals("candidates.changed", fixture.events.get(0).type());
     assertEquals(expected, fixture.events.get(0).endpoint());
+  }
+
+  private static void syncPreservesOtherSourceLocalCandidates(Path databaseFile) {
+    Fixture fixture = new Fixture(databaseFile);
+    fixture.endpoints.flip(endpoint("herdr", List.of(AGENT_LAN, TUNNEL)));
+    fixture.addresses.add(new NetworkAddress("swlan0", "192.168.43.10", false, false));
+
+    Optional<Endpoint> published = fixture.publisher.sync("herdr", 7681, NOW);
+
+    assertEquals(Optional.of(endpoint("herdr", List.of(HOTSPOT, AGENT_LAN, TUNNEL))), published);
+    fixture.addresses.clear();
+    Optional<Endpoint> withdrawn = fixture.publisher.withdraw("herdr", NOW + 1_000L);
+    assertEquals(Optional.of(endpoint("herdr", List.of(AGENT_LAN, TUNNEL))), withdrawn);
   }
 
   private static void withdrawRemovesPublishedCandidatesAndPublishesEvent(Path databaseFile) {

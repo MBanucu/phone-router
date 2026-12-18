@@ -109,6 +109,15 @@ public final class SqliteEndpointDao {
     return changed == 0 ? Optional.empty() : findByService(requiredService);
   }
 
+  /** Replaces the stored candidates for one service without advancing its generation. */
+  public Optional<Endpoint> updateCandidates(String service, List<Candidate> candidates) {
+    String requiredService = requireService(service);
+    List<Candidate> requiredCandidates = requireCandidates(candidates);
+    return findByService(requiredService)
+        .flatMap(
+            current -> updateCandidates(requiredService, current.generation(), requiredCandidates));
+  }
+
   /** Deletes every endpoint whose tunnel lease has expired at or before now. */
   public int withdrawExpired(long now) {
     return database.execute(

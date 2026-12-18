@@ -4,18 +4,24 @@ import dev.mbanucu.phonerouter.core.registry.Candidate;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Publishes local shortcut candidates from a {@link CandidatePublisher} into the current endpoint
- * record: TTL offers replace the local candidates, withdrawals and expired entries remove them, and
- * every change emits a candidates.changed event.
+ * record: TTL offers replace this publisher's previous candidates, withdrawals and expired entries
+ * remove them, and every change emits a candidates.changed event. Candidates from other sources
+ * (agent registrations, tunnel fallbacks) are preserved.
  */
 public final class EndpointCandidatePublisher {
   private final SqliteEndpointDao endpoints;
   private final CandidatePublisher candidates;
   private final CandidateMergeStrategy mergeStrategy = new CandidateMergeStrategy();
+  private final Map<String, Set<String>> publishedKeys = new HashMap<>();
 
   public EndpointCandidatePublisher(SqliteEndpointDao endpoints, CandidatePublisher candidates) {
     if (endpoints == null) {
@@ -72,21 +78,53 @@ public final class EndpointCandidatePublisher {
       return Optional.empty();
     }
     Endpoint current = found.get();
-    List<Candidate> merged = mergeStrategy.merge(mergeCandidates(current.candidates(), local), now);
+    List<Candidate> retained =
+        retainedCandidates(current.candidates(), publishedKeys.getOrDefault(service, Set.of()));
+    List<Candidate> merged = mergeStrategy.merge(append(retained, local), now);
+    Set<String> nextKeys = candidateKeys(local);
     if (merged.equals(current.candidates())) {
+      rememberPublished(service, nextKeys);
       return Optional.of(current);
     }
-    return endpoints.updateCandidates(service, current.generation(), merged);
+    Optional<Endpoint> updated = endpoints.updateCandidates(service, current.generation(), merged);
+    updated.ifPresent(ignored -> rememberPublished(service, nextKeys));
+    return updated;
   }
 
-  private static List<Candidate> mergeCandidates(List<Candidate> existing, List<Candidate> local) {
-    List<Candidate> merged = new ArrayList<>();
+  private void rememberPublished(String service, Set<String> keys) {
+    if (keys.isEmpty()) {
+      publishedKeys.remove(service);
+    } else {
+      publishedKeys.put(service, keys);
+    }
+  }
+
+  private static List<Candidate> retainedCandidates(
+      List<Candidate> existing, Set<String> previousKeys) {
+    List<Candidate> retained = new ArrayList<>();
     for (Candidate candidate : existing) {
-      if (!candidate.kind().isLocal()) {
-        merged.add(candidate);
+      if (!previousKeys.contains(candidateKey(candidate))) {
+        retained.add(candidate);
       }
     }
+    return retained;
+  }
+
+  private static List<Candidate> append(List<Candidate> retained, List<Candidate> local) {
+    List<Candidate> merged = new ArrayList<>(retained);
     merged.addAll(local);
     return merged;
+  }
+
+  private static Set<String> candidateKeys(List<Candidate> candidates) {
+    Set<String> keys = new HashSet<>();
+    for (Candidate candidate : candidates) {
+      keys.add(candidateKey(candidate));
+    }
+    return Set.copyOf(keys);
+  }
+
+  private static String candidateKey(Candidate candidate) {
+    return candidate.kind().wireValue() + "\u0000" + candidate.address();
   }
 }

@@ -122,6 +122,13 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   pass, unknown paths reach the handler (404), and other routes without a
   valid session cookie get the same plain `404 Not Found`; query strings do
   not bypass the guard.
+- Agent shortcut candidates (#78): `core.shortcut.AgentCandidatePublisher`
+  publishes agent-registered LAN/overlay candidates (via `AgentCandidateSource`
+  + `CandidatePublisher`) into the current endpoint's candidate list with
+  `SqliteEndpointDao.updateCandidates` (one `candidates` column update, no
+  generation flip), preserving candidates from other sources; `withdraw`
+  removes the previous agent candidates. Resolution returns them to
+  authorized callers; decision 0074.
 - Resolution lookup (T1.5.1): `core.resolution.ResolutionRoutes` serves
   `GET /_resolve/<service>` with the endpoint JSON minus internals (`gadget`,
   `tunnelOwner`, `leaseExpiresAt`). Authorized callers (valid
@@ -415,9 +422,10 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   updates only `candidates` under a service+generation fence without advancing
   the generation, records a `candidates.changed` event in `event_log` when the
   list changes, and publishes it after commit through the shared `EventHub`.
-  Non-local endpoint candidates (`tunnel`, `proxy-fallback`) stay; authorized
-  `/_resolve` returns local candidates, unauthorized callers do not. Decision
-  0074; `scripts/verify-candidates.sh` toggles a fake hotspot and shows resolve
+  Candidates from other sources (agent registrations, `tunnel`,
+  `proxy-fallback`) stay; authorized `/_resolve` returns local candidates,
+  unauthorized callers do not. Decision 0076;
+  `scripts/verify-candidates.sh` toggles a fake hotspot and shows resolve
   before/after plus the events.
 - Health probes (#194): `core.health.HealthProbe` SPI (kinds http, tcp,
   ssh-banner, websocket, process-alive, script) with a capability descriptor,
