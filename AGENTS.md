@@ -9,7 +9,8 @@ split), docs/CLEAN_CODE.md (clean code rules).
   implementing any issue; it is the step-by-step procedure.
 - One GitHub issue at a time, in order. Issue state is automated
   (.github/workflows/issue-state.yml): pushing `task/<n>-<slug>` labels the
-  issue `status:in-progress`, opening its PR labels `status:in-review`,
+  issue native status **In progress** (+label), opening its PR sets
+  **In review**, parents (milestone/epic) propagate to In progress,
   merging closes it, and a milestone/epic auto-closes when all its
   sub-issues are closed. Do not hand-edit status labels.
 - `main` is protected: **PRs only**, no direct pushes, no force-push.

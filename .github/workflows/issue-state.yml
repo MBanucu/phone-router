@@ -26,8 +26,25 @@ jobs:
           CLOSED_ISSUE: ${{ github.event.issue.number }}
         run: |
           set -euo pipefail
+          set_native_status() {
+            # GitHub native issue status field (Backlog/Todo/In progress/In review/Done)
+            gh api "repos/$REPO/issues/$1" -X PATCH -f status="$2" >/dev/null
+            echo "issue #$1 native status -> $2"
+          }
+          propagate_to_parents() {
+            parent=$(gh api "repos/$REPO/issues/$1/parent" --jq '.number' 2>/dev/null || true)
+            while [ -n "$parent" ] && [ "$parent" != "null" ]; do
+              state=$(gh api "repos/$REPO/issues/$parent" --jq '.state')
+              [ "$state" = "open" ] && set_native_status "$parent" "In progress"
+              parent=$(gh api "repos/$REPO/issues/$parent/parent" --jq '.number' 2>/dev/null || true)
+            done
+          }
           set_status() {
             issue=$1; status=$2
+            case "$status" in
+              status:in-progress) set_native_status "$issue" "In progress"; propagate_to_parents "$issue" ;;
+              status:in-review) set_native_status "$issue" "In review"; propagate_to_parents "$issue" ;;
+            esac
             for label in status:in-progress status:in-review; do
               if [ "$label" != "$status" ]; then
                 gh issue edit "$issue" -R "$REPO" --remove-label "$label" >/dev/null 2>&1 || true
