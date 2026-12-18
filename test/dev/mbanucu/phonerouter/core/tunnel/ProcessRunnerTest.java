@@ -233,8 +233,10 @@ public final class ProcessRunnerTest {
       try {
         runner.start();
         assertTrue(runner.awaitReady(READY_TIMEOUT), "runner becomes ready");
-        long direct = Long.parseLong(Files.readString(directPid).strip());
-        long child = Long.parseLong(Files.readString(childPid).strip());
+        assertTrue(waitUntil(() -> readPid(childPid) > 0), "descendant pid file written");
+        long direct = readPid(directPid);
+        long child = readPid(childPid);
+        assertTrue(direct > 0 && child > 0, "direct and descendant pid files written");
         assertTrue(ProcessHandle.of(child).map(ProcessHandle::isAlive).orElse(false), "child runs");
 
         runner.stop();
@@ -301,14 +303,18 @@ public final class ProcessRunnerTest {
     }
   }
 
-  private static void killPid(Path pidFile) {
+  private static long readPid(Path pidFile) {
     try {
-      if (Files.exists(pidFile)) {
-        long pid = Long.parseLong(Files.readString(pidFile).strip());
-        ProcessHandle.of(pid).ifPresent(ProcessHandle::destroyForcibly);
-      }
-    } catch (IOException | RuntimeException ignored) {
-      // Best-effort cleanup for the fake script child.
+      return Long.parseLong(Files.readString(pidFile).strip());
+    } catch (IOException | RuntimeException missingOrIncomplete) {
+      return -1L;
+    }
+  }
+
+  private static void killPid(Path pidFile) {
+    long pid = readPid(pidFile);
+    if (pid > 0) {
+      ProcessHandle.of(pid).ifPresent(ProcessHandle::destroyForcibly);
     }
   }
 

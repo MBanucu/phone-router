@@ -14,16 +14,33 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   debuggable); `./build.sh debug` generates a manifest with
   `android:debuggable="true"` and builds `out/phone-router-debug.apk` for
   `adb run-as`. `./install.sh [release|debug]` installs the matching APK.
-- Coverage gate (#189, hardened #221): `./test.sh` runs the JVM tests with
-  the pinned JaCoCo 0.8.16 agent, writes HTML/XML/CSV reports plus a Markdown
-  summary under `out/coverage/`, and fails when line coverage is below 85% or
-  branch coverage is below 70% (`scripts/coverage_gate.py`; constants ratchet
-  up as coverage improves). The gate fails closed on an empty or header-only
-  CSV, missing columns, non-integer/negative counts and zero metric totals
-  instead of treating 0/0 as 100%. The summary carries totals, a per-package
-  table with line/branch/method percent and a mermaid `xychart-beta` bar
-  chart. CI writes the summary to the job step summary and uploads the
-  `coverage-report` artifact, including when the gate fails.
+- Test runner speed (#303, decision 0139): `./test.sh` runs `*Test.java` mains
+  in one Java process through `test/dev/mbanucu/phonerouter/TestRunner.java`
+  (reflection `main` invocation) after `scripts/test_isolation_audit.py`
+  rejects `System.exit`, shutdown hooks, process-wide property/default
+  mutations and mutable static fields in tests fail-closed.
+  `scripts/test_compile.py` keeps core/test classes in `out/test-cache/` keyed
+  by source SHA-256 plus declared type names, compiles only changed files and
+  referenced dependents, prints `compile: cached|incremental|full`, and falls
+  back to a clean full compile on deletions or incremental javac failure.
+  Local default is fast without coverage; `--fast` is explicit, `--only`
+  selects classes/simple names/package areas/globs (repeated patterns union),
+  `--affected` maps git diff against `origin/main` (fallback `main`), and
+  `--parallel [N]` / `--jobs N` runs N single-JVM shards (1..64). Partial
+  modes fail closed on zero matches/unmapped code and refuse `--coverage`.
+  `--coverage` opt-in, `CI=true` default, the workflow `test` job and
+  `scripts/verify-coverage.sh` run the full suite with the pinned JaCoCo
+  0.8.16 agent, merge parallel shard exec files, write HTML/XML/CSV reports
+  plus a Markdown summary under `out/coverage/`, and fail when line coverage is
+  below 85% or branch coverage is below 70% (`scripts/coverage_gate.py`;
+  constants ratchet up as coverage improves). The gate fails closed on an
+  empty or header-only CSV, missing columns, non-integer/negative counts and
+  zero metric totals instead of treating 0/0 as 100%. The summary carries
+  totals, a per-package table with line/branch/method percent and a mermaid
+  `xychart-beta` bar chart. CI writes the summary to the job step summary and
+  uploads the `coverage-report` artifact, including when the gate fails;
+  `scripts/ci_wiring_check.py` fails if CI or `verify-coverage.sh` drops
+  `./test.sh --coverage`.
 - Coverage trend (#192, hardened #221): `scripts/coverage_history.py` appends
   `date,commit,line_percent,branch_percent` rows to `history.csv` on the
   orphan `coverage-history` branch and renders a mermaid `xychart-beta` line

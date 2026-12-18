@@ -628,6 +628,179 @@ check_verify_java_env() {
         ./scripts/verify-compile-core.sh
 }
 
+check_fast_tests() {
+    for required in \
+        scripts/test_selector.py \
+        scripts/test_compile.py \
+        scripts/test_isolation_audit.py \
+        test/dev/mbanucu/phonerouter/TestRunner.java; do
+        if [ ! -f "$required" ]; then
+            bad "fast tests missing $required"
+            return
+        fi
+    done
+
+    repo=$work/fast-tests-repo
+    mkdir -p "$repo/scripts" "$repo/test/dev/mbanucu/phonerouter/core" \
+        "$repo/app/src/dev/mbanucu/phonerouter/core"
+    cp test.sh "$repo/test.sh"
+    cp scripts/test_selector.py scripts/test_compile.py \
+        scripts/test_isolation_audit.py "$repo/scripts/"
+    cp test/dev/mbanucu/phonerouter/TestRunner.java \
+        "$repo/test/dev/mbanucu/phonerouter/TestRunner.java"
+    cat > "$repo/app/src/dev/mbanucu/phonerouter/core/Alpha.java" <<'JAVA'
+package dev.mbanucu.phonerouter.core;
+
+public final class Alpha {
+  public static int value() {
+    return 1;
+  }
+}
+JAVA
+    cat > "$repo/app/src/dev/mbanucu/phonerouter/core/Beta.java" <<'JAVA'
+package dev.mbanucu.phonerouter.core;
+
+public final class Beta {
+  public static int value() {
+    return 2;
+  }
+}
+JAVA
+    cat > "$repo/test/dev/mbanucu/phonerouter/core/AlphaTest.java" <<'JAVA'
+package dev.mbanucu.phonerouter.core;
+
+public final class AlphaTest {
+  public static void main(String[] args) {
+    if (Alpha.value() != 1) {
+      throw new AssertionError("alpha");
+    }
+    System.out.println("PASS AlphaTest");
+  }
+}
+JAVA
+    cat > "$repo/test/dev/mbanucu/phonerouter/core/BetaTest.java" <<'JAVA'
+package dev.mbanucu.phonerouter.core;
+
+public final class BetaTest {
+  public static void main(String[] args) {
+    if (Beta.value() != 2) {
+      throw new AssertionError("beta");
+    }
+    System.out.println("PASS BetaTest");
+  }
+}
+JAVA
+    chmod +x "$repo/test.sh"
+
+    expect_ok "fast tests default local run" \
+        env -u CI -u GITHUB_ACTIONS "$repo/test.sh"
+    grep -q 'compile: full' "$work/out" ||
+        bad "fast tests default run did not report full compile"
+    grep -q 'PASS AlphaTest' "$work/out" &&
+        grep -q 'PASS BetaTest' "$work/out" ||
+        bad "fast tests default run did not execute both tests"
+    grep -q 'OK: 2 test class(es) passed' "$work/out" ||
+        bad "fast tests default run did not report 2 classes"
+    [ ! -e "$repo/out/coverage" ] ||
+        bad "fast tests local default ran coverage without --coverage"
+
+    expect_ok "fast tests cached compile" \
+        env -u CI -u GITHUB_ACTIONS "$repo/test.sh" --fast
+    grep -q 'compile: cached' "$work/out" ||
+        bad "fast tests second run did not reuse compile cache"
+
+    expect_ok "fast tests --only simple class" \
+        env -u CI -u GITHUB_ACTIONS "$repo/test.sh" --fast --only BetaTest
+    grep -q 'PASS BetaTest' "$work/out" &&
+        ! grep -q 'PASS AlphaTest' "$work/out" ||
+        bad "fast tests --only BetaTest ran the wrong classes"
+    grep -q 'OK: 1 test class(es) passed' "$work/out" ||
+        bad "fast tests --only BetaTest count wrong"
+
+    expect_ok "fast tests --only area" \
+        env -u CI -u GITHUB_ACTIONS "$repo/test.sh" --fast --only core
+    grep -q 'PASS AlphaTest' "$work/out" &&
+        grep -q 'PASS BetaTest' "$work/out" ||
+        bad "fast tests --only core area did not run both classes"
+
+    expect_ok "fast tests --only glob" \
+        env -u CI -u GITHUB_ACTIONS "$repo/test.sh" --fast --only '*Beta*'
+    grep -q 'PASS BetaTest' "$work/out" &&
+        ! grep -q 'PASS AlphaTest' "$work/out" ||
+        bad "fast tests --only glob ran the wrong classes"
+
+    expect_fail_contains "fast tests --only no match" "no test classes match" \
+        env -u CI -u GITHUB_ACTIONS "$repo/test.sh" --fast --only NoSuchTest
+    expect_fail_contains "fast tests coverage partial rejected" "incompatible" \
+        env -u CI -u GITHUB_ACTIONS "$repo/test.sh" --coverage --only BetaTest
+    expect_fail_contains "fast tests conflicting modes" "cannot combine" \
+        env -u CI -u GITHUB_ACTIONS "$repo/test.sh" --fast --coverage
+    expect_fail_contains "fast tests CI default coverage partial rejected" "incompatible" \
+        env CI=true "$repo/test.sh" --only BetaTest
+
+    printf '\n// touched beta test\n' >> "$repo/test/dev/mbanucu/phonerouter/core/BetaTest.java"
+    expect_ok "fast tests incremental test compile" \
+        env -u CI -u GITHUB_ACTIONS "$repo/test.sh" --fast --only BetaTest
+    grep -q 'compile: incremental (0 core, 1 test' "$work/out" ||
+        bad "fast tests incremental test compile did not compile only the changed test: $(tr '\n' ' ' < "$work/out")"
+
+    set +e
+    env -u CI -u GITHUB_ACTIONS "$repo/test.sh" --bogus >"$work/out" 2>&1
+    status=$?
+    set -e
+    [ "$status" -eq 2 ] || bad "fast tests unknown arg exit $status (want 2)"
+    grep -q 'usage:' "$work/out" || bad "fast tests unknown arg did not print usage"
+
+    expect_ok "fast tests parallel" \
+        env -u CI -u GITHUB_ACTIONS "$repo/test.sh" --fast --parallel 2
+    grep -q 'PASS AlphaTest' "$work/out" &&
+        grep -q 'PASS BetaTest' "$work/out" ||
+        bad "fast tests parallel did not run both classes"
+    expect_fail_contains "fast tests parallel invalid" "parallel" \
+        env -u CI -u GITHUB_ACTIONS "$repo/test.sh" --fast --parallel 0
+
+    sed -i '/touched beta test/d' \
+        "$repo/test/dev/mbanucu/phonerouter/core/BetaTest.java"
+    expect_ok "fast tests restore cache baseline" \
+        env -u CI -u GITHUB_ACTIONS "$repo/test.sh" --fast --only BetaTest
+    git init -q -b main "$repo"
+    git -C "$repo" config user.email test@example.com
+    git -C "$repo" config user.name Test
+    git -C "$repo" add .
+    git -C "$repo" commit -qm base
+
+    expect_fail_contains "fast tests --affected no changes" "no changed" \
+        env -u CI -u GITHUB_ACTIONS "$repo/test.sh" --fast --affected
+
+    git -C "$repo" checkout -q -b feature
+    printf '\n// changed alpha\n' >> "$repo/app/src/dev/mbanucu/phonerouter/core/Alpha.java"
+    git -C "$repo" add -A
+    git -C "$repo" commit -qm "change alpha"
+    expect_ok "fast tests --affected" \
+        env -u CI -u GITHUB_ACTIONS "$repo/test.sh" --fast --affected
+    grep -q 'PASS AlphaTest' "$work/out" &&
+        ! grep -q 'PASS BetaTest' "$work/out" ||
+        bad "fast tests --affected selected the wrong tests"
+    grep -q 'compile: incremental (1 core, 1 test' "$work/out" ||
+        bad "fast tests --affected core change did not compile incrementally: $(tr '\n' ' ' < "$work/out")"
+
+    audit=$work/isolation-audit
+    mkdir -p "$audit/dev/mbanucu/phonerouter/core"
+    cat > "$audit/dev/mbanucu/phonerouter/core/ExitTest.java" <<'JAVA'
+package dev.mbanucu.phonerouter.core;
+
+public final class ExitTest {
+  public static void main(String[] args) {
+    System.exit(0);
+  }
+}
+JAVA
+    expect_fail_contains "isolation audit rejects System.exit" "System.exit" \
+        python3 scripts/test_isolation_audit.py "$audit"
+    expect_ok "isolation audit accepts clean tests" \
+        python3 scripts/test_isolation_audit.py "$work/fast-tests-repo/test"
+}
+
 check_ci_wiring() {
     expect_ok "ci wiring check" python3 scripts/ci_wiring_check.py
 
@@ -805,10 +978,24 @@ check_ci_wiring() {
         python3 scripts/ci_wiring_check.py "$repo"
     cp scripts/verify-coverage-trend.sh "$repo/scripts/verify-coverage-trend.sh"
 
-    sed '/^\.\/test\.sh$/d' "$repo/scripts/verify-coverage.sh" \
+    sed '/^\.\/test\.sh --coverage$/d' "$repo/scripts/verify-coverage.sh" \
         > "$repo/scripts/verify-coverage.sh.tmp"
     mv "$repo/scripts/verify-coverage.sh.tmp" "$repo/scripts/verify-coverage.sh"
-    expect_fail_contains "ci wiring coverage verifier skips test.sh" "must run ./test.sh" \
+    expect_fail_contains "ci wiring coverage verifier skips test.sh" "must run ./test.sh --coverage" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp scripts/verify-coverage.sh "$repo/scripts/verify-coverage.sh"
+
+    sed 's|\./test\.sh --coverage|./test.sh|' "$repo/.github/workflows/build.yml" \
+        > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring test job drops coverage" "coverage" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    sed 's|\./test\.sh --coverage|./test.sh|' "$repo/scripts/verify-coverage.sh" \
+        > "$repo/scripts/verify-coverage.sh.tmp"
+    mv "$repo/scripts/verify-coverage.sh.tmp" "$repo/scripts/verify-coverage.sh"
+    expect_fail_contains "ci wiring coverage verifier drops coverage" "coverage" \
         python3 scripts/ci_wiring_check.py "$repo"
     cp scripts/verify-coverage.sh "$repo/scripts/verify-coverage.sh"
 }
@@ -823,6 +1010,7 @@ check_release_variant
 check_missing_binary_skips
 check_test_presence
 check_verify_java_env
+check_fast_tests
 check_ci_wiring
 
 if [ "$failures" -ne 0 ]; then

@@ -505,12 +505,32 @@ def check_ci_caching(root, workflows, errors):
         errors.append("missing .github/workflows/quality.yml")
 
 
+def check_test_coverage_wiring(root, workflows, errors):
+    build_path = workflows / "build.yml"
+    if not build_path.is_file():
+        errors.append("missing .github/workflows/build.yml")
+        return
+    test_job = extract_job(build_path.read_text(encoding="utf-8"), "test")
+    if test_job is None:
+        errors.append("missing test job in .github/workflows/build.yml")
+        return
+    if not re.search(
+        r"(?m)^\s*run:\s*\./test\.sh\s+--coverage\s*$", active_lines(test_job)
+    ):
+        errors.append(
+            "build.yml test job must run ./test.sh --coverage so the coverage gate stays fail-closed in CI"
+        )
+
+
 def check_verify_waits(root, errors):
     coverage = root / "scripts" / "verify-coverage.sh"
     if not coverage.is_file():
         errors.append("missing scripts/verify-coverage.sh")
-    elif "./test.sh" not in active_lines(coverage.read_text(encoding="utf-8")):
-        errors.append("scripts/verify-coverage.sh must run ./test.sh")
+    elif not re.search(
+        r"(?m)^\s*\./test\.sh\s+--coverage\s*$",
+        active_lines(coverage.read_text(encoding="utf-8")),
+    ):
+        errors.append("scripts/verify-coverage.sh must run ./test.sh --coverage")
     trend = root / "scripts" / "verify-coverage-trend.sh"
     if not trend.is_file():
         errors.append("missing scripts/verify-coverage-trend.sh")
@@ -545,6 +565,7 @@ def main():
     check_quality_wiring(root, workflows, errors)
     check_docs_path_filter(workflows, errors)
     check_ci_caching(root, workflows, errors)
+    check_test_coverage_wiring(root, workflows, errors)
     check_verify_waits(root, errors)
     if errors:
         fail(errors)

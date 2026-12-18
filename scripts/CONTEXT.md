@@ -16,8 +16,13 @@ exercise phone-router; no product code.
   `test_presence.py` (same-package substantive test for app/src changes),
   `ci_wiring_check.py` (pinned workflow actions, verifier wiring/exclusions,
   fail-closed docs-only path filter gating and required-check skip notices).
+- Test speed: `test_selector.py` (full/`--only`/`--affected` fail-closed
+  selection), `test_compile.py` (content-hash incremental compile cache under
+  `../out/test-cache/` with full fallback), `test_isolation_audit.py`
+  (single-JVM isolation guard) alongside `TestRunner.java` and `../test.sh`.
 - Coverage: `coverage_gate.py`, `coverage_summary.py`, `coverage_history.py`
-  for `../test.sh`, CI history branch and summaries.
+  for `../test.sh --coverage` (local opt-in, CI default), CI history branch
+  and summaries.
 - Verifiers: `verify-*.sh` + `verify-*.py`; deterministic ones run in CI
   `verify` matrix shards using `*Verify.java` fixtures after
   `verify-compile-core.sh` compiles core once, and pass the prebuilt classes
@@ -31,7 +36,8 @@ exercise phone-router; no product code.
   good/bad inputs. Verify scripts and fixtures use bounded condition waits
   with named poll intervals, not fixed numeric sleeps; `verify-coverage-trend`
   uses a deterministic JaCoCo fixture while `verify-coverage` keeps the real
-  `./test.sh` gate (decision 0129, gated by `ci_wiring_check.py`).
+  `./test.sh --coverage` gate (decisions 0129/0139, gated by
+  `ci_wiring_check.py`).
 - Helpers: `ngrok-agent.sh` validates/dry-runs/runs the external ngrok control
   plane without storing/printing tokens; `load_test.sh` checks phone server
   connection cap via adb; `verify-release-variant.sh` checks release/debug
