@@ -359,6 +359,12 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `TunnelProviderRegistry` resolves plugins by concrete `TunnelProvider` id
   (never `auto`), rejects duplicates and renders a markdown capability table
   (`CapabilityTable`) from the descriptors; runners #60-#63 implement the SPI.
+- Through-tunnel health check (T3.2.2): `core.tunnel.TunnelHealthProbe` /
+  `HttpTunnelHealthProbe` verifies a started tunnel endpoint end-to-end with
+  an HTTP GET (< 500 healthy, 5 s timeout, 5 attempts, 2 s delay) before
+  `TunnelSupervisor` flips it into the directory; unhealthy endpoints stop
+  the plugin and throw `TunnelUnhealthyException` without replacing the
+  existing primary. `RouterHandler` accepts an injected probe; decision 0068.
 - Phone-managed services and supervisor (T3.1.6): `core.tunnel.ManagedService`
   `{service, localPort, strategy}` persists via `SqliteManagedServiceDao`
   (`managed_services` table, `RegistryDatabase` v7). `core.admin.AdminServices`

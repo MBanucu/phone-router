@@ -65,6 +65,19 @@
   `ProviderLifetimeTableTest` also asserts the table matches the implemented
   runners' capability lifetimes.
 
+## Through-tunnel health check (T3.2.2)
+- `core.tunnel.TunnelHealthProbe` (`isHealthy(address)`) is the pre-flip gate.
+  `HttpTunnelHealthProbe` sends GET to the public address with 5 s timeout,
+  5 attempts and 2 s retry delay; status < 500 is healthy (4xx still proves
+  the tunnel reaches the service), while 5xx, errors, timeouts and
+  non-http(s)/malformed addresses are unhealthy. Decision 0068.
+- `TunnelSupervisor.start` probes the plugin's endpoint before `flip`; an
+  unhealthy endpoint stops the plugin, raises `TunnelUnhealthyException`
+  naming service and address, and leaves any existing primary untouched. A
+  successful check stores `HEALTHY` in the endpoint. `RouterHandler` accepts
+  an injected probe (production defaults to `HttpTunnelHealthProbe`);
+  `ProviderSelector` health filtering stays separate.
+
 ## Phone-managed services and supervisor (T3.1.6)
 - `core.tunnel.ManagedService` is the JSON config `{service, localPort,
   strategy}` (port 1-65535, non-blank service without `/`, non-null
