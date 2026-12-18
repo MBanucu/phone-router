@@ -10,7 +10,7 @@ if ! command -v tailscale >/dev/null 2>&1; then
     echo "tailscale binary missing; install: pkg install tailscale (Termux) or"
     echo "https://tailscale.com/download, then run tailscaled --tun=userspace-networking"
     echo "with a socket such as \$HOME/tailscaled.sock and log in"
-    exit 0
+    exit 77
 fi
 tailscale version
 

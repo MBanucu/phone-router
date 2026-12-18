@@ -2,6 +2,7 @@
 """Generate or check the wiki log shelf index in docs/wiki/log/."""
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -9,6 +10,7 @@ LOG_DIR = ROOT / "docs" / "wiki" / "log"
 INDEX = LOG_DIR / "_index.md"
 NOT_ENTRIES = {"CONTEXT.md", "_index.md"}
 NAME = re.compile(r"^(\d{4}-\d{2}-\d{2})-([0-9a-z][0-9a-z-]*)\.md$")
+DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 BIG_NUMBER = 10**9
 
 
@@ -16,35 +18,46 @@ def entry_files():
     return [p for p in LOG_DIR.glob("*.md") if p.name not in NOT_ENTRIES]
 
 
+def require_valid_date(text, label):
+    if not DATE.match(text):
+        raise ValueError(f"{label}: invalid date {text!r}; expected YYYY-MM-DD")
+    try:
+        date.fromisoformat(text)
+    except ValueError as error:
+        raise ValueError(f"{label}: invalid date {text!r}") from error
+
+
 def validate(path):
     match = NAME.match(path.name)
     if not match:
         raise ValueError(f"{path.name}: expected <YYYY-MM-DD>-<pr>.md")
-    date = match.group(1)
+    date_text = match.group(1)
+    require_valid_date(date_text, path.name)
     text = path.read_text(encoding="utf-8")
-    if not text.startswith(f"- {date} "):
-        raise ValueError(f"{path.name}: entry must start with '- {date} '")
+    if not text.startswith(f"- {date_text} "):
+        raise ValueError(f"{path.name}: entry must start with '- {date_text} '")
     return text.strip()
 
 
 def sort_key(path):
     match = NAME.match(path.name)
-    date, ident = match.group(1), match.group(2)
+    date_text, ident = match.group(1), match.group(2)
     number = re.match(r"\d+", ident)
     rank = int(number.group(0)) if number else BIG_NUMBER
-    return (date, rank, ident)
+    return (date_text, rank, ident)
 
 
 def load_entries():
-    entries = []
-    for path in sorted(entry_files(), key=sort_key):
+    validated = []
+    for path in entry_files():
         try:
-            entries.append(validate(path))
-        except ValueError as error:
+            validated.append((path, validate(path)))
+        except (OSError, ValueError) as error:
             raise SystemExit(f"wiki log: {error}")
-    if not entries:
+    if not validated:
         raise SystemExit(f"wiki log: no entries in {LOG_DIR.relative_to(ROOT)}")
-    return entries
+    validated.sort(key=lambda item: sort_key(item[0]))
+    return [text for _, text in validated]
 
 
 def build_index(entries):
@@ -55,7 +68,11 @@ def build_index(entries):
 
 
 def check(entries, index_text):
-    if INDEX.exists() and INDEX.read_text(encoding="utf-8") != index_text:
+    if not INDEX.exists():
+        raise SystemExit(
+            f"wiki log: missing {INDEX.relative_to(ROOT)}; run scripts/wiki_log_index.py"
+        )
+    if INDEX.read_text(encoding="utf-8") != index_text:
         raise SystemExit(
             f"wiki log: stale {INDEX.relative_to(ROOT)}; run scripts/wiki_log_index.py"
         )
@@ -63,13 +80,13 @@ def check(entries, index_text):
 
 
 def main():
+    if sys.argv[1:] not in ([], ["--check"]):
+        raise SystemExit("usage: scripts/wiki_log_index.py [--check]")
     entries = load_entries()
     index_text = build_index(entries)
     if sys.argv[1:] == ["--check"]:
         check(entries, index_text)
         return
-    if sys.argv[1:]:
-        raise SystemExit("usage: scripts/wiki_log_index.py [--check]")
     INDEX.write_text(index_text, encoding="utf-8", newline="\n")
     print(f"wrote {INDEX.relative_to(ROOT)}: {len(entries)} entries")
 

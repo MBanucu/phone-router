@@ -45,9 +45,10 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
   downloads URL); timeout or early exit throws `TunnelStartupException` with
   the reason and the last output lines. Decision 0065.
 - `scripts/verify-cloudflared.sh` runs the live dummy-service check (or
-  prints the binary-missing install path when cloudflared is absent); it
-  resolves the fresh wildcard name through Cloudflare DoH because the
-  phone's local resolver can lag behind the new DNS record.
+  prints the binary-missing install path and exits 77 as a skip when
+  cloudflared is absent); it resolves the fresh wildcard name through
+  Cloudflare DoH because the phone's local resolver can lag behind the new
+  DNS record. Live verifiers are excluded from the deterministic CI job.
 
 ## Provider selection (T3.2.0)
 - A service declares `ProviderStrategy`: ordered concrete `preferences`
@@ -275,8 +276,8 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
   `HostUrlEndpointParser`: token-boundary URL match, HTTPS normalization,
   lookalike and embedded-query rejection.
 - `scripts/verify-ssh-runners.sh` runs the live dummy-service check for
-  both runners (or prints the ssh-missing install path when ssh is absent).
-  Decision 0066.
+  both runners (or prints the ssh-missing install path and exits 77 when ssh
+  is absent). Decision 0066.
 
 ## Tailscale serve runner (T3.1.3)
 - `core.tunnel.TailscaleServeRunner` implements the SPI for `tailscale-serve`
@@ -294,8 +295,8 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
 - Missing binary, timeout or early exit fails fast with output tail and install
   hint; `BINARY_MISSING` raises `TunnelBinaryMissingException`.
   `scripts/verify-tailscale-serve.sh` runs the live dummy-service check against
-  the userspace/proot tailscaled socket (or prints the missing-binary path).
-  Decision 0069.
+  the userspace/proot tailscaled socket (or prints the missing-binary path and
+  exits 77). Decision 0069.
 
 ## zrok runner + evaluation (T3.1.3)
 - `core.tunnel.ZrokRunner` implements the SPI for `zrok` on top of
@@ -311,8 +312,9 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
   `zrok2` and say zrok is not supported on mobile devices; `zrok2` is absent
   here. `scripts/verify-zrok.sh` records the Linux/proot install and enable
   path (`zrok_*_linux_arm64.tar.gz`, extract `zrok2`, `zrok2 enable
-  <account-token>`); the runner is verified by fake-process tests and the
-  binary-missing path. Decision 0069.
+  <account-token>`) and exits 77 as a skip when the live share check cannot
+  run; the runner is verified by fake-process tests and the binary-missing
+  path. Decision 0069.
 
 ## ngrok control plane spike (T3.3.1)
 - Spike 2026-12-18 on this phone: Maven Central `com.ngrok:ngrok-java` 1.2.1

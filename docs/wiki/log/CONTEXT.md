@@ -21,6 +21,7 @@
 - The catalog pointer is [docs/wiki/log.md](../log.md).
 
 ## Check
-- `python3 scripts/wiki_log_index.py --check` validates names and entry
-  lines, and rejects a stale local `_index.md`.
-- The CI `wiki` job runs that check and the wiki link gate.
+- `python3 scripts/wiki_log_index.py --check` validates names, real calendar
+  dates and entry lines, and rejects a missing or stale local `_index.md`.
+- The CI `wiki` job generates `_index.md` first, then runs that check and the
+  wiki link gate.

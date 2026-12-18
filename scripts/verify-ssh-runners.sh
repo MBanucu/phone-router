@@ -8,7 +8,7 @@ cd "$here"
 
 if ! command -v ssh >/dev/null 2>&1; then
     echo "ssh binary missing; install: pkg install openssh (Termux) or your system OpenSSH client"
-    exit 0
+    exit 77
 fi
 ssh -V 2>&1
 
