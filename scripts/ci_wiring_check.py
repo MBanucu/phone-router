@@ -8,6 +8,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 USES = re.compile(r"^\s*(?:-\s+)?uses:\s*([^\s#]+)(?:\s*#.*)?$", re.MULTILINE)
 PINNED = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
+AUDITED_NODE24_ACTIONS = {
+    "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
+    "actions/setup-java": "d1374f8ac74474200d16ef8ecee22c7ae7a51880",
+    "actions/setup-go": "d8cbb8045d7f43706b9177cceb36c1f91a6644d5",
+    "actions/cache": "55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+    "actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+    "actions/download-artifact": "9000827ccba6bdab643e8b6fd33ac0654aef8333",
+    "dorny/paths-filter": "ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d",
+}
 
 DETERMINISTIC = {
     "scripts/verify-agent-candidates.sh": "AgentCandidatesVerify",
@@ -78,6 +87,17 @@ def check_action_pins(workflows, errors):
             if not PINNED.match(action):
                 errors.append(
                     f"{path.name}: action {action} must be pinned to a 40-char commit SHA"
+                )
+                continue
+            name, sha = action.split("@", 1)
+            audited = AUDITED_NODE24_ACTIONS.get(name)
+            if audited is None:
+                errors.append(
+                    f"{path.name}: action {action} is not in the audited Node24 action pins"
+                )
+            elif sha != audited:
+                errors.append(
+                    f"{path.name}: action {name}@{sha} is not the audited Node24 pin {audited}"
                 )
 
 
