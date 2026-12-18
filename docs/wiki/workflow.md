@@ -14,8 +14,11 @@
   skill before coding.
 - Core logic: JVM tests via `./test.sh` (plain `javac`/`java`, no JUnit, no
   external dependencies). `./test.sh` also measures JaCoCo coverage into
-  `out/coverage/` and prints a summary (report only, no gate); CI publishes
-  the summary and uploads the `coverage-report` artifact. Android/UI behavior:
+  `out/coverage/`, prints a summary with a mermaid bar chart and per-package
+  table, and fails when line coverage is below 85% or branch coverage is
+  below 70% (`scripts/coverage_gate.py`; thresholds ratchet up as coverage
+  improves). CI publishes the summary and uploads the `coverage-report`
+  artifact. Android/UI behavior:
   adb smoke verify (install,
   launch, dumpsys, curl), quoted the same way. Docs/tooling tasks with no
   testable behavior say so in the PR and get the `no-test-required` label.

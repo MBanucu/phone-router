@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs the Android-free JVM tests with plain javac/java (no JUnit or other deps).
-# Measures coverage with the pinned JaCoCo agent and writes a report under
-# out/coverage (report only, no gate).
+# Measures coverage with the pinned JaCoCo agent, writes a report under
+# out/coverage, and fails when line < 85% or branch < 70%.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -71,4 +71,5 @@ java -jar "$jacoco_cli" report "$exec_file" \
     --csv "$coverage/jacoco.csv" >/dev/null
 
 python3 scripts/coverage_summary.py "$coverage/jacoco.csv" | tee "$coverage/summary.md"
+python3 scripts/coverage_gate.py "$coverage/jacoco.csv"
 echo "OK: $count test class(es) passed"

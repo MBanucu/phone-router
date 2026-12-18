@@ -24,14 +24,19 @@ jobs:
         run: ./test.sh
 
       - name: Publish coverage summary
-        run: cat out/coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
+        if: always()
+        run: |
+          if [ -f out/coverage/summary.md ]; then
+            cat out/coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload coverage report
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: coverage-report
           path: out/coverage/
-          if-no-files-found: error
+          if-no-files-found: warn
 
   build:
     runs-on: ubuntu-latest
