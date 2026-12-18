@@ -22,6 +22,9 @@ Updated: 2026-12-18. Update at every milestone boundary.
   (executor cap 64, 503 over cap) merged.
 - Release build hardening (#164): release APK is non-debuggable; `./build.sh
   debug` keeps the debuggable dev APK for `adb run-as`.
+- Coverage measurement (#165): `./test.sh` runs JaCoCo 0.8.16 and writes a
+  report plus summary to `out/coverage/` (report only, no gate); CI publishes
+  the summary and uploads the `coverage-report` artifact.
 
 ## In flight
 - M2.1 Agent WSS (#36): #37 WSS upgrade/echo, #38 manifest admission/lease,

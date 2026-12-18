@@ -13,7 +13,10 @@
   `test(<scope>): … (#<issue#>)`, then implement. Load the clean-code-tdd
   skill before coding.
 - Core logic: JVM tests via `./test.sh` (plain `javac`/`java`, no JUnit, no
-  external dependencies). Android/UI behavior: adb smoke verify (install,
+  external dependencies). `./test.sh` also measures JaCoCo coverage into
+  `out/coverage/` and prints a summary (report only, no gate); CI publishes
+  the summary and uploads the `coverage-report` artifact. Android/UI behavior:
+  adb smoke verify (install,
   launch, dumpsys, curl), quoted the same way. Docs/tooling tasks with no
   testable behavior say so in the PR and get the `no-test-required` label.
 - main protected: PR-only, no direct pushes, no force-push, squash merge;
