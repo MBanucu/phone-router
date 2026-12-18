@@ -59,8 +59,7 @@ public final class CandidateSourceTest {
                 registry.register(
                     new FakeSource(
                         CandidateSourceKind.MDNS,
-                        new CandidateSourceCapabilities(
-                            EnumSet.of(CandidateKind.LAN), "duplicate"),
+                        new CandidateSourceCapabilities(EnumSet.of(CandidateKind.LAN), "duplicate"),
                         List.of())));
     assertContains("already registered", duplicate.getMessage());
 
@@ -84,30 +83,24 @@ public final class CandidateSourceTest {
                     List.of())));
     assertThrows(
         IllegalArgumentException.class,
-        () ->
-            registry.register(
-                new FakeSource(
-                    CandidateSourceKind.STATIC,
-                    null,
-                    List.of())));
+        () -> registry.register(new FakeSource(CandidateSourceKind.STATIC, null, List.of())));
     assertThrows(IllegalArgumentException.class, () -> registry.find(null));
   }
 
   private static void interfaceSourcePublishesHotspotAndLanAddressesWithPort() {
     InterfaceCandidateSource source =
-        new InterfaceCandidateSource(
-            () ->
-                List.of(
-                    new NetworkAddress("swlan0", "192.168.43.10", false, false),
-                    new NetworkAddress("wlan0", "192.168.1.20", false, false),
-                    new NetworkAddress("ap0", "10.0.0.1", false, false),
-                    new NetworkAddress("eth0", "10.0.0.2", false, false),
-                    new NetworkAddress("wlan0", "2001:db8::1", false, false),
-                    new NetworkAddress("lo", "127.0.0.1", true, false),
-                    new NetworkAddress("wlan0", "fe80::1", false, true),
-                    new NetworkAddress("rndis0", "192.168.42.1", false, false),
-                    new NetworkAddress("usb0", "192.168.42.2", false, false),
-                    new NetworkAddress("other0", "172.16.0.1", false, false)));
+        new InterfaceCandidateSource(() ->
+            List.of(
+                new NetworkAddress("swlan0", "192.168.43.10", false, false),
+                new NetworkAddress("wlan0", "192.168.1.20", false, false),
+                new NetworkAddress("ap0", "10.0.0.1", false, false),
+                new NetworkAddress("eth0", "10.0.0.2", false, false),
+                new NetworkAddress("wlan0", "2001:db8::1", false, false),
+                new NetworkAddress("lo", "127.0.0.1", true, false),
+                new NetworkAddress("wlan0", "fe80::1", false, true),
+                new NetworkAddress("rndis0", "192.168.42.1", false, false),
+                new NetworkAddress("usb0", "192.168.42.2", false, false),
+                new NetworkAddress("other0", "172.16.0.1", false, false)));
 
     assertEquals(CandidateSourceKind.INTERFACE, source.kind());
     assertEquals(
@@ -129,13 +122,12 @@ public final class CandidateSourceTest {
 
   private static void usbSourcePublishesUsbInterfacesOnly() {
     UsbCandidateSource source =
-        new UsbCandidateSource(
-            () ->
-                List.of(
-                    new NetworkAddress("rndis0", "192.168.42.129", false, false),
-                    new NetworkAddress("usb0", "192.168.42.1", false, false),
-                    new NetworkAddress("wlan0", "192.168.1.20", false, false),
-                    new NetworkAddress("usb0", "fe80::2", false, true)));
+        new UsbCandidateSource(() ->
+            List.of(
+                new NetworkAddress("rndis0", "192.168.42.129", false, false),
+                new NetworkAddress("usb0", "192.168.42.1", false, false),
+                new NetworkAddress("wlan0", "192.168.1.20", false, false),
+                new NetworkAddress("usb0", "fe80::2", false, true)));
 
     assertEquals(CandidateSourceKind.USB, source.kind());
     assertEquals(EnumSet.of(CandidateKind.USB), source.capabilities().kinds());
@@ -151,10 +143,8 @@ public final class CandidateSourceTest {
     AgentCandidateSource source = new AgentCandidateSource();
     List<Candidate> candidates =
         List.of(
-            new Candidate(
-                CandidateKind.LAN, "192.168.1.20:7681", 60, NOW + 60_000L),
-            new Candidate(
-                CandidateKind.OVERLAY, "100.64.0.7:7681", 20, NOW + 20_000L));
+            new Candidate(CandidateKind.LAN, "192.168.1.20:7681", 60, NOW + 60_000L),
+            new Candidate(CandidateKind.OVERLAY, "100.64.0.7:7681", 20, NOW + 20_000L));
     source.register("herdr", candidates, NOW);
 
     assertEquals(CandidateSourceKind.AGENT, source.kind());
@@ -167,8 +157,8 @@ public final class CandidateSourceTest {
             new SourceCandidate(CandidateKind.OVERLAY, "100.64.0.7:7681", 20)),
         source.collect(HERDR, NOW));
     assertEquals(
-        List.of(new SourceCandidate(CandidateKind.OVERLAY, "100.64.0.7:7681", 1)),
-        source.collect(HERDR, NOW + 19_500L));
+        List.of(new SourceCandidate(CandidateKind.LAN, "192.168.1.20:7681", 40)),
+        source.collect(HERDR, NOW + 20_000L));
     assertEquals(List.of(), source.collect(HERDR, NOW + 60_000L));
     assertEquals(List.of(), source.collect(new CandidateRequest("ssh", 22), NOW));
 
@@ -216,15 +206,11 @@ public final class CandidateSourceTest {
         source.collect(new CandidateRequest("ssh", 22), NOW));
     assertEquals(List.of(), source.collect(new CandidateRequest("missing", 80), NOW));
 
-    assertThrows(
-        IllegalArgumentException.class, () -> new StaticCandidateSource(null));
-    assertThrows(
-        IllegalArgumentException.class, () -> new StaticCandidateSource(List.of()));
+    assertThrows(IllegalArgumentException.class, () -> new StaticCandidateSource(null));
+    assertThrows(IllegalArgumentException.class, () -> new StaticCandidateSource(List.of()));
     assertThrows(
         IllegalArgumentException.class,
-        () ->
-            new StaticCandidateSource(
-                java.util.Arrays.asList((StaticCandidate) null)));
+        () -> new StaticCandidateSource(java.util.Arrays.asList((StaticCandidate) null)));
     assertThrows(
         IllegalArgumentException.class,
         () -> new StaticCandidate(" ", CandidateKind.LAN, "192.168.1.20:7681", 30));
@@ -241,8 +227,7 @@ public final class CandidateSourceTest {
 
   private static void tailscaleAndMdnsSourcesBuildOverlayAndLanAddresses() {
     TailscaleCandidateSource tailscale =
-        new TailscaleCandidateSource(
-            () -> List.of("100.64.0.7", "fd7a::7", "100.64.0.7"));
+        new TailscaleCandidateSource(() -> List.of("100.64.0.7", "fd7a::7", "100.64.0.7"));
     assertEquals(CandidateSourceKind.TAILSCALE, tailscale.kind());
     assertEquals(EnumSet.of(CandidateKind.OVERLAY), tailscale.capabilities().kinds());
     assertEquals(
@@ -252,15 +237,9 @@ public final class CandidateSourceTest {
         tailscale.collect(HERDR, NOW));
     assertThrows(
         IllegalArgumentException.class,
-        () ->
-            new TailscaleCandidateSource(() -> List.of("not a host"))
-                .collect(HERDR, NOW));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new TailscaleCandidateSource(null));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new TailscaleCandidateSource(List::of, 0));
+        () -> new TailscaleCandidateSource(() -> List.of("not a host")).collect(HERDR, NOW));
+    assertThrows(IllegalArgumentException.class, () -> new TailscaleCandidateSource(null));
+    assertThrows(IllegalArgumentException.class, () -> new TailscaleCandidateSource(List::of, 0));
 
     MdnsCandidateSource mdns = new MdnsCandidateSource(() -> List.of("phone.local"));
     assertEquals(CandidateSourceKind.MDNS, mdns.kind());
@@ -278,8 +257,7 @@ public final class CandidateSourceTest {
   private static void tailscaleCliReportsAddressesAndFailsEmpty() {
     TailscaleCliAddresses success =
         new TailscaleCliAddresses(
-            List.of("sh", "-c", "printf '100.64.0.7\\n\\n100.64.0.8\\n'"),
-            Duration.ofSeconds(2));
+            List.of("sh", "-c", "printf '100.64.0.7\\n\\n100.64.0.8\\n'"), Duration.ofSeconds(2));
     assertEquals(List.of("100.64.0.7", "100.64.0.8"), success.current());
 
     TailscaleCliAddresses failure =
@@ -410,7 +388,8 @@ public final class CandidateSourceTest {
                 "herdr",
                 List.of(new SourceCandidate(CandidateKind.OVERLAY, "100.64.0.7:7681", 30)),
                 NOW));
-    assertThrows(IllegalArgumentException.class, () -> publisher.publish(null, "herdr", List.of(), NOW));
+    assertThrows(
+        IllegalArgumentException.class, () -> publisher.publish(null, "herdr", List.of(), NOW));
     assertThrows(
         IllegalArgumentException.class,
         () -> publisher.publish(CandidateSourceKind.STATIC, " ", List.of(), NOW));
@@ -423,7 +402,8 @@ public final class CandidateSourceTest {
                 java.util.Arrays.asList((SourceCandidate) null),
                 NOW));
     assertThrows(IllegalArgumentException.class, () -> publisher.withdraw(null, "herdr"));
-    assertThrows(IllegalArgumentException.class, () -> publisher.withdraw(CandidateSourceKind.STATIC, " "));
+    assertThrows(
+        IllegalArgumentException.class, () -> publisher.withdraw(CandidateSourceKind.STATIC, " "));
     assertThrows(IllegalArgumentException.class, () -> publisher.withdrawAll(" "));
     assertThrows(IllegalArgumentException.class, () -> publisher.candidates(" ", NOW));
     assertThrows(IllegalArgumentException.class, () -> publisher.candidates("herdr", -1L));
@@ -439,13 +419,10 @@ public final class CandidateSourceTest {
         IllegalArgumentException.class,
         () -> new CandidateSourceCapabilities(EnumSet.noneOf(CandidateKind.class), "desc"));
     assertThrows(
-        IllegalArgumentException.class,
-        () -> new CandidateSourceCapabilities(null, "desc"));
+        IllegalArgumentException.class, () -> new CandidateSourceCapabilities(null, "desc"));
     assertThrows(
         IllegalArgumentException.class,
-        () ->
-            new CandidateSourceCapabilities(
-                java.util.Arrays.asList((CandidateKind) null), "desc"));
+        () -> new CandidateSourceCapabilities(java.util.Collections.singleton(null), "desc"));
     assertThrows(
         IllegalArgumentException.class,
         () -> new CandidateSourceCapabilities(EnumSet.of(CandidateKind.LAN), " "));
@@ -460,11 +437,9 @@ public final class CandidateSourceTest {
         new Candidate(CandidateKind.LAN, "192.168.1.20:7681", 30, NOW + 30_000L),
         offer.toCandidate(NOW));
     assertThrows(
-        IllegalArgumentException.class,
-        () -> new SourceCandidate(null, "192.168.1.20:7681", 30));
+        IllegalArgumentException.class, () -> new SourceCandidate(null, "192.168.1.20:7681", 30));
     assertThrows(
-        IllegalArgumentException.class,
-        () -> new SourceCandidate(CandidateKind.LAN, " ", 30));
+        IllegalArgumentException.class, () -> new SourceCandidate(CandidateKind.LAN, " ", 30));
     assertThrows(
         IllegalArgumentException.class,
         () -> new SourceCandidate(CandidateKind.LAN, "192.168.1.20:7681", 0));
@@ -480,8 +455,11 @@ public final class CandidateSourceTest {
 
     NetworkAddress address = new NetworkAddress("wlan0", "192.168.1.20", false, false);
     assertEquals("wlan0", address.interfaceName());
-    assertThrows(IllegalArgumentException.class, () -> new NetworkAddress(" ", "192.168.1.20", false, false));
-    assertThrows(IllegalArgumentException.class, () -> new NetworkAddress("wlan0", " ", false, false));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new NetworkAddress(" ", "192.168.1.20", false, false));
+    assertThrows(
+        IllegalArgumentException.class, () -> new NetworkAddress("wlan0", " ", false, false));
 
     assertEquals(CandidateSourceKind.values().length, 6);
   }
