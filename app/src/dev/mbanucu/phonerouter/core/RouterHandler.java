@@ -11,6 +11,8 @@ import dev.mbanucu.phonerouter.core.agent.CommandType;
 import dev.mbanucu.phonerouter.core.agent.ManifestAdmission;
 import dev.mbanucu.phonerouter.core.agent.TokenGadgetLookup;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
+import dev.mbanucu.phonerouter.core.auth.SessionStore;
+import dev.mbanucu.phonerouter.core.auth.TokenEndpointAuthorizer;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
 import dev.mbanucu.phonerouter.core.events.EndpointEventPublisher;
 import dev.mbanucu.phonerouter.core.events.EventHub;
@@ -196,6 +198,24 @@ public final class RouterHandler implements HttpServer.Handler {
       SqlDatabase database,
       TokenVerifier verifier,
       TunnelProviderRegistry tunnelProviders,
+      SessionStore sessions) {
+    this(
+        database,
+        defaultRateLimiter(),
+        verifier,
+        new EventHub(),
+        tunnelProviders,
+        new HttpTunnelHealthProbe(),
+        new WebhookDelivery(),
+        System::currentTimeMillis,
+        ManifestAdmission.DEFAULT_LEASE_MILLIS,
+        Objects.requireNonNull(sessions, "sessions"));
+  }
+
+  public RouterHandler(
+      SqlDatabase database,
+      TokenVerifier verifier,
+      TunnelProviderRegistry tunnelProviders,
       WebhookDelivery webhookDelivery,
       LongSupplier clock,
       long leaseMillis) {
@@ -221,6 +241,30 @@ public final class RouterHandler implements HttpServer.Handler {
       WebhookDelivery webhookDelivery,
       LongSupplier clock,
       long leaseMillis) {
+    this(
+        database,
+        rateLimiter,
+        verifier,
+        eventHub,
+        tunnelProviders,
+        tunnelHealthProbe,
+        webhookDelivery,
+        clock,
+        leaseMillis,
+        new SessionStore());
+  }
+
+  private RouterHandler(
+      SqlDatabase database,
+      TokenBucketRateLimiter rateLimiter,
+      TokenVerifier verifier,
+      EventHub eventHub,
+      TunnelProviderRegistry tunnelProviders,
+      TunnelHealthProbe tunnelHealthProbe,
+      WebhookDelivery webhookDelivery,
+      LongSupplier clock,
+      long leaseMillis,
+      SessionStore sessions) {
     SqlDatabase required = Objects.requireNonNull(database, "database");
     TokenVerifier requiredVerifier = Objects.requireNonNull(verifier, "verifier");
     EventHub requiredHub = Objects.requireNonNull(eventHub, "eventHub");
@@ -241,8 +285,13 @@ public final class RouterHandler implements HttpServer.Handler {
     this.endpoints = endpoints;
     this.routeDao = routeDao;
     this.rateLimiter = Objects.requireNonNull(rateLimiter, "rateLimiter");
-    this.resolutionRoutes = new ResolutionRoutes(endpoints, requiredVerifier, auditLog);
-    this.redirectRoutes = new RedirectRoutes(endpoints, routeDao, auditLog);
+    TokenEndpointAuthorizer authorizer =
+        new TokenEndpointAuthorizer(
+            requiredVerifier,
+            new TokenGadgetLookup(required),
+            Objects.requireNonNull(sessions, "sessions"));
+    this.resolutionRoutes = new ResolutionRoutes(endpoints, authorizer, auditLog);
+    this.redirectRoutes = new RedirectRoutes(endpoints, routeDao, auditLog, authorizer);
     this.adminAudit = new AdminAudit(auditLog);
     SqliteEventLog eventLog = new SqliteEventLog(required);
     ProviderSelector selector =

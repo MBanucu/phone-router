@@ -29,17 +29,15 @@ public final class WebhookPrivateAddressTest {
     AtomicReference<String> delivered = new AtomicReference<>();
     CountDownLatch done = new CountDownLatch(1);
     WebhookNotifier notifier =
-        notifier(
-            (url, secret, eventJson) -> {
-              delivered.set(eventJson);
-              done.countDown();
-              return new WebhookResult(200);
-            });
+        notifier((url, secret, eventJson) -> {
+          delivered.set(eventJson);
+          done.countDown();
+          return new WebhookResult(200);
+        });
     notifier.subscribe(
         new WebhookSubscription("herdr", "https://example.com/hook", "shared-secret"));
     notifier.publish(
-        new EndpointEvent(
-            1, EndpointEvent.ENDPOINT_CHANGED, endpointWithPrivatePaths(), NOW));
+        new EndpointEvent(1, EndpointEvent.ENDPOINT_CHANGED, endpointWithPrivatePaths(), NOW));
 
     if (!done.await(2, TimeUnit.SECONDS)) {
       throw new AssertionError("webhook was not delivered");
@@ -56,11 +54,10 @@ public final class WebhookPrivateAddressTest {
   private static void webhookSkipsEventWhoseEndpointIsPrivate() throws Exception {
     CountDownLatch done = new CountDownLatch(1);
     WebhookNotifier notifier =
-        notifier(
-            (url, secret, eventJson) -> {
-              done.countDown();
-              return new WebhookResult(200);
-            });
+        notifier((url, secret, eventJson) -> {
+          done.countDown();
+          return new WebhookResult(200);
+        });
     notifier.subscribe(
         new WebhookSubscription("herdr", "https://example.com/hook", "shared-secret"));
     notifier.publish(new EndpointEvent(1, EndpointEvent.ENDPOINT_CHANGED, privateEndpoint(), NOW));

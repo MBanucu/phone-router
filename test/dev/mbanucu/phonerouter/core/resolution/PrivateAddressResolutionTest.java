@@ -71,8 +71,7 @@ public final class PrivateAddressResolutionTest {
     Fixture fixture = fixture(databaseFile);
 
     assertResolvedWithoutPrivate(fixture, "anon", Collections.emptyMap());
-    assertResolvedWithoutPrivate(
-        fixture, "gadget-other", bearer(fixture.otherGadgetToken.token()));
+    assertResolvedWithoutPrivate(fixture, "gadget-other", bearer(fixture.otherGadgetToken.token()));
 
     String ownerBody = resolveBody(fixture, bearer(fixture.ownerToken));
     assertContains(ownerBody, PUBLIC_TUNNEL);
@@ -96,15 +95,7 @@ public final class PrivateAddressResolutionTest {
 
     assertNotFoundWithoutPrivate(fixture, "anon", "/_resolve/localonly", Collections.emptyMap());
     assertNotFoundWithoutPrivate(
-        fixture,
-        "gadget-other",
-        "/_resolve/localonly",
-        bearer(fixture.ownerToken));
-    assertNotFoundWithoutPrivate(
-        fixture,
-        "directory",
-        "/_resolve/localonly",
-        bearer(DIRECTORY_TOKEN));
+        fixture, "gadget-other", "/_resolve/localonly", bearer(fixture.ownerToken));
     // The owning gadget and the directory token are authorized to see the full view.
     String ownerBody = resolveBody(fixture, fixture.otherGadgetToken.token(), "localonly");
     assertContains(ownerBody, PRIVATE_ENDPOINT);
@@ -119,12 +110,10 @@ public final class PrivateAddressResolutionTest {
     Response anon = fixture.send("GET", "/localonly", Collections.emptyMap());
     assertNotFoundWithoutPrivate(anon);
 
-    Response other =
-        fixture.send("GET", "/localonly", bearer(fixture.ownerGadgetToken.token()));
+    Response other = fixture.send("GET", "/localonly", bearer(fixture.ownerGadgetToken.token()));
     assertNotFoundWithoutPrivate(other);
 
-    Response owner =
-        fixture.send("GET", "/localonly", bearer(fixture.otherGadgetToken.token()));
+    Response owner = fixture.send("GET", "/localonly", bearer(fixture.otherGadgetToken.token()));
     assertEquals(302, owner.status());
     assertEquals(PRIVATE_ENDPOINT, owner.headers().get("Location"));
 
@@ -150,8 +139,7 @@ public final class PrivateAddressResolutionTest {
     assertNotContains(body, "\"fallback\"", caller + " private fallback");
   }
 
-  private static String resolveBody(Fixture fixture, Map<String, String> headers)
-      throws Exception {
+  private static String resolveBody(Fixture fixture, Map<String, String> headers) throws Exception {
     return resolveBody(fixture, headers, "herdr");
   }
 
@@ -172,8 +160,7 @@ public final class PrivateAddressResolutionTest {
   }
 
   private static void assertNotFoundWithoutPrivate(
-      Fixture fixture, String caller, String target, Map<String, String> headers)
-      throws Exception {
+      Fixture fixture, String caller, String target, Map<String, String> headers) throws Exception {
     assertNotFoundWithoutPrivate(fixture.send("GET", target, headers), caller);
   }
 
@@ -202,9 +189,11 @@ public final class PrivateAddressResolutionTest {
     Fixture fixture = new Fixture(database);
     SqliteGadgetDao gadgets = new SqliteGadgetDao(database);
     gadgets.create(
-        new Gadget("laptop-agent", Provider.NIXOS, Optional.of(fixture.ownerGadgetToken.tokenHash())));
+        new Gadget(
+            "laptop-agent", Provider.NIXOS, Optional.of(fixture.ownerGadgetToken.tokenHash())));
     gadgets.create(
-        new Gadget("phone-agent", Provider.TERMUX, Optional.of(fixture.otherGadgetToken.tokenHash())));
+        new Gadget(
+            "phone-agent", Provider.TERMUX, Optional.of(fixture.otherGadgetToken.tokenHash())));
     SqliteRouteDao routes = new SqliteRouteDao(database);
     routes.create(route("herdr", "/herdr", AuthMode.GATEWAY_LOGIN));
     routes.create(route("localonly", "/localonly", AuthMode.PUBLIC));
@@ -306,7 +295,8 @@ public final class PrivateAddressResolutionTest {
 
   private static void assertNotContains(String actual, String forbidden, String label) {
     if (actual != null && actual.contains(forbidden)) {
-      throw new AssertionError(label + " leaked private value <" + forbidden + "> in <" + actual + ">");
+      throw new AssertionError(
+          label + " leaked private value <" + forbidden + "> in <" + actual + ">");
     }
   }
 

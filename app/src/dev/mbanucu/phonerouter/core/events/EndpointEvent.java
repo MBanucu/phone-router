@@ -1,9 +1,11 @@
 package dev.mbanucu.phonerouter.core.events;
 
 import dev.mbanucu.phonerouter.core.json.Json;
+import dev.mbanucu.phonerouter.core.registry.AddressPrivacy;
 import dev.mbanucu.phonerouter.core.registry.Candidate;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -47,8 +49,27 @@ public record EndpointEvent(
     return new EndpointEvent(seq, type, endpoint, occurredAt, Optional.of(notice));
   }
 
+  /** True when the event's primary endpoint itself names a private/local destination. */
+  public boolean hasPrivateEndpoint() {
+    return AddressPrivacy.isLocalAddress(endpoint.endpoint());
+  }
+
   /** Wire event without endpoint internals; carries seq so clients can spot duplicates. */
   public String toJson() {
+    return render(endpoint.fallback(), endpoint.candidates());
+  }
+
+  /** External payload without loopback, LAN or private address paths. */
+  public String publicJson() {
+    if (hasPrivateEndpoint()) {
+      throw new IllegalStateException("event endpoint is private");
+    }
+    return render(
+        AddressPrivacy.withoutLocalFallback(endpoint.fallback()),
+        AddressPrivacy.withoutLocalCandidates(endpoint.candidates()));
+  }
+
+  private String render(Optional<String> visibleFallback, List<Candidate> visibleCandidates) {
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("type", type);
     fields.put("service", endpoint.service());
@@ -58,8 +79,8 @@ public record EndpointEvent(
     fields.put("issuedAt", endpoint.issuedAt());
     fields.put("expiresAt", endpoint.expiresAt());
     fields.put("health", endpoint.health().wireValue());
-    endpoint.fallback().ifPresent(value -> fields.put("fallback", value));
-    fields.put("candidates", endpoint.candidates().stream().map(Candidate::toFields).toList());
+    visibleFallback.ifPresent(value -> fields.put("fallback", value));
+    fields.put("candidates", visibleCandidates.stream().map(Candidate::toFields).toList());
     fields.put("seq", seq);
     handover.ifPresent(notice -> {
       fields.put("reason", notice.reason());

@@ -58,7 +58,12 @@ public final class WebhookNotifier implements EndpointEventPublisher {
     if (subscription == null) {
       return;
     }
-    String json = event.toJson();
+    if (event.hasPrivateEndpoint()) {
+      LOGGER.warning(
+          "webhook skipped event with private endpoint for service " + subscription.service());
+      return;
+    }
+    String json = event.publicJson();
     try {
       workers.execute(() -> deliver(subscription, json));
     } catch (RejectedExecutionException queueFull) {
