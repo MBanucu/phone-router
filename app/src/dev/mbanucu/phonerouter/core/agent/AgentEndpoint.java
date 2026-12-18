@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.agent;
 
+import dev.mbanucu.phonerouter.core.auth.BearerToken;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
@@ -9,25 +10,47 @@ import dev.mbanucu.phonerouter.core.http.WebSocketHandshake;
 import dev.mbanucu.phonerouter.core.http.WebSocketProtocolException;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Objects;
+import java.util.Optional;
 
-/** Agent control socket at /_agent: upgrades to WebSocket and echoes messages and ping/pong. */
+/**
+ * Agent control socket at /_agent: upgrades to WebSocket, receives command ACKs, and echoes other
+ * messages and ping/pong.
+ */
 public final class AgentEndpoint implements HttpServer.Handler {
   public static final String PATH = "/_agent";
   private static final int NORMAL_CLOSURE = 1000;
+
+  private final AgentCommandChannel commands;
+  private final GadgetLookup gadgets;
+
+  public AgentEndpoint(AgentCommandChannel commands, GadgetLookup gadgets) {
+    this.commands = Objects.requireNonNull(commands, "commands");
+    this.gadgets = Objects.requireNonNull(gadgets, "gadgets");
+  }
 
   @Override
   public Response handle(Request request) {
     if (!"GET".equals(request.method())) {
       return Response.methodNotAllowed("GET");
     }
-    return WebSocketHandshake.accept(request, this::serve);
+    String token = BearerToken.from(request).orElse("");
+    return WebSocketHandshake.accept(request, connection -> serve(connection, token));
   }
 
-  private void serve(WebSocketConnection connection) throws IOException {
+  private void serve(WebSocketConnection connection, String token) throws IOException {
+    Optional<AgentCommandChannel.Connection> link =
+        gadgets
+            .gadgetFor(token)
+            .map(
+                gadget -> commands.connect(gadget, payload -> connection.send(textFrame(payload))));
     try {
       echoLoop(connection);
     } catch (WebSocketProtocolException e) {
       connection.sendClose(e.statusCode(), e.getMessage());
+    } finally {
+      link.ifPresent(AgentCommandChannel.Connection::close);
     }
   }
 
@@ -54,7 +77,7 @@ public final class AgentEndpoint implements HttpServer.Handler {
           appendFragment(pending, frame.payload());
           messageOpcode = frame.opcode();
           if (frame.fin()) {
-            echo(connection, messageOpcode, pending);
+            handleMessage(connection, messageOpcode, pending);
             messageOpcode = null;
           }
           break;
@@ -64,12 +87,33 @@ public final class AgentEndpoint implements HttpServer.Handler {
           }
           appendFragment(pending, frame.payload());
           if (frame.fin()) {
-            echo(connection, messageOpcode, pending);
+            handleMessage(connection, messageOpcode, pending);
             messageOpcode = null;
           }
           break;
       }
     }
+  }
+
+  private void handleMessage(
+      WebSocketConnection connection, WebSocketFrame.Opcode opcode, ByteArrayOutputStream pending)
+      throws IOException {
+    if (opcode == WebSocketFrame.Opcode.TEXT && acknowledge(pending)) {
+      return;
+    }
+    connection.send(new WebSocketFrame(opcode, true, pending.toByteArray()));
+  }
+
+  private boolean acknowledge(ByteArrayOutputStream pending) throws WebSocketProtocolException {
+    String text = pending.toString(StandardCharsets.UTF_8);
+    Optional<CommandAck> ack;
+    try {
+      ack = CommandAck.parseIfPresent(text);
+    } catch (IllegalArgumentException e) {
+      throw new WebSocketProtocolException(1002, e.getMessage());
+    }
+    ack.ifPresent(commands::acknowledge);
+    return ack.isPresent();
   }
 
   private static void appendFragment(ByteArrayOutputStream pending, byte[] payload)
@@ -80,9 +124,8 @@ public final class AgentEndpoint implements HttpServer.Handler {
     pending.writeBytes(payload);
   }
 
-  private static void echo(
-      WebSocketConnection connection, WebSocketFrame.Opcode opcode, ByteArrayOutputStream pending)
-      throws IOException {
-    connection.send(new WebSocketFrame(opcode, true, pending.toByteArray()));
+  private static WebSocketFrame textFrame(String text) {
+    return new WebSocketFrame(
+        WebSocketFrame.Opcode.TEXT, true, text.getBytes(StandardCharsets.UTF_8));
   }
 }

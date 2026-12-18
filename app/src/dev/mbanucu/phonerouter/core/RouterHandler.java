@@ -4,7 +4,9 @@ import dev.mbanucu.phonerouter.core.admin.AdminAudit;
 import dev.mbanucu.phonerouter.core.admin.AdminGadgets;
 import dev.mbanucu.phonerouter.core.admin.AdminRoutes;
 import dev.mbanucu.phonerouter.core.admin.RegistryTransfer;
+import dev.mbanucu.phonerouter.core.agent.AgentCommandChannel;
 import dev.mbanucu.phonerouter.core.agent.AgentEndpoint;
+import dev.mbanucu.phonerouter.core.agent.TokenGadgetLookup;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
 import dev.mbanucu.phonerouter.core.events.EventHub;
@@ -45,7 +47,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private final ResolutionRoutes resolutionRoutes;
   private final RedirectRoutes redirectRoutes;
   private final AdminAudit adminAudit;
-  private final AgentEndpoint agentEndpoint = new AgentEndpoint();
+  private final AgentEndpoint agentEndpoint;
   private final EventsEndpoint eventsEndpoint;
   private final SseEndpoint sseEndpoint;
   private final SseTicketEndpoint sseTicketEndpoint;
@@ -84,6 +86,8 @@ public final class RouterHandler implements HttpServer.Handler {
     this.resolutionRoutes = new ResolutionRoutes(endpoints, requiredVerifier, auditLog);
     this.redirectRoutes = new RedirectRoutes(endpoints, auditLog);
     this.adminAudit = new AdminAudit(auditLog);
+    this.agentEndpoint =
+        new AgentEndpoint(new AgentCommandChannel(endpoints), new TokenGadgetLookup(required));
     EventReplay eventReplay = new SqliteEventLog(required);
     ServiceAcl serviceAcl = new GadgetServiceAcl(required);
     this.eventsEndpoint = new EventsEndpoint(serviceAcl, endpoints, eventReplay, requiredHub);
