@@ -630,6 +630,9 @@ public final class RouterService extends Service {
           .execute(() -> {
             try {
               NgrokQuotaMeter meter = monitor.refreshRemote();
+              if (meter.fetchError().isPresent()) {
+                Log.w(TAG, "ngrok MCP quota fetch failed: " + meter.fetchError().get());
+              }
               long delay =
                   meter.accountUsage().isPresent()
                       ? NGROK_QUOTA_REFRESH_MILLIS

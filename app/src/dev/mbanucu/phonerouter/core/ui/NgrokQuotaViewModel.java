@@ -31,10 +31,11 @@ public final class NgrokQuotaViewModel {
   }
 
   public String view() {
-    if (meter.accountUsage().isPresent()) {
-      return accountView(meter.accountUsage().get());
-    }
-    return localView(meter.localCount());
+    String base =
+        meter.accountUsage().isPresent()
+            ? accountView(meter.accountUsage().get())
+            : localView(meter.localCount());
+    return meter.fetchError().map(error -> base + "\nFetch error: " + error).orElse(base);
   }
 
   public int requestPermille() {

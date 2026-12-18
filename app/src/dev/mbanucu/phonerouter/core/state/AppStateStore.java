@@ -226,11 +226,26 @@ public final class AppStateStore {
   public void updateNgrokQuota(NgrokQuotaMeter updated) {
     NgrokQuotaMeter required = Objects.requireNonNull(updated, "updated");
     boolean changed;
+    boolean newError;
     synchronized (lock) {
       changed = !ngrokQuota.equals(required);
+      newError =
+          changed
+              && required.fetchError().isPresent()
+              && !required.fetchError().equals(ngrokQuota.fetchError());
       if (changed) {
         ngrokQuota = required;
       }
+    }
+    if (newError) {
+      recordAudit(
+          new AuditEntry(
+              clock.getAsLong(),
+              AuditAction.NGROK_QUOTA_ERROR,
+              "ngrok",
+              ChangeActor.SYSTEM.wireValue(),
+              0L,
+              required.fetchError().orElseThrow()));
     }
     if (changed) {
       publishState();
