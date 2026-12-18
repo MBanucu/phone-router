@@ -9,6 +9,7 @@ public final class RegistrySchema {
   public static final String GADGETS_TABLE = "gadgets";
   public static final String AUDIT_TABLE = "audit_log";
   public static final String EVENT_LOG_TABLE = "event_log";
+  public static final String EVENT_LOG_FLOOR_TABLE = "event_log_floor";
 
   public static final List<String> CREATE_STATEMENTS =
       List.of(
@@ -57,7 +58,10 @@ public final class RegistrySchema {
               + "event_type TEXT NOT NULL, "
               + "service TEXT NOT NULL, "
               + "generation INTEGER NOT NULL, "
-              + "payload TEXT NOT NULL)");
+              + "payload TEXT NOT NULL)",
+          "CREATE TABLE IF NOT EXISTS event_log_floor ("
+              + "service TEXT PRIMARY KEY NOT NULL, "
+              + "generation INTEGER NOT NULL)");
 
   private RegistrySchema() {}
 }

@@ -62,10 +62,14 @@ public final class EventsEndpoint implements HttpServer.Handler {
         return;
       }
       SubscribeMessage allowed = subscribe.get();
+      ReplayResult replay = eventReplay.replay(allowed.services(), allowed.since());
       connection.send(textFrame(subscribedJson(allowed)));
-      connection.send(textFrame(EventSnapshot.current(endpoints, allowed.services()).toJson()));
+      connection.send(
+          textFrame(
+              EventSnapshot.current(endpoints, allowed.services(), replay.resyncServices())
+                  .toJson()));
       subscription = subscribe(connection, allowed);
-      replayMissed(connection, allowed);
+      replayEvents(connection, replay);
       awaitClose(connection);
     } catch (WebSocketProtocolException e) {
       connection.sendClose(e.statusCode(), e.getMessage());
@@ -184,12 +188,9 @@ public final class EventsEndpoint implements HttpServer.Handler {
     return Json.stringify(fields);
   }
 
-  private void replayMissed(WebSocketConnection connection, SubscribeMessage subscribe)
+  private static void replayEvents(WebSocketConnection connection, ReplayResult replay)
       throws IOException {
-    if (subscribe.since().isEmpty()) {
-      return;
-    }
-    for (EndpointEvent event : eventReplay.replay(subscribe.services(), subscribe.since())) {
+    for (EndpointEvent event : replay.events()) {
       connection.send(textFrame(event.toJson()));
     }
   }

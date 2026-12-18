@@ -10,8 +10,12 @@ import java.util.Optional;
 /**
  * One subscribed service in an event snapshot: its current endpoint, or generation 0 when absent.
  */
-public record ServiceSnapshot(String service, Optional<Endpoint> endpoint) {
+public record ServiceSnapshot(String service, Optional<Endpoint> endpoint, boolean resync) {
   public static final long ABSENT_GENERATION = 0L;
+
+  public ServiceSnapshot(String service, Optional<Endpoint> endpoint) {
+    this(service, endpoint, false);
+  }
 
   public ServiceSnapshot {
     if (service == null || service.isBlank()) {
@@ -29,6 +33,9 @@ public record ServiceSnapshot(String service, Optional<Endpoint> endpoint) {
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("service", service);
     fields.put("generation", generation());
+    if (resync) {
+      fields.put("resync", true);
+    }
     endpoint.ifPresent(value -> appendLookupFields(fields, value));
     return fields;
   }

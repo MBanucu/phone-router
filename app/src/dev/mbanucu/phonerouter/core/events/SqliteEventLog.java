@@ -5,9 +5,11 @@ import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.sql.SqlRow;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 
 /** Bounded SQLite replay log of endpoint events: the latest 1000 events within 24 hours. */
@@ -27,8 +29,32 @@ public final class SqliteEventLog implements EventReplay {
           + RegistrySchema.EVENT_LOG_TABLE
           + " WHERE service = ? AND generation = ? AND event_type = ?"
           + " ORDER BY id DESC LIMIT 1";
+  private static final String SELECT_FLOOR =
+      "SELECT generation FROM " + RegistrySchema.EVENT_LOG_FLOOR_TABLE + " WHERE service = ?";
+  private static final String INSERT_FLOOR =
+      "INSERT INTO "
+          + RegistrySchema.EVENT_LOG_FLOOR_TABLE
+          + " (service, generation) VALUES (?, ?)";
+  private static final String UPDATE_FLOOR =
+      "UPDATE " + RegistrySchema.EVENT_LOG_FLOOR_TABLE + " SET generation = ? WHERE service = ?";
+  private static final String SELECT_PRUNED_BY_AGE =
+      "SELECT service, MAX(generation) AS generation FROM "
+          + RegistrySchema.EVENT_LOG_TABLE
+          + " WHERE occurred_at < ? GROUP BY service";
   private static final String DELETE_OLDER =
       "DELETE FROM " + RegistrySchema.EVENT_LOG_TABLE + " WHERE occurred_at < ?";
+  private static final String SELECT_PRUNED_BY_COUNT =
+      "SELECT service, MAX(generation) AS generation FROM "
+          + RegistrySchema.EVENT_LOG_TABLE
+          + " WHERE id NOT IN (SELECT id FROM "
+          + RegistrySchema.EVENT_LOG_TABLE
+          + " ORDER BY id DESC LIMIT ";
+  private static final String DELETE_EXCESS =
+      "DELETE FROM "
+          + RegistrySchema.EVENT_LOG_TABLE
+          + " WHERE id NOT IN (SELECT id FROM "
+          + RegistrySchema.EVENT_LOG_TABLE
+          + " ORDER BY id DESC LIMIT ";
 
   private final SqlDatabase database;
   private final int maxEvents;
@@ -52,7 +78,7 @@ public final class SqliteEventLog implements EventReplay {
   }
 
   /**
-   * Appends one endpoint.changed event, prunes entries past the retention window, and returns the
+   * Appends one endpoint.changed event, prunes entries past the replay window, and returns the
    * stored event with its assigned seq.
    */
   public EndpointEvent recordEndpointChanged(Endpoint endpoint, long occurredAt) {
@@ -89,37 +115,57 @@ public final class SqliteEventLog implements EventReplay {
   }
 
   @Override
-  public List<EndpointEvent> replay(Collection<String> services, Map<String, Long> since) {
+  public ReplayResult replay(Collection<String> services, Map<String, Long> since) {
     Objects.requireNonNull(services, "services");
     Objects.requireNonNull(since, "since");
     TreeMap<Long, EndpointEvent> ordered = new TreeMap<>();
+    Set<String> resyncServices = new LinkedHashSet<>();
     for (String service : services) {
       requireService(service);
       Long generation = since.get(service);
       if (generation == null) {
         continue;
       }
-      for (SqlRow row :
-          database.query(
-              SELECT_SERVICE, List.of(service, Long.toString(requireGeneration(generation))))) {
+      long cursor = requireGeneration(generation);
+      if (cursor < floor(service)) {
+        resyncServices.add(service);
+        continue;
+      }
+      for (SqlRow row : database.query(SELECT_SERVICE, List.of(service, Long.toString(cursor)))) {
         EndpointEvent event = eventFrom(row);
         ordered.put(event.seq(), event);
       }
     }
-    return List.copyOf(ordered.values());
+    return new ReplayResult(List.copyOf(ordered.values()), resyncServices);
   }
 
   private void prune(long occurredAt) {
-    database.execute(DELETE_OLDER, List.of(Long.toString(occurredAt - retentionMillis)));
-    database.execute(
-        "DELETE FROM "
-            + RegistrySchema.EVENT_LOG_TABLE
-            + " WHERE id NOT IN (SELECT id FROM "
-            + RegistrySchema.EVENT_LOG_TABLE
-            + " ORDER BY id DESC LIMIT "
-            + maxEvents
-            + ")",
-        List.of());
+    long cutoff = occurredAt - retentionMillis;
+    raiseFloors(database.query(SELECT_PRUNED_BY_AGE, List.of(Long.toString(cutoff))));
+    database.execute(DELETE_OLDER, List.of(Long.toString(cutoff)));
+    raiseFloors(
+        database.query(SELECT_PRUNED_BY_COUNT + maxEvents + ") GROUP BY service", List.of()));
+    database.execute(DELETE_EXCESS + maxEvents + ")", List.of());
+  }
+
+  private void raiseFloors(List<SqlRow> pruned) {
+    for (SqlRow row : pruned) {
+      raiseFloor(row.text("service"), Long.parseLong(row.text("generation")));
+    }
+  }
+
+  private void raiseFloor(String service, long generation) {
+    List<SqlRow> current = database.query(SELECT_FLOOR, List.of(service));
+    if (current.isEmpty()) {
+      database.execute(INSERT_FLOOR, List.of(service, Long.toString(generation)));
+    } else if (generation > Long.parseLong(current.get(0).text("generation"))) {
+      database.execute(UPDATE_FLOOR, List.of(Long.toString(generation), service));
+    }
+  }
+
+  private long floor(String service) {
+    List<SqlRow> rows = database.query(SELECT_FLOOR, List.of(service));
+    return rows.isEmpty() ? 0L : Long.parseLong(rows.get(0).text("generation"));
   }
 
   private static EndpointEvent eventFrom(SqlRow row) {
