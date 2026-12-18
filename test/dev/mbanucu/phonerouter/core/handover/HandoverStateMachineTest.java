@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.handover;
 
+import dev.mbanucu.phonerouter.core.registry.HandoverMode;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -20,6 +21,8 @@ public final class HandoverStateMachineTest {
     midHandoverJoinerIsNotRequired();
     leakSkipsBarrierAndRetiresImmediately();
     revokeSkipsBarrierAndRetiresImmediately();
+    overlapTimerRetiresAtDeadlineIgnoringAcks();
+    immediateModeRetiresAtStart();
     duplicateAcknowledgementKeepsFirstActiveSessions();
     rejectsInvalidStart();
     System.out.println("PASS HandoverStateMachineTest");
@@ -192,6 +195,47 @@ public final class HandoverStateMachineTest {
     assertEquals(STARTED_AT, handover.retirement(STARTED_AT).orElseThrow().retiredAt());
   }
 
+  private static void overlapTimerRetiresAtDeadlineIgnoringAcks() {
+    HandoverStateMachine handover =
+        new HandoverStateMachine(
+            start(
+                HandoverReason.ROTATION,
+                HandoverMode.OVERLAP_TIMER,
+                List.of(
+                    connected("agent-a", SubscriberKind.ACK_CAPABLE),
+                    connected("agent-b", SubscriberKind.ACK_CAPABLE))));
+
+    assertEquals(HandoverState.DRAINING, handover.state(STARTED_AT));
+    handover.acknowledge("agent-a", 1, STARTED_AT + 2_000L);
+    handover.acknowledge("agent-b", 0, STARTED_AT + 2_500L);
+
+    assertEquals(HandoverState.DRAINING, handover.state(STARTED_AT + 3_000L));
+    assertEquals(Optional.empty(), handover.retirement(ACK_DEADLINE - 1L));
+
+    assertEquals(HandoverState.RETIRED, handover.state(ACK_DEADLINE));
+    HandoverRetirement retirement = handover.retirement(ACK_DEADLINE).orElseThrow();
+    assertEquals(ACK_DEADLINE, retirement.retiredAt());
+    assertEquals(List.of(), retirement.missingSubscribers());
+    assertEquals(1, retirement.activeSessionsOnOld());
+  }
+
+  private static void immediateModeRetiresAtStart() {
+    HandoverStateMachine handover =
+        new HandoverStateMachine(
+            start(
+                HandoverReason.ROTATION,
+                HandoverMode.IMMEDIATE,
+                List.of(
+                    connected("agent-a", SubscriberKind.ACK_CAPABLE),
+                    connected("agent-b", SubscriberKind.ACK_CAPABLE))));
+
+    assertEquals(HandoverState.RETIRED, handover.state(STARTED_AT));
+    HandoverRetirement retirement = handover.retirement(STARTED_AT).orElseThrow();
+    assertEquals(STARTED_AT, retirement.retiredAt());
+    assertEquals(List.of("agent-a", "agent-b"), retirement.missingSubscribers());
+    assertEquals(AckOutcome.RETIRED, handover.acknowledge("agent-a", 0, STARTED_AT));
+  }
+
   private static void duplicateAcknowledgementKeepsFirstActiveSessions() {
     HandoverStateMachine handover =
         new HandoverStateMachine(
@@ -221,6 +265,7 @@ public final class HandoverStateMachineTest {
                     1L,
                     2L,
                     HandoverReason.ROTATION,
+                    HandoverMode.ACK_BARRIER,
                     STARTED_AT,
                     STARTED_AT,
                     DRAIN_GRACE,
@@ -237,6 +282,7 @@ public final class HandoverStateMachineTest {
                     1L,
                     2L,
                     HandoverReason.ROTATION,
+                    HandoverMode.ACK_BARRIER,
                     STARTED_AT,
                     ACK_DEADLINE,
                     DRAIN_GRACE,
@@ -244,6 +290,23 @@ public final class HandoverStateMachineTest {
                         connected("agent-a", SubscriberKind.ACK_CAPABLE),
                         offline("agent-a", SubscriberKind.ACK_CAPABLE))));
     assertContains("subscriber", duplicateError.getMessage());
+
+    IllegalArgumentException modeError =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                new HandoverStart(
+                    "handover-1",
+                    "herdr",
+                    1L,
+                    2L,
+                    HandoverReason.ROTATION,
+                    null,
+                    STARTED_AT,
+                    ACK_DEADLINE,
+                    DRAIN_GRACE,
+                    List.of()));
+    assertContains("mode", modeError.getMessage());
 
     HandoverStateMachine handover =
         new HandoverStateMachine(
@@ -256,8 +319,22 @@ public final class HandoverStateMachineTest {
   }
 
   private static HandoverStart start(HandoverReason reason, List<HandoverSubscriber> subscribers) {
+    return start(reason, HandoverMode.ACK_BARRIER, subscribers);
+  }
+
+  private static HandoverStart start(
+      HandoverReason reason, HandoverMode mode, List<HandoverSubscriber> subscribers) {
     return new HandoverStart(
-        "handover-1", "herdr", 1L, 2L, reason, STARTED_AT, ACK_DEADLINE, DRAIN_GRACE, subscribers);
+        "handover-1",
+        "herdr",
+        1L,
+        2L,
+        reason,
+        mode,
+        STARTED_AT,
+        ACK_DEADLINE,
+        DRAIN_GRACE,
+        subscribers);
   }
 
   private static HandoverSubscriber connected(String id, SubscriberKind kind) {
