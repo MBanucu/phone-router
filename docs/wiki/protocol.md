@@ -26,15 +26,20 @@
   text frame `{services:[...]}` is authorized per service (a gadget token
   may watch only services its current endpoint owns). Any unauthorized
   service refuses the whole subscription (`error`/`forbidden`, close 1008);
-  allowed subscribe gets `{"type":"subscribed","services":[...]}`. Then
-  endpoint.prepared/changed/retired, service.offline; snapshot on
-  subscribe/reconnect, bounded replay, generation fencing, per-service ACL.
-  Push + snapshot; pull-only/webhook allowed per service. The subscribe
-  snapshot is one `{"type":"snapshot","services":[...]}` message sent
-  right after the `subscribed` ack, before any pushed event: each
-  subscribed service gets its current lookup fields (or `generation: 0`
-  when it has no endpoint), internals stay hidden, and unsubscribed
-  services are never included.
+  allowed subscribe gets `{"type":"subscribed","services":[...]}`. The
+  subscribe snapshot is one `{"type":"snapshot","services":[...]}`
+  message sent right after the `subscribed` ack, before any pushed or
+  replayed event: each subscribed service gets its current lookup fields
+  (or `generation: 0` when it has no endpoint), internals stay hidden, and
+  unsubscribed services are never included. The subscribe message may add
+  `since:{service:generation}`; after the snapshot the server replays
+  logged events (`endpoint.changed` on flip, stored in the `event_log`
+  table in the flip transaction) for subscribed services with generation
+  above the cursor, in `seq` order; no cursor entry means no replay, and
+  events outside the subscription are never read. The log is bounded to
+  the latest 1000 events / 24 h; beyond that, snapshot fallback. Then
+  endpoint.prepared/changed/retired, service.offline; generation fencing,
+  per-service ACL. Push + snapshot; pull-only/webhook allowed per service.
 - Handover: dual-serve; acquire replacement ~5 min before expiry (or
   80-90% lifetime), health-check, notify, retire old after required ACKs
   or ~1 min before hard expiry. Browsers/pull-only never block.
