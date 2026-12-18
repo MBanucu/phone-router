@@ -31,6 +31,13 @@ public final class SqliteEndpointDao {
           + "candidates = ? WHERE service = ?";
   private static final String DELETE_BY_GADGET =
       "DELETE FROM " + RegistrySchema.ENDPOINTS_TABLE + " WHERE gadget = ?";
+  private static final String DELETE_EXPIRED =
+      "DELETE FROM " + RegistrySchema.ENDPOINTS_TABLE + " WHERE lease_expires_at <= ?";
+  private static final String RENEW_LEASE =
+      "UPDATE "
+          + RegistrySchema.ENDPOINTS_TABLE
+          + " SET health = ?, lease_expires_at = ?"
+          + " WHERE service = ? AND generation = ? AND lease_expires_at > ?";
   private static final String ABSENT_FALLBACK = "";
 
   private final SqlDatabase database;
@@ -51,6 +58,31 @@ public final class SqliteEndpointDao {
   public int withdrawByGadget(String gadget) {
     return database.execute(
         DELETE_BY_GADGET, List.of(RegistryValidation.requireText(gadget, "gadget")));
+  }
+
+  /** Extends an active lease and records health; empty when the generation is stale or expired. */
+  public Optional<Endpoint> renewLease(String service, long generation, LeaseUpdate update) {
+    String requiredService = RegistryValidation.requireText(service, "service");
+    if (generation < 1) {
+      throw new IllegalArgumentException("generation must be at least 1: " + generation);
+    }
+    Objects.requireNonNull(update, "update");
+    int changed =
+        database.execute(
+            RENEW_LEASE,
+            List.of(
+                update.health().wireValue(),
+                Long.toString(update.leaseExpiresAt()),
+                requiredService,
+                Long.toString(generation),
+                Long.toString(update.now())));
+    return changed == 0 ? Optional.empty() : findByService(requiredService);
+  }
+
+  /** Deletes every endpoint whose tunnel lease has expired at or before now. */
+  public int withdrawExpired(long now) {
+    return database.execute(
+        DELETE_EXPIRED, List.of(Long.toString(RegistryValidation.requireNonNegative(now, "now"))));
   }
 
   public List<Endpoint> findAll() {
