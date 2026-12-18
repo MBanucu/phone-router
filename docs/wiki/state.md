@@ -54,6 +54,18 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #284 merge queue readiness and verify shard gating (decision 0142, this
+  branch): merge queue activation is blocked because `MBanucu/phone-router`
+  is a personal-account public repo; ruleset POST with `merge_queue` returns
+  HTTP 422 `Invalid rule 'merge_queue': `; classic protection API has no
+  queue field. Strict `main` protection stays `strict: true` and required
+  checks now include `gates`, `agent`, `verify-classes` and the four
+  `verify (...)` shard contexts (14 required checks, GitHub Actions app
+  15368). Workflows add dormant `merge_group` triggers, stable
+  `verify (${{ matrix.shard }})` names, shared docs-only skip-with-success
+  and heavy-step gating for `verify-classes`/`verify`, `test-presence`
+  merge-group base/head fallback and conventional-commits merge-group
+  success notice; `ci_wiring_check.py` + `verify-ci-gates.sh` cover it.
 - #306 Status tiles, quota rows and nav centering (decision 0140, this
   branch): Needs attention is a section label plus one tappable problem tile
   per route/provider/settings issue with since/cause; degraded providers open
@@ -450,6 +462,12 @@ Updated: 2026-12-19. Update at every milestone boundary.
   (#111).
 
 ## Blockers / open
+- Merge queue blocked on personal-account repo (#284, decision 0142):
+  ruleset API rejects `merge_queue` with HTTP 422 `Invalid rule
+  'merge_queue': `, classic branch protection has no queue setting, and
+  GitHub requires an organization-owned public repo (or Enterprise Cloud
+  private org repo). Strict up-to-date checks remain enabled; moving the
+  repository to an organization is an owner decision.
 - Epic 7 migration/rollout waits for Michael's explicit go-ahead; never
   start ngrok or move the dev domain without him. SSE flushing through ngrok
   is unverified.
