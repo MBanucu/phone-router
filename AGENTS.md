@@ -5,7 +5,9 @@ docs/DECISIONS.md (adopted decisions), docs/TASKS.md (epic/milestone/task
 split), docs/CLEAN_CODE.md (clean code rules).
 
 ## Workflow
-- Load the `clean-code-tdd` skill (.agents/skills/clean-code-tdd) before
+- Load the `clean-code-tdd` skill
+  (.agents/skills/clean-code-tdd/SKILL.md) and the `llm-wiki` skill
+  (.agents/skills/llm-wiki/SKILL.md) before
   implementing any issue; it is the step-by-step procedure.
 - One GitHub issue at a time, in order. Issue state is automated
   (.github/workflows/issue-state.yml): pushing `task/<n>-<slug>` labels the
@@ -16,7 +18,7 @@ split), docs/CLEAN_CODE.md (clean code rules).
 - `main` is protected: **PRs only**, no direct pushes, no force-push.
   Branch `task/<issue#>-<slug>`, push branch, open PR, stop; Muse reviews
   and merges. Required checks: conventional-commits, build, test, format,
-  architecture, test-presence (strict:
+  architecture, test-presence, wiki (strict:
   branch must be up to date with main).
 - **Conventional Commits only**, CI-enforced on PR title and every commit:
   `<type>(<scope>): <summary> (#<issue#>)`, type in feat|fix|docs|style|
@@ -54,7 +56,7 @@ Full rules in docs/CLEAN_CODE.md. The short version:
   (label `no-test-required` exempts docs/tooling PRs).
 
 ## Wiki (LLM-maintained context)
-- Load the `llm-wiki` skill; read `docs/wiki/index.md` first, then only the pages you need;
+- Load the `llm-wiki` skill (.agents/skills/llm-wiki/SKILL.md); read `docs/wiki/index.md` first, then only the pages you need;
   `docs/wiki/state.md` is the current checkpoint.
 - Every PR updates the wiki page(s) it touches and appends one line to
   `docs/wiki/log.md`. Decisions still go to `docs/DECISIONS.md`.
