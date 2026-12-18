@@ -97,7 +97,7 @@ def check_verify_wiring(root, workflows, errors):
             errors.append(f"deterministic verifier not wired into CI workflows: {script}")
 
 
-def check_quality_wiring(workflows, errors):
+def check_quality_wiring(root, workflows, errors):
     quality_path = workflows / "quality.yml"
     if not quality_path.is_file():
         errors.append("missing .github/workflows/quality.yml")
@@ -107,6 +107,11 @@ def check_quality_wiring(workflows, errors):
         errors.append("architecture job does not run scripts/architecture_check.py")
     if "scripts/test_presence.py" not in quality:
         errors.append("test-presence job does not run scripts/test_presence.py")
+    if "scripts/wiki_lint.py" not in quality:
+        errors.append("wiki job does not run scripts/wiki_lint.py")
+    wiki_root = root / "docs" / "wiki"
+    if not wiki_root.is_dir():
+        errors.append("missing docs/wiki directory")
     if "scripts/verify-ci-gates.sh" not in quality:
         errors.append("quality workflow does not run scripts/verify-ci-gates.sh")
     generate_at = quality.find("python3 scripts/wiki_log_index.py\n")
@@ -130,7 +135,7 @@ def main():
     errors = []
     check_action_pins(workflows, errors)
     check_verify_wiring(root, workflows, errors)
-    check_quality_wiring(workflows, errors)
+    check_quality_wiring(root, workflows, errors)
     if errors:
         fail(errors)
     print(

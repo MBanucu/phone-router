@@ -29,5 +29,6 @@
   failed outcome. Result is `HealthEvaluation {health, outcomes, reason}`
   with `healthy`/`unhealthy` and `unhealthy: http (HTTP 503), ...` reasons.
   Decision 0068.
-- Not wired into `TunnelSupervisor` or the through-tunnel pre-flip check
-  (#67) yet.
+- Not wired into production yet: `RouterHandler`/`TunnelSupervisor` still use
+  the separate `TunnelHealthProbe`/`HttpTunnelHealthProbe` port (#67,
+  decisions 0068) rather than this registry/evaluator.

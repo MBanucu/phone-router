@@ -23,5 +23,5 @@
 ## Check
 - `python3 scripts/wiki_log_index.py --check` validates names, real calendar
   dates and entry lines, and rejects a missing or stale local `_index.md`.
-- The CI `wiki` job generates `_index.md` first, then runs that check and the
-  wiki link gate.
+- The CI `wiki` job runs `python3 scripts/wiki_lint.py` (links, index,
+  state and decisions shelf) then generates `_index.md` and runs that check.

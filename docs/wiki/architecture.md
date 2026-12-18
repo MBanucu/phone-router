@@ -42,9 +42,13 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   (added non-comment line) `*Test.java` change in the package directory
   matching each changed `app/src` Java source; unrelated test packages,
   `*Verify.java` fixtures and deletion-only edits do not satisfy it.
-  `scripts/wiki_log_index.py --check` fails when `_docs/wiki/log/_index.md`
+  `scripts/wiki_log_index.py --check` fails when `docs/wiki/log/_index.md`
   is missing, stale, malformed or carries an invalid calendar date; CI
-  generates the index before checking. `format.sh` rejects unknown arguments
+  generates the index before checking. `scripts/wiki_lint.py` fails closed on
+  missing wiki/index/state/log files, unlinked topic pages, broken relative
+  links, invalid state sections or Done claims still marked "in review",
+  missing decision references, and invalid or unindexed decision records;
+  CI's wiki job runs it. `format.sh` rejects unknown arguments
   with exit 2 before downloading or rewriting; `test.sh` and `format.sh` retry
   jar downloads with curl. `scripts/verify-ci-gates.sh` exercises every gate
   with bad and good inputs. The CI `verify` job runs all deterministic
@@ -121,7 +125,8 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `rotate-now`/deadline replacement with ACK after new register and old process
   tree stop, `supervise` ordered provider failover before the command deadline,
   and per-service serialized rotations on the client lifecycle context.
-  Cache/subscriber rotation (#96) remains staged.
+  The subscriber daemon (#96) is a separate `phone-router-agent daemon` CLI
+  mode; it is not spawned by the tunnel client.
   SSH ProxyCommand (#97, decision 0090): `phone-router-agent ssh-proxy
   <service>` resolves + probes direct TCP candidates only, dials the chosen
   candidate and pipes stdin/stdout in Go (no `nc`/`socat`), fails closed exit
@@ -349,7 +354,8 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   remote upstreams. Lease generation is current generation + 1; default
   lease window is 15 minutes. Decision JSON is
   `{"admitted":true,"lease":{...}}` or `{"admitted":false,"reason":"..."}`.
-  Transport-free core; WSS wiring follows with T2.1.1.
+  Transport-free core; wired through `AgentEndpoint` `manifest` dispatch and
+  `AgentService` admission (decision 0079).
 - Agent endpoint registration (T2.1.3): `core.agent.RegisterEndpointMessage`
   parses `{service, provider, endpoint, expiresAt, candidates[]}`.
   `core.agent.AdmittedAgent` groups the admitted gadget, tunnel owner, and
@@ -369,7 +375,8 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   after expiry even if the tunnel is still up. Reads fail closed immediately
   when the lease/endpoint is expired, and `RouterService`'s existing 1 s tick
   runs `RouterHandler.withdrawExpiredLeases()` so rows are withdrawn on time.
-  Transport-free core; WSS message wiring follows.
+  Transport-free core; `AgentEndpoint` dispatches `heartbeat` and the 1 s
+  tick sweeps expired leases (decision 0079).
 - Agent reconnect reconciliation (T2.1.5): `core.agent.ReconnectReconciler`
   reconciles a re-registration (`RegisterEndpointMessage` plus the existing
   `AdmittedAgent` lease) on reconnect. `ReconcileOutcome` is `EndpointKept`
@@ -725,7 +732,9 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   records and `ProbeResult`. `HealthProbeStrategy {probes, mode}` plus
   `HealthProbeEvaluator` evaluate first-success or all-must-pass per
   service; built-in probes use a 2 s default timeout. Decision 0068;
-  details in [health](health.md).
+  details in [health](health.md). The SPI is not yet wired into production:
+  `RouterHandler`/`TunnelSupervisor` still use the separate
+  `TunnelHealthProbe`/`HttpTunnelHealthProbe` port (#67).
 - Private address visibility (#85, decision 0083): `core.registry.AddressPrivacy`
   classifies loopback/RFC1918/CGNAT/link-local/ULA/multicast/unspecified,
   IPv4-mapped private, localhost/`.local`/single-label hosts and malformed

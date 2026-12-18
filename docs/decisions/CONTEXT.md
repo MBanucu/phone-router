@@ -24,5 +24,7 @@ One job: hold every adopted decision and build choice as one numbered record.
 - `NNNN-slug.md` — one decision record per file.
 
 ## Check
-Run from the repo root: `python3 -I _tools/index.py docs/decisions` then
-`python3 -I _tools/links.py`; both must exit 0.
+Run from the repo root: `python3 -I _tools/index.py docs/decisions`,
+`python3 -I _tools/links.py` and `python3 scripts/wiki_lint.py`; all must
+exit 0. `scripts/wiki_lint.py` also validates each record's frontmatter,
+H1, index link and wiki decision references fail-closed.
