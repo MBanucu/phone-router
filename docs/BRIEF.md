@@ -1,7 +1,7 @@
 # Implementation brief — phone-router
 
 You are freebuff running on Michael's phone (Termux). Implement this repo.
-Work issue by issue (see TASKS.md / GitHub issues). `main` is protected —
+Work issue by issue (see GitHub issues). `main` is protected —
 PRs only, Conventional Commits only (CI-enforced on PR title + commits,
 squash merge with PR title as subject): branch `task/<issue#>-<slug>`,
 commit `<type>(<scope>): <summary> (#<issue#>)`, push branch, open PR with
@@ -145,7 +145,7 @@ Red → green inside every PR: failing test first (red output quoted in the PR
 body), test commit, then implementation until green. JVM tests for core
 logic, adb smoke verifies for Android/UI behavior.
 
-## Acceptance criteria per milestone are in TASKS.md. Global bar
+## Acceptance criteria per milestone are in GitHub issues (old list archived in docs/_archive/). Global bar
 
 - Builds in CI; APK installs via adb on the phone; app survives Doze/reboot
   as far as testable; smoke test script exercises register → resolve →

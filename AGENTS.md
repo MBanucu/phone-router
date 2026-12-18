@@ -20,8 +20,8 @@ at a time; `main` is PR-only, Muse reviews and merges.
   pages: state, architecture, protocol, tunnels, shortcuts, workflow, log)
 - [docs/BRIEF.md](docs/BRIEF.md) — architecture brief and protocols
 - [docs/DECISIONS.md](docs/DECISIONS.md) — adopted decisions and choices
-- [docs/TASKS.md](docs/TASKS.md) — epic → milestone → task split (mirrors
-  GitHub issues)
+- GitHub issues — epic → milestone → task split (old list archived in
+  [docs/_archive/](docs/_archive/))
 - [docs/CLEAN_CODE.md](docs/CLEAN_CODE.md) — clean code review rules
 - `.agents/skills/` — `clean-code-tdd`, `llm-wiki`, `icm-architect`
 

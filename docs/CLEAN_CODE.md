@@ -38,7 +38,7 @@ checks them when merging, freebuff applies them when writing.
 - Tests are code: same cleanliness rules. One concept per test, Arrange /
   Act / Assert visible, names state the behavior (`flipRejectsStaleGeneration`).
 - Fast, independent, repeatable, self-validating, timely (written first —
-  see the TDD rule in TASKS.md).
+  see the TDD rule in AGENTS.md).
 
 ## Boy Scout rule
 - Leave every file you touch cleaner than you found it — small, safe

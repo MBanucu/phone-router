@@ -7,7 +7,7 @@ description: Maintain and use the project LLM-wiki in docs/wiki. Load before imp
 
 The wiki in `docs/wiki/` is compiled project knowledge: read it instead of
 re-deriving context, and keep it true as you work. Raw sources stay in
-`docs/BRIEF.md`, `docs/DECISIONS.md`, `docs/TASKS.md`, and GitHub issues.
+`docs/BRIEF.md`, `docs/DECISIONS.md`, and GitHub issues.
 
 ## Query (start of every task)
 1. Read `docs/wiki/index.md`, then `docs/wiki/state.md`.

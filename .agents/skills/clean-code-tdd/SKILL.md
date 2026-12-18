@@ -6,8 +6,7 @@ description: Implement one phone-router issue test-first with clean code (Robert
 # Clean code + TDD for phone-router
 
 Load this skill before implementing any issue. AGENTS.md has the short
-rules; docs/CLEAN_CODE.md and docs/TASKS.md have the detail. This skill is
-the procedure.
+rules; docs/CLEAN_CODE.md has the detail. This skill is the procedure.
 
 ## Procedure for one issue
 1. Read the issue (`gh issue view <n>`), AGENTS.md, and the relevant
