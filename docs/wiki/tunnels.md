@@ -230,6 +230,22 @@
   <account-token>`); the runner is verified by fake-process tests and the
   binary-missing path. Decision 0069.
 
+## ngrok control plane spike (T3.3.1)
+- Spike 2026-12-18 on this phone: Maven Central `com.ngrok:ngrok-java` 1.2.1
+  (Beta, published 2026-12-17) has a Java 11 target and no runtime deps in
+  `ngrok-java`; `ngrok-java-native` (`linux-android-aarch_64`, 3.8 MB jar with
+  11.3 MB `libngrok_java.so`, ELF AArch64 built for `aarch64-linux-android`,
+  NEEDED `libdl`/`libm`/`libc`, plus an armv7 classifier) pulls
+  `slf4j-api` 2.0.6. Loading `com.ngrok.NativeSession` on Termux OpenJDK
+  21.0.13/aarch64 succeeded and reported `agent.version=1.2.1`; `Runtime.load`
+  extracts the `.so` to `java.io.tmpdir` then `System.load`s it.
+- No ngrok session was started and the dev domain was untouched. Live
+  session/listener/forwarder/SSE behavior and APK packaging (native jar
+  vendoring, ART `java.io.tmpdir`, zero-dependency stack) are unverified.
+  Decision 0071: external ngrok agent in Termux (#73) is the current
+  control-plane path; embedded ngrok-java 1.2.1 stays a viable candidate for a
+  later live test with Michael's go-ahead, closing the open spike in 0011.
+
 ## Providers
 - HTTP: Cloudflare Quick primary; Pinggy/localhost.run/Serveo/zrok failover.
 - SSH: bore.pub DNS verified dead 2026-12-18 (REFUSED) — not usable;
@@ -238,9 +254,10 @@
 - One tunnel per service; rotation for expiry/failover only; respect free
   provider terms, no quota evasion.
 - Ngrok dev domain = stable name + control plane only, base URL is config
-  so an own domain can replace it. Embedded ngrok termination is a spike
-  (ngrok-java alpha); fallback: external ngrok agent in Termux forwarding
-  to the directory port. Never move the domain or start ngrok without
-  Michael's explicit go-ahead (Epic 7).
+  so an own domain can replace it. Embedded ngrok-java 1.2.1 loads on the
+  phone JVM (spike #72, decision 0071) but live behavior is unverified;
+  external ngrok agent in Termux forwarding to the directory port (#73) is
+  the current control-plane path/fallback. Never move the domain or start
+  ngrok without Michael's explicit go-ahead (Epic 7).
 - Provider limits/interstitials were Dec 2026 research; re-check before
   building supervisors (Epic 3). SSE flushing through ngrok unverified.

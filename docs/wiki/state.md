@@ -57,6 +57,9 @@ Updated: 2026-12-18. Update at every milestone boundary.
   (#206); through-tunnel health check before flip #67 merged (#207); #194
   health probe SPI, built-in probes and per-service strategy merged (#208);
   rotation loop #68 in review; failover #69 next.
+- M3.3 ngrok control plane (Epic 3): #72 ngrok-java spike evidence recorded
+  (1.2.1 loads on phone Termux JVM; no session started; decision 0071);
+  external agent path #73 remains next/current control-plane path.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 
@@ -65,5 +68,8 @@ Updated: 2026-12-18. Update at every milestone boundary.
 - M2.3: close milestone #49 after #52 merged.
 
 ## Blockers / open
-- Embedded ngrok termination is a spike (Epic 3); external ngrok agent in
-  Termux is the fallback. Never move the ngrok dev domain without Michael.
+- Embedded ngrok termination spike closed (#72, decision 0071): ngrok-java
+  1.2.1 loads on the phone JVM, but live session/listener/SSE and APK
+  packaging are unverified. External ngrok agent in Termux (#73) is the
+  current control-plane path/fallback. Never start ngrok or move the dev
+  domain without Michael.
