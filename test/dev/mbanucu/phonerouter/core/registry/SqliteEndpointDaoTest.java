@@ -1,0 +1,186 @@
+package dev.mbanucu.phonerouter.core.registry;
+
+import dev.mbanucu.phonerouter.core.sql.SqliteCliDatabase;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+
+/** JVM tests for the SQLite endpoint DAO, run against the sqlite3 CLI. */
+public final class SqliteEndpointDaoTest {
+  public static void main(String[] args) throws Exception {
+    Path directory = Files.createTempDirectory("phone-router-endpoint-dao-test");
+    try {
+      flipStoresEndpointAtGenerationOne(directory.resolve("flip-first.db"));
+      flipIncrementsGenerationForSameService(directory.resolve("flip-increments.db"));
+      flipCountsGenerationsPerService(directory.resolve("flip-per-service.db"));
+      findMissingServiceReturnsEmpty(directory.resolve("find-missing.db"));
+      flipRoundTripsCandidatesAndFallback(directory.resolve("round-trip.db"));
+      flipRollsBackGenerationWhenWriteFails(directory.resolve("rollback.db"));
+    } finally {
+      deleteRecursively(directory);
+    }
+    System.out.println("PASS SqliteEndpointDaoTest");
+  }
+
+  private static void flipStoresEndpointAtGenerationOne(Path databaseFile) {
+    SqliteEndpointDao dao = openDao(databaseFile);
+    Endpoint proposal = endpoint("herdr", "https://one.example", 1);
+
+    Endpoint stored = dao.flip(proposal);
+
+    assertEquals(endpoint("herdr", "https://one.example", 1), stored);
+    assertEquals(Optional.of(stored), dao.findByService("herdr"));
+  }
+
+  private static void flipIncrementsGenerationForSameService(Path databaseFile) {
+    SqliteEndpointDao dao = openDao(databaseFile);
+    dao.flip(endpoint("herdr", "https://one.example", 1));
+
+    Endpoint stored = dao.flip(endpoint("herdr", "https://two.example", 1));
+
+    assertEquals(endpoint("herdr", "https://two.example", 2), stored);
+    assertEquals(Optional.of(stored), dao.findByService("herdr"));
+  }
+
+  private static void flipCountsGenerationsPerService(Path databaseFile) {
+    SqliteEndpointDao dao = openDao(databaseFile);
+    dao.flip(endpoint("herdr", "https://one.example", 1));
+    dao.flip(endpoint("herdr", "https://two.example", 1));
+
+    Endpoint otherService = dao.flip(endpoint("notes", "https://notes.example", 1));
+
+    assertEquals(1L, otherService.generation());
+  }
+
+  private static void findMissingServiceReturnsEmpty(Path databaseFile) {
+    SqliteEndpointDao dao = openDao(databaseFile);
+
+    assertEquals(Optional.empty(), dao.findByService("herdr"));
+  }
+
+  private static void flipRoundTripsCandidatesAndFallback(Path databaseFile) {
+    SqliteEndpointDao dao = openDao(databaseFile);
+    Endpoint withFallback = endpoint("herdr", "https://one.example", 1);
+    Endpoint withoutFallback =
+        new Endpoint(
+            "notes",
+            "laptop-agent",
+            TunnelProvider.BORE,
+            TunnelOwner.SERVICE,
+            "bore.pub:2222",
+            1,
+            1_700_000_000_000L,
+            1_700_000_300_000L,
+            EndpointHealth.UNKNOWN,
+            1_700_000_100_000L,
+            Optional.empty(),
+            List.of());
+
+    dao.flip(withFallback);
+    dao.flip(withoutFallback);
+
+    assertEquals(Optional.of(withFallback), dao.findByService("herdr"));
+    assertEquals(Optional.of(withoutFallback), dao.findByService("notes"));
+  }
+
+  private static void flipRollsBackGenerationWhenWriteFails(Path databaseFile) {
+    SqliteCliDatabase database = new SqliteCliDatabase(databaseFile);
+    applySchema(database);
+    rejectEndpointWrites(database, "https://fail.example");
+    SqliteEndpointDao dao = new SqliteEndpointDao(database);
+    Endpoint first = dao.flip(endpoint("herdr", "https://one.example", 1));
+
+    IllegalStateException error =
+        assertThrows(
+            IllegalStateException.class,
+            () -> dao.flip(endpoint("herdr", "https://fail.example", 1)));
+
+    assertContains("endpoint rejected", error.getMessage());
+    assertEquals(Optional.of(first), dao.findByService("herdr"));
+    assertEquals(2L, dao.flip(endpoint("herdr", "https://two.example", 1)).generation());
+  }
+
+  private static void rejectEndpointWrites(SqliteCliDatabase database, String rejectedEndpoint) {
+    String quoted = "'" + rejectedEndpoint.replace("'", "''") + "'";
+    for (String event : List.of("INSERT", "UPDATE")) {
+      database.execute(
+          "CREATE TRIGGER reject_bad_endpoint_"
+              + event.toLowerCase()
+              + " BEFORE "
+              + event
+              + " ON "
+              + RegistrySchema.ENDPOINTS_TABLE
+              + " WHEN NEW.endpoint = "
+              + quoted
+              + " BEGIN SELECT RAISE(ABORT, 'endpoint rejected'); END",
+          List.of());
+    }
+  }
+
+  private static SqliteEndpointDao openDao(Path databaseFile) {
+    SqliteCliDatabase database = new SqliteCliDatabase(databaseFile);
+    applySchema(database);
+    return new SqliteEndpointDao(database);
+  }
+
+  private static void applySchema(SqliteCliDatabase database) {
+    for (String statement : RegistrySchema.CREATE_STATEMENTS) {
+      database.execute(statement, List.of());
+    }
+  }
+
+  private static Endpoint endpoint(String service, String address, long generation) {
+    return new Endpoint(
+        service,
+        "laptop-agent",
+        TunnelProvider.CLOUDFLARE_QUICK,
+        TunnelOwner.SUPERVISED,
+        address,
+        generation,
+        1_700_000_000_000L,
+        1_700_000_300_000L,
+        EndpointHealth.HEALTHY,
+        1_700_000_100_000L,
+        Optional.of("https://fallback.example"),
+        List.of(
+            new Candidate(
+                CandidateKind.TUNNEL, "https://tunnel.example", 60, 1_700_000_300_000L),
+            new Candidate(
+                CandidateKind.LOOPBACK, "http://127.0.0.1:7681", 60, 1_700_000_300_000L)));
+  }
+
+  private static void deleteRecursively(Path directory) throws IOException {
+    try (var paths = Files.walk(directory)) {
+      for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+        Files.deleteIfExists(path);
+      }
+    }
+  }
+
+  private static <T extends RuntimeException> T assertThrows(Class<T> type, Runnable action) {
+    try {
+      action.run();
+    } catch (RuntimeException error) {
+      if (type.isInstance(error)) {
+        return type.cast(error);
+      }
+      throw new AssertionError("expected " + type.getSimpleName() + " but was " + error, error);
+    }
+    throw new AssertionError("expected " + type.getSimpleName() + " but nothing was thrown");
+  }
+
+  private static void assertContains(String expectedPart, String actual) {
+    if (actual == null || !actual.contains(expectedPart)) {
+      throw new AssertionError("expected <" + actual + "> to contain <" + expectedPart + ">");
+    }
+  }
+
+  private static void assertEquals(Object expected, Object actual) {
+    if (!expected.equals(actual)) {
+      throw new AssertionError("expected <" + expected + "> but was <" + actual + ">");
+    }
+  }
+}
