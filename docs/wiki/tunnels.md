@@ -32,6 +32,23 @@
   `phone`, generation 0) with a reason naming the pick and skipped
   providers; decision 0063.
 
+## Process runner (T3.1.1)
+- `core.tunnel.ProcessRunner` supervises one external tunnel binary for the
+  provider runners #60-#63. `ProcessRunnerConfig` carries the `command`,
+  `maxRestarts` and `restartDelay`; an `EndpointParser` extracts the public
+  endpoint address from one output line.
+- `start()` spawns the command with merged stdout/stderr, keeps the last 200
+  output lines in `output()`, and sets `endpoint()` plus state `RUNNING` on
+  the first parsed address. `ProcessState` is `STARTING`, `RUNNING`,
+  `BINARY_MISSING`, `FAILED` or `STOPPED`; a missing binary is a state, not
+  an exception. Unexpected exit clears the endpoint and restarts after the
+  delay up to `maxRestarts` times, then goes `FAILED`. `stop()` kills the
+  process forcibly and is safe at any time; `awaitReady(timeout)` waits for
+  the state to leave `STARTING`.
+- Tests in `ProcessRunnerTest` use fake `sh` scripts for spawn, endpoint
+  parsing (stdout and stderr), kill, restart-on-death, restart cap,
+  bounded output and binary-missing state; decision 0064.
+
 ## Providers
 - HTTP: Cloudflare Quick primary; Pinggy/localhost.run/Serveo/zrok failover.
 - SSH: bore.pub DNS verified dead 2026-12-18 (REFUSED) — not usable;

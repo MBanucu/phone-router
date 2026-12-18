@@ -46,7 +46,8 @@ Updated: 2026-12-18. Update at every milestone boundary.
 - M2.4 Webhooks (#54): #55 HMAC-signed event POST + timestamp merged;
   #56 retry cap + backoff + SSRF guard merged.
 - M3.1 Provider runners (Epic 3): #166 tunnel provider plugin SPI,
-  registry and capability table merged; runners #60-#63 next.
+  registry and capability table merged; #59 process-runner abstraction in
+  review; runners #60-#63 next.
 - M3.2 Rotation + failover (Epic 3): #167 provider selection strategy per
   service in review; lifetime table #66, failover #69 next.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
