@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Arbitrates tunnel provider selection for a service: filters the ordered candidates by
@@ -31,6 +32,12 @@ public final class ProviderSelector {
   }
 
   public ProviderSelection select(String service, ProviderStrategy strategy, long now) {
+    return select(service, strategy, now, Set.of());
+  }
+
+  /** Selects among candidates, skipping every provider in {@code excluded} as failed. */
+  public ProviderSelection select(
+      String service, ProviderStrategy strategy, long now, Set<TunnelProvider> excluded) {
     requireText(service, "service");
     if (strategy == null) {
       throw new IllegalArgumentException("strategy must not be null");
@@ -38,10 +45,13 @@ public final class ProviderSelector {
     if (now < 0) {
       throw new IllegalArgumentException("now must not be negative: " + now);
     }
+    if (excluded == null) {
+      throw new IllegalArgumentException("excluded must not be null");
+    }
     List<TunnelProvider> viable = new ArrayList<>();
     List<String> skipped = new ArrayList<>();
     for (TunnelProvider provider : candidates(strategy)) {
-      Optional<String> rejection = rejection(provider, strategy.constraints());
+      Optional<String> rejection = rejection(provider, strategy.constraints(), excluded);
       if (rejection.isPresent()) {
         skipped.add(provider.wireValue() + " (" + rejection.get() + ")");
       } else {
@@ -60,7 +70,11 @@ public final class ProviderSelector {
     return registry.providers().stream().map(TunnelProviderPlugin::id).toList();
   }
 
-  private Optional<String> rejection(TunnelProvider provider, ProviderConstraints constraints) {
+  private Optional<String> rejection(
+      TunnelProvider provider, ProviderConstraints constraints, Set<TunnelProvider> excluded) {
+    if (excluded.contains(provider)) {
+      return Optional.of("failed");
+    }
     Optional<TunnelProviderPlugin> found = registry.find(provider);
     if (found.isEmpty()) {
       return Optional.of("not registered");

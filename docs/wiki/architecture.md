@@ -400,6 +400,13 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `scripts/verify-rotation.sh` forces a 2-minute lifetime and asserts zero
   failed resolves/fetches through acquire -> dual-serve -> flip -> handover
   -> retire.
+- Failover (T3.2.4): `TunnelSupervisor.start` tries each viable provider in
+  order on spawn failure or an unhealthy endpoint; `failover(service)` /
+  `failoverUnhealthy()` skip the dead provider, stop the service's running
+  and retiring plugins, start the next viable one and flip a new endpoint
+  under the same stable service name with the next generation (withdrawing
+  it when no replacement starts). `RouterService` starts the 1 s health
+  monitor and stops it on shutdown; decision 0073.
 - Health probes (#194): `core.health.HealthProbe` SPI (kinds http, tcp,
   ssh-banner, websocket, process-alive, script) with a capability descriptor,
   `HealthProbeRegistry` and markdown capability table; typed `HealthTarget`
