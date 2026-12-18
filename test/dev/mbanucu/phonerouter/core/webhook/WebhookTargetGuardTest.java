@@ -21,6 +21,7 @@ public final class WebhookTargetGuardTest {
     rejectsIpv6UniqueLocalAndMappedTargets();
     rejectsMixedResolutionWithForbiddenAddress();
     rejectsUnresolvableHost();
+    rejectsDocumentationAndReservedTargets();
     System.out.println("PASS WebhookTargetGuardTest");
   }
 
@@ -102,6 +103,28 @@ public final class WebhookTargetGuardTest {
         });
 
     assertRejected(guard, "https://nowhere.invalid/hook");
+  }
+
+  private static void rejectsDocumentationAndReservedTargets() {
+    String[] forbidden =
+        new String[] {
+          "192.0.0.1",
+          "192.0.2.1",
+          "198.18.0.1",
+          "198.19.255.255",
+          "198.51.100.1",
+          "192.88.99.1",
+          "203.0.113.1",
+          "2001:db8::1",
+          "100::1",
+          "64:ff9b::1",
+          "2002::1",
+          "::ffff:0:127.0.0.1",
+          "::ffff:0:93.184.216.34"
+        };
+    for (String address : forbidden) {
+      assertRejected(guardResolvingTo(address), "http://example.com/hook");
+    }
   }
 
   private static WebhookTargetGuard guardResolvingTo(String... addresses) {

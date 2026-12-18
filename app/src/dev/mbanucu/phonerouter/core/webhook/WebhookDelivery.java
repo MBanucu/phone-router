@@ -36,10 +36,10 @@ public final class WebhookDelivery {
 
   /** Returns the last receiver result, or rethrows the last network failure after the retry cap. */
   public WebhookResult post(String url, String secret, String eventJson) throws IOException {
+    WebhookTargetGuard.AllowedTarget target = guard.resolveAllowed(url);
     for (int attempt = 1; ; attempt++) {
-      guard.requireAllowed(url);
       try {
-        WebhookResult result = transport.post(url, secret, eventJson);
+        WebhookResult result = transport.post(target, secret, eventJson);
         if (result.accepted() || !policy.shouldRetry(result) || attempt == policy.maxAttempts()) {
           return result;
         }

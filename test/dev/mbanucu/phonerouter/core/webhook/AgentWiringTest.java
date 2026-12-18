@@ -28,6 +28,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** JVM end-to-end tests for the wired /_agent protocol, webhooks, commands, and lease expiry. */
 public final class AgentWiringTest {
@@ -58,6 +59,7 @@ public final class AgentWiringTest {
       Receiver receiver = new Receiver(SECRET);
       try (HttpServer receiverServer = receiverServer(receiver);
           HttpServer server = fixture.server()) {
+        fixture.receiverPort.set(receiverServer.port());
         fixture
             .router
             .webhooks()
@@ -364,6 +366,7 @@ public final class AgentWiringTest {
     final SqliteCliDatabase database;
     final GadgetToken token = GadgetToken.generate();
     final long[] now = {NOW};
+    final AtomicInteger receiverPort = new AtomicInteger();
     final RouterHandler router;
 
     Fixture(Path databaseFile) throws IOException {
@@ -374,9 +377,14 @@ public final class AgentWiringTest {
       }
       new SqliteGadgetDao(database)
           .create(new Gadget(GADGET, Provider.NIXOS, Optional.of(token.tokenHash())));
+      WebhookPoster poster =
+          new WebhookPoster(
+              () -> now[0],
+              (address, port, host, secure) ->
+                  new java.net.Socket(InetAddress.getLoopbackAddress(), receiverPort.get()));
       WebhookDelivery delivery =
           new WebhookDelivery(
-              new WebhookPoster(),
+              poster,
               new WebhookTargetGuard(
                   host -> new InetAddress[] {InetAddress.getByName("93.184.216.34")}),
               WebhookRetryPolicy.defaults(),

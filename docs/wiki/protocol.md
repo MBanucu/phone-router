@@ -67,9 +67,11 @@
   cursors at or above the floor and other subscribed services replay
   normally. A committed flip also pushes its `endpoint.changed` event live
   to subscribers of that service with the same wire fields (including
-  `seq`); a dead subscriber is dropped without blocking the others, and
-  the live subscription is registered before replay so no flip falls
-  between snapshot and subscribe. Then   endpoint.prepared/changed/retired,
+  `seq`); each subscriber has a bounded queue and writer thread, a dead or
+  slow subscriber is dropped or its overflow events dropped without blocking
+  the others or the flip, and the live subscription is registered before
+  replay then activated with replayed-seq dedupe so no flip falls between
+  snapshot and subscribe and none is delivered twice. Then   endpoint.prepared/changed/retired,
   service.offline; generation fencing, per-service ACL. Shortcut candidate
   changes publish `candidates.changed` for the same generation with the
   endpoint's `candidates[]` (logged and pushed live; reconnect snapshots carry
@@ -78,16 +80,25 @@
   /_events/ticket` (bearer token) issues a 60 s single-use ticket, and
   `GET /_events/sse?ticket=...&service=...&since=...` streams the snapshot,
   replay and live events as `id`/`event`/`data` frames behind the same
-  per-service ACL. Webhook delivery (`push-webhook`) POSTs the event JSON to
-  the receiver with `X-Phone-Router-Timestamp` (epoch seconds) and
+  per-service ACL; it registers its deferred hub subscription before replay,
+  activates after writing snapshot/replay with replayed-`seq` dedupe, and
+  revocation closes its socket/wakes keep-alive. Webhook delivery
+  (`push-webhook`) POSTs the event JSON to the receiver with
+  `X-Phone-Router-Timestamp` (epoch seconds) and
   `X-Phone-Router-Signature: sha256=<hex HMAC-SHA256 over
-  '<timestamp>.<body>'>`; a 2xx response is accepted. Targets must be
-  http(s) and resolve only to public addresses (loopback, private,
-  link-local, CGNAT, unique-local and mapped addresses are refused).
-  Transient failures (429, 5xx, network errors) retry up to 4 total
+  '<timestamp>.<body>'>`; a 2xx response is accepted, the poster connects to
+  the guard-resolved pinned address with Host/SNI verification and reads only
+  the status (no redirects). Targets must be http(s) and resolve only to
+  public addresses (loopback, private, link-local, CGNAT,
+  documentation/reserved/benchmarking, unique-local, multicast,
+  NAT64/discard/6to4/Teredo and mapped/compatible/translated addresses are
+  refused); the guard resolves once per delivery and retries reuse the pinned
+  target. Transient failures (429, 5xx, network errors) retry up to 4 total
   attempts with exponential backoff 1 s, 2 s, 4 s capped at 30 s; other
   statuses stop at once. `WebhookNotifier` subscribes to the committed
-  event publisher alongside `EventHub` for flips and handover retirements;
+  event publisher alongside `EventHub` for flips and handover retirements and
+  delivers on a bounded daemon worker pool (4 workers, 64 queued tasks, drop
+  on overflow) so slow receivers cannot block flips/handovers;
   per-service targets are held in memory via `WebhookSubscription`.
 - Handover: dual-serve; acquire replacement at max(T-5 min, 85% of T),
   health-check through the new tunnel (HTTP probe, status < 500, retries) before
@@ -126,9 +137,19 @@
   hash is stored and the plaintext surfaces once). Unauthenticated callers
   learn nothing, including existence, except public routes. Browser redirects
   need a session cookie issued by `GET /_login` (token form; 12 h in-memory
-  session); protected and unknown paths return the same 404. Revoking a gadget
-  clears its token hash and withdraws its endpoints in one transaction (`POST
+  session); protected and unknown paths return the same 404. The session
+  cookie is `HttpOnly; Secure; SameSite=Lax`. Revoking a gadget
+  clears its token hash, withdraws its endpoints in one transaction and
+  closes its live event SSE/WebSocket sockets (`POST
   /_admin/gadgets/<name>/revoke`).
+- HTTP boundaries (#220): requests have a 5 s per-read socket timeout and an
+  absolute 5 s read deadline (slowloris), 16 active connections per client
+  identity (plus the global 64-worker cap), and the parser rejects
+  `Transfer-Encoding` and duplicate `Content-Length` (any case), validates
+  header names/values and normalizes names to lowercase. JSON nesting is
+  capped at 64. WebSocket upgrades preserve buffered bytes coalesced with the
+  request and enforce a 30 s idle timeout with a server ping before closing
+  1001.
 - Rate limit: directory/redirect requests use a per-client-identity token
   bucket (first `X-Forwarded-For` address behind the loopback proxy, else the
   socket peer; 429 + Retry-After on empty bucket); /_health and /_admin are

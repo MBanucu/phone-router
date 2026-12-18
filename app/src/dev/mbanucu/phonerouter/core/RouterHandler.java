@@ -31,8 +31,10 @@ import dev.mbanucu.phonerouter.core.http.Response;
 import dev.mbanucu.phonerouter.core.rate.RateLimitResponse;
 import dev.mbanucu.phonerouter.core.rate.TokenBucketRateLimiter;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
+import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.HandoverMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
+import dev.mbanucu.phonerouter.core.registry.SqliteGadgetDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteManagedServiceDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
@@ -245,13 +247,19 @@ public final class RouterHandler implements HttpServer.Handler {
         new HandoverCoordinator(
             endpoints, eventLog, requiredHub, publisher, handoverCommandHook(agentService));
     this.adminRoutes = new AdminRoutes(routeDao);
+    SqliteGadgetDao gadgetDao = new SqliteGadgetDao(required);
     this.adminGadgets =
         new AdminGadgets(
             required,
             publisher,
-            gadget ->
-                agentService.revokeGadget(
-                    gadget, requiredClock.getAsLong() + COMMAND_DEADLINE_MILLIS));
+            gadget -> {
+              gadgetDao
+                  .findByName(gadget)
+                  .flatMap(Gadget::tokenHash)
+                  .ifPresent(requiredHub::revokeTokenHash);
+              agentService.revokeGadget(
+                  gadget, requiredClock.getAsLong() + COMMAND_DEADLINE_MILLIS);
+            });
     this.registryTransfer = new RegistryTransfer(required, publisher);
     ServiceAcl serviceAcl = new GadgetServiceAcl(required);
     this.eventsEndpoint =

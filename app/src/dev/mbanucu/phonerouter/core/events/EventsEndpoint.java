@@ -1,6 +1,7 @@
 package dev.mbanucu.phonerouter.core.events;
 
 import dev.mbanucu.phonerouter.core.auth.BearerToken;
+import dev.mbanucu.phonerouter.core.auth.GadgetToken;
 import dev.mbanucu.phonerouter.core.auth.UnauthorizedResponse;
 import dev.mbanucu.phonerouter.core.handover.EndpointAck;
 import dev.mbanucu.phonerouter.core.handover.HandoverCoordinator;
@@ -17,6 +18,7 @@ import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -75,14 +77,21 @@ public final class EventsEndpoint implements HttpServer.Handler {
         return;
       }
       SubscribeMessage allowed = subscribe.get();
+      subscription =
+          hub.subscribeDeferred(
+              Set.copyOf(allowed.services()),
+              SubscriberKind.ACK_CAPABLE,
+              payload -> connection.send(textFrame(payload)),
+              GadgetToken.hash(token),
+              connection::close);
       ReplayResult replay = eventReplay.replay(allowed.services(), allowed.since());
       connection.send(textFrame(subscribedJson(allowed)));
       connection.send(
           textFrame(
               EventSnapshot.current(endpoints, allowed.services(), replay.resyncServices())
                   .toJson()));
-      subscription = subscribe(connection, allowed);
       replayEvents(connection, replay);
+      subscription.activate(replayedSequences(replay));
       awaitMessages(connection, subscription);
     } catch (WebSocketProtocolException e) {
       connection.sendClose(e.statusCode(), e.getMessage());
@@ -93,12 +102,12 @@ public final class EventsEndpoint implements HttpServer.Handler {
     }
   }
 
-  private EventHub.Subscription subscribe(
-      WebSocketConnection connection, SubscribeMessage subscribe) {
-    return hub.subscribe(
-        Set.copyOf(subscribe.services()),
-        SubscriberKind.ACK_CAPABLE,
-        payload -> connection.send(textFrame(payload)));
+  private static Set<Long> replayedSequences(ReplayResult replay) {
+    Set<Long> sequences = new HashSet<>();
+    for (EndpointEvent event : replay.events()) {
+      sequences.add(event.seq());
+    }
+    return sequences;
   }
 
   private static Optional<SubscribeMessage> readSubscribe(WebSocketConnection connection)

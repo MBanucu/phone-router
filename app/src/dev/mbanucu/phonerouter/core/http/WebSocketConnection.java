@@ -3,6 +3,7 @@ package dev.mbanucu.phonerouter.core.http;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.SocketTimeoutException;
 import java.util.Objects;
 
 /** Framed RFC 6455 connection after the HTTP upgrade handshake. */
@@ -18,7 +19,7 @@ public final class WebSocketConnection {
   }
 
   public WebSocketFrame readFrame() throws IOException {
-    int first = nextByte();
+    int first = firstFrameByte();
     int second = nextByte();
     boolean fin = (first & 0x80) != 0;
     if ((first & 0x70) != 0) {
@@ -60,6 +61,20 @@ public final class WebSocketConnection {
     send(WebSocketFrame.close(statusCode, reason));
   }
 
+  /** Closes the underlying streams/socket so revoked or failed live sockets terminate. */
+  public void close() {
+    try {
+      in.close();
+    } catch (IOException ignored) {
+      // Best-effort close of an already broken connection.
+    }
+    try {
+      out.close();
+    } catch (IOException ignored) {
+      // Best-effort close of an already broken connection.
+    }
+  }
+
   private long readLength(int marker) throws IOException {
     if (marker <= 125) {
       return marker;
@@ -88,6 +103,19 @@ public final class WebSocketConnection {
       out.write(127);
       for (int shift = 56; shift >= 0; shift -= 8) {
         out.write((int) ((long) length >>> shift) & 0xFF);
+      }
+    }
+  }
+
+  private int firstFrameByte() throws IOException {
+    try {
+      return nextByte();
+    } catch (SocketTimeoutException idle) {
+      send(new WebSocketFrame(WebSocketFrame.Opcode.PING, true, new byte[0]));
+      try {
+        return nextByte();
+      } catch (SocketTimeoutException pingTimeout) {
+        throw new SocketTimeoutException("websocket ping timeout");
       }
     }
   }

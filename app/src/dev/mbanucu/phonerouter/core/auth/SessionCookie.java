@@ -6,7 +6,7 @@ import java.util.Optional;
 /** Formats and reads the browser session cookie header. */
 public final class SessionCookie {
   public static final String NAME = "phone_router_session";
-  private static final String ATTRIBUTES = "Path=/; HttpOnly; SameSite=Lax";
+  private static final String ATTRIBUTES = "Path=/; HttpOnly; Secure; SameSite=Lax";
 
   private SessionCookie() {}
 

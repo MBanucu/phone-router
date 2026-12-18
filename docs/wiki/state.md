@@ -91,6 +91,14 @@ Updated: 2026-12-18. Update at every milestone boundary.
   managed/registered services, follows the 1 s interface tick, caps workers,
   closes idle connections and fails closed on bind/SSRF checks; decision
   0079.
+- Server hardening (#220): JSON depth cap 64, bounded async event subscriber
+  queues with deferred subscribe-before-replay dedupe and revocation socket
+  closure, async bounded webhook delivery, atomic event-log sequence insert,
+  webhook resolve-once pinning/no redirects/complete ranges, parser
+  Transfer-Encoding and duplicate Content-Length rejection with normalized
+  header names, absolute request deadline, per-identity connection cap,
+  WebSocket idle ping timeout, buffered WS bytes reuse, and `Secure` session
+  cookies; decision 0080, in review.
 - Tunnel runtime hardening (#218): all built-in runners wired through
   `BuiltInTunnelProviders`, protocol-keyed registry and TCP health probe,
   per-service rotation backoff with atomic cleanup and non-blocking

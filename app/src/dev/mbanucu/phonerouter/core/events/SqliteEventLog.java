@@ -20,15 +20,11 @@ public final class SqliteEventLog implements EventReplay {
       "INSERT INTO "
           + RegistrySchema.EVENT_LOG_TABLE
           + " (occurred_at, event_type, service, generation, payload) VALUES (?, ?, ?, ?, ?)";
+  private static final String INSERT_RETURNING_ID = INSERT + " RETURNING id";
   private static final String SELECT_SERVICE =
       "SELECT id, occurred_at, event_type, payload FROM "
           + RegistrySchema.EVENT_LOG_TABLE
           + " WHERE service = ? AND generation > ? ORDER BY id";
-  private static final String SELECT_INSERTED_ID =
-      "SELECT id FROM "
-          + RegistrySchema.EVENT_LOG_TABLE
-          + " WHERE service = ? AND generation = ? AND event_type = ?"
-          + " ORDER BY id DESC LIMIT 1";
   private static final String SELECT_FLOOR =
       "SELECT generation FROM " + RegistrySchema.EVENT_LOG_FLOOR_TABLE + " WHERE service = ?";
   private static final String INSERT_FLOOR =
@@ -100,29 +96,22 @@ public final class SqliteEventLog implements EventReplay {
     if (occurredAt < 0) {
       throw new IllegalArgumentException("occurredAt must not be negative: " + occurredAt);
     }
-    database.execute(
-        INSERT,
-        List.of(
-            Long.toString(occurredAt),
-            eventType,
-            endpoint.service(),
-            Long.toString(endpoint.generation()),
-            endpoint.toJson()));
-    long seq = insertedSeq(endpoint, eventType);
+    List<SqlRow> inserted =
+        database.query(
+            INSERT_RETURNING_ID,
+            List.of(
+                Long.toString(occurredAt),
+                eventType,
+                endpoint.service(),
+                Long.toString(endpoint.generation()),
+                endpoint.toJson()));
+    if (inserted.isEmpty()) {
+      throw new IllegalStateException(
+          "logged " + eventType + " event returned no id for " + endpoint.service());
+    }
+    long seq = Long.parseLong(inserted.get(0).text("id"));
     prune(occurredAt);
     return new EndpointEvent(seq, eventType, endpoint, occurredAt);
-  }
-
-  private long insertedSeq(Endpoint endpoint, String eventType) {
-    List<SqlRow> rows =
-        database.query(
-            SELECT_INSERTED_ID,
-            List.of(endpoint.service(), Long.toString(endpoint.generation()), eventType));
-    if (rows.isEmpty()) {
-      throw new IllegalStateException(
-          "logged " + eventType + " event not found for " + endpoint.service());
-    }
-    return Long.parseLong(rows.get(0).text("id"));
   }
 
   @Override

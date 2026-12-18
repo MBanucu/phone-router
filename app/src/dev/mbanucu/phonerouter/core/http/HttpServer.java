@@ -9,6 +9,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
@@ -21,8 +22,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Small HTTP/1.1 server: bounded worker pool, Connection: close. Request headers are capped at 16
- * KiB, bodies at 1 MiB, and sockets time out after 5 seconds. Connections beyond {@link
- * #MAX_CONNECTIONS} get 503 Service Unavailable.
+ * KiB, bodies at 1 MiB, sockets time out after 5 seconds, requests have an absolute 5 second read
+ * deadline, and each client identity is capped at 16 concurrent connections. Connections beyond
+ * {@link #MAX_CONNECTIONS} or the per-identity cap get 503 Service Unavailable.
  */
 public final class HttpServer implements AutoCloseable {
   public interface Handler {
@@ -32,7 +34,10 @@ public final class HttpServer implements AutoCloseable {
   public static final int MAX_HEADER_BYTES = 16 * 1024;
   public static final int MAX_BODY_BYTES = 1024 * 1024;
   public static final int SOCKET_TIMEOUT_MS = 5000;
+  public static final int REQUEST_DEADLINE_MS = 5000;
   public static final int MAX_CONNECTIONS = 64;
+  public static final int MAX_CONNECTIONS_PER_IDENTITY = 16;
+  public static final int WEBSOCKET_IDLE_TIMEOUT_MS = 30_000;
 
   private static final long WORKER_KEEP_ALIVE_SECONDS = 30;
 
@@ -40,10 +45,42 @@ public final class HttpServer implements AutoCloseable {
   private final Handler handler;
   private final ExecutorService connectionExecutor;
   private final Thread acceptThread;
+  private final long requestDeadlineMillis;
+  private final long webSocketIdleTimeoutMillis;
+  private final IdentityConnections identityConnections;
   private boolean started;
 
   public HttpServer(InetAddress bindAddress, int port, Handler handler) throws IOException {
+    this(
+        bindAddress,
+        port,
+        handler,
+        REQUEST_DEADLINE_MS,
+        WEBSOCKET_IDLE_TIMEOUT_MS,
+        MAX_CONNECTIONS_PER_IDENTITY);
+  }
+
+  HttpServer(
+      InetAddress bindAddress,
+      int port,
+      Handler handler,
+      long requestDeadlineMillis,
+      long webSocketIdleTimeoutMillis,
+      int maxConnectionsPerIdentity)
+      throws IOException {
+    if (requestDeadlineMillis < 1) {
+      throw new IllegalArgumentException("requestDeadlineMillis must be positive");
+    }
+    if (webSocketIdleTimeoutMillis < 1) {
+      throw new IllegalArgumentException("webSocketIdleTimeoutMillis must be positive");
+    }
+    if (maxConnectionsPerIdentity < 1) {
+      throw new IllegalArgumentException("maxConnectionsPerIdentity must be positive");
+    }
     this.handler = Objects.requireNonNull(handler, "handler");
+    this.requestDeadlineMillis = requestDeadlineMillis;
+    this.webSocketIdleTimeoutMillis = webSocketIdleTimeoutMillis;
+    this.identityConnections = new IdentityConnections(maxConnectionsPerIdentity);
     this.serverSocket = new ServerSocket();
     this.serverSocket.setReuseAddress(true);
     this.serverSocket.bind(
@@ -108,13 +145,14 @@ public final class HttpServer implements AutoCloseable {
   private void handleConnection(Socket socket) {
     try (Socket open = socket) {
       open.setSoTimeout(SOCKET_TIMEOUT_MS);
+      long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(requestDeadlineMillis);
+      DeadlineInputStream deadlineIn =
+          new DeadlineInputStream(open.getInputStream(), deadlineNanos);
+      BufferedInputStream bufferedIn = new BufferedInputStream(deadlineIn);
       Request request;
       try {
         request =
-            HttpParser.parse(
-                    new BufferedInputStream(open.getInputStream()),
-                    MAX_HEADER_BYTES,
-                    MAX_BODY_BYTES)
+            HttpParser.parse(bufferedIn, MAX_HEADER_BYTES, MAX_BODY_BYTES)
                 .withRemoteAddress(open.getInetAddress().getHostAddress());
       } catch (HttpProtocolException e) {
         writeResponse(open.getOutputStream(), Response.text(e.status(), e.getMessage()));
@@ -122,25 +160,44 @@ public final class HttpServer implements AutoCloseable {
       } catch (SocketTimeoutException e) {
         return;
       }
+      deadlineIn.clearDeadline();
 
-      Response response;
+      String identity = ClientIdentity.of(request);
+      boolean identityAcquired = identityConnections.tryAcquire(identity);
+      if (!identityAcquired) {
+        writeResponse(open.getOutputStream(), Response.text(503, "Service Unavailable"));
+        return;
+      }
       try {
-        response = handler.handle(request);
-        if (response == null) {
+        Response response;
+        try {
+          response = handler.handle(request);
+          if (response == null) {
+            response = Response.text(500, "Internal Server Error");
+          }
+        } catch (Exception e) {
           response = Response.text(500, "Internal Server Error");
         }
-      } catch (Exception e) {
-        response = Response.text(500, "Internal Server Error");
-      }
-      OutputStream out = open.getOutputStream();
-      writeResponse(out, response);
-      if (response.webSocketHandler().isPresent()) {
-        open.setSoTimeout(0);
-        WebSocketConnection connection = new WebSocketConnection(open.getInputStream(), out);
-        response.webSocketHandler().get().handle(connection);
-      } else if (response.streamHandler().isPresent()) {
-        open.setSoTimeout(0);
-        response.streamHandler().get().handle(out);
+        OutputStream out = open.getOutputStream();
+        writeResponse(out, response);
+        if (response.webSocketHandler().isPresent()) {
+          open.setSoTimeout((int) Math.min(Integer.MAX_VALUE, webSocketIdleTimeoutMillis));
+          WebSocketConnection connection = new WebSocketConnection(bufferedIn, out);
+          try {
+            response.webSocketHandler().get().handle(connection);
+          } catch (SocketTimeoutException idleTimeout) {
+            try {
+              connection.sendClose(1001, "idle timeout");
+            } catch (IOException ignored) {
+              // The peer is gone; closing the socket is enough.
+            }
+          }
+        } else if (response.streamHandler().isPresent()) {
+          open.setSoTimeout(0);
+          response.streamHandler().get().handle(out);
+        }
+      } finally {
+        identityConnections.release(identity);
       }
     } catch (IOException ignored) {
       // Client disconnected or timed out.
@@ -239,6 +296,33 @@ public final class HttpServer implements AutoCloseable {
       serverSocket.close();
     } finally {
       connectionExecutor.shutdownNow();
+    }
+  }
+
+  private static final class IdentityConnections {
+    private final int maxPerIdentity;
+    private final Map<String, Integer> active = new HashMap<>();
+
+    IdentityConnections(int maxPerIdentity) {
+      this.maxPerIdentity = maxPerIdentity;
+    }
+
+    synchronized boolean tryAcquire(String identity) {
+      int current = active.getOrDefault(identity, 0);
+      if (current >= maxPerIdentity) {
+        return false;
+      }
+      active.put(identity, current + 1);
+      return true;
+    }
+
+    synchronized void release(String identity) {
+      int current = active.getOrDefault(identity, 0);
+      if (current <= 1) {
+        active.remove(identity);
+      } else {
+        active.put(identity, current - 1);
+      }
     }
   }
 

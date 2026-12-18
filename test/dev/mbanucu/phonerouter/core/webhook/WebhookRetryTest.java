@@ -21,6 +21,7 @@ public final class WebhookRetryTest {
     propagatesNetworkFailureAfterMaxAttempts();
     rejectsForbiddenTargetBeforeSending();
     interruptedBackoffStopsDelivery();
+    resolvesAndChecksTargetOncePerDelivery();
     System.out.println("PASS WebhookRetryTest");
   }
 
@@ -176,6 +177,30 @@ public final class WebhookRetryTest {
     }
 
     assertEquals(1, calls.get());
+  }
+
+  private static void resolvesAndChecksTargetOncePerDelivery() throws Exception {
+    List<Long> waits = new ArrayList<>();
+    AtomicInteger resolves = new AtomicInteger();
+    AtomicInteger calls = new AtomicInteger();
+    WebhookTargetGuard guard =
+        new WebhookTargetGuard(host -> {
+          resolves.incrementAndGet();
+          return new InetAddress[] {InetAddress.getByName("93.184.216.34")};
+        });
+    WebhookTransport transport =
+        (url, secret, eventJson) -> {
+          calls.incrementAndGet();
+          return new WebhookResult(503);
+        };
+
+    WebhookResult result =
+        new WebhookDelivery(transport, guard, new WebhookRetryPolicy(3, 500L, 5_000L), waits::add)
+            .post(URL, SECRET, EVENT_JSON);
+
+    assertEquals(503, result.status());
+    assertEquals(3, calls.get());
+    assertEquals(1, resolves.get());
   }
 
   private static WebhookDelivery delivery(
