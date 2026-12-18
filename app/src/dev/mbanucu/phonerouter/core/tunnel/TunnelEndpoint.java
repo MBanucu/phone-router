@@ -7,12 +7,7 @@ import java.util.Optional;
 public record TunnelEndpoint(TunnelProvider provider, String address, Optional<Long> expiresAt) {
 
   public TunnelEndpoint {
-    if (provider == null) {
-      throw new IllegalArgumentException("provider must not be null");
-    }
-    if (provider == TunnelProvider.AUTO) {
-      throw new IllegalArgumentException("provider must be a concrete provider, not AUTO");
-    }
+    ConcreteProvider.require(provider);
     if (address == null || address.isBlank()) {
       throw new IllegalArgumentException("address must not be blank");
     }

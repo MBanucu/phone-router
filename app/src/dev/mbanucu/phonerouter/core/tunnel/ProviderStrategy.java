@@ -23,7 +23,7 @@ public record ProviderStrategy(List<TunnelProvider> preferences, ProviderConstra
     }
     List<TunnelProvider> ordered = new ArrayList<>();
     for (TunnelProvider provider : preferences) {
-      requireConcrete(provider);
+      ConcreteProvider.require(provider);
       if (ordered.contains(provider)) {
         throw new IllegalArgumentException("duplicate preference: " + provider.wireValue());
       }
@@ -63,14 +63,5 @@ public record ProviderStrategy(List<TunnelProvider> preferences, ProviderConstra
     ProviderConstraints constraints =
         ProviderConstraints.fromObject(JsonObject.of(object.optionalObject("constraints")));
     return new ProviderStrategy(preferences, constraints);
-  }
-
-  private static void requireConcrete(TunnelProvider provider) {
-    if (provider == null) {
-      throw new IllegalArgumentException("preference must not be null");
-    }
-    if (provider == TunnelProvider.AUTO) {
-      throw new IllegalArgumentException("AUTO is not a concrete tunnel provider preference");
-    }
   }
 }

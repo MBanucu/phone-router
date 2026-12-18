@@ -20,7 +20,7 @@ public final class TunnelProviderRegistry {
     if (plugin == null) {
       throw new IllegalArgumentException("plugin must not be null");
     }
-    TunnelProvider id = requireConcrete(plugin.id());
+    TunnelProvider id = ConcreteProvider.require(plugin.id());
     if (plugin.capabilities() == null) {
       throw new IllegalArgumentException("capabilities must not be null: " + id.wireValue());
     }
@@ -31,7 +31,7 @@ public final class TunnelProviderRegistry {
   }
 
   public Optional<TunnelProviderPlugin> find(TunnelProvider id) {
-    return Optional.ofNullable(plugins.get(requireConcrete(id)));
+    return Optional.ofNullable(plugins.get(ConcreteProvider.require(id)));
   }
 
   public TunnelProviderPlugin require(TunnelProvider id) {
@@ -48,15 +48,5 @@ public final class TunnelProviderRegistry {
 
   public String capabilityTable() {
     return CapabilityTable.render(providers());
-  }
-
-  private static TunnelProvider requireConcrete(TunnelProvider id) {
-    if (id == null) {
-      throw new IllegalArgumentException("provider id must not be null");
-    }
-    if (id == TunnelProvider.AUTO) {
-      throw new IllegalArgumentException("AUTO is not a concrete tunnel provider");
-    }
-    return id;
   }
 }
