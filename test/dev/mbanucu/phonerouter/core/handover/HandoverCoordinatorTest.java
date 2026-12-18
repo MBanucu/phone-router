@@ -35,6 +35,7 @@ public final class HandoverCoordinatorTest {
     retiresAfterAllSubscribersAcknowledgeAndDrainGrace();
     deadlineRetiresWithMissingAcker();
     barrierSkippedRetiresImmediately();
+    retirementListenerReceivesRetirement();
     overlapTimerRetiresAtDeadline();
     pullOnlySubscriberDoesNotBlock();
     unknownOrMismatchedAckIsIgnored();
@@ -186,6 +187,21 @@ public final class HandoverCoordinatorTest {
       assertEquals("endpoint.changed", JsonObject.parse(events.get(0)).requireString("type"));
       assertEquals(false, field(events.get(0), "ackRequired"));
       assertEquals("endpoint.retired", JsonObject.parse(events.get(1)).requireString("type"));
+    }
+  }
+
+  private static void retirementListenerReceivesRetirement() throws Exception {
+    try (Fixture fixture = new Fixture()) {
+      List<HandoverRetirement> retired = new ArrayList<>();
+      fixture.coordinator.addRetirementListener(retired::add);
+
+      HandoverStarted started =
+          fixture.coordinator.start(
+              request("https://herdr-new.example", HandoverReason.LEAK), STARTED_AT);
+
+      assertEquals(1, retired.size());
+      assertEquals(started.handoverId(), retired.get(0).handoverId());
+      assertEquals(HandoverReason.LEAK, retired.get(0).reason());
     }
   }
 

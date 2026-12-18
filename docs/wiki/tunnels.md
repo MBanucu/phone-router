@@ -78,6 +78,36 @@
   an injected probe (production defaults to `HttpTunnelHealthProbe`);
   `ProviderSelector` health filtering stays separate.
 
+## Rotation loop (T3.2.3)
+- `core.tunnel.TunnelRotationLoop` rotates supervised tunnels when their
+  acquire deadline arrives: `tick(now)` sweeps handovers and rotates due
+  services, `rotateDue(now)` returns the rotated service names, and
+  `rotate(service, now)` forces one rotation. The due instant is
+  `ProviderLifetimeTable.acquireAt(issuedAt, lifetime)` using the lifetime
+  the tunnel reported (`TunnelEndpoint.expiresAt`, e.g. Pinggy 60 min /
+  Serveo 10 min); providers with no fixed lifetime (Cloudflare Quick,
+  localhost.run, ...) never schedule an automatic rotation. Decision 0070.
+- `TunnelProviderRegistry.registerFactory` supplies a fresh plugin for every
+  tunnel lifecycle (`create(id)`); `register(plugin)` remains for singletons.
+  This lets `TunnelSupervisor.acquireReplacement` start and through-tunnel
+  health-check a replacement while the old tunnel keeps serving. The
+  replacement becomes primary only through `HandoverCoordinator.start`
+  (flip with old endpoint as `fallback`, `endpoint.changed` with reason
+  `rotation`, `ackRequired`/`ackDeadline`/`handoverId`). The ACK deadline is
+  `max(now + 1, oldExpiresAt - 1 min)` (T-1 min, clamped for short forced
+  lifetimes), drain grace 5 s, handover mode from the matching route else
+  `ack-barrier`.
+- The old plugin stays tracked as retiring until the handover retires
+  (subscriber ACKs + drain grace, or deadline), then a retirement listener
+  stops it and the fallback clears with `endpoint.retired`. `stop`/`stopAll`
+  stop running and retiring plugins and withdraw the endpoint; a failed
+  acquire or handover stops the replacement and leaves the old primary
+  untouched. `RouterHandler` owns the loop and exposes `rotation()`;
+  `RouterService` ticks it every second. `scripts/verify-rotation.sh` forces
+  a 2-minute lifetime (acquire ~1m42s) against a real server loop and
+  asserts zero failed resolves/fetches through acquire -> dual-serve ->
+  flip -> handover -> retire.
+
 ## Phone-managed services and supervisor (T3.1.6)
 - `core.tunnel.ManagedService` is the JSON config `{service, localPort,
   strategy}` (port 1-65535, non-blank service without `/`, non-null
@@ -97,9 +127,9 @@
   leave no endpoint. `restart` stops the old plugin first, keeps the row to
   advance the generation, and withdraws on failure; `stop`/`stopAll` stop
   plugins and withdraw endpoints. `RouterHandler` wires the API and exposes
-  `tunnels()`; `RouterService` registers `CloudflaredRunner` and calls
-  `stopAll()` on shutdown. Decision 0067; verify with
-  `scripts/verify-supervisor.sh`.
+  `tunnels()`; `RouterService` registers `CloudflaredRunner` through a
+  plugin factory and calls `stopAll()` on shutdown. Decision 0067; verify
+  with `scripts/verify-supervisor.sh`.
 
 ## Process runner (T3.1.1)
 - `core.tunnel.ProcessRunner` supervises one external tunnel binary for the

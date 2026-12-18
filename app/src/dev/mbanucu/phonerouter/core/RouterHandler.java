@@ -23,6 +23,7 @@ import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
 import dev.mbanucu.phonerouter.core.rate.TokenBucketRateLimiter;
+import dev.mbanucu.phonerouter.core.registry.HandoverMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteManagedServiceDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
@@ -34,6 +35,7 @@ import dev.mbanucu.phonerouter.core.tunnel.ProviderQuota;
 import dev.mbanucu.phonerouter.core.tunnel.ProviderSelector;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelHealthProbe;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
+import dev.mbanucu.phonerouter.core.tunnel.TunnelRotationLoop;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelSupervisor;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -62,6 +64,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private final SseEndpoint sseEndpoint;
   private final SseTicketEndpoint sseTicketEndpoint;
   private final TunnelSupervisor tunnelSupervisor;
+  private final TunnelRotationLoop rotationLoop;
 
   public RouterHandler(SqlDatabase database) {
     this(
@@ -145,7 +148,8 @@ public final class RouterHandler implements HttpServer.Handler {
         Objects.requireNonNull(tunnelHealthProbe, "tunnelHealthProbe");
     SqliteAuditDao auditLog = new SqliteAuditDao(required);
     SqliteEndpointDao endpoints = new SqliteEndpointDao(required, requiredHub);
-    this.adminRoutes = new AdminRoutes(new SqliteRouteDao(required));
+    SqliteRouteDao routeDao = new SqliteRouteDao(required);
+    this.adminRoutes = new AdminRoutes(routeDao);
     this.adminGadgets = new AdminGadgets(required);
     this.registryTransfer = new RegistryTransfer(required);
     this.rateLimiter = Objects.requireNonNull(rateLimiter, "rateLimiter");
@@ -168,6 +172,16 @@ public final class RouterHandler implements HttpServer.Handler {
         new TunnelSupervisor(
             requiredProviders, selector, endpoints, System::currentTimeMillis, requiredHealthProbe);
     this.adminServices = new AdminServices(new SqliteManagedServiceDao(required), tunnelSupervisor);
+    this.rotationLoop =
+        new TunnelRotationLoop(
+            tunnelSupervisor,
+            handoverCoordinator,
+            System::currentTimeMillis,
+            service ->
+                routeDao
+                    .findByName(service)
+                    .map(route -> route.handoverMode())
+                    .orElse(HandoverMode.ACK_BARRIER));
   }
 
   /** Handover wiring shared with the event socket; callers start and sweep handovers here. */
@@ -178,6 +192,11 @@ public final class RouterHandler implements HttpServer.Handler {
   /** Supervisor that starts and stops configured phone-managed tunnels. */
   public TunnelSupervisor tunnels() {
     return tunnelSupervisor;
+  }
+
+  /** Rotation loop that renews phone-managed tunnels before their provider lifetime ends. */
+  public TunnelRotationLoop rotation() {
+    return rotationLoop;
   }
 
   @Override
