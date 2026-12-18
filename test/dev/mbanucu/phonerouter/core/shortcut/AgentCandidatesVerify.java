@@ -24,7 +24,7 @@ import java.util.Map;
 
 /** Scenario for scripts/verify-agent-candidates.sh: fake agent registration shows local options. */
 public final class AgentCandidatesVerify {
-  private static final long NOW = 1_700_000_000_000L;
+  private static final long NOW = 4_000_000_000_000L;
   private static final long EXPIRES_AT = NOW + 300_000L;
   private static final String TOKEN = "verify-agent-candidates-token";
 

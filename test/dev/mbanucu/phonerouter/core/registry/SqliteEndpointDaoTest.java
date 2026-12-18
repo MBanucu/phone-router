@@ -1,12 +1,20 @@
 package dev.mbanucu.phonerouter.core.registry;
 
+import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
+import dev.mbanucu.phonerouter.core.sql.SqlRow;
 import dev.mbanucu.phonerouter.core.sql.SqliteCliDatabase;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 /** JVM tests for the SQLite endpoint DAO, run against the sqlite3 CLI. */
 public final class SqliteEndpointDaoTest {
@@ -23,6 +31,7 @@ public final class SqliteEndpointDaoTest {
       staleFlipDoesNotAdvanceGeneration(directory.resolve("fence-counter.db"));
       flipRejectsCrossGadgetTakeover(directory.resolve("ownership-flip.db"));
       adoptRejectsCrossGadgetTakeover(directory.resolve("ownership-adopt.db"));
+      flipConcurrentSameGenerationExactlyOneWins(directory.resolve("fence-race.db"));
     } finally {
       deleteRecursively(directory);
     }
@@ -135,6 +144,73 @@ public final class SqliteEndpointDaoTest {
     assertEquals(endpoint("herdr", "https://three.example", 3), next);
   }
 
+  private static void flipConcurrentSameGenerationExactlyOneWins(Path databaseFile)
+      throws Exception {
+    SqliteEndpointDao dao = new SqliteEndpointDao(synchronizedDatabase(databaseFile));
+    dao.flip(endpoint("herdr", "https://one.example", 1));
+    int threads = 8;
+    CountDownLatch start = new CountDownLatch(1);
+    CountDownLatch done = new CountDownLatch(threads);
+    List<Endpoint> winners = Collections.synchronizedList(new ArrayList<>());
+    AtomicInteger stale = new AtomicInteger();
+    AtomicInteger unexpected = new AtomicInteger();
+    List<Thread> workers = new ArrayList<>();
+    for (int i = 0; i < threads; i++) {
+      int index = i;
+      Thread worker =
+          new Thread(() -> {
+            try {
+              start.await();
+              winners.add(dao.flip(endpoint("herdr", "https://proposal-" + index + ".example", 1)));
+            } catch (StaleGenerationException expected) {
+              stale.incrementAndGet();
+            } catch (InterruptedException error) {
+              Thread.currentThread().interrupt();
+              unexpected.incrementAndGet();
+            } catch (RuntimeException error) {
+              unexpected.incrementAndGet();
+            } finally {
+              done.countDown();
+            }
+          });
+      workers.add(worker);
+      worker.start();
+    }
+    start.countDown();
+    assertTrue(done.await(10, TimeUnit.SECONDS), "endpoint flip race threads did not finish");
+    for (Thread worker : workers) {
+      worker.join();
+    }
+
+    assertEquals(1, winners.size());
+    assertEquals(threads - 1, stale.get());
+    assertEquals(0, unexpected.get());
+    Endpoint stored = dao.findByService("herdr").orElseThrow();
+    assertEquals(2L, stored.generation());
+    assertEquals(winners.get(0).endpoint(), stored.endpoint());
+  }
+
+  private static SqlDatabase synchronizedDatabase(Path databaseFile) {
+    SqliteCliDatabase delegate = new SqliteCliDatabase(databaseFile);
+    applySchema(delegate);
+    return new SqlDatabase() {
+      @Override
+      public synchronized int execute(String sql, List<String> arguments) {
+        return delegate.execute(sql, arguments);
+      }
+
+      @Override
+      public synchronized List<SqlRow> query(String sql, List<String> arguments) {
+        return delegate.query(sql, arguments);
+      }
+
+      @Override
+      public synchronized <T> T transaction(Supplier<T> work) {
+        return delegate.transaction(work);
+      }
+    };
+  }
+
   private static void flipRejectsCrossGadgetTakeover(Path databaseFile) {
     SqliteEndpointDao dao = openDao(databaseFile);
     Endpoint current = dao.flip(endpoint("herdr", "https://one.example", 1));
@@ -244,6 +320,12 @@ public final class SqliteEndpointDaoTest {
   private static void assertContains(String expectedPart, String actual) {
     if (actual == null || !actual.contains(expectedPart)) {
       throw new AssertionError("expected <" + actual + "> to contain <" + expectedPart + ">");
+    }
+  }
+
+  private static void assertTrue(boolean condition, String message) {
+    if (!condition) {
+      throw new AssertionError(message);
     }
   }
 

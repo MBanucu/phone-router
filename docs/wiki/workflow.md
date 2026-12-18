@@ -16,14 +16,17 @@
   external dependencies). `./test.sh` also measures JaCoCo coverage into
   `out/coverage/`, prints a summary with a mermaid bar chart and per-package
   table, and fails when line coverage is below 85% or branch coverage is
-  below 70% (  `scripts/coverage_gate.py`; thresholds ratchet up as coverage
-  improves). CI publishes the summary and uploads the `coverage-report`
-  artifact. Main pushes append a row to `history.csv` on the orphan
-  `coverage-history` branch; the summary shows a mermaid line trend of the
-  last 30 points and PRs show delta vs latest main (#192). Android/UI behavior:
-  adb smoke verify (install,
-  launch, dumpsys, curl), quoted the same way. Docs/tooling tasks with no
-  testable behavior say so in the PR and get the `no-test-required` label.
+  below 70% (`scripts/coverage_gate.py`; thresholds ratchet up as coverage
+  improves). The gate fails closed on empty/header-only CSV, missing required
+  columns, negative counts or zero totals. CI publishes the summary and
+  uploads the `coverage-report` artifact. Main pushes append a row to
+  `history.csv` on the orphan `coverage-history` branch; append validates the
+  new report and existing history before an atomic replace, dedupes by commit,
+  and the summary shows a mermaid line trend of the last 30 points and PRs
+  show delta vs latest main (#192). Android/UI behavior: adb smoke verify
+  (install, launch, dumpsys, curl), quoted the same way. Docs/tooling tasks
+  with no testable behavior say so in the PR and get the `no-test-required`
+  label.
 - main protected: PR-only, no direct pushes, no force-push, squash merge;
   strict required checks: conventional-commits, build, test, format,
   architecture, test-presence, wiki (branch up to date with main). Push the
@@ -37,12 +40,28 @@
   sets In review, parents (milestone/epic) propagate to In progress, merging
   closes it, and a parent auto-closes when all sub-issues close. Do not
   hand-edit status labels.
-- Quality gates in CI: `./format.sh --check`, core/ Android-freedom, and
-  app/src changes require test/ changes (label `no-test-required` exempts
-  docs/tooling PRs). Run `./format.sh` before committing Java.
+- Quality gates in CI: `./format.sh --check` (unknown arguments exit 2 instead
+  of rewriting), core/ Android-freedom via `scripts/architecture_check.py`
+  (rejects `android.*` imports and fully-qualified references), and app/src
+  changes require a substantive `*Test.java` change in the same package via
+  `scripts/test_presence.py` (label `no-test-required` exempts docs/tooling
+  PRs; an unrelated test or `*Verify.java` fixture does not satisfy it). Run
+  `./format.sh` before committing Java. Workflow actions are pinned to commit
+  SHAs; `scripts/verify-ci-gates.sh` self-tests the gates with bad inputs.
+- Deterministic verifiers run in the CI `verify` job (`verify-coverage`,
+  `verify-coverage-trend`, `verify-ngrok-agent`, and the local fixture
+  verifiers for candidates, agent candidates, command channel, events push,
+  failover, handover, LAN forwarder, reconnect, rotation and supervised
+  mode). Live-network/external-binary scripts (`verify-cloudflared`,
+  `verify-supervisor`, `verify-ssh-runners`, `verify-tailscale-serve`,
+  `verify-zrok`, `verify-events-sse`) are excluded explicitly; scripts that
+  skip because a binary is absent exit 77, never 0. `scripts/ci_wiring_check.py`
+  fails on unpinned actions, unwired deterministic scripts, or an
+  unclassified `*Verify.java` class.
 - Every PR updates touched wiki page(s) + adds one log entry file
   `docs/wiki/log/<date>-<pr>.md` (never append to a shared log file; run
-  `python3 scripts/wiki_log_index.py` to refresh the gitignored index).
-  Every choice is recorded as a numbered record in docs/decisions/ (catalog:
-  DECISIONS.md) in the same PR. Never commit secrets or tokens; tokens are
-  generated on-device at runtime.
+  `python3 scripts/wiki_log_index.py` to refresh the gitignored index). CI
+  generates the index before `--check`; missing or stale index, malformed
+  names and invalid calendar dates fail. Every choice is recorded as a
+  numbered record in docs/decisions/ (catalog: DECISIONS.md) in the same PR.
+  Never commit secrets or tokens; tokens are generated on-device at runtime.

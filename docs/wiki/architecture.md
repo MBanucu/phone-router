@@ -14,26 +14,49 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   debuggable); `./build.sh debug` generates a manifest with
   `android:debuggable="true"` and builds `out/phone-router-debug.apk` for
   `adb run-as`. `./install.sh [release|debug]` installs the matching APK.
-- Coverage gate (#189): `./test.sh` runs the JVM tests with the pinned
-  JaCoCo 0.8.16 agent, writes HTML/XML/CSV reports plus a Markdown summary
-  under `out/coverage/`, and fails when line coverage is below 85% or branch
-  coverage is below 70% (`scripts/coverage_gate.py`; constants ratchet up as
-  coverage improves). The summary carries totals, a per-package table with
-  line/branch/method percent and a mermaid `xychart-beta` bar chart. CI
-  writes the summary to the job step summary and uploads the
+- Coverage gate (#189, hardened #221): `./test.sh` runs the JVM tests with
+  the pinned JaCoCo 0.8.16 agent, writes HTML/XML/CSV reports plus a Markdown
+  summary under `out/coverage/`, and fails when line coverage is below 85% or
+  branch coverage is below 70% (`scripts/coverage_gate.py`; constants ratchet
+  up as coverage improves). The gate fails closed on an empty or header-only
+  CSV, missing columns, non-integer/negative counts and zero metric totals
+  instead of treating 0/0 as 100%. The summary carries totals, a per-package
+  table with line/branch/method percent and a mermaid `xychart-beta` bar
+  chart. CI writes the summary to the job step summary and uploads the
   `coverage-report` artifact, including when the gate fails.
-- Coverage trend (#192): `scripts/coverage_history.py` appends
+- Coverage trend (#192, hardened #221): `scripts/coverage_history.py` appends
   `date,commit,line_percent,branch_percent` rows to `history.csv` on the
   orphan `coverage-history` branch and renders a mermaid `xychart-beta` line
-  trend of the last 30 points plus delta vs the latest main row. CI's
-  `test` job reads that branch for the summary (PRs show delta vs latest
-  main); a separate `coverage-history` job with `contents: write` runs only
-  on main pushes and appends the row. `scripts/verify-coverage-trend.sh`
-  checks append, trend, delta and the workflow guards; decision 0064.
+  trend of the last 30 points plus delta vs the latest main row. Append
+  validates the new report, date/commit and existing rows before writing,
+  dedupes by commit and replaces the file atomically through a temp file and
+  `os.replace`, so invalid input never truncates history. CI's `test` job
+  reads that branch for the summary (PRs show delta vs latest main); a
+  separate `coverage-history` job with `contents: write` runs only on main
+  pushes and appends the row. `scripts/verify-coverage-trend.sh` checks
+  append, trend, delta and the workflow guards; decision 0064.
+- Fail-closed gates and deterministic verifiers (#221): all workflow actions
+  are pinned to 40-char commit SHAs. `scripts/architecture_check.py` rejects
+  both `android.*` imports and fully-qualified `android.`/`androidx.`
+  references in core/. `scripts/test_presence.py` requires a substantive
+  (added non-comment line) `*Test.java` change in the package directory
+  matching each changed `app/src` Java source; unrelated test packages,
+  `*Verify.java` fixtures and deletion-only edits do not satisfy it.
+  `scripts/wiki_log_index.py --check` fails when `_docs/wiki/log/_index.md`
+  is missing, stale, malformed or carries an invalid calendar date; CI
+  generates the index before checking. `format.sh` rejects unknown arguments
+  with exit 2 before downloading or rewriting; `test.sh` and `format.sh` retry
+  jar downloads with curl. `scripts/verify-ci-gates.sh` exercises every gate
+  with bad and good inputs. The CI `verify` job runs all deterministic
+  `verify-*.sh` scripts (and their `*Verify.java` fixtures); live-network /
+  external-binary verifiers are excluded explicitly and exit 77 when their
+  binary is absent. `scripts/ci_wiring_check.py` enforces action pins, wiring
+  and explicit exclusion of every `*Verify.java` class; decision 0081.
 - Foreground service type specialUse; HTTP/1.1 + WebSocket + SSE server
   written in-repo (`core/http` etc.). Android built-in org.json + SQLite.
   Core logic Android-free under core/ so JVM tests run without an emulator
-  (CI architecture gate enforces: never import `android.*` in core/).
+  (CI architecture gate enforces: no `android.*` imports or fully-qualified
+  references in core/).
 - Gadget agent/helpers (Epic 5): Go single binary; `coder/websocket` the one
   allowed dependency.
 - Phone: Blackview XPLORE 2, Android 15, arm64, Termux; JDK 21, Go, adb, gh.

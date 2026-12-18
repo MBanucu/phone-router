@@ -300,7 +300,7 @@ public final class RotationLiveVerify {
       }
       long now = System.currentTimeMillis();
       startedAtMillis = now;
-      address = "http://127.0.0.1:" + server.port() + "/";
+      address = "http://127.0.0.1:" + server.port();
       health = EndpointHealth.HEALTHY;
       return new TunnelEndpoint(
           TunnelProvider.CLOUDFLARE_QUICK, address, Optional.of(now + FORCED_LIFETIME.toMillis()));

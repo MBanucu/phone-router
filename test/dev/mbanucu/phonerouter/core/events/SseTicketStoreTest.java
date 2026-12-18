@@ -1,6 +1,11 @@
 package dev.mbanucu.phonerouter.core.events;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /** JVM tests for short-lived single-use SSE tickets. */
@@ -8,6 +13,7 @@ public final class SseTicketStoreTest {
   public static void main(String[] args) throws Exception {
     ticketIsUniqueAndCarriesExpiry();
     ticketRedeemsOnlyOnce();
+    concurrentRedeemSucceedsExactlyOnce();
     expiredTicketIsRejected();
     unknownTicketIsRejected();
     blankBearerTokenIsRejected();
@@ -32,6 +38,44 @@ public final class SseTicketStoreTest {
 
     assertEquals(Optional.of("token-a"), store.redeem(ticket));
     assertTrue(store.redeem(ticket).isEmpty(), "second redeem must fail");
+  }
+
+  private static void concurrentRedeemSucceedsExactlyOnce() throws Exception {
+    SseTicketStore store = new SseTicketStore(60_000L, () -> 1_000L);
+    String ticket = store.issue("token-a").ticket();
+    int threads = 16;
+    CountDownLatch start = new CountDownLatch(1);
+    CountDownLatch done = new CountDownLatch(threads);
+    List<Optional<String>> results = Collections.synchronizedList(new ArrayList<>());
+    List<Thread> workers = new ArrayList<>();
+    for (int i = 0; i < threads; i++) {
+      Thread worker =
+          new Thread(() -> {
+            try {
+              start.await();
+              results.add(store.redeem(ticket));
+            } catch (InterruptedException error) {
+              Thread.currentThread().interrupt();
+              results.add(Optional.of("interrupted"));
+            } finally {
+              done.countDown();
+            }
+          });
+      workers.add(worker);
+      worker.start();
+    }
+    start.countDown();
+    assertTrue(done.await(5, TimeUnit.SECONDS), "ticket race threads did not finish");
+    for (Thread worker : workers) {
+      worker.join();
+    }
+
+    assertEquals(threads, results.size());
+    long successes =
+        results.stream().filter(result -> result.equals(Optional.of("token-a"))).count();
+    assertEquals(1L, successes);
+    long misses = results.stream().filter(Optional::isEmpty).count();
+    assertEquals((long) threads - 1L, misses);
   }
 
   private static void expiredTicketIsRejected() {

@@ -6,6 +6,11 @@ set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here"
 
+fail() {
+    echo "FAIL: $*" >&2
+    exit 1
+}
+
 find_aapt() {
     if command -v aapt >/dev/null 2>&1; then
         command -v aapt
@@ -26,31 +31,66 @@ find_aapt() {
 
 aapt=$(find_aapt)
 
-debuggable_attr() {
-    "$aapt" dump xmltree "$1" AndroidManifest.xml | grep 'android:debuggable' || true
+require_apk() {
+    [ -s "$1" ] || fail "missing or empty APK: $1"
 }
 
+manifest_tree() {
+    if ! "$aapt" dump xmltree "$1" AndroidManifest.xml > "$2" 2> "$2.err"; then
+        cat "$2.err" >&2 || true
+        fail "cannot read AndroidManifest.xml from $1 (broken APK)"
+    fi
+}
+
+badging() {
+    if ! "$aapt" dump badging "$1" > "$2" 2> "$2.err"; then
+        cat "$2.err" >&2 || true
+        fail "cannot dump badging from $1 (broken APK)"
+    fi
+    grep -q '^package: name=' "$2" ||
+        fail "badging from $1 has no package name (broken APK)"
+}
+
+debuggable_attr() {
+    manifest_tree "$1" "$2"
+    grep 'android:debuggable' "$2" || true
+}
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/phone-router-release-variant.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+
 ./build.sh release
-release_attr=$(debuggable_attr out/phone-router.apk)
+require_apk out/phone-router.apk
+release_manifest=$work/release-manifest.txt
+release_attr=$(debuggable_attr out/phone-router.apk "$release_manifest")
+badging out/phone-router.apk "$work/release-badging.txt"
 case "$release_attr" in
-    *0xffffffff*|*true*)
-        echo "FAIL: release APK is debuggable: $release_attr" >&2
-        exit 1
+    "")
+        ;;
+    *")0xffffffff"*|*"=true"*|*")0x1"*)
+        fail "release APK is debuggable: $release_attr"
+        ;;
+    *")0x0"*|*"=false"*)
+        echo "release APK debuggable: false"
+        ;;
+    *)
+        fail "unrecognized release debuggable attribute: $release_attr"
         ;;
 esac
-if "$aapt" dump badging out/phone-router.apk | grep -q '^application-debuggable'; then
-    echo "FAIL: release APK badging says application-debuggable" >&2
-    exit 1
+if grep -q '^application-debuggable' "$work/release-badging.txt"; then
+    fail "release APK badging says application-debuggable"
 fi
-echo "release APK debuggable: absent/false"
+printf 'release APK debuggable: %s\n' "${release_attr:-absent/false}"
 
 ./build.sh debug
-debug_attr=$(debuggable_attr out/phone-router-debug.apk)
+require_apk out/phone-router-debug.apk
+debug_manifest=$work/debug-manifest.txt
+debug_attr=$(debuggable_attr out/phone-router-debug.apk "$debug_manifest")
+badging out/phone-router-debug.apk "$work/debug-badging.txt"
 case "$debug_attr" in
-    *0xffffffff*|*true*) ;;
+    *")0xffffffff"*|*"=true"*) ;;
     *)
-        echo "FAIL: debug APK is not debuggable: ${debug_attr:-<absent>}" >&2
-        exit 1
+        fail "debug APK is not debuggable: ${debug_attr:-<absent>}"
         ;;
 esac
 echo "debug APK debuggable: true"

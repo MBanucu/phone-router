@@ -58,14 +58,17 @@ grep -q 'Delta vs main (def5678, 2026-12-18): lines ' "$work/summary.md" || {
     exit 1
 }
 
-{
-    echo 'date,commit,line_percent,branch_percent'
-    i=1
-    while [ "$i" -le 35 ]; do
-        printf '2026-12-%02d,commit%02d,80.00,70.00\n' "$i" "$i"
-        i=$((i + 1))
-    done
-} > "$work/long.csv"
+python3 - "$work/long.csv" <<'PYEOF'
+import sys
+from datetime import date, timedelta
+
+with open(sys.argv[1], "w", encoding="utf-8", newline="") as handle:
+    handle.write("date,commit,line_percent,branch_percent\n")
+    start = date(2026, 11, 1)
+    for offset in range(35):
+        row_date = (start + timedelta(days=offset)).isoformat()
+        handle.write(f"{row_date},commit{offset + 1:02d},80.00,70.00\n")
+PYEOF
 python3 "$history" trend "$work/long.csv" > "$work/trend.out"
 labels=$(grep 'x-axis \[' "$work/trend.out" | sed 's/.*\[//; s/\].*//' | tr ',' '\n' | wc -l)
 [ "$labels" -eq 30 ] || {

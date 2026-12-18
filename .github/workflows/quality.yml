@@ -9,8 +9,8 @@ jobs:
   format:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "21"
@@ -19,19 +19,14 @@ jobs:
   architecture:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Core must stay Android-free
-        run: |
-          if grep -rn '^import android\.' app/src/dev/mbanucu/phonerouter/core; then
-            echo "core/ must not import android.* (see AGENTS.md)"
-            exit 1
-          fi
-          echo "architecture: core is Android-free"
+        run: python3 scripts/architecture_check.py
   test-presence:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
       - name: Source changes require test changes
@@ -40,23 +35,14 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: |
-          changed=$(git diff --name-only "$BASE_SHA"..."$HEAD_SHA")
-          echo "changed files:"; echo "$changed"
           case ",$LABELS," in
             *,no-test-required,*) echo "exempt: no-test-required label"; exit 0 ;;
           esac
-          src=$(echo "$changed" | grep -E '^app/src/.*\.java$' || true)
-          tst=$(echo "$changed" | grep -E '^test/.*\.java$' || true)
-          if [ -n "$src" ] && [ -z "$tst" ]; then
-            echo "app/src changed without test/ changes."
-            echo "Add a test (TDD red-green) or label the PR no-test-required."
-            exit 1
-          fi
-          echo "test-presence: OK"
+          python3 scripts/test_presence.py "$BASE_SHA" "$HEAD_SHA"
   wiki:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Wiki links resolve, index is complete, log shelf valid
         run: |
           python3 - <<'PYEOF'
@@ -77,4 +63,11 @@ jobs:
               print("\n".join(errors)); sys.exit(1)
           print("wiki: OK")
           PYEOF
+          python3 scripts/wiki_log_index.py
           python3 scripts/wiki_log_index.py --check
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Self-test fail-closed gates and verifiers
+        run: ./scripts/verify-ci-gates.sh

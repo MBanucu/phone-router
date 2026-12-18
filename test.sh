@@ -17,7 +17,7 @@ fetch_jar() {
     url=$2
     sha256=$3
     if [ ! -f "$jar" ]; then
-        curl -fsSL -o "$jar.tmp" "$url"
+        curl -fsSL --retry 3 --retry-delay 2 --retry-connrefused -o "$jar.tmp" "$url"
         mv "$jar.tmp" "$jar"
     fi
     echo "$sha256  $jar" | sha256sum -c - >/dev/null || {

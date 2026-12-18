@@ -1,0 +1,20 @@
+---
+title: Fail-closed CI gates and deterministic verifiers (#221)
+description: "Coverage, wiki log, release variant, architecture, test-presence and history gates reject empty, malformed or unrelated input; deterministic verify scripts run in CI with explicit live-network exclusions; skip exits 77; actions are SHA-pinned; concurrency races are tested."
+status: accepted
+date: 2026-12-18
+tags: [ci, gates, verification, concurrency, security]
+type: decision
+---
+
+# Fail-closed CI gates and deterministic verifiers (#221)
+
+Gates that pass vacuously are treated as failures. `scripts/coverage_gate.py` requires at least one data row, the required columns, non-negative integer counts and positive line and branch totals; empty, header-only, negative or zero-total CSVs fail instead of reporting 100%. `scripts/coverage_history.py` validates the JaCoCo report, ISO calendar date, commit and every existing history row before writing, dedupes rows by commit and replaces `history.csv` atomically through a temp file and `os.replace`, so bad input never truncates history.
+
+`scripts/wiki_log_index.py --check` rejects a missing or stale `_index.md`, malformed filenames and dates that are not real calendar dates, without traceback crashes; the CI `wiki` job generates the gitignored index before checking it. `scripts/architecture_check.py` rejects both imports and fully-qualified `android.`/`androidx.` references in `core/`. `scripts/test_presence.py` requires a changed `test/<package>/*Test.java` with an added non-comment line for each changed `app/src/<package>/*.java`; an unrelated test package, a `*Verify.java` fixture or deletion-only test edit no longer satisfies the gate. `format.sh` accepts only no arguments or `--check` and exits 2 on any other argument before downloading or rewriting; `test.sh` and `format.sh` retry jar downloads with curl (`--retry 3 --retry-delay 2 --retry-connrefused`). `scripts/verify-release-variant.sh` fails when either APK is missing/empty, `aapt dump` fails, badging lacks a package name, or the debuggable attribute is unrecognized, instead of masking a broken release APK as absent.
+
+`scripts/verify-ci-gates.sh` self-tests every gate with bad and good inputs and runs in the CI `quality` gates job. The CI `verify` job runs the deterministic verifier scripts (`verify-agent-candidates`, `verify-candidates`, `verify-command-channel`, `verify-coverage`, `verify-coverage-trend`, `verify-events-push`, `verify-failover`, `verify-handover`, `verify-lan-forwarder`, `verify-ngrok-agent`, `verify-reconnect`, `verify-rotation`, `verify-supervised-mode`) and their `*Verify.java` fixtures. Live-network/external-binary scripts (`verify-cloudflared`, `verify-ssh-runners`, `verify-supervisor`, `verify-tailscale-serve`, `verify-zrok`, `verify-events-sse`) are excluded explicitly in the workflow and decision; scripts that skip because their binary is missing exit 77, never 0. `scripts/ci_wiring_check.py` enforces 40-char SHA pins on every workflow action, wiring of every deterministic script, explicit classification of every `*Verify.java` class and the quality/build workflow hooks. All workflow actions are pinned to commit SHAs.
+
+Concurrency race tests use latch-started threads to cover invariants that were previously sequential only: single-use SSE ticket redemption (`SseTicketStoreTest`), generation fencing with exactly one winning concurrent flip (`SqliteEndpointDaoTest`), token bucket capacity (`TokenBucketRateLimiterTest`) and handover ACK vs sweep retirement exactly once (`HandoverCoordinatorTest`).
+
+Alternatives: leaving missing-binary scripts at exit 0 was rejected because absence looked like success in automation; treating 0/0 coverage as 100% was rejected because a missing report passed the gate; accepting any test-file change was rejected because an unrelated or fixture edit hid untested production changes; tag-pinned actions were rejected because mutable tags change without review; in-place history writes were rejected because a failed append could truncate history; running live provider verifiers in CI was rejected because they need external binaries, accounts and network.

@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Check workflow action pinning and deterministic verifier wiring."""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+USES = re.compile(r"^\s*(?:-\s+)?uses:\s*([^\s#]+)(?:\s*#.*)?$", re.MULTILINE)
+PINNED = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
+
+DETERMINISTIC = {
+    "scripts/verify-agent-candidates.sh": "AgentCandidatesVerify",
+    "scripts/verify-candidates.sh": "CandidatesVerify",
+    "scripts/verify-command-channel.sh": "CommandChannelVerify",
+    "scripts/verify-events-push.sh": "EventsPushVerify",
+    "scripts/verify-failover.sh": "FailoverLiveVerify",
+    "scripts/verify-handover.sh": "HandoverVerify",
+    "scripts/verify-lan-forwarder.sh": "LanForwarderVerify",
+    "scripts/verify-reconnect.sh": "ReconnectVerify",
+    "scripts/verify-rotation.sh": "RotationLiveVerify",
+    "scripts/verify-supervised-mode.sh": "SupervisedModeVerify",
+    "scripts/verify-coverage.sh": None,
+    "scripts/verify-coverage-trend.sh": None,
+    "scripts/verify-ngrok-agent.sh": None,
+}
+EXCLUDED_LIVE = {
+    "scripts/verify-cloudflared.sh": "CloudflaredLiveVerify",
+    "scripts/verify-ssh-runners.sh": "SshRunnersLiveVerify",
+    "scripts/verify-supervisor.sh": "SupervisorLiveVerify",
+    "scripts/verify-tailscale-serve.sh": "TailscaleServeLiveVerify",
+    "scripts/verify-zrok.sh": None,
+    "scripts/verify-events-sse.sh": None,
+}
+
+
+def fail(errors):
+    for error in errors:
+        print(f"FAIL: {error}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def check_action_pins(workflows, errors):
+    for path in sorted(workflows.glob("*.yml")):
+        text = path.read_text(encoding="utf-8")
+        for match in USES.finditer(text):
+            action = match.group(1)
+            if action.startswith("./"):
+                continue
+            if not PINNED.match(action):
+                errors.append(
+                    f"{path.name}: action {action} must be pinned to a 40-char commit SHA"
+                )
+
+
+def check_verify_wiring(root, workflows, errors):
+    deterministic_classes = {
+        name for name in DETERMINISTIC.values() if name is not None
+    }
+    excluded_classes = {
+        name for name in EXCLUDED_LIVE.values() if name is not None
+    }
+    verify_classes = {
+        path.stem
+        for path in (root / "test").rglob("*Verify.java")
+    }
+    unclassified = sorted(
+        verify_classes - deterministic_classes - excluded_classes
+    )
+    for name in unclassified:
+        errors.append(
+            f"{name}.java is not wired into CI or explicitly listed as live-network-only"
+        )
+    for script, class_name in DETERMINISTIC.items():
+        script_path = root / script
+        if not script_path.is_file():
+            errors.append(f"missing deterministic verify script: {script}")
+            continue
+        if class_name is not None and class_name not in script_path.read_text(encoding="utf-8"):
+            errors.append(f"{script} does not run {class_name}")
+    for script, class_name in EXCLUDED_LIVE.items():
+        script_path = root / script
+        if not script_path.is_file():
+            errors.append(f"missing excluded verify script: {script}")
+            continue
+        if class_name is not None and class_name not in script_path.read_text(encoding="utf-8"):
+            errors.append(f"{script} does not reference {class_name}")
+
+    workflow_text = "\n".join(
+        path.read_text(encoding="utf-8") for path in sorted(workflows.glob("*.yml"))
+    )
+    for script in DETERMINISTIC:
+        if script not in workflow_text:
+            errors.append(f"deterministic verifier not wired into CI workflows: {script}")
+
+
+def check_quality_wiring(workflows, errors):
+    quality_path = workflows / "quality.yml"
+    if not quality_path.is_file():
+        errors.append("missing .github/workflows/quality.yml")
+        return
+    quality = quality_path.read_text(encoding="utf-8")
+    if "scripts/architecture_check.py" not in quality:
+        errors.append("architecture job does not run scripts/architecture_check.py")
+    if "scripts/test_presence.py" not in quality:
+        errors.append("test-presence job does not run scripts/test_presence.py")
+    if "scripts/verify-ci-gates.sh" not in quality:
+        errors.append("quality workflow does not run scripts/verify-ci-gates.sh")
+    generate_at = quality.find("python3 scripts/wiki_log_index.py\n")
+    check_at = quality.find("python3 scripts/wiki_log_index.py --check")
+    if generate_at == -1 or check_at == -1 or generate_at > check_at:
+        errors.append(
+            "wiki job must generate the log index before running --check"
+        )
+    build_path = workflows / "build.yml"
+    if build_path.is_file():
+        build = build_path.read_text(encoding="utf-8")
+        if "scripts/verify-release-variant.sh" not in build:
+            errors.append("build job does not run scripts/verify-release-variant.sh")
+
+
+def main():
+    root = Path(sys.argv[1]) if len(sys.argv) == 2 else ROOT
+    workflows = root / ".github" / "workflows"
+    if not workflows.is_dir():
+        fail([f"workflow directory missing: {workflows}"])
+    errors = []
+    check_action_pins(workflows, errors)
+    check_verify_wiring(root, workflows, errors)
+    check_quality_wiring(workflows, errors)
+    if errors:
+        fail(errors)
+    print(
+        f"ci wiring: OK ({len(DETERMINISTIC)} deterministic verifiers, "
+        f"{len(EXCLUDED_LIVE)} live exclusions)"
+    )
+
+
+if __name__ == "__main__":
+    main()

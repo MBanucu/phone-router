@@ -9,7 +9,7 @@ cd "$here"
 if ! command -v cloudflared >/dev/null 2>&1; then
     echo "cloudflared binary missing; install: pkg install cloudflared (Termux) or"
     echo "https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/"
-    exit 0
+    exit 77
 fi
 cloudflared --version
 
