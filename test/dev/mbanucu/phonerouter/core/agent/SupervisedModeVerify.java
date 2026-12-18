@@ -37,6 +37,7 @@ public final class SupervisedModeVerify {
   private static final String SERVICE = "herdr";
   private static final long SWEEP_INTERVAL_MILLIS = 20L;
   private static final List<String> ESCALATED = new CopyOnWriteArrayList<>();
+  private static final Object DATABASE_LOCK = new Object();
 
   public static void main(String[] args) throws Exception {
     Path directory = Files.createTempDirectory("phone-router-supervised-verify");
@@ -101,8 +102,11 @@ public final class SupervisedModeVerify {
     awaitPendingCleared(channel, received.commandId());
     System.out.println("AGENT_ACK " + ack.toJson());
     sleepPast(deadline);
-    require(
-        endpoints.findByService(SERVICE).isPresent(), "ACKed endpoint was withdrawn at deadline");
+    boolean present;
+    synchronized (DATABASE_LOCK) {
+      present = endpoints.findByService(SERVICE).isPresent();
+    }
+    require(present, "ACKed endpoint was withdrawn at deadline");
     require(!ESCALATED.contains(received.commandId()), "ACKed supervise order was escalated");
     System.out.println("ACK_KEPT_ENDPOINT deadline=" + deadline);
   }
@@ -117,11 +121,15 @@ public final class SupervisedModeVerify {
     System.out.println("PHONE_SENT_IGNORED " + received.toJson());
 
     long limit = System.currentTimeMillis() + 2500L;
-    while (endpoints.findByService(SERVICE).isPresent() && System.currentTimeMillis() < limit) {
+    while (!ESCALATED.contains(received.commandId()) && System.currentTimeMillis() < limit) {
       Thread.sleep(25L);
     }
-    require(endpoints.findByService(SERVICE).isEmpty(), "ignored supervise order did not withdraw");
     require(ESCALATED.contains(received.commandId()), "ignored supervise order was not escalated");
+    boolean present;
+    synchronized (DATABASE_LOCK) {
+      present = endpoints.findByService(SERVICE).isPresent();
+    }
+    require(!present, "ignored supervise order did not withdraw");
     System.out.println(
         "NO_ACK_ESCALATED commandId=" + received.commandId() + " deadline=" + deadline);
   }
@@ -155,8 +163,10 @@ public final class SupervisedModeVerify {
         new Thread(
             () -> {
               while (true) {
-                for (AgentCommand command : channel.escalateOverdue(System.currentTimeMillis())) {
-                  ESCALATED.add(command.commandId());
+                synchronized (DATABASE_LOCK) {
+                  for (AgentCommand command : channel.escalateOverdue(System.currentTimeMillis())) {
+                    ESCALATED.add(command.commandId());
+                  }
                 }
                 try {
                   Thread.sleep(SWEEP_INTERVAL_MILLIS);
