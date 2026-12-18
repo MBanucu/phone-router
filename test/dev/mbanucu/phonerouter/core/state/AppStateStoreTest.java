@@ -45,6 +45,7 @@ public final class AppStateStoreTest {
       lifecycleChangesRecordActorBadgesAndAudit(directory.resolve("lifecycle.db"));
       routeRotationRecordsRoutesEventBadgeAndAudit(directory.resolve("route-rotate.db"));
       ngrokTokenUpdatesRecordChangeAndAuditWithoutToken(directory.resolve("ngrok.db"));
+      ngrokQuotaErrorRecordsAuditOnChangeWithoutNoise(directory.resolve("ngrok-error.db"));
       observerFailuresDoNotBlockOthersAndCloseStopsNotifications(directory.resolve("observers.db"));
     } finally {
       deleteRecursively(directory);
@@ -226,6 +227,41 @@ public final class AppStateStoreTest {
     assertEquals("ngrok", audit.service());
     assertEquals("ui", audit.actor());
     assertContains("redacted", audit.reason());
+  }
+
+  private static void ngrokQuotaErrorRecordsAuditOnChangeWithoutNoise(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    NgrokQuotaSnapshot local = new NgrokQuotaSnapshot(12L, 3_456L);
+    NgrokQuotaMeter failing =
+        NgrokQuotaMeter.local(local, NgrokQuotaMeter.Source.LOCAL_OFFLINE)
+            .withFetchError("scoped PAT: ngrok MCP HTTP status 401");
+
+    fixture.store.updateNgrokQuota(failing);
+
+    assertEquals(1, fixture.auditLog.findAll().size());
+    AuditEntry audit = lastAudit(fixture.auditLog);
+    assertEquals(AuditAction.NGROK_QUOTA_ERROR, audit.action());
+    assertEquals("ngrok", audit.service());
+    assertEquals("system", audit.actor());
+    assertEquals("scoped PAT: ngrok MCP HTTP status 401", audit.reason());
+    assertEquals(failing, fixture.store.snapshot().ngrokQuota());
+
+    NgrokQuotaMeter sameErrorNewLocal =
+        NgrokQuotaMeter.local(
+                new NgrokQuotaSnapshot(13L, 3_500L), NgrokQuotaMeter.Source.LOCAL_OFFLINE)
+            .withFetchError("scoped PAT: ngrok MCP HTTP status 401");
+    fixture.store.updateNgrokQuota(sameErrorNewLocal);
+    assertEquals(1, fixture.auditLog.findAll().size());
+
+    NgrokQuotaMeter recovered =
+        NgrokQuotaMeter.local(
+            new NgrokQuotaSnapshot(14L, 3_600L), NgrokQuotaMeter.Source.SCOPED_PAT);
+    fixture.store.updateNgrokQuota(recovered);
+    assertEquals(1, fixture.auditLog.findAll().size());
+    assertEquals(Optional.empty(), fixture.store.snapshot().ngrokQuota().fetchError());
+
+    fixture.store.updateNgrokQuota(failing);
+    assertEquals(2, fixture.auditLog.findAll().size());
   }
 
   private static void detachTokensMakesOperationsUnavailable(Path databaseFile) {

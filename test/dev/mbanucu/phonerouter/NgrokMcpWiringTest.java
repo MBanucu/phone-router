@@ -30,6 +30,7 @@ public final class NgrokMcpWiringTest {
     assertContains(service, "STORE::updateNgrokQuota");
     assertContains(service, "monitor.updateLocal(tracker.flush())");
     assertContains(service, "monitor.refreshRemote()");
+    assertContains(service, "meter.fetchError()");
     assertContains(service, "Executors.newSingleThreadExecutor");
     assertContains(service, "private void scheduleNgrokAccountRefresh(long now)");
     assertContains(service, "ServerSettings.QUOTA_SOURCE_KEY");
@@ -105,10 +106,20 @@ public final class NgrokMcpWiringTest {
     assertContains(cacheStore, "NgrokQuotaMonitor.CacheStore");
     assertContains(cacheStore, "ServerSettings.NGROK_CACHE_FETCHED_AT_KEY");
     assertContains(cacheStore, "ServerSettings.NGROK_CACHE_SOURCE_KEY");
+    String stateStore = read("app/src/dev/mbanucu/phonerouter/core/state/AppStateStore.java");
+    String monitor =
+        read("app/src/dev/mbanucu/phonerouter/core/ngrok/NgrokQuotaMonitor.java");
     assertContains(client, "https://mcp.ngrok.com/mcp");
     assertContains(client, "application/json, text/event-stream");
+    assertContains(client, "MCP-Protocol-Version");
+    assertContains(client, "Mcp-Session-Id");
+    assertContains(client, "platform_get_usage");
+    assertContains(client, "start_time");
     assertContains(transport, "setRequestProperty(\"Authorization\"");
     assertContains(transport, "setRequestProperty(\"Accept\", request.accept())");
+    assertContains(transport, "request.headers()");
+    assertContains(monitor, "fetchError");
+    assertContains(stateStore, "AuditAction.NGROK_QUOTA_ERROR");
     assertNotContains(tokenStore, "Log.");
     assertNotContains(tokenStore, "System.out");
     assertNotContains(cacheStore, "Log.");

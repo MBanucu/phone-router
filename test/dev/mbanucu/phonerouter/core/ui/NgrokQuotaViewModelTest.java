@@ -19,6 +19,7 @@ public final class NgrokQuotaViewModelTest {
     rendersAccountExhaustionAndMetersAgainstAccountLimits();
     labelsLocalOfflineFallback();
     labelsLocalSelectedFallback();
+    rendersFetchErrorAlongsideFallbackAndCachedMeters();
     labelsOAuthSources();
     rejectsNullMeter();
     System.out.println("PASS NgrokQuotaViewModelTest");
@@ -164,6 +165,25 @@ public final class NgrokQuotaViewModelTest {
         NgrokQuotaMeter.local(
             new NgrokQuotaSnapshot(7L, 70L), NgrokQuotaMeter.Source.LOCAL_SELECTED));
     assertContains("Source: local count (selected)", viewModel.view());
+  }
+
+  private static void rendersFetchErrorAlongsideFallbackAndCachedMeters() {
+    NgrokQuotaViewModel viewModel = new NgrokQuotaViewModel();
+    viewModel.replace(
+        NgrokQuotaMeter.local(
+                new NgrokQuotaSnapshot(7L, 70L), NgrokQuotaMeter.Source.LOCAL_OFFLINE)
+            .withFetchError("scoped PAT: ngrok MCP HTTP status 401"));
+    assertContains("Source: local count (offline)", viewModel.view());
+    assertContains("Fetch error: scoped PAT: ngrok MCP HTTP status 401", viewModel.view());
+    assertEquals(7_000, viewModel.requestPermille());
+
+    NgrokAccountUsage usage =
+        new NgrokAccountUsage(283L, 20_000L, 16_537_067L, 1_073_741_824L, 0L, 5_000L);
+    viewModel.replace(
+        NgrokQuotaMeter.account(usage, FETCHED_AT, NgrokQuotaMeter.Source.CACHED_SCOPED_PAT)
+            .withFetchError("ngrok MCP HTTP status 503"));
+    assertContains("Source: cached ngrok account (scoped PAT)", viewModel.view());
+    assertContains("Fetch error: ngrok MCP HTTP status 503", viewModel.view());
   }
 
   private static void labelsOAuthSources() {
