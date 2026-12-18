@@ -29,11 +29,13 @@ import dev.mbanucu.phonerouter.core.tunnel.TunnelRotationLoop;
 import dev.mbanucu.phonerouter.db.RegistryDatabase;
 import java.io.IOException;
 import java.net.InetAddress;
+import java.time.Duration;
 
 /** Foreground service hosting the phone-router directory. */
 public final class RouterService extends Service {
   private static final String TAG = "RouterService";
   private static final long ROTATION_TICK_MILLIS = 1000L;
+  private static final Duration FAILOVER_MONITOR_INTERVAL = Duration.ofSeconds(1);
   private static final ServiceState STATE = new ServiceState();
 
   private HttpServer httpServer;
@@ -153,6 +155,7 @@ public final class RouterService extends Service {
     SqliteRouteDao routes = new SqliteRouteDao(database);
     RouterHandler routing = new RouterHandler(database, verifier, tunnelProviders());
     routerHandler = routing;
+    routing.tunnels().startMonitoring(FAILOVER_MONITOR_INTERVAL);
     HttpServer.Handler browserGuard =
         new BrowserAuth(
             routing, path -> routes.findByPublicPath(path).map(route -> route.auth()), sessions);
@@ -192,6 +195,7 @@ public final class RouterService extends Service {
     }
     if (routerHandler != null) {
       stopRotationLoop();
+      routerHandler.tunnels().stopMonitoring();
       routerHandler.tunnels().stopAll();
       routerHandler = null;
     }
