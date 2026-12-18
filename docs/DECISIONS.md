@@ -116,6 +116,11 @@ recorded here so any of them can be flipped deliberately later.
   sockets without it (`EPERM`). The bind address is explicit IPv4
   `127.0.0.1` because Android's `getLoopbackAddress()` returns IPv6 `::1`,
   which `adb forward` does not reach.
+- **Health endpoint — T1.2.5 (2026-12-18)**: `GET /_health` returns
+  `application/json; charset=utf-8` with `{"ok":true,"version":"1.0"}`;
+  the version comes from `core.AppInfo.VERSION` (matching the manifest and
+  build versionName `1.0`). Other methods and unknown paths still return
+  404 text.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).

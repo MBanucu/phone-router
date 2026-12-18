@@ -22,8 +22,7 @@ public final class RouterHandlerTest {
     assertEquals(200, response.status());
     assertEquals("application/json; charset=utf-8", response.headers().get("Content-Type"));
     assertEquals(
-        "{\"ok\":true,\"version\":\"1.0\"}",
-        new String(response.body(), StandardCharsets.UTF_8));
+        "{\"ok\":true,\"version\":\"1.0\"}", new String(response.body(), StandardCharsets.UTF_8));
   }
 
   private static void unknownPathReturnsNotFound() throws Exception {
