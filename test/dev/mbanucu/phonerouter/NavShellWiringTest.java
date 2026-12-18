@@ -65,13 +65,15 @@ public final class NavShellWiringTest {
     assertContains(activity, "statusQuotaView");
     assertContains(activity, "NgrokQuotaViewModel");
     assertContains(activity, "ngrokQuotaViewModel.replace(snapshot.ngrokQuota())");
-    assertContains(activity, "statusQuotaView.setText(ngrokQuotaViewModel.view())");
+    assertContains(activity, "statusQuotaView.setText(ngrokQuotaViewModel.view(now))");
     assertContains(activity, "requestMeter.setProgress(ngrokQuotaViewModel.requestPermille())");
     assertContains(activity, "byteMeter.setProgress(ngrokQuotaViewModel.bytePermille())");
     assertContains(activity, "tcpMeter.setProgress(ngrokQuotaViewModel.tcpPermille())");
     assertContains(activity, "createUsageMeter()");
     assertNotContains(activity, "quotaViewModel.summary()");
     String status = methodBody(activity, "private View buildStatusScreen()");
+    String settings = methodBody(activity, "private View buildSettingsScreen()");
+    String refresh = methodBody(activity, "private void refreshUi(AppStateSnapshot snapshot)");
     assertNotContains(status, "quotaView");
     assertContains(activity, "attentionCard");
     assertContains(activity, "attentionView");
@@ -81,6 +83,75 @@ public final class NavShellWiringTest {
     assertContains(activity, "new AlertDialog.Builder(this)");
     assertContains(activity, "RouterService.kill(this, ChangeActor.UI)");
     assertContains(activity, "RouterService.reenable(this, ChangeActor.UI)");
+    statusPolishPutsAttentionFirstAndMakesItTappable(activity, status, settings, refresh);
+    quotaMetersShowPercentLabelsAndHumanDetails(activity, status, refresh);
+    domainIsTappableToCopyAndLongPressToOpen(activity, refresh);
+    killSwitchIsDemotedBelowRecentEvents(status);
+    syncedBadgeNamesLastChangeActorAndTime(activity, refresh);
+    routesHealthUsesToneCtaAndRouteNavigation(activity, status, refresh);
+  }
+
+  private static void statusPolishPutsAttentionFirstAndMakesItTappable(
+      String activity, String status, String settings, String refresh) {
+    assertTrue(
+        status.indexOf("attentionCard =") < status.indexOf("LinearLayout directoryCard"),
+        "Needs attention card must be the first Status card");
+    assertContains(status, "attentionCard.setClickable(true)");
+    assertContains(status, "attentionCard.setOnClickListener(");
+    assertContains(activity, "openAttentionTarget(");
+    assertContains(activity, "openRouteDetail(");
+    assertContains(activity, "routesPanel.showDetail(");
+    assertContains(refresh, "attentionView.setText(status.attentionText())");
+    assertContains(settings, "listeningView");
+    assertContains(refresh, "listeningView.setText(status.listenLine())");
+    assertNotContains(status, "listenLine");
+    assertNotContains(status, "Listening:");
+  }
+
+  private static void quotaMetersShowPercentLabelsAndHumanDetails(
+      String activity, String status, String refresh) {
+    assertContains(status, "requestMeterLabel");
+    assertContains(status, "byteMeterLabel");
+    assertContains(status, "tcpMeterLabel");
+    assertContains(refresh, "ngrokQuotaViewModel.requestPercentText()");
+    assertContains(refresh, "ngrokQuotaViewModel.bytePercentText()");
+    assertContains(refresh, "ngrokQuotaViewModel.tcpPercentText()");
+    assertContains(activity, "statusQuotaView.setText(ngrokQuotaViewModel.view(now))");
+  }
+
+  private static void domainIsTappableToCopyAndLongPressToOpen(String activity, String refresh) {
+    assertContains(activity, "domainView");
+    assertContains(activity, "copyDomain()");
+    assertContains(activity, "domainView.setOnClickListener(");
+    assertContains(activity, "domainView.setOnLongClickListener(");
+    assertContains(activity, "Intent.ACTION_VIEW");
+    assertContains(refresh, "domainView.setText(status.domainLine())");
+    assertContains(activity, "message_domain_copied");
+  }
+
+  private static void killSwitchIsDemotedBelowRecentEvents(String status) {
+    assertTrue(
+        status.indexOf("LinearLayout eventsCard") < status.indexOf("LinearLayout killCard"),
+        "Kill switch must be demoted below recent events");
+  }
+
+  private static void syncedBadgeNamesLastChangeActorAndTime(String activity, String refresh) {
+    assertContains(activity, "syncedView.setText(");
+    assertContains(refresh, "statusViewModel.syncedLabel(snapshot, now, ZoneId.systemDefault())");
+    assertContains(activity, "NavigationViewModel.changeSummary(snapshot)");
+  }
+
+  private static void routesHealthUsesToneCtaAndRouteNavigation(
+      String activity, String status, String refresh) {
+    assertContains(status, "routesStatusView");
+    assertContains(status, "routesStatusView.setOnClickListener(");
+    assertContains(refresh, "routesStatusView.setText(");
+    assertContains(refresh, "status.routesLine()");
+    assertContains(refresh, "status.routesCta()");
+    assertContains(refresh, "routeHealthColor(status.routesTone())");
+    assertContains(activity, "openRoutesTarget(");
+    assertContains(activity, "routesPanel.showCreate()");
+    assertContains(activity, "routesPanel.showDetail(");
   }
 
   private static void otherDestinationsHostExistingSectionsMovedAsIs() throws IOException {
@@ -184,6 +255,12 @@ public final class NavShellWiringTest {
   private static void assertNotContains(String actual, String forbidden) {
     if (actual != null && actual.contains(forbidden)) {
       throw new AssertionError("expected <" + actual + "> not to contain <" + forbidden + ">");
+    }
+  }
+
+  private static void assertTrue(boolean condition, String message) {
+    if (!condition) {
+      throw new AssertionError(message);
     }
   }
 }

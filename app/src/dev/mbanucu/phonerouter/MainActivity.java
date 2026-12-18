@@ -50,12 +50,13 @@ import dev.mbanucu.phonerouter.core.ui.NavigationViewModel;
 import dev.mbanucu.phonerouter.core.ui.NgrokQuotaViewModel;
 import dev.mbanucu.phonerouter.core.ui.ProviderAuditEntries;
 import dev.mbanucu.phonerouter.core.ui.RouteEditorViewModel;
+import dev.mbanucu.phonerouter.core.ui.RouteHealthTone;
 import dev.mbanucu.phonerouter.core.ui.StatusView;
 import dev.mbanucu.phonerouter.core.ui.StatusViewModel;
 import dev.mbanucu.phonerouter.core.ui.TokenManagementView;
 import dev.mbanucu.phonerouter.db.RegistryDatabase;
 import java.io.IOException;
-import java.util.ArrayList;
+import java.time.ZoneId;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -96,12 +97,19 @@ public final class MainActivity extends Activity {
   private boolean resumed;
   private TextView titleView;
   private TextView syncedView;
-  private TextView statusView;
+  private TextView domainView;
+  private TextView routesStatusView;
+  private TextView listeningView;
   private TextView statusHeadlineView;
   private TextView directoryDotView;
   private TextView statusQuotaView;
+  private TextView requestMeterLabel;
+  private TextView byteMeterLabel;
+  private TextView tcpMeterLabel;
   private LinearLayout attentionCard;
   private TextView attentionView;
+  private TextView attentionHintView;
+  private StatusView currentStatus;
   private ProgressBar requestMeter;
   private ProgressBar byteMeter;
   private ProgressBar tcpMeter;
@@ -257,6 +265,23 @@ public final class MainActivity extends Activity {
 
   private View buildStatusScreen() {
     LinearLayout content = createScreenContent();
+
+    attentionCard = AppTheme.card(this);
+    attentionCard.addView(AppTheme.sectionLabel(this, getString(R.string.status_attention_title)));
+    attentionView = AppTheme.body(this, "");
+    attentionView.setTextColor(AppTheme.AMBER);
+    attentionCard.addView(attentionView);
+    attentionHintView =
+        AppTheme.text(
+            this, getString(R.string.status_attention_tap_route), 11f, AppTheme.TEXT_MUTED, false);
+    attentionHintView.setPadding(0, AppTheme.dp(this, 6), 0, 0);
+    attentionCard.addView(attentionHintView);
+    attentionCard.setClickable(true);
+    attentionCard.setFocusable(true);
+    attentionCard.setOnClickListener(view -> openAttentionTarget(currentStatus));
+    attentionCard.setVisibility(View.GONE);
+    content.addView(attentionCard);
+
     LinearLayout directoryCard = AppTheme.card(this);
     LinearLayout headlineRow = new LinearLayout(this);
     headlineRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -270,9 +295,25 @@ public final class MainActivity extends Activity {
     headlineParams.leftMargin = AppTheme.dp(this, 8);
     headlineRow.addView(statusHeadlineView, headlineParams);
     directoryCard.addView(headlineRow);
-    statusView = AppTheme.body(this, "");
-    statusView.setTextIsSelectable(true);
-    directoryCard.addView(statusView);
+    domainView = AppTheme.body(this, "");
+    domainView.setTextColor(AppTheme.ACCENT);
+    domainView.setPadding(0, AppTheme.dp(this, 8), 0, 0);
+    domainView.setClickable(true);
+    domainView.setFocusable(true);
+    domainView.setOnClickListener(view -> copyDomain());
+    domainView.setOnLongClickListener(view -> openDomain());
+    directoryCard.addView(domainView);
+    TextView domainHint =
+        AppTheme.text(
+            this, getString(R.string.status_domain_hint), 11f, AppTheme.TEXT_MUTED, false);
+    domainHint.setPadding(0, AppTheme.dp(this, 2), 0, 0);
+    directoryCard.addView(domainHint);
+    routesStatusView = AppTheme.body(this, "");
+    routesStatusView.setPadding(0, AppTheme.dp(this, 8), 0, 0);
+    routesStatusView.setClickable(true);
+    routesStatusView.setFocusable(true);
+    routesStatusView.setOnClickListener(view -> openRoutesTarget(currentStatus));
+    directoryCard.addView(routesStatusView);
     content.addView(directoryCard);
 
     LinearLayout quotaCard = AppTheme.card(this);
@@ -280,10 +321,19 @@ public final class MainActivity extends Activity {
     statusQuotaView = AppTheme.body(this, "No tunnel providers");
     statusQuotaView.setTextIsSelectable(true);
     quotaCard.addView(statusQuotaView);
+    requestMeterLabel = AppTheme.text(this, "Requests", 12f, AppTheme.TEXT_SECONDARY, false);
+    requestMeterLabel.setPadding(0, AppTheme.dp(this, 8), 0, 0);
+    quotaCard.addView(requestMeterLabel);
     requestMeter = createUsageMeter();
     quotaCard.addView(requestMeter);
+    byteMeterLabel = AppTheme.text(this, "Bytes", 12f, AppTheme.TEXT_SECONDARY, false);
+    byteMeterLabel.setPadding(0, AppTheme.dp(this, 8), 0, 0);
+    quotaCard.addView(byteMeterLabel);
     byteMeter = createUsageMeter();
     quotaCard.addView(byteMeter);
+    tcpMeterLabel = AppTheme.text(this, "TCP", 12f, AppTheme.TEXT_SECONDARY, false);
+    tcpMeterLabel.setPadding(0, AppTheme.dp(this, 8), 0, 0);
+    quotaCard.addView(tcpMeterLabel);
     tcpMeter = createUsageMeter();
     quotaCard.addView(tcpMeter);
     TextView quotaNote =
@@ -292,17 +342,18 @@ public final class MainActivity extends Activity {
     quotaCard.addView(quotaNote);
     content.addView(quotaCard);
 
-    attentionCard = AppTheme.card(this);
-    attentionCard.addView(AppTheme.sectionLabel(this, getString(R.string.status_attention_title)));
-    attentionView = AppTheme.body(this, "");
-    attentionView.setTextColor(AppTheme.AMBER);
-    attentionCard.addView(attentionView);
-    attentionCard.setVisibility(View.GONE);
-    content.addView(attentionCard);
+    LinearLayout eventsCard = AppTheme.card(this);
+    eventsCard.addView(AppTheme.sectionLabel(this, getString(R.string.status_recent_events_title)));
+    recentEventsView = AppTheme.body(this, "No recent events");
+    recentEventsView.setTextIsSelectable(true);
+    eventsCard.addView(recentEventsView);
+    content.addView(eventsCard);
 
     LinearLayout killCard = AppTheme.card(this);
     killCard.addView(AppTheme.sectionLabel(this, getString(R.string.status_kill_switch_title)));
-    TextView killDescription = AppTheme.body(this, getString(R.string.status_kill_switch_message));
+    TextView killDescription =
+        AppTheme.text(
+            this, getString(R.string.status_kill_switch_message), 12f, AppTheme.TEXT_MUTED, false);
     killCard.addView(killDescription);
     killSwitchButton =
         AppTheme.dangerButton(
@@ -310,27 +361,23 @@ public final class MainActivity extends Activity {
     reenableButton =
         AppTheme.button(
             this, getString(R.string.action_reenable), AppTheme.BUTTON, view -> reenableRouter());
+    reenableButton.setVisibility(View.GONE);
     LinearLayout killActions = new LinearLayout(this);
     killActions.setOrientation(LinearLayout.HORIZONTAL);
-    LinearLayout.LayoutParams actionParams =
-        new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-    actionParams.topMargin = AppTheme.dp(this, 12);
     int gap = AppTheme.dp(this, 8);
+    LinearLayout.LayoutParams actionParams =
+        new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    actionParams.topMargin = AppTheme.dp(this, 8);
     actionParams.rightMargin = gap;
     killActions.addView(killSwitchButton, actionParams);
     LinearLayout.LayoutParams reenableParams =
-        new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-    reenableParams.topMargin = AppTheme.dp(this, 12);
+        new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    reenableParams.topMargin = AppTheme.dp(this, 8);
     killActions.addView(reenableButton, reenableParams);
     killCard.addView(killActions);
     content.addView(killCard);
-
-    LinearLayout eventsCard = AppTheme.card(this);
-    eventsCard.addView(AppTheme.sectionLabel(this, getString(R.string.status_recent_events_title)));
-    recentEventsView = AppTheme.body(this, "No recent events");
-    recentEventsView.setTextIsSelectable(true);
-    eventsCard.addView(recentEventsView);
-    content.addView(eventsCard);
     return createScreen(content);
   }
 
@@ -507,6 +554,9 @@ public final class MainActivity extends Activity {
     LinearLayout lifecycleCard = AppTheme.card(this);
     lifecycleCard.addView(
         AppTheme.sectionLabel(this, getString(R.string.settings_lifecycle_title)));
+    listeningView = AppTheme.text(this, "", 12f, AppTheme.TEXT_MUTED, false);
+    listeningView.setPadding(0, 0, 0, AppTheme.dp(this, 4));
+    lifecycleCard.addView(listeningView);
     startButton =
         AppTheme.button(
             this, getString(R.string.action_start), AppTheme.BUTTON, view -> startRouter());
@@ -785,8 +835,8 @@ public final class MainActivity extends Activity {
   }
 
   private void scheduleRefresh(long delayMillis) {
-    statusView.removeCallbacks(refreshTask);
-    statusView.postDelayed(refreshTask, delayMillis);
+    routesStatusView.removeCallbacks(refreshTask);
+    routesStatusView.postDelayed(refreshTask, delayMillis);
   }
 
   private void refreshUi() {
@@ -801,12 +851,24 @@ public final class MainActivity extends Activity {
     statusViewModel.setDirectory(configuredDomain(), configuredListenAddress());
     long now = System.currentTimeMillis();
     StatusView status = statusViewModel.view(snapshot, now);
+    currentStatus = status;
     statusHeadlineView.setText(status.headline());
     directoryDotView.setTextColor(headlineColor(status));
-    statusView.setText(
-        status.domainLine() + "\n" + status.listenLine() + "\n" + status.routesLine());
+    domainView.setText(status.domainLine());
+    String routesText =
+        status.routesCta().isBlank()
+            ? status.routesLine()
+            : status.routesLine() + " \u00b7 " + status.routesCta();
+    routesStatusView.setText(routesText);
+    routesStatusView.setTextColor(routeHealthColor(status.routesTone()));
+    listeningView.setText(status.listenLine());
     attentionView.setText(status.attentionText());
+    attentionHintView.setText(
+        status.primaryAttentionRoute().isPresent()
+            ? R.string.status_attention_tap_route
+            : R.string.status_attention_tap_settings);
     attentionCard.setVisibility(status.needsAttention() ? View.VISIBLE : View.GONE);
+    syncedView.setText(statusViewModel.syncedLabel(snapshot, now, ZoneId.systemDefault()));
     boolean killed = snapshot.killSwitchEngaged();
     startButton.setEnabled(state.startEnabled() && !killed);
     stopButton.setEnabled(state.stopEnabled());
@@ -820,7 +882,19 @@ public final class MainActivity extends Activity {
     providersPanel.refresh(snapshot, now);
     refreshTokenUi(snapshot);
     ngrokQuotaViewModel.replace(snapshot.ngrokQuota());
-    statusQuotaView.setText(ngrokQuotaViewModel.view());
+    statusQuotaView.setText(ngrokQuotaViewModel.view(now));
+    requestMeterLabel.setText(
+        "Requests "
+            + ngrokQuotaViewModel.requestPercentText()
+            + " \u00b7 "
+            + ngrokQuotaViewModel.requestText());
+    byteMeterLabel.setText(
+        "Bytes "
+            + ngrokQuotaViewModel.bytePercentText()
+            + " \u00b7 "
+            + ngrokQuotaViewModel.byteText());
+    tcpMeterLabel.setText(
+        "TCP " + ngrokQuotaViewModel.tcpPercentText() + " \u00b7 " + ngrokQuotaViewModel.tcpText());
     requestMeter.setProgress(ngrokQuotaViewModel.requestPermille());
     byteMeter.setProgress(ngrokQuotaViewModel.bytePermille());
     tcpMeter.setProgress(ngrokQuotaViewModel.tcpPermille());
@@ -847,19 +921,76 @@ public final class MainActivity extends Activity {
     return status.killSwitchEngaged() ? AppTheme.RED : AppTheme.AMBER;
   }
 
+  private static int routeHealthColor(RouteHealthTone tone) {
+    return switch (tone) {
+      case HEALTHY -> AppTheme.GREEN;
+      case WARNING, EMPTY -> AppTheme.AMBER;
+      case CRITICAL -> AppTheme.RED;
+    };
+  }
+
+  private void copyDomain() {
+    String domain = configuredDomain();
+    if (domain.isEmpty()) {
+      showMessage(R.string.message_domain_not_configured);
+      return;
+    }
+    ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+    if (clipboard == null) {
+      return;
+    }
+    clipboard.setPrimaryClip(ClipData.newPlainText("phone-router domain", domain));
+    showMessage(R.string.message_domain_copied);
+  }
+
+  private boolean openDomain() {
+    String domain = configuredDomain();
+    if (domain.isEmpty()) {
+      showMessage(R.string.message_domain_not_configured);
+      return true;
+    }
+    try {
+      startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + domain)));
+    } catch (ActivityNotFoundException error) {
+      showMessage(R.string.message_domain_open_failed);
+    }
+    return true;
+  }
+
+  private void openAttentionTarget(StatusView status) {
+    if (status == null) {
+      return;
+    }
+    if (status.primaryAttentionRoute().isPresent()) {
+      openRouteDetail(status.primaryAttentionRoute().get());
+      return;
+    }
+    if (status.needsAttention()) {
+      selectScreen(AppScreen.SETTINGS);
+    }
+  }
+
+  private void openRoutesTarget(StatusView status) {
+    if (status == null) {
+      return;
+    }
+    if (status.primaryAttentionRoute().isPresent()) {
+      openRouteDetail(status.primaryAttentionRoute().get());
+      return;
+    }
+    selectScreen(AppScreen.ROUTES);
+    if (status.routesEmpty()) {
+      routesPanel.showCreate();
+    }
+  }
+
+  private void openRouteDetail(String routeName) {
+    selectScreen(AppScreen.ROUTES);
+    routesPanel.showDetail(routeName);
+  }
+
   private static String renderBadge(AppStateSnapshot snapshot) {
-    int total = snapshot.totalUnreadChanges();
-    if (total == 0) {
-      return "No new changes";
-    }
-    List<String> screens = new ArrayList<>();
-    for (AppScreen screen : AppScreen.values()) {
-      int count = snapshot.unreadCount(screen);
-      if (count > 0) {
-        screens.add(screen.label() + " " + count);
-      }
-    }
-    return "New changes: " + total + " - " + String.join(", ", screens);
+    return NavigationViewModel.changeSummary(snapshot);
   }
 
   private static String renderRecentEvents(AppStateSnapshot snapshot) {
@@ -1014,7 +1145,7 @@ public final class MainActivity extends Activity {
   protected void onPause() {
     resumed = false;
     closeChangeSubscription();
-    statusView.removeCallbacks(refreshTask);
+    routesStatusView.removeCallbacks(refreshTask);
     super.onPause();
   }
 

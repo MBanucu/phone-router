@@ -51,6 +51,17 @@ final class RoutesPanel extends LinearLayout {
     renderList(lastNow);
   }
 
+  void showDetail(String routeName) {
+    navigation.showDetail(routeName);
+    renderDetail(routeName, lastNow);
+  }
+
+  void showCreate() {
+    editorViewModel.beginCreate();
+    navigation.create();
+    renderEditor();
+  }
+
   void refresh(AppStateSnapshot snapshot, long now) {
     Objects.requireNonNull(snapshot, "snapshot");
     ServiceListSnapshot services = snapshot.services();

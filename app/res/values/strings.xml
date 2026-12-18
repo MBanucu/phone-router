@@ -6,6 +6,9 @@
     <string name="status_quota_title">Ngrok quota meter</string>
     <string name="status_quota_note">Service traffic bypasses ngrok via ephemeral tunnels — only control-plane traffic counts here.</string>
     <string name="status_attention_title">Needs attention</string>
+    <string name="status_attention_tap_route">Tap to open route detail</string>
+    <string name="status_attention_tap_settings">Tap to open Settings</string>
+    <string name="status_domain_hint">Tap to copy · long-press to open</string>
     <string name="status_kill_switch_title">Kill switch</string>
     <string name="status_kill_switch_message">Stops the directory and withdraws every endpoint immediately.</string>
     <string name="status_recent_events_title">Recent events</string>
@@ -19,6 +22,9 @@
     <string name="settings_domain_hint">name.ngrok-free.dev</string>
     <string name="action_save_domain">Save domain</string>
     <string name="message_domain_saved">Domain saved</string>
+    <string name="message_domain_copied">Domain copied</string>
+    <string name="message_domain_not_configured">Domain not configured</string>
+    <string name="message_domain_open_failed">No browser available</string>
     <string name="message_invalid_domain">Enter a valid domain</string>
     <string name="message_domain_save_failed">Failed to save domain</string>
     <string name="action_stop">Stop</string>

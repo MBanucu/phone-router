@@ -1,6 +1,7 @@
 package dev.mbanucu.phonerouter.core.state;
 
-import java.time.Instant;
+import dev.mbanucu.phonerouter.core.ui.HumanTime;
+import java.time.ZoneId;
 import java.util.Objects;
 
 /** One user-visible change with its actor and destination screen for badge, toast and events. */
@@ -33,7 +34,13 @@ public record AppChange(
 
   /** Single line for the Status recent-events list; never includes secrets. */
   public String renderLine() {
-    return Instant.ofEpochMilli(occurredAt)
+    return renderLine(System.currentTimeMillis(), ZoneId.systemDefault());
+  }
+
+  /** Human local clock plus relative age in the given zone; never includes secrets. */
+  public String renderLine(long now, ZoneId zone) {
+    Objects.requireNonNull(zone, "zone");
+    return HumanTime.localWithRelative(occurredAt, now, zone)
         + " | "
         + actor.wireValue()
         + " | "

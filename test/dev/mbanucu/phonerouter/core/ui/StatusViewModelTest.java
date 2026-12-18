@@ -7,14 +7,21 @@ import dev.mbanucu.phonerouter.core.registry.EndpointHealth;
 import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
 import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
+import dev.mbanucu.phonerouter.core.state.AppChange;
+import dev.mbanucu.phonerouter.core.state.AppScreen;
 import dev.mbanucu.phonerouter.core.state.AppStateSnapshot;
+import dev.mbanucu.phonerouter.core.state.ChangeActor;
+import dev.mbanucu.phonerouter.core.state.GadgetPresence;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 
 /** JVM tests for the Android-free Status screen view model. */
 public final class StatusViewModelTest {
-  private static final long NOW = 1_700_000_000_000L;
+  private static final long NOW = Instant.parse("2026-12-18T20:11:00Z").toEpochMilli();
   private static final long FUTURE = NOW + 60_000L;
   private static final long PAST = NOW - 1_000L;
 
@@ -25,6 +32,9 @@ public final class StatusViewModelTest {
     missingDomainShowsNotConfigured();
     unhealthyExpiredAndMissingRoutesNeedAttention();
     zeroServicesShowsZeroHealthyRoutes();
+    routesToneAndCtaReflectHealth();
+    attentionItemsCarrySinceCauseAndRouteTarget();
+    syncedLabelNamesLastChangeActorAndLocalTime();
     rejectsBlankListenAddressAndNegativeClock();
     System.out.println("PASS StatusViewModelTest");
   }
@@ -119,7 +129,113 @@ public final class StatusViewModelTest {
     StatusView view = viewModel.view(snapshot(true, false, List.of()), NOW);
 
     assertEquals("Routes healthy: 0 / 0", view.routesLine());
+    assertEquals(RouteHealthTone.EMPTY, view.routesTone());
+    assertContains("No routes yet", view.routesCta());
+    assertContains("Add route", view.routesCta());
     assertEquals("", view.attentionText());
+  }
+
+  private static void routesToneAndCtaReflectHealth() {
+    StatusViewModel viewModel = new StatusViewModel();
+    viewModel.setDirectory("router.example.test", "127.0.0.1:8787");
+
+    StatusView allHealthy =
+        viewModel.view(
+            snapshot(
+                true,
+                false,
+                List.of(
+                    service("a", Optional.of(endpoint("a", EndpointHealth.HEALTHY, FUTURE))),
+                    service("b", Optional.of(endpoint("b", EndpointHealth.HEALTHY, FUTURE))))),
+            NOW,
+            ZoneOffset.UTC);
+    assertEquals(RouteHealthTone.HEALTHY, allHealthy.routesTone());
+    assertEquals("", allHealthy.routesCta());
+
+    StatusView partial =
+        viewModel.view(
+            snapshot(
+                true,
+                false,
+                List.of(
+                    service("a", Optional.of(endpoint("a", EndpointHealth.HEALTHY, FUTURE))),
+                    service("b", Optional.of(endpoint("b", EndpointHealth.UNHEALTHY, FUTURE))))),
+            NOW,
+            ZoneOffset.UTC);
+    assertEquals(RouteHealthTone.WARNING, partial.routesTone());
+    assertContains("Needs attention", partial.routesCta());
+
+    StatusView noneHealthy =
+        viewModel.view(
+            snapshot(
+                true,
+                false,
+                List.of(
+                    service("a", Optional.of(endpoint("a", EndpointHealth.UNHEALTHY, FUTURE))),
+                    service("b", Optional.of(endpoint("b", EndpointHealth.UNKNOWN, FUTURE))))),
+            NOW,
+            ZoneOffset.UTC);
+    assertEquals(RouteHealthTone.CRITICAL, noneHealthy.routesTone());
+    assertContains("Needs attention", noneHealthy.routesCta());
+  }
+
+  private static void attentionItemsCarrySinceCauseAndRouteTarget() {
+    StatusViewModel viewModel = new StatusViewModel();
+    viewModel.setDirectory("router.example.test", "127.0.0.1:8787");
+    long issuedAt = NOW - 3L * 60L * 1_000L;
+    long lastSeen = NOW - 5L * 60L * 1_000L;
+    Endpoint unhealthy =
+        endpoint("files", "laptop-agent", EndpointHealth.UNHEALTHY, issuedAt, FUTURE);
+    AppStateSnapshot snapshot =
+        snapshot(
+            true,
+            false,
+            List.of(service("files", Optional.of(unhealthy)), service("herdr", Optional.empty())),
+            List.of(new GadgetPresence("laptop-agent", false, OptionalLong.of(lastSeen))));
+
+    StatusView view = viewModel.view(snapshot, NOW, ZoneOffset.UTC);
+
+    assertEquals(2, view.attentionItems().size());
+    assertEquals(Optional.of("files"), view.primaryAttentionRoute());
+    assertContains("files (unhealthy)", view.attentionText());
+    assertContains("since 20:08 (3m ago)", view.attentionText());
+    assertContains("likely cause: agent disconnected", view.attentionText());
+    assertContains("herdr (no endpoint)", view.attentionText());
+    assertContains("since 20:06 (5m ago)", view.attentionText());
+    assertContains("laptop-agent", view.attentionText());
+    assertEquals(Optional.of("files"), view.attentionItems().get(0).routeName());
+  }
+
+  private static void syncedLabelNamesLastChangeActorAndLocalTime() {
+    StatusViewModel viewModel = new StatusViewModel();
+    assertEquals(
+        "synced \u00b7 no changes yet",
+        viewModel.syncedLabel(snapshot(true, false, List.of()), NOW, ZoneOffset.UTC));
+
+    AppChange change =
+        new AppChange(
+            1,
+            NOW - 2L * 60L * 1_000L,
+            ChangeActor.ADB,
+            AppScreen.STATUS,
+            "start",
+            "directory started");
+    AppStateSnapshot withChange =
+        new AppStateSnapshot(
+            true,
+            false,
+            false,
+            ServiceListSnapshot.empty(),
+            ProviderQuotaSnapshot.empty(),
+            NgrokQuotaMeter.local(
+                NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN),
+            new TokenManagementView("", Optional.empty(), Optional.empty()),
+            List.of(),
+            List.of(),
+            List.of(change),
+            Map.of(),
+            1);
+    assertEquals("synced \u00b7 adb 20:09", viewModel.syncedLabel(withChange, NOW, ZoneOffset.UTC));
   }
 
   private static void rejectsBlankListenAddressAndNegativeClock() {
@@ -134,6 +250,14 @@ public final class StatusViewModelTest {
 
   private static AppStateSnapshot snapshot(
       boolean running, boolean killSwitchEngaged, List<ServiceListEntry> entries) {
+    return snapshot(running, killSwitchEngaged, entries, List.of());
+  }
+
+  private static AppStateSnapshot snapshot(
+      boolean running,
+      boolean killSwitchEngaged,
+      List<ServiceListEntry> entries,
+      List<GadgetPresence> presence) {
     return new AppStateSnapshot(
         running,
         killSwitchEngaged,
@@ -143,7 +267,7 @@ public final class StatusViewModelTest {
         NgrokQuotaMeter.local(NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN),
         new TokenManagementView("", Optional.empty(), Optional.empty()),
         List.of(),
-        List.of(),
+        presence,
         List.of(),
         Map.of(),
         0);
@@ -154,14 +278,19 @@ public final class StatusViewModelTest {
   }
 
   private static Endpoint endpoint(String service, EndpointHealth health, long expiresAt) {
+    return endpoint(service, "laptop-agent", health, 1_000L, expiresAt);
+  }
+
+  private static Endpoint endpoint(
+      String service, String gadget, EndpointHealth health, long issuedAt, long expiresAt) {
     return new Endpoint(
         service,
-        "laptop-agent",
+        gadget,
         TunnelProvider.CLOUDFLARE_QUICK,
         TunnelOwner.SUPERVISED,
         "https://" + service + ".trycloudflare.com",
         1,
-        1_000L,
+        issuedAt,
         expiresAt,
         health,
         expiresAt,

@@ -31,6 +31,13 @@ public final class RoutesScreenWiringTest {
     assertContains(refresh, "routesPanel.refresh(snapshot, now)");
     assertContains(activity, "RouterService.observeChanges(");
     assertContains(activity, "onSaveInstanceState");
+
+    String panel = read("app/src/dev/mbanucu/phonerouter/RoutesPanel.java");
+    assertContains(panel, "void showDetail(String routeName)");
+    assertContains(panel, "void showCreate()");
+    assertContains(panel, "navigation.showDetail(routeName)");
+    assertContains(activity, "routesPanel.showDetail(");
+    assertContains(activity, "routesPanel.showCreate()");
   }
 
   private static void listUsesClickableTilesWithoutRowButtons() throws IOException {
