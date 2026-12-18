@@ -282,11 +282,24 @@ recorded here so any of them can be flipped deliberately later.
   the endpoint's gadget as actor, so registration is audited atomically;
   administrative `restore` stays unaudited. The resolve handler (T1.5.1)
   records a `resolve` row with the socket peer (`Request.remoteAddress`) as
-  actor and the endpoint generation; the redirect handler (T1.5.3, not on
-  main yet) will record `redirect` entries through `SqliteAuditDao` with the
-  client identity as actor. `GET /_admin/audit` lists rows as a JSON array
+  actor and the endpoint generation; the redirect handler (T1.5.3) records
+  `redirect` entries through `SqliteAuditDao` with the request peer address
+  as actor and the endpoint generation. `GET /_admin/audit` lists rows as a JSON array
   (405 for other methods) and is covered by the `/_admin` bearer token
   middleware from T1.4.2.
+- **Redirect route — T1.5.3 (2026-12-18)**: `core.resolution.RedirectRoutes`
+  serves `GET /<service>` for one top-level path segment that does not start
+  with `/_` (health, admin, and `/_resolve` keep their own handlers). It
+  looks up the current endpoint by service in `SqliteEndpointDao` and returns
+  `302 Found` with `Location` set to `endpoint.endpoint()`; a request query
+  string is carried over to the `Location`. Unknown service returns `404 Not
+  Found`; non-GET returns `405 Method Not Allowed` with `Allow: GET`. A
+  successful redirect appends an `AuditEntry` with action `redirect`, actor
+  = request peer address, service, and endpoint generation. The route stays
+  public until directory login (T1.4.4) lands. Deep-path mapping
+  (`/site/docs` → `<endpoint>/docs`) is left to T1.5.4, so nested paths
+  return 404 for now. `Response.methodNotAllowed(allow)` centralizes the 405
+  response builder shared by the resolution handlers and admin responses.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).
