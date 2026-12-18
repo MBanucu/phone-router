@@ -11,6 +11,20 @@ keep the full local view. Candidates are filtered by both kind and address host
 so a mislabeled private literal cannot leak; mDNS hostnames such as `.local`
 are treated as local.
 
+- Agent probing (#95, decision 0086): `phone-router-agent resolve <service>
+  --probe` walks the directory-returned candidates in rank order sequentially
+  and stops at the first reachable one (sequential best-first). Local kinds
+  (`loopback`, `hotspot`, `lan`, `usb`, `overlay`) use TCP connect;
+  `tunnel`/`proxy-fallback` use HTTP HEAD with no bearer token and no redirects
+  (HTTP < 500 counts reachable, 5xx fails). Per-candidate timeout is 500 ms,
+  overall deadline 2 s, expired candidates and unknown kinds fail closed
+  without dialing, and only returned `candidates[]` are probed (never
+  endpoint/fallback or local enumeration). Results print `chosen:` plus each
+  attempted result (`ok`/`failed`/`cached-ok`/`cached-failed`) and detail;
+  `--probe --json` adds `chosen`/`probes` to the lookup JSON; no reachable
+  candidate exits 4. The prober's in-memory cache is keyed by
+  service+candidate kind+address+generation, negative 30 s / positive 5 s
+  capped by candidate expiry; a generation change invalidates immediately.
 - Example: laptop on phone hotspot resolves herdr and gets the phone's
   local hotspot IP instead of the public tunnel URL.
 - Candidates published/withdrawn dynamically. Android randomizes the

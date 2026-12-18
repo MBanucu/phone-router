@@ -5,12 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -556,5 +558,239 @@ func TestRunResolveRejectsInvalidServiceBeforeRequest(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "service") {
 		t.Errorf("stderr = %q, want service validation message", stderr.String())
+	}
+}
+
+func deadProbeAddress(t *testing.T) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen for dead probe address: %v", err)
+	}
+	address := listener.Addr().String()
+	if err := listener.Close(); err != nil {
+		t.Fatalf("close dead probe listener: %v", err)
+	}
+	return address
+}
+
+func liveProbeAddress(t *testing.T) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen for live probe address: %v", err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	return listener.Addr().String()
+}
+
+func TestRunResolveProbePrefersLiveHotspotOverTunnel(t *testing.T) {
+	now := time.Now()
+	hotspot := liveProbeAddress(t)
+	var tunnelHits atomic.Int64
+	tunnel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tunnelHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer tunnel.Close()
+	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, lookupResponse(now, []string{
+			candidateJSON("hotspot", hotspot, now.Add(5*time.Minute).UnixMilli()),
+			candidateJSON("tunnel", tunnel.URL, now.Add(10*time.Minute).UnixMilli()),
+		}))
+	}))
+	defer directory.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, directory.URL)
+	var stdout, stderr bytes.Buffer
+
+	code := run([]string{"--config", configPath, "resolve", "herdr", "--probe"}, tokenEnv, &stdout, &stderr)
+
+	if code != 0 {
+		t.Fatalf("run exit code = %d, want 0; stderr: %s", code, stderr.String())
+	}
+	if stderr.Len() != 0 {
+		t.Errorf("stderr = %q, want empty", stderr.String())
+	}
+	output := stdout.String()
+	if !strings.Contains(output, "chosen: hotspot "+hotspot) {
+		t.Errorf("output missing chosen hotspot:\n%s", output)
+	}
+	if !strings.Contains(output, "1. ok hotspot "+hotspot) {
+		t.Errorf("output missing ok hotspot probe result:\n%s", output)
+	}
+	if tunnelHits.Load() != 0 {
+		t.Errorf("tunnel probe hits = %d, want 0 after best local candidate succeeded", tunnelHits.Load())
+	}
+	if strings.Contains(output, cliToken) || strings.Contains(stderr.String(), cliToken) {
+		t.Fatalf("probe output leaked the token:\n%s", output)
+	}
+}
+
+func TestRunResolveProbeFallsBackToTunnelWhenHotspotIsDown(t *testing.T) {
+	now := time.Now()
+	hotspot := deadProbeAddress(t)
+	var tunnelMethod atomic.Value
+	var tunnelAuth atomic.Value
+	tunnel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tunnelMethod.Store(r.Method)
+		tunnelAuth.Store(r.Header.Get("Authorization"))
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer tunnel.Close()
+	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, lookupResponse(now, []string{
+			candidateJSON("hotspot", hotspot, now.Add(5*time.Minute).UnixMilli()),
+			candidateJSON("tunnel", tunnel.URL, now.Add(10*time.Minute).UnixMilli()),
+		}))
+	}))
+	defer directory.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, directory.URL)
+	var stdout, stderr bytes.Buffer
+
+	code := run([]string{"--config", configPath, "resolve", "herdr", "--probe"}, tokenEnv, &stdout, &stderr)
+
+	if code != 0 {
+		t.Fatalf("run exit code = %d, want 0; stderr: %s", code, stderr.String())
+	}
+	if stderr.Len() != 0 {
+		t.Errorf("stderr = %q, want empty", stderr.String())
+	}
+	output := stdout.String()
+	if !strings.Contains(output, "chosen: tunnel "+tunnel.URL) {
+		t.Errorf("output missing chosen tunnel:\n%s", output)
+	}
+	if !strings.Contains(output, "1. failed hotspot "+hotspot) {
+		t.Errorf("output missing failed hotspot probe:\n%s", output)
+	}
+	if !strings.Contains(output, "2. ok tunnel "+tunnel.URL) {
+		t.Errorf("output missing ok tunnel probe:\n%s", output)
+	}
+	if method, _ := tunnelMethod.Load().(string); method != http.MethodHead {
+		t.Errorf("tunnel probe method = %q, want HEAD", method)
+	}
+	if auth, _ := tunnelAuth.Load().(string); auth != "" {
+		t.Errorf("tunnel probe Authorization = %q, want empty (never send directory bearer to candidates)", auth)
+	}
+	if strings.Contains(output, cliToken) || strings.Contains(stderr.String(), cliToken) {
+		t.Fatalf("probe output leaked the token:\n%s", output)
+	}
+}
+
+func TestRunResolveProbeJSONIncludesChosenAndProbeResults(t *testing.T) {
+	now := time.Now()
+	hotspot := deadProbeAddress(t)
+	tunnel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer tunnel.Close()
+	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, lookupResponse(now, []string{
+			candidateJSON("hotspot", hotspot, now.Add(5*time.Minute).UnixMilli()),
+			candidateJSON("tunnel", tunnel.URL, now.Add(10*time.Minute).UnixMilli()),
+		}))
+	}))
+	defer directory.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, directory.URL)
+	var stdout, stderr bytes.Buffer
+
+	code := run([]string{"--config", configPath, "resolve", "herdr", "--probe", "--json"}, tokenEnv, &stdout, &stderr)
+
+	if code != 0 {
+		t.Fatalf("run exit code = %d, want 0; stderr: %s", code, stderr.String())
+	}
+	var printed struct {
+		Service    string `json:"service"`
+		Generation int64  `json:"generation"`
+		Chosen     *struct {
+			Kind    string `json:"kind"`
+			Address string `json:"address"`
+		} `json:"chosen"`
+		Probes []struct {
+			Kind    string `json:"kind"`
+			Address string `json:"address"`
+			Outcome string `json:"outcome"`
+		} `json:"probes"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &printed); err != nil {
+		t.Fatalf("resolve --probe --json output is not valid JSON: %v\n%s", err, stdout.String())
+	}
+	if printed.Service != "herdr" || printed.Generation != 7 {
+		t.Errorf("printed lookup = %+v", printed)
+	}
+	if printed.Chosen == nil || printed.Chosen.Kind != "tunnel" || printed.Chosen.Address != tunnel.URL {
+		t.Errorf("printed chosen = %+v, want tunnel %s", printed.Chosen, tunnel.URL)
+	}
+	if len(printed.Probes) != 2 {
+		t.Fatalf("printed probes = %+v, want 2", printed.Probes)
+	}
+	if printed.Probes[0].Kind != "hotspot" || printed.Probes[0].Outcome != "failed" {
+		t.Errorf("first probe = %+v, want failed hotspot", printed.Probes[0])
+	}
+	if printed.Probes[1].Kind != "tunnel" || printed.Probes[1].Outcome != "ok" {
+		t.Errorf("second probe = %+v, want ok tunnel", printed.Probes[1])
+	}
+	if strings.Contains(stdout.String(), cliToken) || strings.Contains(stderr.String(), cliToken) {
+		t.Fatalf("probe JSON leaked the token:\n%s", stdout.String())
+	}
+}
+
+func TestRunResolveProbeExitsUnreachableWhenNoCandidateIsReachable(t *testing.T) {
+	now := time.Now()
+	hotspot := deadProbeAddress(t)
+	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, lookupResponse(now, []string{
+			candidateJSON("hotspot", hotspot, now.Add(5*time.Minute).UnixMilli()),
+		}))
+	}))
+	defer directory.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, directory.URL)
+	var stdout, stderr bytes.Buffer
+
+	code := run([]string{"--config", configPath, "resolve", "herdr", "--probe"}, tokenEnv, &stdout, &stderr)
+
+	if code != 4 {
+		t.Fatalf("run exit code = %d, want 4; stderr: %s", code, stderr.String())
+	}
+	output := stdout.String()
+	if !strings.Contains(output, "chosen: none") {
+		t.Errorf("output missing chosen none:\n%s", output)
+	}
+	if !strings.Contains(output, "1. failed hotspot "+hotspot) {
+		t.Errorf("output missing failed hotspot probe:\n%s", output)
+	}
+	if !strings.Contains(stderr.String(), "no candidate reachable") {
+		t.Errorf("stderr = %q, want no candidate reachable message", stderr.String())
+	}
+	if strings.Contains(output, cliToken) || strings.Contains(stderr.String(), cliToken) {
+		t.Fatalf("probe output leaked the token:\n%s", output)
+	}
+}
+
+func TestRunResolveRejectsUnknownOptionBeforeRequest(t *testing.T) {
+	requests := make(chan struct{}, 1)
+	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests <- struct{}{}
+	}))
+	defer directory.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, directory.URL)
+	var stdout, stderr bytes.Buffer
+
+	code := run([]string{"--config", configPath, "resolve", "herdr", "--probe", "--bogus"}, tokenEnv, &stdout, &stderr)
+
+	if code != 2 {
+		t.Fatalf("run exit code = %d, want 2; stderr: %s", code, stderr.String())
+	}
+	select {
+	case <-requests:
+		t.Fatal("unknown resolve option triggered a directory request")
+	default:
+	}
+	if !strings.Contains(stderr.String(), "--probe") {
+		t.Errorf("usage does not mention --probe:\n%s", stderr.String())
 	}
 }

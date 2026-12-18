@@ -48,7 +48,7 @@ func runContext(
 	printConfig := flags.Bool("print-config", false, "print the redacted configuration and exit")
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] [--print-config]")
-		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] resolve <service> [--json]")
+		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] resolve <service> [--json] [--probe]")
 		fmt.Fprintln(stderr, "resolve exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 unreachable, 5 auth failed")
 		flags.PrintDefaults()
 	}
@@ -126,6 +126,7 @@ func runAgent(ctx context.Context, cfg config.Config, stdout, stderr io.Writer) 
 type resolveOptions struct {
 	service    string
 	jsonOutput bool
+	probe      bool
 }
 
 func runResolve(args []string, configPath string, getenv func(string) string, stdout, stderr io.Writer) int {
@@ -152,29 +153,60 @@ func runResolve(args []string, configPath string, getenv func(string) string, st
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return resolveExitCode(err)
 	}
+	if options.probe {
+		return writeProbedResolve(lookup, options.jsonOutput, stdout, stderr)
+	}
 	if options.jsonOutput {
 		return writeResolveJSON(lookup, stdout, stderr)
 	}
 	return writeResolveText(lookup, stdout, stderr)
 }
 
+func writeProbedResolve(lookup resolve.Lookup, jsonOutput bool, stdout, stderr io.Writer) int {
+	report := resolve.NewProber().Probe(lookup)
+	var code int
+	if jsonOutput {
+		rendered, err := lookup.FormatProbeJSON(report)
+		if err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return exitError
+		}
+		code = writeResolveOutput(rendered, stdout, stderr)
+	} else {
+		code = writeResolveOutput([]byte(lookup.FormatProbeText(report, time.Now())), stdout, stderr)
+	}
+	if code != exitOK {
+		return code
+	}
+	if report.Chosen == nil {
+		fmt.Fprintln(stderr, "error: no candidate reachable")
+		return exitUnreachable
+	}
+	return exitOK
+}
+
 func parseResolveArgs(args []string, stderr io.Writer) (resolveOptions, bool) {
-	if len(args) == 0 || len(args) > 2 || strings.HasPrefix(args[0], "-") {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		printResolveUsage(stderr)
 		return resolveOptions{}, false
 	}
-	if len(args) == 1 {
-		return resolveOptions{service: args[0]}, true
+	options := resolveOptions{service: args[0]}
+	for _, option := range args[1:] {
+		switch option {
+		case "--json":
+			options.jsonOutput = true
+		case "--probe":
+			options.probe = true
+		default:
+			printResolveUsage(stderr)
+			return resolveOptions{}, false
+		}
 	}
-	if args[1] != "--json" {
-		printResolveUsage(stderr)
-		return resolveOptions{}, false
-	}
-	return resolveOptions{service: args[0], jsonOutput: true}, true
+	return options, true
 }
 
 func printResolveUsage(stderr io.Writer) {
-	fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] resolve <service> [--json]")
+	fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] resolve <service> [--json] [--probe]")
 }
 
 func resolveExitCode(err error) int {

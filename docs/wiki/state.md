@@ -145,6 +145,13 @@ Updated: 2026-12-18. Update at every milestone boundary.
   generation, expiry countdown and candidates in returned rank order (or
   JSON), never the token, with distinct exit codes 3 not found / 4
   unreachable / 5 auth; decision 0084, in review.
+- Resolver candidate probing (#95): `resolve <service> --probe` walks
+  returned candidates best-first with TCP-connect/HTTP-HEAD probes, 500 ms
+  per-candidate and 2 s overall deadlines, no bearer/redirects/out-of-list
+  probing, prints chosen + probe results (`--probe --json` adds `chosen` and
+  `probes`), exits 4 when none reachable, and keeps an in-memory cache keyed
+  by service+candidate+generation (30 s negative / 5 s positive, capped by
+  expiry, generation change invalidates); decision 0086, in review.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 
