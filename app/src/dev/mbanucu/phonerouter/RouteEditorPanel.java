@@ -255,22 +255,30 @@ final class RouteEditorPanel extends LinearLayout {
   private void populateForm() {
     RouteForm form = viewModel.form();
     nameInput.setText(form.name());
-    providerSpinner.setSelection(indexOf(providerSpinner, form.provider()));
-    protocolSpinner.setSelection(indexOf(protocolSpinner, form.protocol()));
+    selectWire(providerSpinner, form.provider());
+    selectWire(protocolSpinner, form.protocol());
     publicPathInput.setText(form.publicPath());
     upstreamInput.setText(form.upstream());
-    authSpinner.setSelection(indexOf(authSpinner, form.auth()));
-    statusSpinner.setSelection(indexOf(statusSpinner, form.status()));
-    tunnelProviderSpinner.setSelection(indexOf(tunnelProviderSpinner, form.tunnelProvider()));
-    resolutionSpinner.setSelection(indexOf(resolutionSpinner, form.resolution()));
-    tunnelOwnerSpinner.setSelection(indexOf(tunnelOwnerSpinner, form.tunnelOwner()));
-    updateModeSpinner.setSelection(indexOf(updateModeSpinner, form.updateMode()));
-    handoverModeSpinner.setSelection(indexOf(handoverModeSpinner, form.handoverMode()));
-    shortcutModeSpinner.setSelection(indexOf(shortcutModeSpinner, form.shortcutMode()));
+    selectWire(authSpinner, form.auth());
+    selectWire(statusSpinner, form.status());
+    selectWire(tunnelProviderSpinner, form.tunnelProvider());
+    selectWire(resolutionSpinner, form.resolution());
+    selectWire(tunnelOwnerSpinner, form.tunnelOwner());
+    selectWire(updateModeSpinner, form.updateMode());
+    selectWire(handoverModeSpinner, form.handoverMode());
+    selectWire(shortcutModeSpinner, form.shortcutMode());
     notesInput.setText(form.notes());
     nameInput.setEnabled(viewModel.editingName().isEmpty());
     errorsView.setText(String.join("\n", viewModel.errors()));
     errorsView.setTextColor(viewModel.errors().isEmpty() ? Color.DKGRAY : Color.rgb(176, 0, 32));
+  }
+
+  private static void selectWire(Spinner spinner, String value) {
+    if (value == null || value.isEmpty()) {
+      spinner.setSelection(0);
+      return;
+    }
+    spinner.setSelection(indexOf(spinner, value));
   }
 
   private RouteForm readForm() {
