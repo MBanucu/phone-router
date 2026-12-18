@@ -14,8 +14,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Wires the pure handover state machine to the registry and events: start flips the endpoint and
@@ -23,6 +26,8 @@ import java.util.function.Supplier;
  * publishes endpoint.retired. Time is supplied by callers; a caller sweeps deadlines.
  */
 public final class HandoverCoordinator {
+  private static final Logger LOGGER = Logger.getLogger(HandoverCoordinator.class.getName());
+
   private final SqliteEndpointDao endpoints;
   private final SqliteEventLog eventLog;
   private final EventHub hub;
@@ -31,6 +36,7 @@ public final class HandoverCoordinator {
   private final Supplier<String> handoverIds;
   private final Map<String, ActiveHandover> active = new LinkedHashMap<>();
   private final List<Consumer<HandoverRetirement>> retirementListeners = new ArrayList<>();
+  private final List<Consumer<HandoverStart>> startListeners = new CopyOnWriteArrayList<>();
 
   public HandoverCoordinator(SqliteEndpointDao endpoints, SqliteEventLog eventLog, EventHub hub) {
     this(
@@ -82,6 +88,14 @@ public final class HandoverCoordinator {
     retirementListeners.add(listener);
   }
 
+  /** Registers a callback invoked whenever a handover starts, with its reason and service. */
+  public void addStartListener(Consumer<HandoverStart> listener) {
+    if (listener == null) {
+      throw new IllegalArgumentException("listener must not be null");
+    }
+    startListeners.add(listener);
+  }
+
   /** Flips the registry to the replacement and announces the handover to subscribers. */
   public synchronized HandoverStarted start(HandoverRequest request, long now) {
     Objects.requireNonNull(request, "request");
@@ -115,8 +129,19 @@ public final class HandoverCoordinator {
     ActiveHandover handover = new ActiveHandover(start, machine, current);
     active.put(start.handoverId(), handover);
     commandHook.onHandover(current, start.reason(), now);
+    notifyStartListeners(start);
     retireIfReady(handover, now);
     return new HandoverStarted(start.handoverId(), stored, machine.state(now));
+  }
+
+  private void notifyStartListeners(HandoverStart start) {
+    for (Consumer<HandoverStart> listener : startListeners) {
+      try {
+        listener.accept(start);
+      } catch (RuntimeException error) {
+        LOGGER.log(Level.WARNING, "handover start listener failed for " + start.service(), error);
+      }
+    }
   }
 
   /** Applies one subscriber ACK; empty when the handover id or service is not active. */

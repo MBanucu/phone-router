@@ -701,6 +701,31 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   and `/_events/sse` is restricted to the connected transport; `RouterService`
   wires the registry through `RouterHandler`. Details in
   [protocol](protocol.md).
+- Alert channels (#199, decision 0092): `core.alert.AlertChannel` SPI with
+  kinds `android-notification`, `webhook`, `email`, `ntfy`, `log-only`,
+  capability descriptor `{available, description}`, `AlertChannelRegistry`
+  and markdown capability table. `AlertEvent {type, service, occurredAt,
+  reason}` carries `rotation` (info), `failure` (warning) or `leak`
+  (critical); reason/service are validated safe codes so payloads never
+  include raw exception text, secrets or private addresses (#85).
+  `AlertStrategy` routes each severity through an ordered channel chain
+  (default `android-notification -> webhook -> log-only`) plus same-event
+  dedupe and per-service rate-limit windows; `AlertChannelSelector` skips
+  unavailable/rejecting channels fail-closed and `AlertService` enforces the
+  limits synchronously then delivers asynchronously on a bounded pool with
+  channel fallback (`fire` returns `AlertFireResult`). Built-ins:
+  `LogOnlyAlertChannel` (always available), `WebhookAlertChannel` (optional
+  `AlertWebhookTarget`, reuses `WebhookDelivery` SSRF guard/HMAC and fails
+  closed when unconfigured or non-2xx), `AndroidNotificationAlertChannel`
+  (thin `AlertNotificationSink` port wired by `AndroidAlertNotifier` /
+  `NotificationManager`, channel `phone_router_alerts`), and fail-closed
+  unavailable stubs `EmailAlertChannel`/`NtfyAlertChannel`.
+  `RouterHandler` installs the registry/strategy/service and exposes
+  `alerts()`/`alertChannels()`/`alertStrategy()`, `RouterService` wires the
+  Android sink and closes alerts on stop; handover start listeners emit
+  rotation/leak/failover alerts and supervisor/rotation failure listeners
+  emit failure alerts with safe codes. Tests `AlertChannelTest`,
+  `AlertWebhookChannelTest`, `AlertWiringTest`.
 - Health probes (#194): `core.health.HealthProbe` SPI (kinds http, tcp,
   ssh-banner, websocket, process-alive, script) with a capability descriptor,
   `HealthProbeRegistry` and markdown capability table; typed `HealthTarget`

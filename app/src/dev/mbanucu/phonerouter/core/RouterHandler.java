@@ -10,6 +10,11 @@ import dev.mbanucu.phonerouter.core.agent.AgentService;
 import dev.mbanucu.phonerouter.core.agent.CommandType;
 import dev.mbanucu.phonerouter.core.agent.ManifestAdmission;
 import dev.mbanucu.phonerouter.core.agent.TokenGadgetLookup;
+import dev.mbanucu.phonerouter.core.alert.AlertChannelRegistry;
+import dev.mbanucu.phonerouter.core.alert.AlertEvent;
+import dev.mbanucu.phonerouter.core.alert.AlertService;
+import dev.mbanucu.phonerouter.core.alert.AlertStrategy;
+import dev.mbanucu.phonerouter.core.alert.BuiltInAlertChannels;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.AuthProviderRegistry;
 import dev.mbanucu.phonerouter.core.auth.AuthProviderSelector;
@@ -40,6 +45,7 @@ import dev.mbanucu.phonerouter.core.events.SseTicketStore;
 import dev.mbanucu.phonerouter.core.handover.HandoverCommandHook;
 import dev.mbanucu.phonerouter.core.handover.HandoverCoordinator;
 import dev.mbanucu.phonerouter.core.handover.HandoverReason;
+import dev.mbanucu.phonerouter.core.handover.HandoverStart;
 import dev.mbanucu.phonerouter.core.http.ClientIdentity;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
@@ -124,6 +130,9 @@ public final class RouterHandler implements HttpServer.Handler {
   private final AuthProviderSelector authSelector;
   private final AuthStrategy agentAuthStrategy;
   private final AuthStrategy eventsAuthStrategy;
+  private final AlertChannelRegistry alertChannelRegistry;
+  private final AlertStrategy alertStrategy;
+  private final AlertService alertService;
 
   public RouterHandler(SqlDatabase database) {
     this(
@@ -291,6 +300,85 @@ public final class RouterHandler implements HttpServer.Handler {
         ControlPlaneTransportStrategy.defaults(),
         authProviders,
         authSelectionConfig);
+  }
+
+  public RouterHandler(
+      SqlDatabase database,
+      TokenVerifier verifier,
+      TunnelProviderRegistry tunnelProviders,
+      SessionStore sessions,
+      EventTransportRegistry eventTransports,
+      ControlPlaneTransportRegistry controlPlaneTransports,
+      AlertChannelRegistry alertChannels) {
+    this(
+        database,
+        verifier,
+        tunnelProviders,
+        sessions,
+        eventTransports,
+        controlPlaneTransports,
+        alertChannels,
+        AlertStrategy.defaults());
+  }
+
+  public RouterHandler(
+      SqlDatabase database,
+      TokenVerifier verifier,
+      TunnelProviderRegistry tunnelProviders,
+      SessionStore sessions,
+      EventTransportRegistry eventTransports,
+      ControlPlaneTransportRegistry controlPlaneTransports,
+      AlertChannelRegistry alertChannels,
+      AlertStrategy alertStrategy) {
+    this(
+        database,
+        defaultRateLimiter(),
+        verifier,
+        new EventHub(),
+        tunnelProviders,
+        new HttpTunnelHealthProbe(),
+        new WebhookDelivery(),
+        System::currentTimeMillis,
+        ManifestAdmission.DEFAULT_LEASE_MILLIS,
+        Objects.requireNonNull(sessions, "sessions"),
+        Objects.requireNonNull(eventTransports, "eventTransports"),
+        Objects.requireNonNull(controlPlaneTransports, "controlPlaneTransports"),
+        ControlPlaneTransportStrategy.defaults(),
+        defaultAuthProviders(database, verifier, sessions),
+        AuthSelectionConfig.defaults(),
+        alertChannels,
+        alertStrategy);
+  }
+
+  public RouterHandler(
+      SqlDatabase database,
+      TokenVerifier verifier,
+      TunnelProviderRegistry tunnelProviders,
+      SessionStore sessions,
+      EventTransportRegistry eventTransports,
+      ControlPlaneTransportRegistry controlPlaneTransports,
+      AuthProviderRegistry authProviders,
+      AuthSelectionConfig authSelectionConfig,
+      AlertChannelRegistry alertChannels,
+      AlertStrategy alertStrategy) {
+    this(
+        database,
+        defaultRateLimiter(),
+        verifier,
+        new EventHub(),
+        tunnelProviders,
+        new HttpTunnelHealthProbe(),
+        new WebhookDelivery(),
+        System::currentTimeMillis,
+        ManifestAdmission.DEFAULT_LEASE_MILLIS,
+        Objects.requireNonNull(sessions, "sessions"),
+        Objects.requireNonNull(eventTransports, "eventTransports"),
+        Objects.requireNonNull(controlPlaneTransports, "controlPlaneTransports"),
+        ControlPlaneTransportStrategy.defaults(),
+        authProviders,
+        authSelectionConfig,
+        alertChannels,
+        alertStrategy);
   }
 
   public RouterHandler(
@@ -465,6 +553,44 @@ public final class RouterHandler implements HttpServer.Handler {
       ControlPlaneTransportStrategy controlPlaneStrategy,
       AuthProviderRegistry authProviders,
       AuthSelectionConfig authSelectionConfig) {
+    this(
+        database,
+        rateLimiter,
+        verifier,
+        eventHub,
+        tunnelProviders,
+        tunnelHealthProbe,
+        webhookDelivery,
+        clock,
+        leaseMillis,
+        sessions,
+        eventTransports,
+        controlPlaneTransports,
+        controlPlaneStrategy,
+        authProviders,
+        authSelectionConfig,
+        BuiltInAlertChannels.registry(),
+        AlertStrategy.defaults());
+  }
+
+  private RouterHandler(
+      SqlDatabase database,
+      TokenBucketRateLimiter rateLimiter,
+      TokenVerifier verifier,
+      EventHub eventHub,
+      TunnelProviderRegistry tunnelProviders,
+      TunnelHealthProbe tunnelHealthProbe,
+      WebhookDelivery webhookDelivery,
+      LongSupplier clock,
+      long leaseMillis,
+      SessionStore sessions,
+      EventTransportRegistry eventTransports,
+      ControlPlaneTransportRegistry controlPlaneTransports,
+      ControlPlaneTransportStrategy controlPlaneStrategy,
+      AuthProviderRegistry authProviders,
+      AuthSelectionConfig authSelectionConfig,
+      AlertChannelRegistry alertChannels,
+      AlertStrategy alertStrategy) {
     SqlDatabase required = Objects.requireNonNull(database, "database");
     Objects.requireNonNull(verifier, "verifier");
     EventHub requiredHub = Objects.requireNonNull(eventHub, "eventHub");
@@ -487,6 +613,10 @@ public final class RouterHandler implements HttpServer.Handler {
     this.authSelector = new AuthProviderSelector(this.authProviders);
     this.agentAuthStrategy = this.authSelectionConfig.strategyFor(AuthSurface.AGENT);
     this.eventsAuthStrategy = this.authSelectionConfig.strategyFor(AuthSurface.EVENTS);
+    this.alertChannelRegistry = Objects.requireNonNull(alertChannels, "alertChannels");
+    this.alertStrategy = Objects.requireNonNull(alertStrategy, "alertStrategy");
+    this.alertService =
+        new AlertService(this.alertChannelRegistry, this.alertStrategy, requiredClock);
     SqliteAuditDao auditLog = new SqliteAuditDao(required);
     this.webhookNotifier = new WebhookNotifier(Objects.requireNonNull(webhookDelivery, "delivery"));
     EndpointEventPublisher publisher =
@@ -512,6 +642,8 @@ public final class RouterHandler implements HttpServer.Handler {
     this.handoverCoordinator =
         new HandoverCoordinator(
             endpoints, eventLog, requiredHub, publisher, handoverCommandHook(agentService));
+    this.handoverCoordinator.addStartListener(
+        start -> alertHandover(start, requiredClock.getAsLong()));
     this.adminRoutes = new AdminRoutes(routeDao);
     SqliteGadgetDao gadgetDao = new SqliteGadgetDao(required);
     this.adminGadgets =
@@ -548,6 +680,8 @@ public final class RouterHandler implements HttpServer.Handler {
                     service, requiredClock.getAsLong() + COMMAND_DEADLINE_MILLIS),
             service ->
                 routeDao.findByName(service).map(Route::shortcutMode).orElse(ShortcutMode.AUTO));
+    this.tunnelSupervisor.addFailureListener(
+        (service, reason) -> alertFailure(service, reason, requiredClock.getAsLong()));
     this.adminServices = new AdminServices(new SqliteManagedServiceDao(required), tunnelSupervisor);
     this.rotationLoop =
         new TunnelRotationLoop(
@@ -559,6 +693,23 @@ public final class RouterHandler implements HttpServer.Handler {
                     .findByName(service)
                     .map(route -> route.handoverMode())
                     .orElse(HandoverMode.ACK_BARRIER));
+    this.rotationLoop.addFailureListener(
+        (service, reason) -> alertFailure(service, reason, requiredClock.getAsLong()));
+  }
+
+  private void alertHandover(HandoverStart start, long now) {
+    switch (start.reason()) {
+      case ROTATION ->
+          alertService.fire(AlertEvent.rotation(start.service(), now, "handover-rotation"));
+      case LEAK -> alertService.fire(AlertEvent.leak(start.service(), now, "handover-leak"));
+      case FAILOVER ->
+          alertService.fire(AlertEvent.failure(start.service(), now, "handover-failover"));
+      case REVOKE -> {}
+    }
+  }
+
+  private void alertFailure(String service, String reason, long now) {
+    alertService.fire(AlertEvent.failure(service, now, reason));
   }
 
   private static HandoverCommandHook handoverCommandHook(AgentService agents) {
@@ -607,6 +758,21 @@ public final class RouterHandler implements HttpServer.Handler {
   /** Control-plane fallback strategy used for directory reachability status reporting. */
   public ControlPlaneTransportStrategy controlPlaneStrategy() {
     return controlPlaneStrategy;
+  }
+
+  /** Alert dispatcher wired into supervisor and handover paths. */
+  public AlertService alerts() {
+    return alertService;
+  }
+
+  /** Alert channel registry installed for this directory. */
+  public AlertChannelRegistry alertChannels() {
+    return alertChannelRegistry;
+  }
+
+  /** Alert routing and quieting strategy installed for this directory. */
+  public AlertStrategy alertStrategy() {
+    return alertStrategy;
   }
 
   /** Auth provider registry wired into the directory auth middleware and resolve authorizer. */

@@ -17,6 +17,9 @@ import dev.mbanucu.phonerouter.core.RouterHandler;
 import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.ServiceState;
 import dev.mbanucu.phonerouter.core.agent.TokenGadgetLookup;
+import dev.mbanucu.phonerouter.core.alert.AlertChannelRegistry;
+import dev.mbanucu.phonerouter.core.alert.AlertStrategy;
+import dev.mbanucu.phonerouter.core.alert.BuiltInAlertChannels;
 import dev.mbanucu.phonerouter.core.auth.AuthProviderRegistry;
 import dev.mbanucu.phonerouter.core.auth.AuthSelectionConfig;
 import dev.mbanucu.phonerouter.core.auth.BrowserAuth;
@@ -73,6 +76,7 @@ public final class RouterService extends Service {
   private LanForwarder lanForwarder;
   private LanDirectoryServer lanDirectory;
   private MdnsAdvertisementLoop mdnsAdvertisements;
+  private AndroidAlertNotifier alertNotifier;
   private Thread rotationThread;
 
   public static boolean isRunning() {
@@ -92,6 +96,8 @@ public final class RouterService extends Service {
             ServiceState.CHANNEL_ID, STATE.title(), NotificationManager.IMPORTANCE_LOW);
     channel.setDescription("phone-router directory service");
     manager.createNotificationChannel(channel);
+    alertNotifier = new AndroidAlertNotifier(this, manager);
+    alertNotifier.ensureChannel();
   }
 
   @Override
@@ -281,6 +287,7 @@ public final class RouterService extends Service {
     AuthProviderRegistry authProviders =
         BuiltInAuthProviders.registry(directoryVerifier, new TokenGadgetLookup(database), sessions);
     AuthSelectionConfig authConfig = AuthSelectionConfig.defaults();
+    AlertChannelRegistry alertChannels = BuiltInAlertChannels.registry(alertNotifier);
     RouterHandler routing =
         new RouterHandler(
             database,
@@ -290,7 +297,9 @@ public final class RouterService extends Service {
             eventTransports,
             controlPlaneTransports,
             authProviders,
-            authConfig);
+            authConfig,
+            alertChannels,
+            AlertStrategy.defaults());
     routerHandler = routing;
     routing.tunnels().startMonitoring(FAILOVER_MONITOR_INTERVAL);
     candidatePublication =
@@ -405,6 +414,7 @@ public final class RouterService extends Service {
       routerHandler.tunnels().stopMonitoring();
       stopRotationLoop();
       routerHandler.tunnels().stopAll();
+      routerHandler.alerts().close();
       routerHandler = null;
     }
     candidatePublication = null;
