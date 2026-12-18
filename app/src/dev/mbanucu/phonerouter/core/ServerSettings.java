@@ -4,9 +4,35 @@ package dev.mbanucu.phonerouter.core;
 public final class ServerSettings {
   public static final String PREFERENCES_NAME = "settings";
   public static final String PORT_KEY = "server_port";
+  public static final String BIND_MODE_KEY = "bind_mode";
   public static final int DEFAULT_PORT = 8787;
+  public static final BindMode DEFAULT_BIND_MODE = BindMode.LOOPBACK;
   private static final int MIN_PORT = 1;
   private static final int MAX_PORT = 65535;
+
+  /** Network address the HTTP server binds to. */
+  public enum BindMode {
+    LOOPBACK("loopback", "127.0.0.1"),
+    // LAN and hotspot bind all interfaces until Epic 4 adds interface-specific binding.
+    LAN("lan", "0.0.0.0"),
+    HOTSPOT("hotspot", "0.0.0.0");
+
+    private final String storedValue;
+    private final String address;
+
+    BindMode(String storedValue, String address) {
+      this.storedValue = storedValue;
+      this.address = address;
+    }
+
+    public String storedValue() {
+      return storedValue;
+    }
+
+    public String address() {
+      return address;
+    }
+  }
 
   private ServerSettings() {}
 
@@ -15,5 +41,17 @@ public final class ServerSettings {
       return DEFAULT_PORT;
     }
     return storedPort;
+  }
+
+  public static BindMode bindModeFromStoredValue(String storedValue) {
+    if (storedValue == null) {
+      return DEFAULT_BIND_MODE;
+    }
+    for (BindMode mode : BindMode.values()) {
+      if (mode.storedValue.equals(storedValue)) {
+        return mode;
+      }
+    }
+    return DEFAULT_BIND_MODE;
   }
 }
