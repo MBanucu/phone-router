@@ -60,6 +60,7 @@ public final class ProviderLifetimeTable {
     table.put(TunnelProvider.BORE, Optional.empty());
     table.put(TunnelProvider.ZROK, Optional.empty());
     table.put(TunnelProvider.TAILSCALE_FUNNEL, Optional.empty());
+    table.put(TunnelProvider.TAILSCALE_SERVE, Optional.empty());
     table.put(TunnelProvider.NGROK_DIRECT, Optional.empty());
     return Collections.unmodifiableMap(table);
   }

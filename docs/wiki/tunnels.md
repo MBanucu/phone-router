@@ -86,7 +86,7 @@
   `ProviderLifetimeTable.acquireAt(issuedAt, lifetime)` using the lifetime
   the tunnel reported (`TunnelEndpoint.expiresAt`, e.g. Pinggy 60 min /
   Serveo 10 min); providers with no fixed lifetime (Cloudflare Quick,
-  localhost.run, ...) never schedule an automatic rotation. Decision 0069.
+  localhost.run, ...) never schedule an automatic rotation. Decision 0070.
 - `TunnelProviderRegistry.registerFactory` supplies a fresh plugin for every
   tunnel lifecycle (`create(id)`); `register(plugin)` remains for singletons.
   This lets `TunnelSupervisor.acquireReplacement` start and through-tunnel
@@ -193,6 +193,42 @@
 - `scripts/verify-ssh-runners.sh` runs the live dummy-service check for
   both runners (or prints the ssh-missing install path when ssh is absent).
   Decision 0066.
+
+## Tailscale serve runner (T3.1.3)
+- `core.tunnel.TailscaleServeRunner` implements the SPI for `tailscale-serve`
+  on top of `ProcessRunner` through `ProcessTunnelRunner`: runs `tailscale
+  serve --http=<port> http://127.0.0.1:<port>` or `--tcp=<port>
+  tcp://localhost:<port>` (optional `--socket=<path>` before `serve` for the
+  Termux userspace/proot tailscaled socket) with no restarts, waits up to 30 s
+  for a tailnet `*.ts.net` endpoint, maps process state to health, and stops
+  idempotently. Capabilities: HTTP+TCP, `public-url` shape (tailnet-only
+  host), no fixed lifetime, no interstitial, auth `account-token`, binary
+  `tailscale`.
+- `TailscaleServeEndpointParser` accepts only HTTP/TCP URLs on a
+  `<node>.<tailnet>.ts.net` host at token boundaries and rejects lookalikes,
+  embedded query URLs and invalid ports.
+- Missing binary, timeout or early exit fails fast with output tail and install
+  hint; `BINARY_MISSING` raises `TunnelBinaryMissingException`.
+  `scripts/verify-tailscale-serve.sh` runs the live dummy-service check against
+  the userspace/proot tailscaled socket (or prints the missing-binary path).
+  Decision 0069.
+
+## zrok runner + evaluation (T3.1.3)
+- `core.tunnel.ZrokRunner` implements the SPI for `zrok` on top of
+  `ProcessRunner` through `ProcessTunnelRunner`: runs `zrok2 share public
+  --headless http://127.0.0.1:<port>` with no restarts, waits up to 30 s for
+  `https://<token>.share.zrok.io`, maps process state to health, and stops
+  idempotently.
+- `ZrokEndpointParser` accepts only `https://<token>.share.zrok.io` at token
+  boundaries and rejects lookalikes, embedded query URLs, ports and multi-label
+  hosts. Capabilities: HTTP, `public-url`, no fixed lifetime, interstitial
+  possible (free tier), auth `account-token`, binary `zrok2`.
+- Evaluation (2026-12-18, this phone): official zrok v2 docs name the binary
+  `zrok2` and say zrok is not supported on mobile devices; `zrok2` is absent
+  here. `scripts/verify-zrok.sh` records the Linux/proot install and enable
+  path (`zrok_*_linux_arm64.tar.gz`, extract `zrok2`, `zrok2 enable
+  <account-token>`); the runner is verified by fake-process tests and the
+  binary-missing path. Decision 0069.
 
 ## Providers
 - HTTP: Cloudflare Quick primary; Pinggy/localhost.run/Serveo/zrok failover.

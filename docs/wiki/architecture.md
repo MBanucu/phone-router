@@ -390,7 +390,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   reason `rotation`; retirement stops the old plugin via the coordinator's
   retirement listener and clears the fallback. Failed replacement stops the
   replacement and keeps the old primary. `RouterHandler` exposes
-  `rotation()`; `RouterService` ticks it every second. Decision 0069;
+  `rotation()`; `RouterService` ticks it every second. Decision 0070;
   `scripts/verify-rotation.sh` forces a 2-minute lifetime and asserts zero
   failed resolves/fetches through acquire -> dual-serve -> flip -> handover
   -> retire.

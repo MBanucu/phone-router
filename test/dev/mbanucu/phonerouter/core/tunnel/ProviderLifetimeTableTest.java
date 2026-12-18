@@ -27,6 +27,7 @@ public final class ProviderLifetimeTableTest {
     assertEquals(Optional.empty(), ProviderLifetimeTable.lifetime(TunnelProvider.BORE));
     assertEquals(Optional.empty(), ProviderLifetimeTable.lifetime(TunnelProvider.ZROK));
     assertEquals(Optional.empty(), ProviderLifetimeTable.lifetime(TunnelProvider.TAILSCALE_FUNNEL));
+    assertEquals(Optional.empty(), ProviderLifetimeTable.lifetime(TunnelProvider.TAILSCALE_SERVE));
     assertEquals(Optional.empty(), ProviderLifetimeTable.lifetime(TunnelProvider.NGROK_DIRECT));
 
     for (TunnelProvider provider : TunnelProvider.values()) {
@@ -43,6 +44,8 @@ public final class ProviderLifetimeTableTest {
     assertMatchesRunner(PinggyRunner.http(System::currentTimeMillis));
     assertMatchesRunner(new LocalhostRunRunner());
     assertMatchesRunner(new ServeoRunner());
+    assertMatchesRunner(TailscaleServeRunner.http());
+    assertMatchesRunner(new ZrokRunner());
   }
 
   private static void assertMatchesRunner(TunnelProviderPlugin plugin) {
