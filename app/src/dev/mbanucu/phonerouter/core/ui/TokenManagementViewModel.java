@@ -1,12 +1,12 @@
 package dev.mbanucu.phonerouter.core.ui;
 
-import dev.mbanucu.phonerouter.core.ChangeHub;
 import dev.mbanucu.phonerouter.core.auth.DirectoryTokenProvisioner;
 import dev.mbanucu.phonerouter.core.auth.GadgetTokens;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
 import dev.mbanucu.phonerouter.core.registry.Provider;
+import dev.mbanucu.phonerouter.core.state.ChangeActor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -15,14 +15,12 @@ import java.util.Optional;
 /**
  * Android-free token management state: gadget token creation, listing, revocation and directory
  * token provisioning/rotation. Plaintext tokens live in memory for display only and never at rest.
- * State changes notify observers so UI and adb-driven operations stay in sync.
  */
 public final class TokenManagementViewModel {
   private static final String EMPTY_GADGETS_TEXT = "No gadgets yet";
 
   private final GadgetTokens gadgetTokens;
   private final DirectoryTokenProvisioner.TokenHashStore directoryStore;
-  private final ChangeHub changes = new ChangeHub();
 
   private List<GadgetSummary> gadgets = List.of();
   private Optional<String> directoryToken = Optional.empty();
@@ -34,21 +32,15 @@ public final class TokenManagementViewModel {
     this.directoryStore = Objects.requireNonNull(directoryStore, "directoryStore");
   }
 
-  public ChangeHub.Subscription observe(ChangeHub.Observer observer) {
-    return changes.observe(observer);
-  }
-
-  public void refresh() {
+  /** Reloads gadget summaries; true when the shared list changed. */
+  public boolean refresh() {
     List<GadgetSummary> updated = gadgetTokens.list();
-    boolean changed;
     synchronized (this) {
-      changed = !updated.equals(gadgets);
-      if (changed) {
-        gadgets = updated;
+      if (updated.equals(gadgets)) {
+        return false;
       }
-    }
-    if (changed) {
-      changes.notifyChanged();
+      gadgets = updated;
+      return true;
     }
   }
 
@@ -58,11 +50,13 @@ public final class TokenManagementViewModel {
   }
 
   /**
-   * Issues a token for an adb/shell caller without revealing the plaintext in shared UI state. The
+   * Issues a token without revealing the plaintext in shared UI state. Used by adb callers; the
    * plaintext is returned to the caller only.
    */
-  public IssuedGadgetToken issueGadgetToken(String gadgetName, Provider provider) {
-    IssuedGadgetToken issued = gadgetTokens.issue(gadgetName, provider);
+  public IssuedGadgetToken issueGadgetToken(
+      String gadgetName, Provider provider, ChangeActor actor) {
+    Objects.requireNonNull(actor, "actor");
+    IssuedGadgetToken issued = gadgetTokens.issue(gadgetName, provider, actor.wireValue());
     synchronized (this) {
       gadgets = gadgetTokens.list();
       if (revealedGadgetToken
@@ -72,22 +66,22 @@ public final class TokenManagementViewModel {
         revealedGadgetToken = Optional.empty();
       }
     }
-    changes.notifyChanged();
     return issued;
   }
 
-  /** Issues a token from the in-app UI and reveals its plaintext once in the shared view. */
-  public IssuedGadgetToken createGadgetToken(String gadgetName, Provider provider) {
-    IssuedGadgetToken issued = issueGadgetToken(gadgetName, provider);
+  /** Issues a token from the in-app UI and reveals its plaintext once in shared state. */
+  public IssuedGadgetToken createGadgetToken(
+      String gadgetName, Provider provider, ChangeActor actor) {
+    IssuedGadgetToken issued = issueGadgetToken(gadgetName, provider, actor);
     synchronized (this) {
       revealedGadgetToken = Optional.of(issued);
     }
-    changes.notifyChanged();
     return issued;
   }
 
-  public Optional<Gadget> revokeGadget(String gadgetName) {
-    Optional<Gadget> revoked = gadgetTokens.revoke(gadgetName);
+  public Optional<Gadget> revokeGadget(String gadgetName, ChangeActor actor) {
+    Objects.requireNonNull(actor, "actor");
+    Optional<Gadget> revoked = gadgetTokens.revoke(gadgetName, actor.wireValue());
     synchronized (this) {
       gadgets = gadgetTokens.list();
       if (revoked.isPresent()
@@ -98,7 +92,6 @@ public final class TokenManagementViewModel {
         revealedGadgetToken = Optional.empty();
       }
     }
-    changes.notifyChanged();
     return revoked;
   }
 
@@ -108,7 +101,6 @@ public final class TokenManagementViewModel {
       synchronized (this) {
         directoryToken = provisioned;
       }
-      changes.notifyChanged();
     }
     return provisioned;
   }
@@ -118,19 +110,16 @@ public final class TokenManagementViewModel {
     synchronized (this) {
       directoryToken = Optional.of(rotated);
     }
-    changes.notifyChanged();
     return rotated;
   }
 
-  public void dismissRevealedGadgetToken() {
-    boolean cleared;
-    synchronized (this) {
-      cleared = revealedGadgetToken.isPresent();
-      revealedGadgetToken = Optional.empty();
+  /** Clears the one-time UI reveal; true when a reveal was present. */
+  public synchronized boolean dismissRevealedGadgetToken() {
+    if (revealedGadgetToken.isEmpty()) {
+      return false;
     }
-    if (cleared) {
-      changes.notifyChanged();
-    }
+    revealedGadgetToken = Optional.empty();
+    return true;
   }
 
   public synchronized TokenManagementView view() {

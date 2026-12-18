@@ -65,16 +65,16 @@ public final class AdbControlWiringTest {
     assertContains(source, "extends ContentProvider");
     assertContains(source, "ShellCaller.requireShellOrRoot(Binder.getCallingUid())");
     assertContains(source, "new ShellControl(");
-    assertContains(source, "RouterService.issueGadgetToken(");
-    assertContains(source, "RouterService.revokeGadgetToken(");
-    assertContains(source, "RouterService.rotateDirectoryToken(");
-    assertContains(source, "RouterService.rotateAllOnLeak()");
-    assertContains(source, "RouterService.start(");
-    assertContains(source, "RouterService.stop(");
-    assertContains(source, "RouterService.kill(");
-    assertContains(source, "RouterService.reenable(");
-    assertContains(source, "RouterService.serviceListSnapshot()");
-    assertContains(source, "RouterService.tokenManagementViewModel()");
+    assertContains(source, "RouterService.createGadgetToken(ChangeActor.ADB, name, provider)");
+    assertContains(source, "RouterService.revokeGadgetToken(ChangeActor.ADB, name)");
+    assertContains(source, "RouterService.rotateDirectoryToken(ChangeActor.ADB)");
+    assertContains(source, "RouterService.rotateAllOnLeak(ChangeActor.ADB)");
+    assertContains(source, "RouterService.start(providerContext(), ChangeActor.ADB)");
+    assertContains(source, "RouterService.stop(providerContext(), ChangeActor.ADB)");
+    assertContains(source, "RouterService.kill(providerContext(), ChangeActor.ADB)");
+    assertContains(source, "RouterService.reenable(providerContext(), ChangeActor.ADB)");
+    assertContains(source, "RouterService.appState().services()");
+    assertContains(source, "RouterService.appState().gadgets()");
     int guard = source.indexOf("ShellCaller.requireShellOrRoot(Binder.getCallingUid())");
     int dispatch = source.indexOf("control().execute(");
     if (guard < 0 || dispatch < 0 || guard > dispatch) {
@@ -88,29 +88,38 @@ public final class AdbControlWiringTest {
   private static void routerServiceSharesStateAndNotifiesObservers() throws IOException {
     String source = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/RouterService.java"));
 
-    assertContains(source, "private static final ChangeHub CHANGES");
-    assertContains(source, "public static ChangeHub.Subscription observeChanges(");
-    assertContains(source, "private static void notifyChanged()");
-    assertContains(source, "tokens.observe(change -> notifyChanged())");
-    assertContains(source, "public static Optional<IssuedGadgetToken> issueGadgetToken(");
-    assertContains(source, "public static void start(Context context)");
-    assertContains(source, "public static void stop(Context context)");
-    assertContains(source, "public static void kill(Context context)");
-    assertContains(source, "public static void reenable(Context context)");
-    assertContains(source, "notifyChanged();");
+    assertContains(source, "private static final AppStateStore STORE");
+    assertContains(source, "public static AppStateSnapshot appState()");
+    assertContains(source, "public static AppStateStore.Subscription observeChanges(");
+    assertContains(source, "STORE.attachTokens(tokens);");
+    assertContains(source, "STORE.updateServices(catalog.snapshot());");
+    assertContains(source, "STORE.updateQuota(catalog.snapshot());");
+    assertContains(source, "public static Optional<IssuedGadgetToken> createGadgetToken(");
+    assertContains(source, "public static void start(Context context, ChangeActor actor)");
+    assertContains(source, "public static void stop(Context context, ChangeActor actor)");
+    assertContains(source, "public static void kill(Context context, ChangeActor actor)");
+    assertContains(source, "public static void reenable(Context context, ChangeActor actor)");
+    assertContains(source, "STORE.directoryStarted(actor);");
+    assertContains(source, "STORE.directoryStopped(actor);");
   }
 
   private static void mainActivityObservesChangesAndRefreshesOnResume() throws IOException {
     String source = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/MainActivity.java"));
 
     assertContains(source, "RouterService.observeChanges(");
-    assertContains(source, "ChangeHub.Subscription changeSubscription");
+    assertContains(source, "AppStateStore.Subscription changeSubscription");
     assertContains(source, "runOnUiThread(");
     assertContains(source, "closeChangeSubscription();");
-    assertContains(source, "RouterService.start(this)");
-    assertContains(source, "RouterService.stop(this)");
-    assertContains(source, "RouterService.kill(this)");
-    assertContains(source, "RouterService.reenable(this)");
+    assertContains(source, "RouterService.start(this, ChangeActor.UI)");
+    assertContains(source, "RouterService.stop(this, ChangeActor.UI)");
+    assertContains(source, "RouterService.kill(this, ChangeActor.UI)");
+    assertContains(source, "RouterService.reenable(this, ChangeActor.UI)");
+    assertContains(source, "refreshUi(snapshot)");
+    assertContains(source, "auditLogViewModel.refresh();");
+    assertContains(source, "changeBadgeView.setText(renderBadge(snapshot))");
+    assertContains(source, "recentEventsView.setText(renderRecentEvents(snapshot))");
+    assertContains(source, "announceAdbChanges(snapshot)");
+    assertContains(source, "showMessage(change.summary())");
     assertContains(source, "refreshUi();");
     assertNoLoggedTokenLine(source);
   }

@@ -24,17 +24,22 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 import dev.mbanucu.phonerouter.core.BatteryExemptionStatus;
-import dev.mbanucu.phonerouter.core.ChangeHub;
 import dev.mbanucu.phonerouter.core.LeakRotation;
 import dev.mbanucu.phonerouter.core.ServiceState;
 import dev.mbanucu.phonerouter.core.registry.Provider;
+import dev.mbanucu.phonerouter.core.state.AppChange;
+import dev.mbanucu.phonerouter.core.state.AppScreen;
+import dev.mbanucu.phonerouter.core.state.AppStateSnapshot;
+import dev.mbanucu.phonerouter.core.state.AppStateStore;
+import dev.mbanucu.phonerouter.core.state.ChangeActor;
 import dev.mbanucu.phonerouter.core.ui.AuditLogViewModel;
 import dev.mbanucu.phonerouter.core.ui.ProviderQuotaViewModel;
 import dev.mbanucu.phonerouter.core.ui.RouteEditorViewModel;
 import dev.mbanucu.phonerouter.core.ui.ServiceListViewModel;
 import dev.mbanucu.phonerouter.core.ui.TokenManagementView;
-import dev.mbanucu.phonerouter.core.ui.TokenManagementViewModel;
 import dev.mbanucu.phonerouter.db.RegistryDatabase;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 /** Main screen with service status, live service list, token management and Start/Stop controls. */
@@ -46,7 +51,7 @@ public final class MainActivity extends Activity {
 
   private final ServiceListViewModel serviceListViewModel = new ServiceListViewModel();
   private final ProviderQuotaViewModel quotaViewModel = new ProviderQuotaViewModel();
-  private ChangeHub.Subscription changeSubscription;
+  private AppStateStore.Subscription changeSubscription;
   private RegistryDatabase registryDatabase;
   private KillSwitchStore killSwitchStore;
   private RouteEditorViewModel routeEditorViewModel;
@@ -65,6 +70,8 @@ public final class MainActivity extends Activity {
       };
   private boolean resumed;
   private TextView statusView;
+  private TextView changeBadgeView;
+  private TextView recentEventsView;
   private TextView batteryStatusView;
   private TextView servicesView;
   private TextView tokensView;
@@ -85,12 +92,14 @@ public final class MainActivity extends Activity {
   private Button dismissTokenButton;
   private TokenManagementView tokenManagementView =
       new TokenManagementView("", Optional.empty(), Optional.empty());
+  private long lastAnnouncedChangeSequence;
 
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
     registryDatabase = new RegistryDatabase(this);
     killSwitchStore = new KillSwitchStore(this);
+    RouterService.syncKillSwitch(killSwitchStore.isEngaged());
     routeEditorViewModel = new RouteEditorViewModel(registryDatabase.routes());
     auditLogViewModel = new AuditLogViewModel(registryDatabase.auditLog());
     setContentView(createContentView());
@@ -105,6 +114,13 @@ public final class MainActivity extends Activity {
     TextView titleView = new TextView(this);
     titleView.setText(R.string.app_name);
     statusView = new TextView(this);
+    changeBadgeView = new TextView(this);
+    changeBadgeView.setOnClickListener(view -> {
+      RouterService.markChangesSeen();
+      refreshUi();
+    });
+    recentEventsView = new TextView(this);
+    recentEventsView.setTextIsSelectable(true);
     batteryStatusView = new TextView(this);
     servicesView = new TextView(this);
     tokensView = new TextView(this);
@@ -226,6 +242,8 @@ public final class MainActivity extends Activity {
     tokensTitle.setText(R.string.tokens_title);
     layout.addView(titleView);
     layout.addView(statusView);
+    layout.addView(changeBadgeView);
+    layout.addView(recentEventsView);
     layout.addView(batteryStatusView);
     layout.addView(requestBatteryExemptionButton);
     layout.addView(servicesView);
@@ -309,12 +327,12 @@ public final class MainActivity extends Activity {
     if (killSwitchStore != null && killSwitchStore.isEngaged()) {
       return;
     }
-    RouterService.start(this);
+    RouterService.start(this, ChangeActor.UI);
     scheduleRefresh(REFRESH_INITIAL_DELAY_MS);
   }
 
   private void stopRouter() {
-    RouterService.stop(this);
+    RouterService.stop(this, ChangeActor.UI);
     scheduleRefresh(REFRESH_INITIAL_DELAY_MS);
   }
 
@@ -329,7 +347,7 @@ public final class MainActivity extends Activity {
 
   private void rotateAllOnLeak() {
     try {
-      Optional<LeakRotation.Result> result = RouterService.rotateAllOnLeak();
+      Optional<LeakRotation.Result> result = RouterService.rotateAllOnLeak(ChangeActor.UI);
       if (result.isEmpty()) {
         showMessage(R.string.message_service_not_running);
       } else {
@@ -352,12 +370,12 @@ public final class MainActivity extends Activity {
   }
 
   private void engageKillSwitch() {
-    RouterService.kill(this);
+    RouterService.kill(this, ChangeActor.UI);
     scheduleRefresh(REFRESH_INITIAL_DELAY_MS);
   }
 
   private void reenableRouter() {
-    RouterService.reenable(this);
+    RouterService.reenable(this, ChangeActor.UI);
     scheduleRefresh(REFRESH_INITIAL_DELAY_MS);
   }
 
@@ -389,23 +407,56 @@ public final class MainActivity extends Activity {
   }
 
   private void refreshUi() {
+    refreshUi(RouterService.appState());
+  }
+
+  private void refreshUi(AppStateSnapshot snapshot) {
     ServiceState state = new ServiceState();
-    if (RouterService.isRunning()) {
+    if (snapshot.running()) {
       state.start();
     }
     statusView.setText(state.text());
-    boolean killed = killSwitchStore.isEngaged();
+    boolean killed = snapshot.killSwitchEngaged();
     startButton.setEnabled(state.startEnabled() && !killed);
     stopButton.setEnabled(state.stopEnabled());
-    rotateAllButton.setEnabled(RouterService.isRunning());
+    rotateAllButton.setEnabled(snapshot.running());
     killSwitchButton.setEnabled(!killed);
     reenableButton.setEnabled(killed);
     refreshBatteryExemption();
-    serviceListViewModel.replace(RouterService.serviceListSnapshot());
+    serviceListViewModel.replace(snapshot.services());
     servicesView.setText(serviceListViewModel.view(System.currentTimeMillis()).text());
-    refreshTokenUi();
-    quotaViewModel.replace(RouterService.providerQuotaSnapshot());
+    refreshTokenUi(snapshot);
+    quotaViewModel.replace(snapshot.quota());
     quotaView.setText(quotaViewModel.view());
+    changeBadgeView.setText(renderBadge(snapshot));
+    changeBadgeView.setEnabled(snapshot.totalUnreadChanges() > 0);
+    recentEventsView.setText(renderRecentEvents(snapshot));
+  }
+
+  private static String renderBadge(AppStateSnapshot snapshot) {
+    int total = snapshot.totalUnreadChanges();
+    if (total == 0) {
+      return "No new changes";
+    }
+    List<String> screens = new ArrayList<>();
+    for (AppScreen screen : AppScreen.values()) {
+      int count = snapshot.unreadCount(screen);
+      if (count > 0) {
+        screens.add(screen.label() + " " + count);
+      }
+    }
+    return "New changes: " + total + " - " + String.join(", ", screens);
+  }
+
+  private static String renderRecentEvents(AppStateSnapshot snapshot) {
+    if (snapshot.recentChanges().isEmpty()) {
+      return "Recent events\nNo recent events";
+    }
+    StringBuilder text = new StringBuilder("Recent events");
+    for (AppChange change : snapshot.recentChanges()) {
+      text.append("\n").append(change.renderLine());
+    }
+    return text.toString();
   }
 
   private void refreshBatteryExemption() {
@@ -421,15 +472,14 @@ public final class MainActivity extends Activity {
     return BatteryExemptionStatus.fromIgnoringOptimizations(ignoring);
   }
 
-  private void refreshTokenUi() {
-    TokenManagementViewModel tokenViewModel = RouterService.tokenManagementViewModel();
+  private void refreshTokenUi(AppStateSnapshot snapshot) {
     tokenManagementView =
-        tokenViewModel == null
-            ? new TokenManagementView(
-                getString(R.string.message_start_service), Optional.empty(), Optional.empty())
-            : tokenViewModel.view();
+        snapshot.tokensAvailable()
+            ? snapshot.tokens()
+            : new TokenManagementView(
+                getString(R.string.message_start_service), Optional.empty(), Optional.empty());
     tokensView.setText(tokenManagementView.text());
-    boolean managingEnabled = tokenViewModel != null;
+    boolean managingEnabled = snapshot.tokensAvailable();
     createTokenButton.setEnabled(managingEnabled);
     revokeTokenButton.setEnabled(managingEnabled);
     rotateDirectoryTokenButton.setEnabled(managingEnabled);
@@ -447,7 +497,7 @@ public final class MainActivity extends Activity {
     int position = Math.max(0, providerSpinner.getSelectedItemPosition());
     Provider provider = Provider.values()[position];
     try {
-      if (RouterService.createGadgetToken(name, provider).isEmpty()) {
+      if (RouterService.createGadgetToken(ChangeActor.UI, name, provider).isEmpty()) {
         showMessage(R.string.message_service_not_running);
         return;
       }
@@ -474,7 +524,7 @@ public final class MainActivity extends Activity {
 
   private void revokeGadget(String name) {
     try {
-      if (RouterService.revokeGadgetToken(name).isEmpty()) {
+      if (RouterService.revokeGadgetToken(ChangeActor.UI, name).isEmpty()) {
         showMessage(getString(R.string.message_unknown_gadget, name));
       } else {
         gadgetNameInput.setText("");
@@ -487,7 +537,7 @@ public final class MainActivity extends Activity {
 
   private void rotateDirectoryToken() {
     try {
-      if (RouterService.rotateDirectoryToken().isEmpty()) {
+      if (RouterService.rotateDirectoryToken(ChangeActor.UI).isEmpty()) {
         showMessage(R.string.message_service_not_running);
         return;
       }
@@ -521,20 +571,38 @@ public final class MainActivity extends Activity {
   protected void onResume() {
     super.onResume();
     resumed = true;
+    AppStateSnapshot initial = RouterService.appState();
+    refreshUi(initial);
+    lastAnnouncedChangeSequence = initial.changeSequence();
     closeChangeSubscription();
     changeSubscription =
-        RouterService.observeChanges(change ->
+        RouterService.observeChanges(snapshot ->
             runOnUiThread(() -> {
               if (resumed) {
-                refreshUi();
+                boolean changed = snapshot.changeSequence() > lastAnnouncedChangeSequence;
+                refreshUi(snapshot);
+                if (changed) {
+                  auditLogViewModel.refresh();
+                  auditLogPanel.refresh();
+                }
+                announceAdbChanges(snapshot);
               }
             }));
     routeEditorViewModel.refresh();
     routeEditorPanel.refresh();
     auditLogViewModel.refresh();
     auditLogPanel.refresh();
-    refreshUi();
     scheduleRefresh(REFRESH_INTERVAL_MS);
+  }
+
+  private void announceAdbChanges(AppStateSnapshot snapshot) {
+    long previous = lastAnnouncedChangeSequence;
+    lastAnnouncedChangeSequence = snapshot.changeSequence();
+    for (AppChange change : snapshot.recentChanges()) {
+      if (change.sequence() > previous && change.actor() == ChangeActor.ADB) {
+        showMessage(change.summary());
+      }
+    }
   }
 
   @Override

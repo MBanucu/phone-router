@@ -23,12 +23,11 @@ public final class TokenManagementWiringTest {
     assertContains(source, "new TokenManagementViewModel(");
     assertContains(source, "routerHandler.gadgetTokens()");
     assertContains(source, "provisionDirectoryTokenIfMissing()");
-    assertContains(source, "publishedTokenManagement = tokens;");
-    assertContains(source, "public static TokenManagementViewModel tokenManagementViewModel()");
+    assertContains(source, "STORE.attachTokens(tokens);");
+    assertContains(source, "STORE.detachTokens();");
     assertContains(source, "public static Optional<IssuedGadgetToken> createGadgetToken(");
     assertContains(source, "public static Optional<Gadget> revokeGadgetToken(");
-    assertContains(source, "public static Optional<String> rotateDirectoryToken()");
-    assertContains(source, "publishedTokenManagement = null;");
+    assertContains(source, "public static Optional<String> rotateDirectoryToken(");
     assertNotContains(source, "Provisioned directory token");
     assertNoLoggedTokenLine(source);
   }
@@ -36,11 +35,12 @@ public final class TokenManagementWiringTest {
   private static void mainActivityRendersTokenControlsWithConfirmAndCopy() throws IOException {
     String source = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/MainActivity.java"));
 
-    assertContains(source, "TokenManagementViewModel");
-    assertContains(source, "RouterService.tokenManagementViewModel()");
-    assertContains(source, "RouterService.createGadgetToken(");
-    assertContains(source, "RouterService.revokeGadgetToken(");
-    assertContains(source, "RouterService.rotateDirectoryToken()");
+    assertContains(source, "AppStateSnapshot");
+    assertContains(source, "snapshot.tokensAvailable()");
+    assertContains(source, "snapshot.tokens()");
+    assertContains(source, "RouterService.createGadgetToken(ChangeActor.UI, name, provider)");
+    assertContains(source, "RouterService.revokeGadgetToken(ChangeActor.UI, name)");
+    assertContains(source, "RouterService.rotateDirectoryToken(ChangeActor.UI)");
     assertContains(source, "tokensView.setText(");
     assertContains(source, "new AlertDialog.Builder(this)");
     assertContains(source, "setPositiveButton(");

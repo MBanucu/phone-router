@@ -15,7 +15,6 @@ import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
 import dev.mbanucu.phonerouter.core.BootRestart;
-import dev.mbanucu.phonerouter.core.ChangeHub;
 import dev.mbanucu.phonerouter.core.ControlRecorder;
 import dev.mbanucu.phonerouter.core.KillSwitch;
 import dev.mbanucu.phonerouter.core.LeakRotation;
@@ -26,6 +25,8 @@ import dev.mbanucu.phonerouter.core.agent.TokenGadgetLookup;
 import dev.mbanucu.phonerouter.core.alert.AlertChannelRegistry;
 import dev.mbanucu.phonerouter.core.alert.AlertStrategy;
 import dev.mbanucu.phonerouter.core.alert.BuiltInAlertChannels;
+import dev.mbanucu.phonerouter.core.audit.AuditEntry;
+import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.AuthProviderRegistry;
 import dev.mbanucu.phonerouter.core.auth.AuthSelectionConfig;
 import dev.mbanucu.phonerouter.core.auth.BrowserAuth;
@@ -58,6 +59,10 @@ import dev.mbanucu.phonerouter.core.shortcut.LanForwarder;
 import dev.mbanucu.phonerouter.core.shortcut.MdnsAdvertisementLoop;
 import dev.mbanucu.phonerouter.core.shortcut.ShortcutCandidateSources;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
+import dev.mbanucu.phonerouter.core.state.AppScreen;
+import dev.mbanucu.phonerouter.core.state.AppStateSnapshot;
+import dev.mbanucu.phonerouter.core.state.AppStateStore;
+import dev.mbanucu.phonerouter.core.state.ChangeActor;
 import dev.mbanucu.phonerouter.core.tunnel.BuiltInTunnelProviders;
 import dev.mbanucu.phonerouter.core.tunnel.NetworkChangeReconnect;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
@@ -80,12 +85,11 @@ public final class RouterService extends Service {
   private static final long ROTATION_TICK_MILLIS = 1000L;
   private static final long COMMAND_DEADLINE_MILLIS = 15_000L;
   private static final Duration FAILOVER_MONITOR_INTERVAL = Duration.ofSeconds(1);
+  private static final String EXTRA_ACTOR = "dev.mbanucu.phonerouter.extra.ACTOR";
   private static final ServiceState STATE = new ServiceState();
-  private static final ChangeHub CHANGES = new ChangeHub();
-  private static volatile ServiceListSnapshot publishedServiceList = ServiceListSnapshot.empty();
-  private static volatile TokenManagementViewModel publishedTokenManagement;
-  private static volatile ProviderQuotaSnapshot publishedProviderQuota =
-      ProviderQuotaSnapshot.empty();
+  private static final AppStateStore STORE =
+      new AppStateStore(RouterService::recordAuditEntry, System::currentTimeMillis);
+  private static volatile SqliteAuditDao publishedAuditLog;
   private static volatile RouterHandler publishedHandler;
 
   private final InterfaceEnumerator interfaceEnumerator = new InterfaceEnumerator();
@@ -94,7 +98,6 @@ public final class RouterService extends Service {
   private RegistryDatabase registryDatabase;
   private RouterHandler routerHandler;
   private ServiceCatalog serviceCatalog;
-  private TokenManagementViewModel tokenViewModel;
   private ProviderQuotaCatalog quotaCatalog;
   private CandidatePublicationLoop candidatePublication;
   private LanForwarder lanForwarder;
@@ -105,92 +108,111 @@ public final class RouterService extends Service {
   private Thread rotationThread;
 
   public static boolean isRunning() {
-    return STATE.isRunning();
+    return STORE.snapshot().running();
   }
 
-  public static ChangeHub.Subscription observeChanges(ChangeHub.Observer observer) {
-    return CHANGES.observe(observer);
+  public static AppStateSnapshot appState() {
+    return STORE.snapshot();
   }
 
-  private static void notifyChanged() {
-    CHANGES.notifyChanged();
+  public static AppStateStore.Subscription observeChanges(AppStateStore.Observer observer) {
+    return STORE.observe(observer);
   }
 
-  public static ServiceListSnapshot serviceListSnapshot() {
-    return publishedServiceList;
+  public static Optional<IssuedGadgetToken> createGadgetToken(
+      ChangeActor actor, String name, Provider provider) {
+    return STORE.createGadgetToken(actor, name, provider);
   }
 
-  public static TokenManagementViewModel tokenManagementViewModel() {
-    return publishedTokenManagement;
+  public static Optional<Gadget> revokeGadgetToken(ChangeActor actor, String name) {
+    return STORE.revokeGadget(actor, name);
   }
 
-  public static Optional<IssuedGadgetToken> createGadgetToken(String name, Provider provider) {
-    TokenManagementViewModel tokens = publishedTokenManagement;
-    return tokens == null
-        ? Optional.empty()
-        : Optional.of(tokens.createGadgetToken(name, provider));
-  }
-
-  /** Issues a gadget token for a shell caller without revealing it in shared UI state. */
-  public static Optional<IssuedGadgetToken> issueGadgetToken(String name, Provider provider) {
-    TokenManagementViewModel tokens = publishedTokenManagement;
-    return tokens == null ? Optional.empty() : Optional.of(tokens.issueGadgetToken(name, provider));
-  }
-
-  public static void start(Context context) {
-    Objects.requireNonNull(context, "context")
-        .startForegroundService(
-            new Intent(context, RouterService.class).setAction(ServiceState.ACTION_START));
-  }
-
-  public static void stop(Context context) {
-    Objects.requireNonNull(context, "context")
-        .startService(new Intent(context, RouterService.class).setAction(ServiceState.ACTION_STOP));
-  }
-
-  public static void kill(Context context) {
-    Objects.requireNonNull(context, "context")
-        .startService(new Intent(context, RouterService.class).setAction(ServiceState.ACTION_KILL));
-  }
-
-  public static void reenable(Context context) {
-    Objects.requireNonNull(context, "context")
-        .startForegroundService(
-            new Intent(context, RouterService.class).setAction(ServiceState.ACTION_REENABLE));
-  }
-
-  public static Optional<Gadget> revokeGadgetToken(String name) {
-    TokenManagementViewModel tokens = publishedTokenManagement;
-    return tokens == null ? Optional.empty() : tokens.revokeGadget(name);
-  }
-
-  public static Optional<String> rotateDirectoryToken() {
-    TokenManagementViewModel tokens = publishedTokenManagement;
-    return tokens == null ? Optional.empty() : Optional.of(tokens.rotateDirectoryToken());
+  public static Optional<String> rotateDirectoryToken(ChangeActor actor) {
+    return STORE.rotateDirectoryToken(actor);
   }
 
   public static void dismissRevealedGadgetToken() {
-    TokenManagementViewModel tokens = publishedTokenManagement;
-    if (tokens != null) {
-      tokens.dismissRevealedGadgetToken();
+    STORE.dismissRevealedGadgetToken();
+  }
+
+  public static void markScreenSeen(AppScreen screen) {
+    STORE.markScreenSeen(screen);
+  }
+
+  public static void markChangesSeen() {
+    STORE.markAllSeen();
+  }
+
+  public static void syncKillSwitch(boolean engaged) {
+    STORE.setKillSwitchEngaged(engaged);
+  }
+
+  public static void start(Context context, ChangeActor actor) {
+    Objects.requireNonNull(context, "context")
+        .startForegroundService(serviceIntent(context, ServiceState.ACTION_START, actor));
+  }
+
+  public static void stop(Context context, ChangeActor actor) {
+    Objects.requireNonNull(context, "context")
+        .startService(serviceIntent(context, ServiceState.ACTION_STOP, actor));
+  }
+
+  public static void kill(Context context, ChangeActor actor) {
+    Objects.requireNonNull(context, "context")
+        .startService(serviceIntent(context, ServiceState.ACTION_KILL, actor));
+  }
+
+  public static void reenable(Context context, ChangeActor actor) {
+    Objects.requireNonNull(context, "context")
+        .startForegroundService(serviceIntent(context, ServiceState.ACTION_REENABLE, actor));
+  }
+
+  private static Intent serviceIntent(Context context, String action, ChangeActor actor) {
+    return new Intent(context, RouterService.class)
+        .setAction(action)
+        .putExtra(EXTRA_ACTOR, Objects.requireNonNull(actor, "actor").wireValue());
+  }
+
+  private static ChangeActor actorFromIntent(Intent intent) {
+    String wireValue = intent == null ? null : intent.getStringExtra(EXTRA_ACTOR);
+    if (wireValue != null) {
+      for (ChangeActor actor : ChangeActor.values()) {
+        if (actor.wireValue().equals(wireValue)) {
+          return actor;
+        }
+      }
+    }
+    return ChangeActor.SYSTEM;
+  }
+
+  private static void recordAuditEntry(AuditEntry entry) {
+    SqliteAuditDao auditLog = publishedAuditLog;
+    if (auditLog == null) {
+      return;
+    }
+    try {
+      auditLog.record(entry);
+    } catch (RuntimeException error) {
+      Log.w(TAG, "app state audit record failed", error);
     }
   }
 
-  public static ProviderQuotaSnapshot providerQuotaSnapshot() {
-    return publishedProviderQuota;
-  }
-
-  public static Optional<LeakRotation.Result> rotateAllOnLeak() {
+  public static Optional<LeakRotation.Result> rotateAllOnLeak(ChangeActor actor) {
+    Objects.requireNonNull(actor, "actor");
     RouterHandler handler = publishedHandler;
     if (handler == null) {
       return Optional.empty();
     }
-    return Optional.of(handler.rotateAllOnLeak(System.currentTimeMillis()));
+    LeakRotation.Result result = handler.rotateAllOnLeak(System.currentTimeMillis());
+    STORE.recordLeakRotation(actor, result.rotatedManaged().size() + result.rotatedAgents().size());
+    return Optional.of(result);
   }
 
   @Override
   public void onCreate() {
     super.onCreate();
+    STORE.setKillSwitchEngaged(new KillSwitchStore(this).isEngaged());
     bootRestart = new BootRestart(new BootRestartStore(this));
     NotificationManager manager = getSystemService(NotificationManager.class);
     NotificationChannel channel =
@@ -205,12 +227,13 @@ public final class RouterService extends Service {
   @Override
   public int onStartCommand(Intent intent, int flags, int startId) {
     String action = intent == null ? null : intent.getAction();
+    ChangeActor actor = actorFromIntent(intent);
     if (ServiceState.ACTION_STOP.equals(action)) {
-      stopRouter();
+      stopRouter(actor);
       return START_NOT_STICKY;
     }
     if (ServiceState.ACTION_KILL.equals(action)) {
-      engageKillSwitch();
+      engageKillSwitch(actor);
       return START_NOT_STICKY;
     }
     boolean reenabling = ServiceState.ACTION_REENABLE.equals(action);
@@ -226,15 +249,17 @@ public final class RouterService extends Service {
       startHttpServer();
     } catch (IOException e) {
       Log.e(TAG, "HTTP server failed to start", e);
-      stopRouter();
+      stopRouter(actor);
       return START_NOT_STICKY;
     }
     if (reenabling) {
       KillSwitch killSwitch = killSwitch();
       killSwitch.reenable();
+      STORE.directoryReenabled(actor);
+    } else {
+      STORE.directoryStarted(actor);
     }
     persistServiceRunning(true);
-    notifyChanged();
     return START_STICKY;
   }
 
@@ -271,7 +296,7 @@ public final class RouterService extends Service {
         COMMAND_DEADLINE_MILLIS);
   }
 
-  private void engageKillSwitch() {
+  private void engageKillSwitch(ChangeActor actor) {
     KillSwitch killSwitch = killSwitch();
     try {
       killSwitch.engage();
@@ -279,20 +304,21 @@ public final class RouterService extends Service {
       Log.w(TAG, "kill switch actions failed", error);
     } finally {
       persistServiceRunning(false);
+      STORE.killSwitchEngaged(actor);
       stopHttpServer();
       STATE.stop();
       stopForeground(STOP_FOREGROUND_REMOVE);
       stopSelf();
-      notifyChanged();
     }
   }
 
   private void refuseStart() {
     STATE.stop();
+    STORE.setRunning(false);
+    STORE.setKillSwitchEngaged(killSwitchStore().isEngaged());
     enterForeground(buildNotification());
     stopForeground(STOP_FOREGROUND_REMOVE);
     stopSelf();
-    notifyChanged();
   }
 
   private void persistServiceRunning(boolean running) {
@@ -336,6 +362,7 @@ public final class RouterService extends Service {
     }
     int port = configuredPort();
     String address = configuredBindMode().address();
+    publishedAuditLog = new SqliteAuditDao(registryDatabase().database());
     HttpServer.Handler directoryHandler = authenticatedRouterHandler(port);
     startTokenManagement();
     try {
@@ -430,27 +457,18 @@ public final class RouterService extends Service {
       return;
     }
     try {
-      ServiceListSnapshot previous = publishedServiceList;
-      publishedServiceList = catalog.snapshot();
-      if (!previous.equals(publishedServiceList)) {
-        notifyChanged();
-      }
+      STORE.updateServices(catalog.snapshot());
     } catch (RuntimeException error) {
-      if (!publishedServiceList.entries().isEmpty()) {
-        publishedServiceList = ServiceListSnapshot.empty();
-        notifyChanged();
+      if (!STORE.snapshot().services().entries().isEmpty()) {
+        STORE.updateServices(ServiceListSnapshot.empty());
       }
       Log.w(TAG, "service list refresh failed", error);
     }
   }
 
   private void refreshTokenManagement() {
-    TokenManagementViewModel tokens = tokenViewModel;
-    if (tokens == null) {
-      return;
-    }
     try {
-      tokens.refresh();
+      STORE.refreshTokens();
     } catch (RuntimeException error) {
       Log.w(TAG, "token management refresh failed", error);
     }
@@ -462,15 +480,10 @@ public final class RouterService extends Service {
       return;
     }
     try {
-      ProviderQuotaSnapshot previous = publishedProviderQuota;
-      publishedProviderQuota = catalog.snapshot();
-      if (!previous.equals(publishedProviderQuota)) {
-        notifyChanged();
-      }
+      STORE.updateQuota(catalog.snapshot());
     } catch (RuntimeException error) {
-      if (!publishedProviderQuota.entries().isEmpty()) {
-        publishedProviderQuota = ProviderQuotaSnapshot.empty();
-        notifyChanged();
+      if (!STORE.snapshot().quota().entries().isEmpty()) {
+        STORE.updateQuota(ProviderQuotaSnapshot.empty());
       }
       Log.w(TAG, "provider quota refresh failed", error);
     }
@@ -495,9 +508,7 @@ public final class RouterService extends Service {
         new TokenManagementViewModel(routerHandler.gadgetTokens(), directoryTokenStore());
     tokens.refresh();
     tokens.provisionDirectoryTokenIfMissing();
-    tokenViewModel = tokens;
-    publishedTokenManagement = tokens;
-    tokens.observe(change -> notifyChanged());
+    STORE.attachTokens(tokens);
   }
 
   private DirectoryTokenProvisioner.TokenHashStore directoryTokenStore() {
@@ -683,10 +694,10 @@ public final class RouterService extends Service {
     }
     serviceCatalog = null;
     quotaCatalog = null;
-    publishedServiceList = ServiceListSnapshot.empty();
-    tokenViewModel = null;
-    publishedTokenManagement = null;
-    publishedProviderQuota = ProviderQuotaSnapshot.empty();
+    STORE.updateServices(ServiceListSnapshot.empty());
+    STORE.updateQuota(ProviderQuotaSnapshot.empty());
+    STORE.detachTokens();
+    publishedAuditLog = null;
   }
 
   private void closeNetworkReconnect() {
@@ -740,13 +751,13 @@ public final class RouterService extends Service {
     return ServerSettings.bindModeFromStoredValue(storedMode);
   }
 
-  private void stopRouter() {
+  private void stopRouter(ChangeActor actor) {
     persistServiceRunning(false);
+    STORE.directoryStopped(actor);
     stopHttpServer();
     STATE.stop();
     stopForeground(STOP_FOREGROUND_REMOVE);
     stopSelf();
-    notifyChanged();
   }
 
   private Notification buildNotification() {
@@ -785,7 +796,7 @@ public final class RouterService extends Service {
   public void onDestroy() {
     stopHttpServer();
     STATE.stop();
-    notifyChanged();
+    STORE.setRunning(false);
     super.onDestroy();
   }
 

@@ -33,10 +33,18 @@ public final class GadgetRevocation {
    * Clears the gadget's token hash and withdraws its endpoints; empty when the gadget is unknown.
    */
   public Optional<Gadget> revoke(String gadgetName) {
-    return database.transaction(() -> revokeInTransaction(gadgetName));
+    return revoke(gadgetName, "admin");
   }
 
-  private Optional<Gadget> revokeInTransaction(String gadgetName) {
+  /** Clears the gadget token, withdraws endpoints and records the acting caller in audit. */
+  public Optional<Gadget> revoke(String gadgetName, String actor) {
+    if (actor == null || actor.isBlank()) {
+      throw new IllegalArgumentException("actor must not be blank");
+    }
+    return database.transaction(() -> revokeInTransaction(gadgetName, actor));
+  }
+
+  private Optional<Gadget> revokeInTransaction(String gadgetName, String actor) {
     Optional<Gadget> existing = gadgets.findByName(gadgetName);
     if (existing.isEmpty()) {
       return Optional.empty();
@@ -48,7 +56,7 @@ public final class GadgetRevocation {
             System.currentTimeMillis(),
             AuditAction.REVOKE,
             gadgetName,
-            "admin",
+            actor,
             0L,
             "gadget revoked"));
     Gadget gadget = existing.get();

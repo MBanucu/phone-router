@@ -8,14 +8,13 @@ import dev.mbanucu.phonerouter.core.auth.GadgetTokens;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
 import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
+import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.sql.SqliteCliDatabase;
-import dev.mbanucu.phonerouter.core.ui.ServiceListEntry;
-import dev.mbanucu.phonerouter.core.ui.ServiceListSnapshot;
-import dev.mbanucu.phonerouter.core.ui.TokenManagementView;
-import dev.mbanucu.phonerouter.core.ui.TokenManagementViewModel;
 import dev.mbanucu.phonerouter.core.ui.ProviderQuotaEntry;
 import dev.mbanucu.phonerouter.core.ui.ProviderQuotaSnapshot;
-import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
+import dev.mbanucu.phonerouter.core.ui.ServiceListEntry;
+import dev.mbanucu.phonerouter.core.ui.ServiceListSnapshot;
+import dev.mbanucu.phonerouter.core.ui.TokenManagementViewModel;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,8 +38,7 @@ public final class AppStateStoreTest {
       serviceAndQuotaUpdatesNotifyWithoutEventsOrBadges(directory.resolve("services.db"));
       detachTokensMakesOperationsUnavailable(directory.resolve("detach.db"));
       lifecycleChangesRecordActorBadgesAndAudit(directory.resolve("lifecycle.db"));
-      observerFailuresDoNotBlockOthersAndCloseStopsNotifications(
-          directory.resolve("observers.db"));
+      observerFailuresDoNotBlockOthersAndCloseStopsNotifications(directory.resolve("observers.db"));
     } finally {
       deleteRecursively(directory);
     }
@@ -54,11 +52,12 @@ public final class AppStateStoreTest {
     int initialSequence = fixture.store.snapshot().changeSequence();
 
     IssuedGadgetToken issued =
-        fixture.store
+        fixture
+            .store
             .createGadgetToken(ChangeActor.ADB, "laptop-agent", Provider.NIXOS)
             .orElseThrow();
 
-    assertEquals(true, presented.size() > 0, "open UI observer must receive adb change");
+    assertTrue(presented.size() > 0, "open UI observer must receive adb change");
     AppStateSnapshot state = presented.get(presented.size() - 1);
     assertEquals(true, state.changeSequence() > initialSequence);
     assertEquals(1, state.gadgets().size());
@@ -86,7 +85,8 @@ public final class AppStateStoreTest {
     Fixture fixture = fixture(databaseFile);
 
     IssuedGadgetToken issued =
-        fixture.store
+        fixture
+            .store
             .createGadgetToken(ChangeActor.UI, "laptop-agent", Provider.NIXOS)
             .orElseThrow();
 
@@ -97,6 +97,7 @@ public final class AppStateStoreTest {
     assertEquals(ChangeActor.UI, change.actor());
     assertEquals(AppScreen.GADGETS, change.screen());
     assertNotContains(change.summary(), issued.token());
+    assertEquals(0, state.totalUnreadChanges());
     AuditEntry audit = lastAudit(fixture.auditLog);
     assertEquals(AuditAction.CREATE_GADGET, audit.action());
     assertEquals("ui", audit.actor());
@@ -104,9 +105,8 @@ public final class AppStateStoreTest {
     List<AppStateSnapshot> presented = new ArrayList<>();
     fixture.store.observe(presented::add);
     fixture.store.dismissRevealedGadgetToken();
-    assertEquals(true, presented.size() > 0, "dismissing reveal must refresh open UI");
-    assertEquals(
-        Optional.empty(), fixture.store.snapshot().tokens().revealedGadgetToken());
+    assertTrue(presented.size() > 0, "dismissing reveal must refresh open UI");
+    assertEquals(Optional.empty(), fixture.store.snapshot().tokens().revealedGadgetToken());
   }
 
   private static void adbRevokeClearsRevealedTokenAndRecordsAdbAudit(Path databaseFile) {
@@ -129,8 +129,7 @@ public final class AppStateStoreTest {
     assertEquals(AuditAction.REVOKE, audit.action());
     assertEquals("laptop-agent", audit.service());
     assertEquals("adb", audit.actor());
-    assertEquals(
-        Optional.empty(), fixture.store.revokeGadget(ChangeActor.ADB, "missing-agent"));
+    assertEquals(Optional.empty(), fixture.store.revokeGadget(ChangeActor.ADB, "missing-agent"));
   }
 
   private static void rotateDirectoryTokenAuditsActorAndBadgesSettings(Path databaseFile) {
@@ -206,7 +205,7 @@ public final class AppStateStoreTest {
 
     fixture.store.detachTokens();
 
-    assertEquals(true, presented.size() > 0, "detaching tokens must refresh open UI");
+    assertTrue(presented.size() > 0, "detaching tokens must refresh open UI");
     AppStateSnapshot state = fixture.store.snapshot();
     assertEquals(false, state.tokensAvailable());
     assertEquals(
@@ -261,10 +260,9 @@ public final class AppStateStoreTest {
       Path databaseFile) {
     Fixture fixture = fixture(databaseFile);
     List<AppStateSnapshot> received = new ArrayList<>();
-    fixture.store.observe(
-        state -> {
-          throw new IllegalStateException("broken observer");
-        });
+    fixture.store.observe(state -> {
+      throw new IllegalStateException("broken observer");
+    });
     AppStateStore.Subscription subscription = fixture.store.observe(received::add);
     ServiceListSnapshot services =
         new ServiceListSnapshot(
