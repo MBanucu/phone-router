@@ -848,6 +848,23 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `TunnelHealthStrategies` (http/https -> http status < 500, tcp -> connect)
   in `TunnelSupervisor`/`RouterHandler` defaults, decision 0118; the legacy
   `HttpTunnelHealthProbe` remains tested compatibility code only.
+- Epic 7 loopback smoke verifier (#107, decision 0123): `scripts/verify-smoke.sh`
+  compiles `test/dev/mbanucu/phonerouter/core/SmokeVerify.java` (real routing,
+  agent, event and handover wiring with a seeded gadget token, redirect route
+  `/dummy` and loopback `/_verify/rotate` / `/_verify/state` triggers),
+  `SqliteCliDatabase` and the Go agent, starts a loopback dummy HTTP service
+  and a fake `cloudflared`, and runs `scripts/verify-smoke.py`. The driver
+  asserts the Go agent registers generation 1, `/_resolve/dummy` returns the
+  endpoint, the `/dummy/hello?x=1` redirect preserves deep paths, then stops
+  the agent, starts `phone-router-agent daemon` and verifies its cache snapshot
+  plus the fixture's subscriber count, forces a handover to the dummy URL
+  through `HandoverCoordinator.start`, waits for the subscriber's
+  `endpoint.ack`, checks old generation 1 retired with no missing subscribers
+  and cleared fallback/cache fallback, then re-resolves and follows the
+  post-rotation redirect to `smoke-dummy-ok`. Stages print `PASS stage=...`;
+  a broken stage prints `FAIL verify-smoke: <stage>: <reason>` and exits 1.
+  CI's `verify` job runs it with the deterministic verifiers; no ngrok,
+  public tunnel or domain move is involved.
 - Private address visibility (#85, decision 0083): `core.registry.AddressPrivacy`
   classifies loopback/RFC1918/CGNAT/link-local/ULA/multicast/unspecified,
   IPv4-mapped private, localhost/`.local`/single-label hosts and malformed

@@ -100,6 +100,10 @@
   endpoints.
   Verified against the real Java fixture by `scripts/verify-agent-client.sh`
   (resolve returns the fake tunnel endpoint; shutdown kills the tunnel).
+  Epic 7 loopback smoke `scripts/verify-smoke.sh` (decision 0123) combines the
+  real Go agent, fake tunnel, Go subscriber daemon and loopback dummy HTTP
+  service through register, resolve, redirect, forced handover generation
+  flip, ACK and old-endpoint retirement without ngrok or public endpoints.
 - Subscriber daemon cache (#96, decision 0088): `agent/subscriber` /
   `phone-router-agent daemon [--cache FILE]` connects to `/_events` with the
   per-gadget bearer token, sends `{"services":[...],"since":{...}}` from

@@ -54,6 +54,12 @@ Updated: 2026-12-18. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #107 Epic 7 step 1 loopback smoke verifier (decision 0123, this branch):
+  `scripts/verify-smoke.sh` + `scripts/verify-smoke.py` + Java `SmokeVerify`
+  fixture run the real Go agent/fake tunnel, Go subscriber daemon and loopback
+  dummy HTTP service through register → resolve → redirect → forced rotation →
+  ACK → retire, with `FAIL verify-smoke: <stage>` on breakage and CI `verify`
+  wiring; no ngrok/public tunnel/domain move.
 - #102 quota meter + audit viewer/export (decision 0097, this branch):
   `ProviderQuotaCatalog`/`ProviderQuotaViewModel` join provider capabilities
   with endpoint counts and render honest `quota: unknown`;
