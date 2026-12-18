@@ -40,6 +40,7 @@ public final class EventsReplayTest {
   public static void main(String[] args) throws Exception {
     missedEventReplayedAfterReconnect();
     reconnectAtCurrentGenerationHasNoReplay();
+    cursorBeyondReplayWindowFallsBackToSnapshot();
     invalidSinceIsRejected();
     System.out.println("PASS EventsReplayTest");
   }
@@ -85,6 +86,41 @@ public final class EventsReplayTest {
         JsonObject ack = readJson(socket.getInputStream());
         assertEquals("subscribed", ack.requireString("type"));
         assertSnapshot(readJson(socket.getInputStream()));
+
+        sendClose(socket);
+        Frame next = readFrame(socket.getInputStream());
+        assertEquals(OPCODE_CLOSE, next.opcode());
+        assertEquals(1000, closeStatus(next));
+      } finally {
+        socket.close();
+      }
+    }
+  }
+
+  private static void cursorBeyondReplayWindowFallsBackToSnapshot() throws Exception {
+    try (Fixture fixture = new Fixture();
+        HttpServer server = fixture.server()) {
+      fixture.endpoints().flip(endpoint("herdr", "https://one.example"));
+      fixture.backdateLoggedEvents();
+      fixture.endpoints().flip(endpoint("herdr", "https://two.example"));
+
+      Socket socket = upgradedSocket(server, fixture.laptopToken().token());
+      try {
+        sendText(socket, "{\"services\":[\"herdr\"],\"since\":{\"herdr\":0}}");
+        JsonObject ack = readJson(socket.getInputStream());
+        assertEquals("subscribed", ack.requireString("type"));
+        Frame snapshotFrame = readFrame(socket.getInputStream());
+        assertEquals(OPCODE_TEXT, snapshotFrame.opcode());
+        String snapshotJson = text(snapshotFrame);
+        JsonObject snapshot = JsonObject.parse(snapshotJson);
+        assertEquals("snapshot", snapshot.requireString("type"));
+        JsonObject entry = snapshot.requireObjectList("services").get(0);
+        assertEquals("herdr", entry.requireString("service"));
+        assertEquals(2L, entry.requireLong("generation"));
+        assertEquals("https://two.example", entry.requireString("endpoint"));
+        assertTrue(
+            snapshotJson.contains("\"resync\":true"),
+            "snapshot should mark replay fallback: " + snapshotJson);
 
         sendClose(socket);
         Frame next = readFrame(socket.getInputStream());
@@ -168,6 +204,11 @@ public final class EventsReplayTest {
 
     SqliteEndpointDao endpoints() {
       return new SqliteEndpointDao(database);
+    }
+
+    void backdateLoggedEvents() {
+      database.execute(
+          "UPDATE " + RegistrySchema.EVENT_LOG_TABLE + " SET occurred_at = 0", List.of());
     }
 
     HttpServer server() throws IOException {
