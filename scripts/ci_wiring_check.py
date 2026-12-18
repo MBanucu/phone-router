@@ -193,7 +193,9 @@ def check_shared_verify_classes(root, workflows, errors):
     verify_job = extract_job(build_text, "verify")
     if verify_job is None:
         return
-    if not re.search(r"^\s*needs:\s*verify-classes\s*$", verify_job, re.MULTILINE):
+    if not re.search(
+        r"(?m)^\s*needs:\s*\[changes,\s*verify-classes\]\s*$", verify_job
+    ):
         errors.append("verify job must depend on verify-classes")
     if "actions/download-artifact" not in verify_job:
         errors.append("verify job must download the verify-classes artifact")
@@ -370,6 +372,76 @@ def check_go_cache(workflow_name, workflow, job, errors):
         )
 
 
+def check_merge_queue_wiring(workflows, errors):
+    for name in ("build.yml", "quality.yml", "conventional-commits.yml"):
+        path = workflows / name
+        if not path.is_file():
+            errors.append(f"merge queue readiness: missing .github/workflows/{name}")
+            continue
+        text = path.read_text(encoding="utf-8")
+        triggers = re.search(
+            r"(?ms)^on:\s*\n(.*?)(?=^[A-Za-z0-9_-]+:\s*$)", text
+        )
+        if triggers is None or not re.search(
+            r"(?m)^\s{2}merge_group:\s*$", triggers.group(1)
+        ):
+            errors.append(
+                f"merge queue readiness: {name} must include merge_group trigger"
+            )
+
+    build_path = workflows / "build.yml"
+    if build_path.is_file():
+        verify_job = extract_job(build_path.read_text(encoding="utf-8"), "verify")
+        if verify_job is not None and not re.search(
+            r"(?m)^\s{4}name:\s*verify\s*\(\$\{\{\s*matrix\.shard\s*\}\}\)\s*$",
+            verify_job,
+        ):
+            errors.append(
+                "merge queue readiness: verify job must set a stable required check name: verify (${{ matrix.shard }})"
+            )
+
+    quality_path = workflows / "quality.yml"
+    if quality_path.is_file():
+        test_presence = extract_job(
+            quality_path.read_text(encoding="utf-8"), "test-presence"
+        )
+        if test_presence is None:
+            errors.append("merge queue readiness: quality.yml missing test-presence job")
+        else:
+            if not re.search(
+                r"github\.event_name\s*==\s*'pull_request'\s*\|\|\s*github\.event_name\s*==\s*'merge_group'",
+                test_presence,
+            ):
+                errors.append(
+                    "merge queue readiness: test-presence must run on pull_request and merge_group"
+                )
+            for marker in (
+                "github.event.merge_group.base_sha",
+                "github.event.merge_group.head_sha",
+            ):
+                if marker not in test_presence:
+                    errors.append(
+                        f"merge queue readiness: test-presence must set {marker} for merge_group"
+                    )
+
+    commits_path = workflows / "conventional-commits.yml"
+    if commits_path.is_file():
+        job = extract_job(
+            commits_path.read_text(encoding="utf-8"), "conventional-commits"
+        )
+        if job is None:
+            errors.append(
+                "merge queue readiness: conventional-commits.yml missing conventional-commits job"
+            )
+        elif not re.search(
+            r'if \[ "\$EVENT_NAME" = "merge_group" \]; then[\s\S]*?exit 0',
+            job,
+        ):
+            errors.append(
+                "merge queue readiness: conventional-commits merge_group event must report success without rechecking synthesized queue commits"
+            )
+
+
 def check_docs_path_filter(workflows, errors):
     build_path = workflows / "build.yml"
     if not build_path.is_file():
@@ -421,48 +493,51 @@ def check_docs_path_filter(workflows, errors):
                 "docs-only path filter: changes job must only skip pull_request events"
             )
 
-    for job in ("test", "build"):
+    heavy_checks = {
+        "test": ["test.sh"],
+        "build": ["scripts/verify-release-variant.sh"],
+        "verify-classes": ["scripts/verify-compile-core.sh"],
+        "verify": ["actions/download-artifact", "SHARD_SCRIPTS"],
+    }
+    gate = r"needs\.changes\.outputs\.code\s*!=\s*'false'"
+    for job, markers in heavy_checks.items():
         block = extract_job(build, job)
         if block is None:
             errors.append(f"docs-only path filter: missing required job {job}")
             continue
-        if not re.search(r"(?m)^\s{4}needs:\s*changes\s*$", block):
+        if job == "verify":
+            needs_ok = re.search(
+                r"(?m)^\s{4}needs:\s*\[changes,\s*verify-classes\]\s*$", block
+            )
+        else:
+            needs_ok = re.search(r"(?m)^\s{4}needs:\s*changes\s*$", block)
+        if not needs_ok:
             errors.append(f"docs-only path filter: {job} job must depend on changes")
         if not re.search(r"(?m)^\s{4}if:\s*\$\{\{\s*always\(\)\s*\}\}\s*$", block):
             errors.append(
-                f"docs-only path filter: {job} job must keep running when changes fails (always())"
+                f"docs-only path filter: {job} job must gate with always() and must keep running when changes fails"
             )
         if "needs.changes.outputs.code == 'false'" not in block:
             errors.append(
                 f"docs-only path filter: {job} job must report success with a skip notice"
             )
-        heavy_command = "./test.sh" if job == "test" else "./scripts/verify-release-variant.sh"
-        heavy_step = next(
-            (step for step in job_steps(block) if heavy_command in active_lines(step)),
-            None,
-        )
-        gate = r"needs\.changes\.outputs\.code\s*!=\s*'false'"
-        if heavy_step is None or not re.search(
-            rf"(?m)^\s*if:\s*\$\{{\{{[^}}]*{gate}[^}}]*\}}\}}\s*$", heavy_step
-        ):
-            errors.append(
-                f"docs-only path filter: {job} job must run heavy steps when code != 'false'"
+        for marker in markers:
+            step = next(
+                (
+                    item
+                    for item in job_steps(block)
+                    if marker in active_lines(item)
+                ),
+                None,
             )
-
-    verify_classes = extract_job(build, "verify-classes")
-    if verify_classes is None:
-        return
-    if not re.search(r"(?m)^\s{4}needs:\s*changes\s*$", verify_classes):
-        errors.append(
-            "docs-only path filter: verify-classes job must depend on changes"
-        )
-    if not re.search(
-        r"(?m)^\s{4}if:\s*\$\{\{\s*always\(\)\s*&&\s*needs\.changes\.outputs\.code\s*!=\s*'false'\s*\}\}\s*$",
-        verify_classes,
-    ):
-        errors.append(
-            "docs-only path filter: verify-classes job must gate with always() and code != 'false'"
-        )
+            if step is None or not re.search(
+                rf"(?m)^\s*if:\s*\$\{{\{{[^}}]*{gate}[^}}]*\}}\}}\s*$",
+                step,
+            ):
+                errors.append(
+                    f"docs-only path filter: {job} job must run heavy steps when code != 'false'"
+                )
+                break
 
 
 def check_ci_caching(root, workflows, errors):
@@ -564,6 +639,7 @@ def main():
     check_shared_verify_classes(root, workflows, errors)
     check_quality_wiring(root, workflows, errors)
     check_docs_path_filter(workflows, errors)
+    check_merge_queue_wiring(workflows, errors)
     check_ci_caching(root, workflows, errors)
     check_test_coverage_wiring(root, workflows, errors)
     check_verify_waits(root, errors)

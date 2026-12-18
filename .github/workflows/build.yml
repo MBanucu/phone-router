@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
 
 permissions:
   contents: read
@@ -108,22 +109,31 @@ jobs:
 
   verify-classes:
     needs: changes
-    if: ${{ always() && needs.changes.outputs.code != 'false' }}
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Skip docs-only pull request
+        if: ${{ needs.changes.outputs.code == 'false' }}
+        run: |
+          echo "docs-only PR: verify-classes skipped; required check stays success"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: ${{ needs.changes.outputs.code != 'false' }}
 
       - name: Set up JDK 17
+        if: ${{ needs.changes.outputs.code != 'false' }}
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Compile core classes once
+        if: ${{ needs.changes.outputs.code != 'false' }}
         run: ./scripts/verify-compile-core.sh out/verify-classes
 
       - name: Upload compiled core classes
+        if: ${{ needs.changes.outputs.code != 'false' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: verify-classes
@@ -131,7 +141,9 @@ jobs:
           if-no-files-found: error
 
   verify:
-    needs: verify-classes
+    name: verify (${{ matrix.shard }})
+    needs: [changes, verify-classes]
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -171,15 +183,22 @@ jobs:
     env:
       PHONE_ROUTER_CORE_CLASSES: ${{ github.workspace }}/out/verify-classes
     steps:
+      - name: Skip docs-only pull request
+        if: ${{ needs.changes.outputs.code == 'false' }}
+        run: |
+          echo "docs-only PR: verify (${{ matrix.shard }}) skipped; required check stays success"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: ${{ needs.changes.outputs.code != 'false' }}
 
       - name: Set up JDK 17
+        if: ${{ needs.changes.outputs.code != 'false' }}
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "17"
 
-      - if: matrix.go
+      - if: ${{ matrix.go && needs.changes.outputs.code != 'false' }}
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: agent/go.mod
@@ -187,12 +206,14 @@ jobs:
           cache-dependency-path: agent/go.sum
 
       - name: Cache JaCoCo jars
+        if: ${{ needs.changes.outputs.code != 'false' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/phone-router
           key: phone-router-jacoco-${{ runner.os }}-0.8.16-37ae2f374ad77e85c59c6e5b46565226c3ac3cb460ac19de0bcb844ac2f43e33-1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a
 
       - name: Download compiled core classes
+        if: ${{ needs.changes.outputs.code != 'false' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: verify-classes
@@ -204,6 +225,7 @@ jobs:
       # (tailscaled), verify-zrok.sh (zrok2 account), verify-events-sse.sh
       # (needs a running directory server and token).
       - name: Run deterministic verify scripts (${{ matrix.shard }})
+        if: ${{ needs.changes.outputs.code != 'false' }}
         env:
           SHARD_SCRIPTS: ${{ matrix.scripts }}
         run: |
