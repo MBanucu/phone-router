@@ -113,6 +113,14 @@ Updated: 2026-12-18. Update at every milestone boundary.
   auth chain, session store and failed-auth throttle shared with loopback,
   `Secure` session cookies so plain-HTTP LAN fails closed; decision 0081,
   in review.
+- M4.2 mDNS advertisement (#82): `ServiceAdvertisement` models
+  `_phone-router._tcp` directory + shortcut records with minimal role/service
+  TXT only; `MdnsAdvertisementLoop` advertises only while private LAN/hotspot
+  interfaces are up, withdraws on down/close, re-registers on network address
+  changes, retries async failures fail-closed and unregisters stale late
+  successes; thin Android `NsdManager` adapter wired into the 1 s `RouterService`
+  tick; decision 0082, `scripts/verify-mdns.sh` notes
+  `avahi-browse -rt _phone-router._tcp`.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 

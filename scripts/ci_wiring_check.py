@@ -16,6 +16,8 @@ DETERMINISTIC = {
     "scripts/verify-failover.sh": "FailoverLiveVerify",
     "scripts/verify-handover.sh": "HandoverVerify",
     "scripts/verify-lan-forwarder.sh": "LanForwarderVerify",
+    "scripts/verify-lan-directory.sh": "LanDirectoryVerify",
+    "scripts/verify-mdns.sh": "MdnsAdvertisementVerify",
     "scripts/verify-reconnect.sh": "ReconnectVerify",
     "scripts/verify-rotation.sh": "RotationLiveVerify",
     "scripts/verify-supervised-mode.sh": "SupervisedModeVerify",

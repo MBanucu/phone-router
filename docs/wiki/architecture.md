@@ -563,6 +563,17 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `scripts/verify-lan-directory.sh` curls `/_health`, 401 admin and 404
   unknown path via the hotspot IP, checks public refusal, and shows the port
   closed after hotspot off.
+- mDNS advertisement (T4.2.3, #82): `core.shortcut.ServiceAdvertisement`
+  defines `_phone-router._tcp` records for the directory (`phone-router`,
+  directory port, TXT `role=directory`) and forwarded shortcut services
+  (`phone-router-<service>`, service port, TXT `role=service` + `service`) with
+  no token/candidate/upstream TXT keys. `MdnsAdvertisementLoop` reconciles them
+  on the 1 s tick only while private hotspot/Wi-Fi/USB addresses are up, retries
+  async registration failures fail-closed, unregisters stale late successes,
+  re-registers on network address changes and withdraws on down/close;
+  `MdnsAdvertisementRegistrar` is the thin `NsdManager` adapter, `RouterService`
+  ticks and closes it, decision 0082; `scripts/verify-mdns.sh` (laptop check
+  `avahi-browse -rt _phone-router._tcp`).
 - Health probes (#194): `core.health.HealthProbe` SPI (kinds http, tcp,
   ssh-banner, websocket, process-alive, script) with a capability descriptor,
   `HealthProbeRegistry` and markdown capability table; typed `HealthTarget`

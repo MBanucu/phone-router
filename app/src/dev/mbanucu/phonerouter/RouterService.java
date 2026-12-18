@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.graphics.drawable.Icon;
+import android.net.nsd.NsdManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
@@ -26,12 +27,14 @@ import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.rate.FailedAuthThrottle;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
+import dev.mbanucu.phonerouter.core.shortcut.AdvertisementLog;
 import dev.mbanucu.phonerouter.core.shortcut.CandidatePublicationLoop;
 import dev.mbanucu.phonerouter.core.shortcut.ForwarderLog;
 import dev.mbanucu.phonerouter.core.shortcut.InterfaceEnumerator;
 import dev.mbanucu.phonerouter.core.shortcut.LanDirectoryConfig;
 import dev.mbanucu.phonerouter.core.shortcut.LanDirectoryServer;
 import dev.mbanucu.phonerouter.core.shortcut.LanForwarder;
+import dev.mbanucu.phonerouter.core.shortcut.MdnsAdvertisementLoop;
 import dev.mbanucu.phonerouter.core.shortcut.ShortcutCandidateSources;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.tunnel.BuiltInTunnelProviders;
@@ -56,6 +59,7 @@ public final class RouterService extends Service {
   private CandidatePublicationLoop candidatePublication;
   private LanForwarder lanForwarder;
   private LanDirectoryServer lanDirectory;
+  private MdnsAdvertisementLoop mdnsAdvertisements;
   private Thread rotationThread;
 
   public static boolean isRunning() {
@@ -120,7 +124,7 @@ public final class RouterService extends Service {
     provisionDirectoryToken();
     int port = configuredPort();
     String address = configuredBindMode().address();
-    HttpServer.Handler directoryHandler = authenticatedRouterHandler();
+    HttpServer.Handler directoryHandler = authenticatedRouterHandler(port);
     try {
       HttpServer server = new HttpServer(InetAddress.getByName(address), port, directoryHandler);
       server.start();
@@ -172,6 +176,14 @@ public final class RouterService extends Service {
                     directory.tick();
                   } catch (RuntimeException error) {
                     Log.w(TAG, "lan directory tick failed", error);
+                  }
+                }
+                MdnsAdvertisementLoop advertisements = mdnsAdvertisements;
+                if (advertisements != null) {
+                  try {
+                    advertisements.tick();
+                  } catch (RuntimeException error) {
+                    Log.w(TAG, "mdns advertisement tick failed", error);
                   }
                 }
                 try {
@@ -227,7 +239,7 @@ public final class RouterService extends Service {
         .ifPresent(token -> Log.i(TAG, "Provisioned directory token (shown once): " + token));
   }
 
-  private HttpServer.Handler authenticatedRouterHandler() {
+  private HttpServer.Handler authenticatedRouterHandler(int directoryPort) {
     TokenVerifier directoryVerifier = this::isConfiguredToken;
     SessionStore sessions = new SessionStore();
     SqlDatabase database = registryDatabase().database();
@@ -241,6 +253,7 @@ public final class RouterService extends Service {
     candidatePublication =
         routing.candidatePublication(ShortcutCandidateSources.system(interfaceEnumerator));
     lanForwarder = routing.localForwarder(interfaceEnumerator, androidForwarderLog());
+    mdnsAdvertisements = createMdnsAdvertisements(routing, directoryPort);
     HttpServer.Handler browserGuard =
         new BrowserAuth(
             routing, path -> routes.findByPublicPath(path).map(route -> route.auth()), sessions);
@@ -248,6 +261,38 @@ public final class RouterService extends Service {
     HttpServer.Handler loginPage =
         new LoginPage(browserGuard, directoryVerifier, sessions, failedAuth);
     return new TokenAuth(loginPage, directoryVerifier, failedAuth);
+  }
+
+  private MdnsAdvertisementLoop createMdnsAdvertisements(RouterHandler routing, int directoryPort) {
+    NsdManager nsdManager = getSystemService(NsdManager.class);
+    if (nsdManager == null) {
+      Log.w(TAG, "NsdManager unavailable; mDNS advertisement disabled");
+      return null;
+    }
+    try {
+      return routing.mdnsAdvertisements(
+          interfaceEnumerator,
+          directoryPort,
+          new MdnsAdvertisementRegistrar(nsdManager),
+          androidAdvertisementLog());
+    } catch (RuntimeException error) {
+      Log.w(TAG, "mDNS advertisement unavailable", error);
+      return null;
+    }
+  }
+
+  private static AdvertisementLog androidAdvertisementLog() {
+    return new AdvertisementLog() {
+      @Override
+      public void info(String message) {
+        Log.i(TAG, message);
+      }
+
+      @Override
+      public void warn(String message) {
+        Log.w(TAG, message);
+      }
+    };
   }
 
   private static ForwarderLog androidForwarderLog() {
@@ -302,6 +347,7 @@ public final class RouterService extends Service {
     candidatePublication = null;
     closeLanForwarder();
     closeLanDirectory();
+    closeMdnsAdvertisements();
     if (registryDatabase != null) {
       registryDatabase.close();
       registryDatabase = null;
@@ -321,6 +367,18 @@ public final class RouterService extends Service {
     lanDirectory = null;
     if (directory != null) {
       directory.close();
+    }
+  }
+
+  private void closeMdnsAdvertisements() {
+    MdnsAdvertisementLoop advertisements = mdnsAdvertisements;
+    mdnsAdvertisements = null;
+    if (advertisements != null) {
+      try {
+        advertisements.close();
+      } catch (RuntimeException error) {
+        Log.w(TAG, "mDNS advertisement close failed", error);
+      }
     }
   }
 

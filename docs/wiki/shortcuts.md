@@ -109,6 +109,36 @@ Authorized clients only; per-service shortcutMode auto/never/local-only.
   the tick path, and `scripts/verify-lan-directory.sh` curls `/_health` via
   the hotspot IP, checks 401/404, public refusal and hotspot off/on.
 
+## mDNS advertisement (T4.2.3, #82)
+- `core.shortcut.ServiceAdvertisement` is the DNS-SD model for
+  `_phone-router._tcp`: `directory(port)` advertises instance `phone-router`
+  with TXT `role=directory`; `shortcut(service, port)` advertises instance
+  `phone-router-<service>` with TXT `role=service` and `service=<service>`.
+  Only these fixed attributes are constructible, so TXT records never include
+  bearer tokens, private candidate addresses or loopback upstream details.
+- `MdnsAdvertisementLoop` advertises the directory on the configured directory
+  port plus `ShortcutForwardTargets` services (active loopback routes not
+  `never` and running managed services) on their forwarded port, only while
+  `InterfaceEnumerator` reports an up hotspot/Wi-Fi/USB interface with a
+  private address accepted by `BindAddressPolicy`. Each tick reconciles
+  targets, withdraws when the LAN/hotspot goes down or the loop closes, and
+  unregisters/re-registers everything when the interface address signature
+  changes.
+- Async `AdvertisementRegistrar` results are fail-closed: a failure callback
+  or thrown registration is not considered advertised and retries next tick; a
+  late success after withdrawal is unregistered again; enumeration/target
+  failures log and fail closed. `MdnsAdvertisementRegistrar` is the thin
+  Android `NsdManager` adapter (`PROTOCOL_DNS_SD`, listener-only unregister,
+  late-registration withdrawal). `RouterHandler.mdnsAdvertisements(...)` builds
+  the loop from the shared interface enumerator/targets; `RouterService`
+  creates it through `RouterService.createMdnsAdvertisements`, ticks it on the
+  existing 1 s rotation thread after the LAN forwarder/directory, closes it on
+  shutdown, and disables it if `NsdManager` is unavailable.
+- Tests: `MdnsAdvertisementTest`, `MdnsAdvertisementLoopTest` and
+  `MdnsAdvertisementWiringTest`; decision 0082. `scripts/verify-mdns.sh` toggles
+  a fake hotspot and notes the laptop check `avahi-browse -rt _phone-router._tcp`
+  (macOS: `dns-sd -B _phone-router._tcp`).
+
 ## Interface enumeration (T4.1.1, #76)
 - `core.shortcut.InterfaceEnumerator` enumerates up interfaces via
   `java.net.NetworkInterface` and keeps hotspot (`ap*`, `ap_br_ap*`,
