@@ -131,6 +131,12 @@ Updated: 2026-12-18. Update at every milestone boundary.
   start/stop, resolve public/local candidates, redirect, forwarder, LAN
   directory and mDNS; runtime mode flips take effect next tick; decision 0084,
   `ShortcutModeTest`.
+- Resolver lookup CLI (#94): `phone-router-agent resolve <service> [--json]`
+  fetches `/_resolve/<service>` with config/env bearer token, bounded 5 s
+  timeout, no redirects, strict validated response; prints endpoint,
+  generation, expiry countdown and candidates in returned rank order (or
+  JSON), never the token, with distinct exit codes 3 not found / 4
+  unreachable / 5 auth; decision 0084, in review.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 

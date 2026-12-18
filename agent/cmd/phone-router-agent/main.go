@@ -1,13 +1,26 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/MBanucu/phone-router/agent/config"
+	"github.com/MBanucu/phone-router/agent/resolve"
+)
+
+const (
+	exitOK          = 0
+	exitError       = 1
+	exitUsage       = 2
+	exitNotFound    = 3
+	exitUnreachable = 4
+	exitAuth        = 5
 )
 
 func main() {
@@ -21,34 +34,135 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	printConfig := flags.Bool("print-config", false, "print the redacted configuration and exit")
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] --print-config")
+		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] resolve <service> [--json]")
+		fmt.Fprintln(stderr, "resolve exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 unreachable, 5 auth failed")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
-		return 2
+		return exitUsage
 	}
-	if flags.NArg() != 0 {
+	if *printConfig {
+		if flags.NArg() != 0 {
+			flags.Usage()
+			return exitUsage
+		}
+		return printRedactedConfig(*configPath, getenv, stdout, stderr)
+	}
+	if flags.NArg() == 0 {
 		flags.Usage()
-		return 2
+		return exitUsage
 	}
-	if !*printConfig {
-		flags.Usage()
-		return 2
+	if flags.Arg(0) == "resolve" {
+		return runResolve(flags.Args()[1:], *configPath, getenv, stdout, stderr)
 	}
-	cfg, err := config.Load(*configPath, getenv)
+	flags.Usage()
+	return exitUsage
+}
+
+func printRedactedConfig(configPath string, getenv func(string) string, stdout, stderr io.Writer) int {
+	cfg, err := config.Load(configPath, getenv)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
-		return 1
+		return exitError
 	}
 	rendered, err := cfg.RedactedJSON()
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
-		return 1
+		return exitError
 	}
 	if _, err := fmt.Fprintf(stdout, "%s\n", rendered); err != nil {
 		fmt.Fprintf(stderr, "error: write config: %v\n", err)
-		return 1
+		return exitError
 	}
-	return 0
+	return exitOK
+}
+
+type resolveOptions struct {
+	service    string
+	jsonOutput bool
+}
+
+func runResolve(args []string, configPath string, getenv func(string) string, stdout, stderr io.Writer) int {
+	options, ok := parseResolveArgs(args, stderr)
+	if !ok {
+		return exitUsage
+	}
+	if err := config.ValidateServiceName(options.service); err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitUsage
+	}
+	cfg, err := config.Load(configPath, getenv)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	client, err := resolve.NewClient(cfg.DirectoryURL, string(cfg.Token), resolve.DefaultTimeout)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	lookup, err := client.Lookup(options.service)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return resolveExitCode(err)
+	}
+	if options.jsonOutput {
+		return writeResolveJSON(lookup, stdout, stderr)
+	}
+	return writeResolveText(lookup, stdout, stderr)
+}
+
+func parseResolveArgs(args []string, stderr io.Writer) (resolveOptions, bool) {
+	if len(args) == 0 || len(args) > 2 || strings.HasPrefix(args[0], "-") {
+		printResolveUsage(stderr)
+		return resolveOptions{}, false
+	}
+	if len(args) == 1 {
+		return resolveOptions{service: args[0]}, true
+	}
+	if args[1] != "--json" {
+		printResolveUsage(stderr)
+		return resolveOptions{}, false
+	}
+	return resolveOptions{service: args[0], jsonOutput: true}, true
+}
+
+func printResolveUsage(stderr io.Writer) {
+	fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] resolve <service> [--json]")
+}
+
+func resolveExitCode(err error) int {
+	switch {
+	case errors.Is(err, resolve.ErrNotFound):
+		return exitNotFound
+	case errors.Is(err, resolve.ErrAuth):
+		return exitAuth
+	case errors.Is(err, resolve.ErrUnreachable):
+		return exitUnreachable
+	default:
+		return exitError
+	}
+}
+
+func writeResolveText(lookup resolve.Lookup, stdout, stderr io.Writer) int {
+	return writeResolveOutput([]byte(lookup.FormatText(time.Now())), stdout, stderr)
+}
+
+func writeResolveJSON(lookup resolve.Lookup, stdout, stderr io.Writer) int {
+	rendered, err := lookup.FormatJSON()
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	return writeResolveOutput(rendered, stdout, stderr)
+}
+
+func writeResolveOutput(rendered []byte, stdout, stderr io.Writer) int {
+	if _, err := stdout.Write(rendered); err != nil {
+		fmt.Fprintf(stderr, "error: write resolve output: %v\n", err)
+		return exitError
+	}
+	return exitOK
 }
 
 func defaultConfigPath(getenv func(string) string) string {
