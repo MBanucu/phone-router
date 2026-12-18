@@ -3,7 +3,11 @@
 - Control plane: one long-lived WSS per gadget via ngrok (/_agent, /_events)
   plus lookup GETs. No polling.
 - Agent flow: manifest declare -> admission -> lease -> register
-  endpoint/candidates -> heartbeat/health. Phone commands rotate-now,
+  endpoint/candidates -> heartbeat/health.
+- Admission: manifest `{service, tunnelOwner, prefer[], constraints,
+  upstream}` -> lease `{leaseId, generation, rotateBy}` or refusal with a
+  reason. `supervised`/`phone` (phone-managed) with a remote upstream is
+  refused; `service` may use remote upstreams. Phone commands rotate-now,
   teardown, revoke with ACK/deadline.
 - Events: endpoint.prepared/changed/retired, service.offline. Snapshot on
   subscribe/reconnect, bounded replay, generation fencing, per-service ACL.

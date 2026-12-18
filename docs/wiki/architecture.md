@@ -123,6 +123,17 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   row with the request peer address as actor and the endpoint generation.
   `GET /_admin/audit` returns rows as a JSON array in append order (405 for
   other methods).
+- Agent manifest admission (T2.1.2): `core.agent.AgentManifest` parses
+  `{service, tunnelOwner, prefer[], constraints, upstream}` (omitted
+  `tunnelOwner` defaults to `supervised`; `prefer`/`constraints` default
+  empty). `core.agent.ManifestAdmission` admits against locality policy and
+  returns `LeaseIssued` (`TunnelLease {leaseId, generation, rotateBy}`) or
+  `AdmissionRefused`. Phone-managed owners (`supervised`, `phone`) are
+  refused unless the upstream host is loopback; `service` owners may use
+  remote upstreams. Lease generation is current generation + 1; default
+  lease window is 15 minutes. Decision JSON is
+  `{"admitted":true,"lease":{...}}` or `{"admitted":false,"reason":"..."}`.
+  Transport-free core; WSS wiring follows with T2.1.1.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).
