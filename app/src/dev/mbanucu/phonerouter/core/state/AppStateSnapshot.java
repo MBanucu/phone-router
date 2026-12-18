@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.state;
 
+import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
 import dev.mbanucu.phonerouter.core.ui.ProviderQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.ui.ServiceListSnapshot;
@@ -17,6 +18,7 @@ public record AppStateSnapshot(
     boolean tokensAvailable,
     ServiceListSnapshot services,
     ProviderQuotaSnapshot quota,
+    NgrokQuotaSnapshot ngrokQuota,
     TokenManagementView tokens,
     List<GadgetSummary> gadgets,
     List<AppChange> recentChanges,
@@ -26,6 +28,7 @@ public record AppStateSnapshot(
   public AppStateSnapshot {
     Objects.requireNonNull(services, "services");
     Objects.requireNonNull(quota, "quota");
+    Objects.requireNonNull(ngrokQuota, "ngrokQuota");
     Objects.requireNonNull(tokens, "tokens");
     gadgets = List.copyOf(Objects.requireNonNull(gadgets, "gadgets"));
     recentChanges = List.copyOf(Objects.requireNonNull(recentChanges, "recentChanges"));

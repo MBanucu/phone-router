@@ -8,6 +8,7 @@ public final class ServerSettingsTest {
     invalidStoredPortFallsBackToDefault();
     defaultBindModeIsLoopback();
     storedBindModesAreParsed();
+    directoryDomainNormalizesHostsAndRejectsInvalidValues();
     noBindModeUsesWildcardAddress();
     invalidBindModeFallsBackToLoopback();
     System.out.println("PASS ServerSettingsTest");
@@ -46,6 +47,23 @@ public final class ServerSettingsTest {
         ServerSettings.BindMode.HOTSPOT, ServerSettings.bindModeFromStoredValue("hotspot"));
     assertEquals("127.0.0.1", ServerSettings.BindMode.LAN.address());
     assertEquals("127.0.0.1", ServerSettings.BindMode.HOTSPOT.address());
+  }
+
+  private static void directoryDomainNormalizesHostsAndRejectsInvalidValues() {
+    assertEquals("directory_domain", ServerSettings.DOMAIN_KEY);
+    assertEquals("ngrok_usage_month", ServerSettings.NGROK_USAGE_MONTH_KEY);
+    assertEquals("ngrok_usage_requests", ServerSettings.NGROK_USAGE_REQUESTS_KEY);
+    assertEquals("ngrok_usage_bytes", ServerSettings.NGROK_USAGE_BYTES_KEY);
+    assertEquals(
+        "t-shirt-selected-stingily.ngrok-free.dev",
+        ServerSettings.directoryDomainFromStoredValue(
+            "https://T-Shirt-Selected-Stingily.ngrok-free.dev/"));
+    assertEquals(
+        "t-shirt-selected-stingily.ngrok-free.dev",
+        ServerSettings.directoryDomainFromStoredValue("t-shirt-selected-stingily.ngrok-free.dev"));
+    assertEquals("", ServerSettings.directoryDomainFromStoredValue(""));
+    assertEquals("", ServerSettings.directoryDomainFromStoredValue(null));
+    assertEquals("", ServerSettings.directoryDomainFromStoredValue("http://bad host"));
   }
 
   private static void noBindModeUsesWildcardAddress() {

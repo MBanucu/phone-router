@@ -44,6 +44,9 @@ import dev.mbanucu.phonerouter.core.controlplane.ControlPlaneTransportStatus;
 import dev.mbanucu.phonerouter.core.events.BuiltInEventTransports;
 import dev.mbanucu.phonerouter.core.events.EventTransportRegistry;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaTracker;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokTrafficClassifier;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokUsageListener;
 import dev.mbanucu.phonerouter.core.rate.FailedAuthThrottle;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.Provider;
@@ -105,6 +108,7 @@ public final class RouterService extends Service {
   private MdnsAdvertisementLoop mdnsAdvertisements;
   private NetworkChangeReconnect networkReconnect;
   private AndroidAlertNotifier alertNotifier;
+  private NgrokQuotaTracker ngrokQuotaTracker;
   private Thread rotationThread;
 
   public static boolean isRunning() {
@@ -213,6 +217,8 @@ public final class RouterService extends Service {
   public void onCreate() {
     super.onCreate();
     STORE.setKillSwitchEngaged(new KillSwitchStore(this).isEngaged());
+    ngrokQuotaTracker = new NgrokQuotaTracker(new NgrokUsageStore(this), System::currentTimeMillis);
+    STORE.updateNgrokQuota(ngrokQuotaTracker.snapshot());
     bootRestart = new BootRestart(new BootRestartStore(this));
     NotificationManager manager = getSystemService(NotificationManager.class);
     NotificationChannel channel =
@@ -364,9 +370,13 @@ public final class RouterService extends Service {
     String address = configuredBindMode().address();
     publishedAuditLog = new SqliteAuditDao(registryDatabase().database());
     HttpServer.Handler directoryHandler = authenticatedRouterHandler(port);
+    NgrokUsageListener ngrokUsage =
+        new NgrokUsageListener(
+            ngrokQuotaTracker, new NgrokTrafficClassifier(this::configuredDirectoryDomain));
     startTokenManagement();
     try {
-      HttpServer server = new HttpServer(InetAddress.getByName(address), port, directoryHandler);
+      HttpServer server =
+          new HttpServer(InetAddress.getByName(address), port, directoryHandler, ngrokUsage);
       server.start();
       httpServer = server;
       lanDirectory =
@@ -397,6 +407,7 @@ public final class RouterService extends Service {
                 refreshServiceList();
                 refreshTokenManagement();
                 refreshProviderQuota();
+                refreshNgrokQuota();
                 CandidatePublicationLoop publication = candidatePublication;
                 if (publication != null) {
                   try {
@@ -486,6 +497,19 @@ public final class RouterService extends Service {
         STORE.updateQuota(ProviderQuotaSnapshot.empty());
       }
       Log.w(TAG, "provider quota refresh failed", error);
+    }
+  }
+
+  private void refreshNgrokQuota() {
+    NgrokQuotaTracker tracker = ngrokQuotaTracker;
+    if (tracker == null) {
+      return;
+    }
+    try {
+      STORE.updateNgrokQuota(tracker.flush());
+    } catch (RuntimeException error) {
+      Log.w(TAG, "ngrok quota flush failed", error);
+      STORE.updateNgrokQuota(tracker.snapshot());
     }
   }
 
@@ -680,6 +704,7 @@ public final class RouterService extends Service {
   }
 
   private void stopHttpServer() {
+    refreshNgrokQuota();
     stopDirectoryListeners();
     if (routerHandler != null) {
       routerHandler.tunnels().stopAll();
@@ -741,6 +766,13 @@ public final class RouterService extends Service {
         getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE)
             .getInt(ServerSettings.PORT_KEY, ServerSettings.DEFAULT_PORT);
     return ServerSettings.portFromStoredValue(storedPort);
+  }
+
+  private String configuredDirectoryDomain() {
+    String stored =
+        getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE)
+            .getString(ServerSettings.DOMAIN_KEY, "");
+    return ServerSettings.directoryDomainFromStoredValue(stored);
   }
 
   private ServerSettings.BindMode configuredBindMode() {

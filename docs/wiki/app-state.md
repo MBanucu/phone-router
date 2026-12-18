@@ -7,9 +7,10 @@ screens and the shell-only adb surface until the screen split lands.
 ## Contracts
 
 - `AppStateSnapshot` is immutable and carries running/kill-switch state,
-  `ServiceListSnapshot`, `ProviderQuotaSnapshot`, token view, gadget summaries,
-  bounded recent `AppChange` entries (newest first, max 20), per-screen unread
-  badge counts and the change sequence.
+  `ServiceListSnapshot`, `ProviderQuotaSnapshot`, `NgrokQuotaSnapshot` (directory-counted
+  ngrok requests/bytes), token view, gadget summaries, bounded recent
+  `AppChange` entries (newest first, max 20), per-screen unread badge counts
+  and the change sequence.
 - `AppChange` carries a monotonic sequence, timestamp, `ChangeActor`
   (`ui`, `adb`, `system`), destination `AppScreen` (`Status`, `Routes`,
   `Gadgets`, `Providers`, `Audit`, `Settings`), stable action and secret-free
@@ -35,11 +36,17 @@ screens and the shell-only adb surface until the screen split lands.
 (`SqliteAuditDao` while running), exposes `appState()` and
 `observeChanges(observer)` and forwards all token/lifecycle operations from
 `MainActivity` (`ChangeActor.UI`) and `ShellControlProvider`
-(`ChangeActor.ADB`) to the store. `MainActivity` renders controls, badges
-(`New changes: N - <Screen> count`) and recent events from the snapshot on
-resume/observation/1 s poll; an adb-originated change while open posts a toast
-from `announceAdbChanges`. Tapping the badge clears unread counts.
+(`ChangeActor.ADB`) to the store. `MainActivity` renders the six bottom
+navigation destinations and the complete Status screen from the snapshot on
+resume/observation/1 s poll; tab badges and the global badge
+(`New changes: N - <Screen> count`) clear per destination or all at once, and
+recent events show on Status and in the Audit screen. An adb-originated change
+while open posts a toast from `announceAdbChanges`.
 
-No screen split is done here; #270-#274 build the six destinations on this
-store. Details in [adb-control](adb-control.md) and
-[architecture](architecture.md); decision 0127.
+  `AppStateSnapshot` also carries directory-counted `NgrokQuotaSnapshot`
+  (decision 0131). The shell and Status screen are in
+  [ui-shell](ui-shell.md) (decision 0130); #271-#274 refine the other
+  destinations.
+
+Details in [adb-control](adb-control.md) and [architecture](architecture.md);
+decision 0127.

@@ -16,14 +16,31 @@ public final class NavShellWiringTest {
     otherDestinationsHostExistingSectionsMovedAsIs();
     navigationSelectionMarksScreenSeenAndSwapsVisibleScreen();
     adbSyncRefreshesActiveScreenAndNavigationBadges();
+    routerServiceCountsNgrokControlPlaneUsage();
     themeProvidesDarkStatusShell();
     System.out.println("PASS NavShellWiringTest");
   }
 
+  private static void routerServiceCountsNgrokControlPlaneUsage() throws IOException {
+    String service = read("app/src/dev/mbanucu/phonerouter/RouterService.java");
+
+    assertContains(service, "new NgrokQuotaTracker(new NgrokUsageStore(this)");
+    assertContains(service, "STORE.updateNgrokQuota(ngrokQuotaTracker.snapshot())");
+    assertContains(service, "new NgrokUsageListener(");
+    assertContains(service, "new NgrokTrafficClassifier(this::configuredDirectoryDomain)");
+    assertContains(service, "ngrokUsage");
+    assertContains(service, "new HttpServer(");
+    assertContains(service, "new LanDirectoryConfig(");
+    assertContains(service, "refreshNgrokQuota();");
+    assertContains(service, "STORE.updateNgrokQuota(tracker.flush())");
+    assertContains(service, "ServerSettings.directoryDomainFromStoredValue");
+    String rotationLoop = service.substring(service.indexOf("private void startRotationLoop()"));
+    assertContains(rotationLoop, "refreshNgrokQuota();");
+  }
+
   private static void shellBuildsSixBottomNavigationDestinations() throws IOException {
     String activity = read("app/src/dev/mbanucu/phonerouter/MainActivity.java");
-    String navigation =
-        read("app/src/dev/mbanucu/phonerouter/BottomNavigationBar.java");
+    String navigation = read("app/src/dev/mbanucu/phonerouter/BottomNavigationBar.java");
 
     assertContains(activity, "new BottomNavigationBar(");
     assertContains(activity, "AppScreen.values()");
@@ -31,7 +48,8 @@ public final class NavShellWiringTest {
     assertContains(activity, "selectScreen(AppScreen screen)");
     assertContains(navigation, "AppScreen.values()");
     assertContains(navigation, "NavigationViewModel.tabLabel(");
-    for (String label : new String[] {"Status", "Routes", "Gadgets", "Providers", "Audit", "Settings"}) {
+    for (String label :
+        new String[] {"Status", "Routes", "Gadgets", "Providers", "Audit", "Settings"}) {
       assertContains(activity, "AppScreen." + label.toUpperCase());
     }
   }
@@ -44,6 +62,15 @@ public final class NavShellWiringTest {
     assertContains(activity, "statusHeadlineView");
     assertContains(activity, "syncedView");
     assertContains(activity, "statusQuotaView");
+    assertContains(activity, "NgrokQuotaViewModel");
+    assertContains(activity, "ngrokQuotaViewModel.replace(snapshot.ngrokQuota())");
+    assertContains(activity, "statusQuotaView.setText(ngrokQuotaViewModel.view())");
+    assertContains(activity, "requestMeter.setProgress(ngrokQuotaViewModel.requestPermille())");
+    assertContains(activity, "byteMeter.setProgress(ngrokQuotaViewModel.bytePermille())");
+    assertContains(activity, "createUsageMeter()");
+    assertNotContains(activity, "quotaViewModel.summary()");
+    String status = methodBody(activity, "private View buildStatusScreen()");
+    assertNotContains(status, "quotaView");
     assertContains(activity, "attentionCard");
     assertContains(activity, "attentionView");
     assertContains(activity, "recentEventsView.setText(renderRecentEvents(snapshot))");
@@ -56,11 +83,11 @@ public final class NavShellWiringTest {
 
   private static void otherDestinationsHostExistingSectionsMovedAsIs() throws IOException {
     String activity = read("app/src/dev/mbanucu/phonerouter/MainActivity.java");
-    String routes = methodBody(activity, "buildRoutesScreen");
-    String gadgets = methodBody(activity, "buildGadgetsScreen");
-    String providers = methodBody(activity, "buildProvidersScreen");
-    String audit = methodBody(activity, "buildAuditScreen");
-    String settings = methodBody(activity, "buildSettingsScreen");
+    String routes = methodBody(activity, "private View buildRoutesScreen()");
+    String gadgets = methodBody(activity, "private View buildGadgetsScreen()");
+    String providers = methodBody(activity, "private View buildProvidersScreen()");
+    String audit = methodBody(activity, "private View buildAuditScreen()");
+    String settings = methodBody(activity, "private View buildSettingsScreen()");
 
     assertContains(routes, "servicesView");
     assertContains(routes, "routeEditorPanel");
@@ -80,14 +107,16 @@ public final class NavShellWiringTest {
     assertContains(settings, "rotateAllButton");
     assertContains(settings, "copyDirectoryTokenButton");
     assertContains(settings, "rotateDirectoryTokenButton");
+    assertContains(settings, "domainInput");
+    assertContains(settings, "saveDomainButton");
+    assertContains(activity, "ServerSettings.directoryDomainFromStoredValue");
+    assertContains(activity, "ServerSettings.DOMAIN_KEY");
   }
 
-  private static void navigationSelectionMarksScreenSeenAndSwapsVisibleScreen()
-      throws IOException {
+  private static void navigationSelectionMarksScreenSeenAndSwapsVisibleScreen() throws IOException {
     String activity = read("app/src/dev/mbanucu/phonerouter/MainActivity.java");
-    String navigation =
-        read("app/src/dev/mbanucu/phonerouter/BottomNavigationBar.java");
-    String select = methodBody(activity, "selectScreen");
+    String navigation = read("app/src/dev/mbanucu/phonerouter/BottomNavigationBar.java");
+    String select = methodBody(activity, "private void selectScreen(AppScreen screen)");
 
     assertContains(select, "navigationViewModel.select(screen)");
     assertContains(select, "RouterService.markScreenSeen(screen)");
@@ -98,7 +127,7 @@ public final class NavShellWiringTest {
 
   private static void adbSyncRefreshesActiveScreenAndNavigationBadges() throws IOException {
     String activity = read("app/src/dev/mbanucu/phonerouter/MainActivity.java");
-    String refresh = methodBody(activity, "refreshUi(AppStateSnapshot snapshot)");
+    String refresh = methodBody(activity, "private void refreshUi(AppStateSnapshot snapshot)");
 
     assertContains(refresh, "navigationBar.render(snapshot, screen)");
     assertContains(refresh, "changeBadgeView.setText(renderBadge(snapshot))");
@@ -148,6 +177,12 @@ public final class NavShellWiringTest {
   private static void assertContains(String actual, String expectedPart) {
     if (actual == null || !actual.contains(expectedPart)) {
       throw new AssertionError("expected <" + actual + "> to contain <" + expectedPart + ">");
+    }
+  }
+
+  private static void assertNotContains(String actual, String forbidden) {
+    if (actual != null && actual.contains(forbidden)) {
+      throw new AssertionError("expected <" + actual + "> not to contain <" + forbidden + ">");
     }
   }
 }

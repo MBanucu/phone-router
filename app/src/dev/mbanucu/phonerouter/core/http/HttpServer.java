@@ -31,6 +31,20 @@ public final class HttpServer implements AutoCloseable {
     Response handle(Request request) throws Exception;
   }
 
+  /** Observes raw connection traffic for classified requests, including streamed bodies/frames. */
+  public interface TrafficListener {
+    TrafficListener NONE = request -> null;
+
+    /** Returns an observer for this request, or null when the request is not monitored. */
+    Observer onRequest(Request request);
+
+    interface Observer {
+      void bytesRead(long count);
+
+      void bytesWritten(long count);
+    }
+  }
+
   public static final int MAX_HEADER_BYTES = 16 * 1024;
   public static final int MAX_BODY_BYTES = 1024 * 1024;
   public static final int SOCKET_TIMEOUT_MS = 5000;
@@ -44,6 +58,7 @@ public final class HttpServer implements AutoCloseable {
 
   private final ServerSocket serverSocket;
   private final Handler handler;
+  private final TrafficListener trafficListener;
   private final ExecutorService connectionExecutor;
   private final Thread acceptThread;
   private final long requestDeadlineMillis;
@@ -52,13 +67,20 @@ public final class HttpServer implements AutoCloseable {
   private boolean started;
 
   public HttpServer(InetAddress bindAddress, int port, Handler handler) throws IOException {
+    this(bindAddress, port, handler, TrafficListener.NONE);
+  }
+
+  public HttpServer(
+      InetAddress bindAddress, int port, Handler handler, TrafficListener trafficListener)
+      throws IOException {
     this(
         bindAddress,
         port,
         handler,
         REQUEST_DEADLINE_MS,
         WEBSOCKET_IDLE_TIMEOUT_MS,
-        MAX_CONNECTIONS_PER_IDENTITY);
+        MAX_CONNECTIONS_PER_IDENTITY,
+        trafficListener);
   }
 
   HttpServer(
@@ -68,6 +90,25 @@ public final class HttpServer implements AutoCloseable {
       long requestDeadlineMillis,
       long webSocketIdleTimeoutMillis,
       int maxConnectionsPerIdentity)
+      throws IOException {
+    this(
+        bindAddress,
+        port,
+        handler,
+        requestDeadlineMillis,
+        webSocketIdleTimeoutMillis,
+        maxConnectionsPerIdentity,
+        TrafficListener.NONE);
+  }
+
+  HttpServer(
+      InetAddress bindAddress,
+      int port,
+      Handler handler,
+      long requestDeadlineMillis,
+      long webSocketIdleTimeoutMillis,
+      int maxConnectionsPerIdentity,
+      TrafficListener trafficListener)
       throws IOException {
     if (requestDeadlineMillis < 1) {
       throw new IllegalArgumentException("requestDeadlineMillis must be positive");
@@ -79,6 +120,7 @@ public final class HttpServer implements AutoCloseable {
       throw new IllegalArgumentException("maxConnectionsPerIdentity must be positive");
     }
     this.handler = Objects.requireNonNull(handler, "handler");
+    this.trafficListener = Objects.requireNonNull(trafficListener, "trafficListener");
     this.requestDeadlineMillis = requestDeadlineMillis;
     this.webSocketIdleTimeoutMillis = webSocketIdleTimeoutMillis;
     this.identityConnections = new IdentityConnections(maxConnectionsPerIdentity);
@@ -159,26 +201,30 @@ public final class HttpServer implements AutoCloseable {
     try (Socket open = socket) {
       open.setSoTimeout(SOCKET_TIMEOUT_MS);
       long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(requestDeadlineMillis);
+      TrafficMeter meter = new TrafficMeter(trafficListener);
       DeadlineInputStream deadlineIn =
-          new DeadlineInputStream(open.getInputStream(), deadlineNanos);
+          new DeadlineInputStream(
+              new CountingInputStream(open.getInputStream(), meter::addRead), deadlineNanos);
       BufferedInputStream bufferedIn = new BufferedInputStream(deadlineIn);
+      OutputStream out = new CountingOutputStream(open.getOutputStream(), meter::addWritten);
       Request request;
       try {
         request =
             HttpParser.parse(bufferedIn, MAX_HEADER_BYTES, MAX_BODY_BYTES)
                 .withRemoteAddress(open.getInetAddress().getHostAddress());
       } catch (HttpProtocolException e) {
-        writeResponse(open.getOutputStream(), Response.text(e.status(), e.getMessage()));
+        writeResponse(out, Response.text(e.status(), e.getMessage()));
         return;
       } catch (SocketTimeoutException e) {
         return;
       }
       deadlineIn.clearDeadline();
+      meter.attach(request);
 
       String identity = ClientIdentity.of(request);
       boolean identityAcquired = identityConnections.tryAcquire(identity);
       if (!identityAcquired) {
-        writeResponse(open.getOutputStream(), Response.text(503, "Service Unavailable"));
+        writeResponse(out, Response.text(503, "Service Unavailable"));
         return;
       }
       try {
@@ -191,7 +237,6 @@ public final class HttpServer implements AutoCloseable {
         } catch (Exception e) {
           response = Response.text(500, "Internal Server Error");
         }
-        OutputStream out = open.getOutputStream();
         writeResponse(out, response);
         if (response.webSocketHandler().isPresent()) {
           open.setSoTimeout((int) Math.min(Integer.MAX_VALUE, webSocketIdleTimeoutMillis));
@@ -254,7 +299,7 @@ public final class HttpServer implements AutoCloseable {
     return value != null && (value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0);
   }
 
-  private static String reasonPhrase(int status) {
+  public static String reasonPhrase(int status) {
     switch (status) {
       case 101:
         return "Switching Protocols";
@@ -322,6 +367,104 @@ public final class HttpServer implements AutoCloseable {
       acceptThread.join(ACCEPT_CLOSE_JOIN_MILLIS);
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
+    }
+  }
+
+  private static final class TrafficMeter {
+    private final TrafficListener listener;
+    private long bytesRead;
+    private long bytesWritten;
+    private TrafficListener.Observer observer;
+
+    TrafficMeter(TrafficListener listener) {
+      this.listener = listener;
+    }
+
+    synchronized void addRead(long count) {
+      if (count <= 0) {
+        return;
+      }
+      bytesRead += count;
+      if (observer != null) {
+        observer.bytesRead(count);
+      }
+    }
+
+    synchronized void addWritten(long count) {
+      if (count <= 0) {
+        return;
+      }
+      bytesWritten += count;
+      if (observer != null) {
+        observer.bytesWritten(count);
+      }
+    }
+
+    synchronized void attach(Request request) {
+      if (observer != null) {
+        return;
+      }
+      TrafficListener.Observer selected = listener.onRequest(request);
+      if (selected == null) {
+        return;
+      }
+      observer = selected;
+      if (bytesRead > 0) {
+        observer.bytesRead(bytesRead);
+      }
+      if (bytesWritten > 0) {
+        observer.bytesWritten(bytesWritten);
+      }
+    }
+  }
+
+  private static final class CountingInputStream extends java.io.FilterInputStream {
+    private final java.util.function.LongConsumer onRead;
+
+    CountingInputStream(java.io.InputStream in, java.util.function.LongConsumer onRead) {
+      super(in);
+      this.onRead = onRead;
+    }
+
+    @Override
+    public int read() throws IOException {
+      int value = super.read();
+      if (value >= 0) {
+        onRead.accept(1L);
+      }
+      return value;
+    }
+
+    @Override
+    public int read(byte[] buffer, int offset, int length) throws IOException {
+      int count = super.read(buffer, offset, length);
+      if (count > 0) {
+        onRead.accept(count);
+      }
+      return count;
+    }
+  }
+
+  private static final class CountingOutputStream extends java.io.FilterOutputStream {
+    private final java.util.function.LongConsumer onWrite;
+
+    CountingOutputStream(java.io.OutputStream out, java.util.function.LongConsumer onWrite) {
+      super(out);
+      this.onWrite = onWrite;
+    }
+
+    @Override
+    public void write(int value) throws IOException {
+      super.write(value);
+      onWrite.accept(1L);
+    }
+
+    @Override
+    public void write(byte[] buffer, int offset, int length) throws IOException {
+      out.write(buffer, offset, length);
+      if (length > 0) {
+        onWrite.accept(length);
+      }
     }
   }
 

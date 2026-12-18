@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.ui;
 
+import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.EndpointHealth;
 import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
@@ -37,10 +38,10 @@ public final class StatusViewModelTest {
                 true,
                 false,
                 List.of(
-                    service("herdr", Optional.of(endpoint("herdr", EndpointHealth.HEALTHY, FUTURE))),
                     service(
-                        "files",
-                        Optional.of(endpoint("files", EndpointHealth.HEALTHY, FUTURE))))),
+                        "herdr", Optional.of(endpoint("herdr", EndpointHealth.HEALTHY, FUTURE))),
+                    service(
+                        "files", Optional.of(endpoint("files", EndpointHealth.HEALTHY, FUTURE))))),
             NOW);
 
     assertEquals(true, view.running());
@@ -95,10 +96,10 @@ public final class StatusViewModelTest {
                 true,
                 false,
                 List.of(
-                    service("herdr", Optional.of(endpoint("herdr", EndpointHealth.HEALTHY, FUTURE))),
                     service(
-                        "files",
-                        Optional.of(endpoint("files", EndpointHealth.UNHEALTHY, FUTURE))),
+                        "herdr", Optional.of(endpoint("herdr", EndpointHealth.HEALTHY, FUTURE))),
+                    service(
+                        "files", Optional.of(endpoint("files", EndpointHealth.UNHEALTHY, FUTURE))),
                     service("stale", Optional.of(endpoint("stale", EndpointHealth.HEALTHY, PAST))),
                     service("paused", Optional.empty()))),
             NOW);
@@ -138,6 +139,7 @@ public final class StatusViewModelTest {
         false,
         new ServiceListSnapshot(entries),
         ProviderQuotaSnapshot.empty(),
+        NgrokQuotaSnapshot.empty(),
         new TokenManagementView("", Optional.empty(), Optional.empty()),
         List.of(),
         List.of(),

@@ -3,6 +3,7 @@ package dev.mbanucu.phonerouter.core.state;
 import dev.mbanucu.phonerouter.core.audit.AuditAction;
 import dev.mbanucu.phonerouter.core.audit.AuditEntry;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
 import dev.mbanucu.phonerouter.core.registry.Provider;
@@ -63,6 +64,7 @@ public final class AppStateStore {
   private boolean killSwitchEngaged;
   private ServiceListSnapshot services = ServiceListSnapshot.empty();
   private ProviderQuotaSnapshot quota = ProviderQuotaSnapshot.empty();
+  private NgrokQuotaSnapshot ngrokQuota = NgrokQuotaSnapshot.empty();
   private int changeSequence;
 
   public AppStateStore(AuditSink auditSink, LongSupplier clock) {
@@ -209,6 +211,20 @@ public final class AppStateStore {
       changed = !quota.equals(required);
       if (changed) {
         quota = required;
+      }
+    }
+    if (changed) {
+      publishState();
+    }
+  }
+
+  public void updateNgrokQuota(NgrokQuotaSnapshot updated) {
+    NgrokQuotaSnapshot required = Objects.requireNonNull(updated, "updated");
+    boolean changed;
+    synchronized (lock) {
+      changed = !ngrokQuota.equals(required);
+      if (changed) {
+        ngrokQuota = required;
       }
     }
     if (changed) {
@@ -380,6 +396,7 @@ public final class AppStateStore {
         tokens.isPresent(),
         services,
         quota,
+        ngrokQuota,
         tokenView,
         gadgetList,
         new ArrayList<>(recentChanges),
