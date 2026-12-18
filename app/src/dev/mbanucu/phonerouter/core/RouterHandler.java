@@ -293,10 +293,8 @@ public final class RouterHandler implements HttpServer.Handler {
             requiredVerifier,
             new TokenGadgetLookup(required),
             Objects.requireNonNull(sessions, "sessions"));
-    this.resolutionRoutes = new ResolutionRoutes(endpoints, authorizer, auditLog);
+    this.resolutionRoutes = new ResolutionRoutes(endpoints, authorizer, routeDao, auditLog);
     this.redirectRoutes = new RedirectRoutes(endpoints, routeDao, auditLog, authorizer);
-    this.resolutionRoutes = new ResolutionRoutes(endpoints, routeDao, requiredVerifier, auditLog);
-    this.redirectRoutes = new RedirectRoutes(endpoints, routeDao, auditLog);
     this.adminAudit = new AdminAudit(auditLog);
     SqliteEventLog eventLog = new SqliteEventLog(required);
     ProviderSelector selector =

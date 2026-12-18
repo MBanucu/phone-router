@@ -559,7 +559,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   (`localForwarder`), `RouterService` ticks it on the 1 s rotation thread and
   closes it on shutdown. Decision 0079; `scripts/verify-lan-forwarder.sh`.
   `shortcutMode` is enforced on the next tick across tunnel start/stop,
-  resolve, redirect, forwarding, LAN directory and mDNS (decision 0083).
+  resolve, redirect, forwarding, LAN directory and mDNS (decision 0084).
 - LAN directory (T4.2.2, #81): `core.shortcut.LanDirectoryServer` serves the
   same directory handler on up hotspot/Wi-Fi/USB private addresses only
   (`InterfaceEnumerator` + `BindAddressPolicy`), one `HttpServer` per

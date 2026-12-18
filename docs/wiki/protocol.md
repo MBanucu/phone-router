@@ -183,7 +183,7 @@
   overlay), only tunnel/proxy-fallback candidates; `shortcutMode=never` hides
   local candidates from authorized callers too, while `local-only` omits the
   public `endpoint`/`fallback` fields, filters non-local candidates and returns
-  404 to unauthorized callers (decision 0083); expired candidates are omitted
+  404 to unauthorized callers (decision 0084); expired candidates are omitted
   and unknown/expired services return 404. Response headers reject
   CR/LF to prevent response splitting.
   During overlap the lookup returns `{primary, fallback, retireAfter}`: the

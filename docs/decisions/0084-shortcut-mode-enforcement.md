@@ -22,7 +22,7 @@ copy exists.
 | `/<service>` redirect | allowed for active redirect routes | 404 | allowed for active redirect routes |
 | LAN forwarder | forwards active loopback routes/managed services | forwards active loopback routes/managed services | no targets, listeners stop |
 | LAN directory | exposed | exposed | route 404 and omitted from route listing |
-| mDNS candidate source | published | published | not published, offers withdrawn |
+| mDNS candidate source / advertisement | published and advertised | published and advertised | not published; service advertisement withdrawn |
 | Tunnel candidates | shown | filtered out | shown |
 
 Resolution `never` removes local candidate kinds even from authorized callers;
@@ -40,17 +40,22 @@ tick` also runs the stop sweep before rotation. `ShortcutForwardTargets`
 derives targets from active routes (plus running managed services) and gates on
 `allowsLocalExposure()`; `LanShortcutModeGuard` wraps only the LAN directory
 handler, hiding `never` routes from `/_resolve/<service>`, `/<service>` and
-`GET /_admin/routes` while loopback management stays complete. `RouterHandler`
-wires the route-mode lookup into `ResolutionRoutes`, `TunnelSupervisor` and
-`CandidatePublicationLoop`; route updates therefore take effect on the next
-tick or request.
+`GET /_admin/routes` while loopback management stays complete.
+`MdnsAdvertisementLoop` shares `ShortcutForwardTargets`, so `never` withdraws
+the per-service DNS-SD record on the next tick and `local-only` stays
+advertised. `RouterHandler` wires the route-mode lookup into
+`ResolutionRoutes`, `TunnelSupervisor` and `CandidatePublicationLoop`; route
+updates therefore take effect on the next tick or request.
 
 Tests: `ShortcutModeTest` covers the full mode x surface matrix (resolve
 authorized/unauthorized, redirect, tunnel start, forwarder, LAN listing/resolve,
-mDNS) and runtime flips `auto -> never` (all local candidates withdrawn,
-forwarder stopped) and `auto -> local-only` (running tunnel stopped and public
-endpoint withdrawn). Existing resolver, forwarder, LAN directory and candidate
-wiring tests remain green.
+mDNS candidates) and runtime flips `auto -> never` (all local candidates
+withdrawn, forwarder stopped) and `auto -> local-only` (running tunnel stopped
+and public endpoint withdrawn). `MdnsAdvertisementWiringTest` covers runtime
+`auto -> never` service advertisement withdrawal and `local-only`
+advertisement; `ResolutionRoutesTest`, `RedirectRoutesTest`,
+`RegistryModelsTest` and `TunnelSupervisorTest` add per-package enforcement
+coverage alongside the existing resolver/forwarder/LAN wiring tests.
 
 Alternatives: filtering only in `ResolutionRoutes` was rejected because tunnels,
 forwarding, LAN listeners and mDNS would still expose `local-only`/`never`

@@ -39,7 +39,12 @@ public final class ResolutionRoutes implements HttpServer.Handler {
 
   public ResolutionRoutes(
       SqliteEndpointDao endpoints, TokenVerifier verifier, SqliteAuditDao auditLog) {
-    this(endpoints, service -> ShortcutMode.AUTO, verifier, auditLog, System::currentTimeMillis);
+    this(
+        endpoints,
+        service -> ShortcutMode.AUTO,
+        bearerAuthorizer(Objects.requireNonNull(verifier, "verifier")),
+        auditLog,
+        System::currentTimeMillis);
   }
 
   public ResolutionRoutes(
@@ -48,37 +53,47 @@ public final class ResolutionRoutes implements HttpServer.Handler {
       SqliteAuditDao auditLog,
       LongSupplier clock) {
     this(
-        endpoints, bearerAuthorizer(Objects.requireNonNull(verifier, "verifier")), auditLog, clock);
+        endpoints,
+        service -> ShortcutMode.AUTO,
+        bearerAuthorizer(Objects.requireNonNull(verifier, "verifier")),
+        auditLog,
+        clock);
   }
 
   public ResolutionRoutes(
       SqliteEndpointDao endpoints, EndpointAuthorizer authorizer, SqliteAuditDao auditLog) {
-    this(endpoints, authorizer, auditLog, System::currentTimeMillis);
-    this(endpoints, service -> ShortcutMode.AUTO, verifier, auditLog, clock);
+    this(endpoints, service -> ShortcutMode.AUTO, authorizer, auditLog, System::currentTimeMillis);
+  }
+
+  public ResolutionRoutes(
+      SqliteEndpointDao endpoints,
+      EndpointAuthorizer authorizer,
+      SqliteAuditDao auditLog,
+      LongSupplier clock) {
+    this(endpoints, service -> ShortcutMode.AUTO, authorizer, auditLog, clock);
   }
 
   public ResolutionRoutes(
       SqliteEndpointDao endpoints,
       EndpointAuthorizer authorizer,
       SqliteRouteDao routes,
-      TokenVerifier verifier,
       SqliteAuditDao auditLog) {
-    this(endpoints, routes, verifier, auditLog, System::currentTimeMillis);
+    this(endpoints, authorizer, routes, auditLog, System::currentTimeMillis);
   }
 
   public ResolutionRoutes(
       SqliteEndpointDao endpoints,
+      EndpointAuthorizer authorizer,
       SqliteRouteDao routes,
-      TokenVerifier verifier,
       SqliteAuditDao auditLog,
       LongSupplier clock) {
-    this(endpoints, modeLookup(routes), verifier, auditLog, clock);
+    this(endpoints, modeLookup(routes), authorizer, auditLog, clock);
   }
 
   private ResolutionRoutes(
       SqliteEndpointDao endpoints,
       Function<String, ShortcutMode> shortcutModes,
-      TokenVerifier verifier,
+      EndpointAuthorizer authorizer,
       SqliteAuditDao auditLog,
       LongSupplier clock) {
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
@@ -116,19 +131,16 @@ public final class ResolutionRoutes implements HttpServer.Handler {
       return Response.text(404, NOT_FOUND);
     }
     Endpoint endpoint = found.get();
+    ShortcutMode mode = shortcutModes.apply(service);
     boolean fullView = authorizer.maySeeLocal(request, endpoint);
+    if (mode == ShortcutMode.LOCAL_ONLY && !fullView) {
+      return Response.text(404, NOT_FOUND);
+    }
     if (!fullView && AddressPrivacy.isLocalAddress(endpoint.endpoint())) {
       return Response.text(404, NOT_FOUND);
     }
     recordResolve(request, endpoint);
-    return json(200, lookupJson(endpoint, fullView, now));
-    ShortcutMode mode = shortcutModes.apply(service);
-    boolean authorized = isAuthorized(request);
-    if (mode == ShortcutMode.LOCAL_ONLY && !authorized) {
-      return Response.text(404, NOT_FOUND);
-    }
-    recordResolve(request, endpoint);
-    return json(200, lookupJson(endpoint, mode, authorized, now));
+    return json(200, lookupJson(endpoint, mode, fullView, now));
   }
 
   private void recordResolve(Request request, Endpoint endpoint) {
@@ -149,13 +161,8 @@ public final class ResolutionRoutes implements HttpServer.Handler {
     return service.contains("/") ? "" : service;
   }
 
-  private static String lookupJson(Endpoint endpoint, boolean fullView, long now) {
-  private boolean isAuthorized(Request request) {
-    return BearerToken.from(request).map(verifier::verify).orElse(false);
-  }
-
   private static String lookupJson(
-      Endpoint endpoint, ShortcutMode mode, boolean authorized, long now) {
+      Endpoint endpoint, ShortcutMode mode, boolean fullView, long now) {
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("service", endpoint.service());
     fields.put("provider", endpoint.provider().wireValue());
@@ -166,44 +173,38 @@ public final class ResolutionRoutes implements HttpServer.Handler {
     fields.put("issuedAt", endpoint.issuedAt());
     fields.put("expiresAt", endpoint.expiresAt());
     fields.put("health", endpoint.health().wireValue());
-    Optional<String> fallback =
-        fullView ? endpoint.fallback() : AddressPrivacy.withoutLocalFallback(endpoint.fallback());
+    Optional<String> fallback = visibleFallback(endpoint, mode, fullView);
     fallback.ifPresent(value -> fields.put("fallback", value));
     fields.put(
         "candidates",
-        visibleCandidates(endpoint.candidates(), fullView, now).stream()
-    if (mode.allowsTunnel()) {
-      endpoint.fallback().ifPresent(value -> fields.put("fallback", value));
-    }
-    fields.put(
-        "candidates",
-        visibleCandidates(endpoint.candidates(), mode, authorized, now).stream()
+        visibleCandidates(endpoint.candidates(), mode, fullView, now).stream()
             .map(Candidate::toFields)
             .toList());
     return Json.stringify(fields);
   }
 
-  private static List<Candidate> visibleCandidates(
-      List<Candidate> candidates, boolean fullView, long now) {
-    List<Candidate> fresh =
-        candidates.stream().filter(candidate -> candidate.expiresAt() > now).toList();
-    return fullView ? fresh : AddressPrivacy.withoutLocalCandidates(fresh);
-      List<Candidate> candidates, ShortcutMode mode, boolean authorized, long now) {
-    return candidates.stream()
-        .filter(candidate -> candidate.expiresAt() > now)
-        .filter(candidate -> visibleCandidate(candidate, mode, authorized))
-        .toList();
+  private static Optional<String> visibleFallback(
+      Endpoint endpoint, ShortcutMode mode, boolean fullView) {
+    if (!mode.allowsTunnel()) {
+      return Optional.empty();
+    }
+    if (fullView && mode.allowsLocalExposure()) {
+      return endpoint.fallback();
+    }
+    return AddressPrivacy.withoutLocalFallback(endpoint.fallback());
   }
 
-  private static boolean visibleCandidate(
-      Candidate candidate, ShortcutMode mode, boolean authorized) {
+  private static List<Candidate> visibleCandidates(
+      List<Candidate> candidates, ShortcutMode mode, boolean fullView, long now) {
+    List<Candidate> fresh =
+        candidates.stream().filter(candidate -> candidate.expiresAt() > now).toList();
     if (!mode.allowsLocalExposure()) {
-      return !candidate.kind().isLocal();
+      return AddressPrivacy.withoutLocalCandidates(fresh);
     }
     if (mode == ShortcutMode.LOCAL_ONLY) {
-      return authorized && candidate.kind().isLocal();
+      return fresh.stream().filter(candidate -> candidate.kind().isLocal()).toList();
     }
-    return authorized || !candidate.kind().isLocal();
+    return fullView ? fresh : AddressPrivacy.withoutLocalCandidates(fresh);
   }
 
   private static Response json(int status, String body) {
