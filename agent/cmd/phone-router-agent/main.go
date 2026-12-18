@@ -16,6 +16,7 @@ import (
 	"github.com/MBanucu/phone-router/agent/client"
 	"github.com/MBanucu/phone-router/agent/config"
 	"github.com/MBanucu/phone-router/agent/resolve"
+	"github.com/MBanucu/phone-router/agent/subscriber"
 )
 
 const (
@@ -49,6 +50,7 @@ func runContext(
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] [--print-config]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] resolve <service> [--json] [--probe]")
+		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] daemon [--cache FILE]")
 		fmt.Fprintln(stderr, "resolve exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 unreachable, 5 auth failed")
 		flags.PrintDefaults()
 	}
@@ -68,11 +70,15 @@ func runContext(
 		return printRedactedConfig(cfg, stdout, stderr)
 	}
 	if flags.NArg() > 0 {
-		if flags.Arg(0) == "resolve" {
+		switch flags.Arg(0) {
+		case "resolve":
 			return runResolve(flags.Args()[1:], *configPath, getenv, stdout, stderr)
+		case "daemon":
+			return runDaemon(ctx, flags.Args()[1:], *configPath, getenv, stdout, stderr)
+		default:
+			flags.Usage()
+			return exitUsage
 		}
-		flags.Usage()
-		return exitUsage
 	}
 	cfg, err := config.Load(*configPath, getenv)
 	if err != nil {
@@ -136,6 +142,80 @@ func runAgent(ctx context.Context, cfg config.Config, stdout, stderr io.Writer) 
 		return exitError
 	}
 	return exitOK
+}
+
+func runDaemon(
+	ctx context.Context,
+	args []string,
+	configPath string,
+	getenv func(string) string,
+	stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("phone-router-agent daemon", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	cachePath := flags.String("cache", defaultCachePath(getenv), "path to the services cache JSON file")
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] daemon [--cache FILE]")
+		flags.PrintDefaults()
+	}
+	if err := flags.Parse(args); err != nil {
+		return exitUsage
+	}
+	if flags.NArg() != 0 {
+		flags.Usage()
+		return exitUsage
+	}
+	cfg, err := config.Load(configPath, getenv)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	daemon, err := subscriber.New(cfg, subscriber.Options{
+		CachePath: *cachePath,
+		OnApplied: func(entry subscriber.Entry) {
+			fmt.Fprintf(
+				stdout,
+				"applied service=%s generation=%d endpoint=%s\n",
+				entry.Service,
+				entry.Generation,
+				entry.Endpoint)
+		},
+		OnRemoved: func(service string) {
+			fmt.Fprintf(stdout, "removed service=%s\n", service)
+		},
+		OnAck: func(ack subscriber.Ack) {
+			fmt.Fprintf(stdout, "ack service=%s handoverId=%s\n", ack.Service, ack.HandoverID)
+		},
+		OnWarning: func(message string) {
+			fmt.Fprintf(stderr, "warning: %s\n", message)
+		},
+		OnRetry: func(attempt int, delay time.Duration, err error) {
+			fmt.Fprintf(stderr, "reconnecting in %s (attempt %d): %v\n", delay, attempt, err)
+		},
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	if err := daemon.Run(ctx); err != nil {
+		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+			return exitOK
+		}
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	return exitOK
+}
+
+func defaultCachePath(getenv func(string) string) string {
+	base := getenv("XDG_CACHE_HOME")
+	if base == "" {
+		home := getenv("HOME")
+		if home == "" {
+			return "phone-router-cache.json"
+		}
+		base = filepath.Join(home, ".cache")
+	}
+	return filepath.Join(base, "phone-router", "services.json")
 }
 
 type resolveOptions struct {

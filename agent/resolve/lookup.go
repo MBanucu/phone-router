@@ -55,6 +55,11 @@ func decodeLookup(data []byte, requestedService string) (Lookup, error) {
 	return lookup, nil
 }
 
+// Validate checks a lookup against the boundary rules for the requested service.
+func (l Lookup) Validate(requestedService string) error {
+	return l.validate(requestedService)
+}
+
 func (l Lookup) validate(requestedService string) error {
 	if l.Service != requestedService {
 		return errors.New("directory response service does not match the requested service")

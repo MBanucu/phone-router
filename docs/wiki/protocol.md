@@ -70,6 +70,25 @@
   order execution and remaining command ACK handling (#91) are not wired yet.
   Verified against the real Java fixture by `scripts/verify-agent-client.sh`
   (resolve returns the fake tunnel endpoint; shutdown kills the tunnel).
+- Subscriber daemon cache (#96, decision 0088): `agent/subscriber` /
+  `phone-router-agent daemon [--cache FILE]` connects to `/_events` with the
+  per-gadget bearer token, sends `{"services":[...],"since":{...}}` from
+  cached generations, and requires `subscribed` plus exactly one `snapshot`
+  before events. Events are applied only generation-monotonically (`changed`
+  strictly newer; `candidates.changed` same-or-newer; stale/duplicate
+  ignored, no cache write, no ACK). The cache file is versioned JSON
+  (`version`, `updatedAt`, `services` map with lookup fields only, never the
+  token), written via 0600 temp file + fsync + rename + directory fsync
+  before memory commit. An applied event with `handoverId` sends
+  `{"type":"endpoint.ack","handoverId":...,"service":...,
+  "activeSessionsOnOld":0}` only after that fsync. Reconnect snapshot
+  reconcile applies higher/equal generations, ignores lower positive ones,
+  drops `generation: 0` services, and settles retired fallbacks. While WSS
+  is down the daemon polls `/_resolve/<service>` (pull fallback, no ACK) and
+  keeps stale unexpired cache entries; cache reads report age/staleness
+  warnings and refuse entries past `expiresAt`. Terminal server error,
+  protocol/policy closes, 401/403/400 handshakes and cache failures stop
+  fail-closed; transport failures reconnect with 1 s→30 s backoff+jitter.
 - Events (T2.2.1): `GET /_events` upgrades with the bearer token; the first
   text frame `{services:[...]}` is authorized per service (a gadget token
   may watch only services its current endpoint owns). Any unauthorized

@@ -246,6 +246,116 @@ func waitForOutput(t *testing.T, buffer *safeBuffer, expected string) {
 	}
 }
 
+func TestRunDaemonModeAppliesFlipAndLogsAck(t *testing.T) {
+	ackSeen := make(chan map[string]any, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/_events" {
+			http.NotFound(writer, request)
+			return
+		}
+		if got := request.Header.Get("Authorization"); got != "Bearer "+cliToken {
+			http.Error(writer, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		conn, err := websocket.Accept(writer, request, nil)
+		if err != nil {
+			return
+		}
+		defer conn.CloseNow()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, _, err := conn.Read(ctx); err != nil {
+			return
+		}
+		writeText := func(value any) bool {
+			payload, err := json.Marshal(value)
+			if err != nil {
+				return false
+			}
+			return conn.Write(ctx, websocket.MessageText, payload) == nil
+		}
+		if !writeText(map[string]any{"type": "subscribed", "services": []string{"herdr"}}) {
+			return
+		}
+		if !writeText(map[string]any{
+			"type": "snapshot",
+			"services": []map[string]any{{
+				"service": "herdr", "generation": 1,
+				"endpoint": "https://one.example.test", "provider": "cloudflare-quick",
+				"issuedAt": int64(1700000000000), "expiresAt": int64(1700000600000),
+				"health": "healthy", "candidates": []any{},
+			}},
+		}) {
+			return
+		}
+		if !writeText(map[string]any{
+			"type": "endpoint.changed", "service": "herdr", "generation": 2,
+			"endpoint": "https://two.example.test", "provider": "cloudflare-quick",
+			"issuedAt": int64(1700000001000), "expiresAt": int64(1700000601000),
+			"health": "healthy", "candidates": []any{},
+			"seq": 3, "reason": "rotation", "handoverId": "handover-cli",
+			"ackRequired": true, "ackDeadline": int64(1700000090000),
+		}) {
+			return
+		}
+		_, payload, err := conn.Read(ctx)
+		if err != nil {
+			return
+		}
+		var ack map[string]any
+		if json.Unmarshal(payload, &ack) == nil {
+			ackSeen <- ack
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	dir := t.TempDir()
+	configPath := writeCLIFile(t, dir, "agent.json", `{
+  "directoryUrl": "`+server.URL+`",
+  "gadgetId": "laptop-1",
+  "services": [{"name": "herdr", "localPort": 7681, "provider": "cloudflare-quick"}]
+}`)
+	cachePath := filepath.Join(dir, "cache.json")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stdout := &safeBuffer{}
+	stderr := &safeBuffer{}
+	result := make(chan int, 1)
+	go func() {
+		result <- runContext(
+			ctx, []string{"--config", configPath, "daemon", "--cache", cachePath}, tokenEnv, stdout, stderr)
+	}()
+	waitForOutput(t, stdout, "ack service=herdr handoverId=handover-cli")
+	select {
+	case ack := <-ackSeen:
+		if ack["type"] != "endpoint.ack" || ack["handoverId"] != "handover-cli" {
+			t.Fatalf("ack frame = %v", ack)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("server never received endpoint.ack")
+	}
+	cancel()
+	select {
+	case code := <-result:
+		if code != 0 {
+			t.Fatalf("run exit code = %d, want 0; stderr: %s", code, stderr.String())
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("daemon did not stop after cancellation")
+	}
+	data, err := os.ReadFile(cachePath)
+	if err != nil {
+		t.Fatalf("read cache: %v", err)
+	}
+	if !strings.Contains(string(data), "https://two.example.test") {
+		t.Fatalf("cache was not updated:\n%s", data)
+	}
+	if strings.Contains(stdout.String(), cliToken) || strings.Contains(stderr.String(), cliToken) ||
+		strings.Contains(string(data), cliToken) {
+		t.Fatal("daemon output or cache leaked the token")
+	}
+}
+
 func TestRunLiveModeStopsOnPolicyClose(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		conn, err := websocket.Accept(writer, request, nil)

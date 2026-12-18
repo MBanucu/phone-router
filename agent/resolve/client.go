@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -63,6 +64,11 @@ func NewClient(directoryURL, token string, timeout time.Duration) (*Client, erro
 
 // Lookup fetches GET /_resolve/<service> and validates the JSON answer.
 func (c *Client) Lookup(service string) (Lookup, error) {
+	return c.LookupContext(context.Background(), service)
+}
+
+// LookupContext fetches GET /_resolve/<service> with cancellation tied to ctx.
+func (c *Client) LookupContext(ctx context.Context, service string) (Lookup, error) {
 	if err := config.ValidateServiceName(service); err != nil {
 		return Lookup{}, fmt.Errorf("invalid service: %w", err)
 	}
@@ -71,7 +77,7 @@ func (c *Client) Lookup(service string) (Lookup, error) {
 	target.RawPath = ""
 	target.RawQuery = ""
 	target.Fragment = ""
-	request, err := http.NewRequest(http.MethodGet, target.String(), nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
 	if err != nil {
 		return Lookup{}, fmt.Errorf("build resolve request: %w", err)
 	}

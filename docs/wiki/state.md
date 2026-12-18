@@ -52,6 +52,11 @@ Updated: 2026-12-18. Update at every milestone boundary.
   register, register frame + reconnect re-registration, exponential-backoff
   restart on tunnel death, process-group tree kill on shutdown/revoke/teardown;
   heartbeat/rotation/ACK (#91) next.
+- M5.2 Resolver (#93): #94 lookup CLI and #95 candidate probing merged
+  (decisions 0084/0086); #96 subscriber daemon + atomic 0600 token-free
+  cache file + post-fsync `endpoint.ack` + generation-monotonic apply +
+  reconnect snapshot reconcile + stale-cache age warning + pull fallback
+  polling in review (decision 0088).
 - M2.1 Agent WSS (#36): #37 WSS upgrade/echo, #38 manifest admission/lease,
   #39 register endpoint, #40 heartbeat/lease expiry, and #41 reconnect
   reconciliation merged (M2.1 done).
