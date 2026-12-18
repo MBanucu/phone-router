@@ -24,7 +24,9 @@ public final class EventHub implements EndpointEventPublisher {
     Subscription subscription = new Subscription(requiredServices, sink);
     synchronized (subscribersByService) {
       for (String service : requiredServices) {
-        subscribersByService.computeIfAbsent(service, key -> new LinkedHashSet<>()).add(subscription);
+        subscribersByService
+            .computeIfAbsent(service, key -> new LinkedHashSet<>())
+            .add(subscription);
       }
     }
     return subscription;

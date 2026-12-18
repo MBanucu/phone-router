@@ -79,10 +79,7 @@ public final class RouterHandler implements HttpServer.Handler {
     this.adminAudit = new AdminAudit(auditLog);
     this.eventsEndpoint =
         new EventsEndpoint(
-            new GadgetServiceAcl(required),
-            endpoints,
-            new SqliteEventLog(required),
-            requiredHub);
+            new GadgetServiceAcl(required), endpoints, new SqliteEventLog(required), requiredHub);
   }
 
   @Override
