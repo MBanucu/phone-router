@@ -696,14 +696,14 @@ check_ci_wiring() {
         python3 scripts/ci_wiring_check.py "$repo"
     cp .github/workflows/quality.yml "$repo/.github/workflows/quality.yml"
 
-    sed 's|google-java-format-2\.0\.0-|google-java-format-9.9.9-|' \
+    sed 's|-2\.0\.0-|-9.9.9-|' \
         "$repo/.github/workflows/quality.yml" > "$repo/.github/workflows/quality.yml.tmp"
     mv "$repo/.github/workflows/quality.yml.tmp" "$repo/.github/workflows/quality.yml"
     expect_fail_contains "ci wiring stale format cache key" "version 2.0.0" \
         python3 scripts/ci_wiring_check.py "$repo"
     cp .github/workflows/quality.yml "$repo/.github/workflows/quality.yml"
 
-    sed '0,/jacoco-0\.8\.16-/s//jacoco-9.9.9-/' \
+    sed '0,/0\.8\.16-/s//9.9.9-/' \
         "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
     mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
     expect_fail_contains "ci wiring stale jacoco cache key" "version 0.8.16" \
