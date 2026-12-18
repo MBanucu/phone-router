@@ -369,8 +369,8 @@ public final class TunnelSupervisor {
     }
   }
 
-  /** Stops every running tunnel and withdraws its registered endpoint. */
-  public void stopAll() {
+  /** Stops every running tunnel, withdraws its endpoint and returns the stopped services. */
+  public List<String> stopAll() {
     Set<String> services = new LinkedHashSet<>();
     synchronized (this) {
       services.addAll(running.keySet());
@@ -394,6 +394,7 @@ public final class TunnelSupervisor {
     if (firstFailure != null) {
       throw firstFailure;
     }
+    return List.copyOf(services);
   }
 
   /** Configurations of all currently running managed tunnels, in start order. */

@@ -14,6 +14,9 @@ import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
 import dev.mbanucu.phonerouter.core.BootRestart;
+import dev.mbanucu.phonerouter.core.ControlRecorder;
+import dev.mbanucu.phonerouter.core.KillSwitch;
+import dev.mbanucu.phonerouter.core.LeakRotation;
 import dev.mbanucu.phonerouter.core.RouterHandler;
 import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.ServiceState;
@@ -64,18 +67,21 @@ import dev.mbanucu.phonerouter.db.RegistryDatabase;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 
 /** Foreground service hosting the phone-router directory. */
 public final class RouterService extends Service {
   private static final String TAG = "RouterService";
   private static final long ROTATION_TICK_MILLIS = 1000L;
+  private static final long COMMAND_DEADLINE_MILLIS = 15_000L;
   private static final Duration FAILOVER_MONITOR_INTERVAL = Duration.ofSeconds(1);
   private static final ServiceState STATE = new ServiceState();
   private static volatile ServiceListSnapshot publishedServiceList = ServiceListSnapshot.empty();
   private static volatile TokenManagementViewModel publishedTokenManagement;
   private static volatile ProviderQuotaSnapshot publishedProviderQuota =
       ProviderQuotaSnapshot.empty();
+  private static volatile RouterHandler publishedHandler;
 
   private final InterfaceEnumerator interfaceEnumerator = new InterfaceEnumerator();
   private BootRestart bootRestart;
@@ -132,6 +138,14 @@ public final class RouterService extends Service {
     return publishedProviderQuota;
   }
 
+  public static Optional<LeakRotation.Result> rotateAllOnLeak() {
+    RouterHandler handler = publishedHandler;
+    if (handler == null) {
+      return Optional.empty();
+    }
+    return Optional.of(handler.rotateAllOnLeak(System.currentTimeMillis()));
+  }
+
   @Override
   public void onCreate() {
     super.onCreate();
@@ -153,6 +167,15 @@ public final class RouterService extends Service {
       stopRouter();
       return START_NOT_STICKY;
     }
+    if (ServiceState.ACTION_KILL.equals(action)) {
+      engageKillSwitch();
+      return START_NOT_STICKY;
+    }
+    boolean reenabling = ServiceState.ACTION_REENABLE.equals(action);
+    if (!reenabling && killSwitchStore().isEngaged()) {
+      refuseStart();
+      return START_NOT_STICKY;
+    }
 
     STATE.start();
     enterForeground(buildNotification());
@@ -164,8 +187,67 @@ public final class RouterService extends Service {
       stopRouter();
       return START_NOT_STICKY;
     }
+    if (reenabling) {
+      KillSwitch killSwitch = killSwitch();
+      killSwitch.reenable();
+    }
     persistServiceRunning(true);
     return START_STICKY;
+  }
+
+  private KillSwitchStore killSwitchStore() {
+    return new KillSwitchStore(this);
+  }
+
+  private KillSwitch killSwitch() {
+    KillSwitch.Store store = killSwitchStore();
+    RouterHandler handler = routerHandler;
+    if (handler != null) {
+      return handler.killSwitch(store, this::stopDirectoryListeners);
+    }
+    return new KillSwitch(
+        store,
+        new KillSwitch.Operations() {
+          @Override
+          public List<String> stopTunnels() {
+            return List.of();
+          }
+
+          @Override
+          public List<String> teardownAgents(long deadline) {
+            return List.of();
+          }
+
+          @Override
+          public void stopDirectoryListeners() {
+            RouterService.this.stopDirectoryListeners();
+          }
+        },
+        ControlRecorder.NONE,
+        System::currentTimeMillis,
+        COMMAND_DEADLINE_MILLIS);
+  }
+
+  private void engageKillSwitch() {
+    KillSwitch killSwitch = killSwitch();
+    try {
+      killSwitch.engage();
+    } catch (RuntimeException error) {
+      Log.w(TAG, "kill switch actions failed", error);
+    } finally {
+      persistServiceRunning(false);
+      stopHttpServer();
+      STATE.stop();
+      stopForeground(STOP_FOREGROUND_REMOVE);
+      stopSelf();
+    }
+  }
+
+  private void refuseStart() {
+    STATE.stop();
+    enterForeground(buildNotification());
+    stopForeground(STOP_FOREGROUND_REMOVE);
+    stopSelf();
   }
 
   private void persistServiceRunning(boolean running) {
@@ -396,6 +478,7 @@ public final class RouterService extends Service {
             alertChannels,
             AlertStrategy.defaults());
     routerHandler = routing;
+    publishedHandler = routing;
     routing.tunnels().startMonitoring(FAILOVER_MONITOR_INTERVAL);
     candidatePublication =
         routing.candidatePublication(ShortcutCandidateSources.system(interfaceEnumerator));
@@ -495,7 +578,7 @@ public final class RouterService extends Service {
     return registryDatabase;
   }
 
-  private void stopHttpServer() {
+  private void stopDirectoryListeners() {
     if (httpServer != null) {
       try {
         httpServer.close();
@@ -505,17 +588,25 @@ public final class RouterService extends Service {
         httpServer = null;
       }
     }
+    RouterHandler handler = routerHandler;
+    if (handler != null) {
+      handler.tunnels().stopMonitoring();
+    }
+    stopRotationLoop();
+    closeLanForwarder();
+    closeLanDirectory();
+    closeMdnsAdvertisements();
+  }
+
+  private void stopHttpServer() {
+    stopDirectoryListeners();
     if (routerHandler != null) {
-      routerHandler.tunnels().stopMonitoring();
-      stopRotationLoop();
       routerHandler.tunnels().stopAll();
       routerHandler.alerts().close();
       routerHandler = null;
     }
+    publishedHandler = null;
     candidatePublication = null;
-    closeLanForwarder();
-    closeLanDirectory();
-    closeMdnsAdvertisements();
     if (registryDatabase != null) {
       registryDatabase.close();
       registryDatabase = null;

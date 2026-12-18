@@ -458,3 +458,15 @@ lifecycle: [0109](../decisions/0109-tunnel-runtime-hardening.md).
   domain or start ngrok without Michael's explicit go-ahead (Epic 7).
 - Provider limits/interstitials were Dec 2026 research; re-check before
   changing provider choices. SSE flushing through ngrok unverified.
+
+## Leak rotation and kill switch (#105, decision 0120)
+- One-tap leak response rotates all active managed tunnels immediately via
+  `TunnelRotationLoop.rotateAllOnLeak` (LEAK handover retires old endpoints
+  without the ACK barrier) and sends `rotate-now` to every agent-owned
+  endpoint through `AgentService.rotateAll`; each affected service is audited
+  `rotate-all` and a critical `leak` alert (`leak-rotate-all`) fires for the
+  directory.
+- The persisted kill switch stops managed tunnels and agent teardown
+  (`teardown` orders, endpoints withdrawn), stops directory listeners, and
+  blocks boot or ordinary starts until explicit re-enable; see
+  [architecture](architecture.md) and decision 0097.

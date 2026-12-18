@@ -4,6 +4,8 @@ package dev.mbanucu.phonerouter.core;
 public final class ServiceState {
   public static final String ACTION_START = "dev.mbanucu.phonerouter.action.START";
   public static final String ACTION_STOP = "dev.mbanucu.phonerouter.action.STOP";
+  public static final String ACTION_KILL = "dev.mbanucu.phonerouter.action.KILL";
+  public static final String ACTION_REENABLE = "dev.mbanucu.phonerouter.action.REENABLE";
   public static final String CHANNEL_ID = "phone_router_service";
   public static final int NOTIFICATION_ID = 1;
 

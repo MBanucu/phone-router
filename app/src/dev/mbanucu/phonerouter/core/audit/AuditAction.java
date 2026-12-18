@@ -8,7 +8,10 @@ public enum AuditAction {
   SELECT_PROVIDER("select-provider"),
   WITHDRAW("withdraw"),
   REVOKE("revoke"),
-  IMPORT("import");
+  IMPORT("import"),
+  ROTATE_ALL("rotate-all"),
+  KILL_SWITCH("kill-switch"),
+  REENABLE("reenable");
 
   private final String wireValue;
 

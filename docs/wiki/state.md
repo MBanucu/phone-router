@@ -62,6 +62,16 @@ Updated: 2026-12-18. Update at every milestone boundary.
   `AuditExport` redacts secrets and private addresses; `MainActivity` hosts
   the quota `TextView` and `AuditLogPanel` share/file export alongside the
   token management UI.
+- Leak-rotation one-tap and kill switch (#105, decision 0120) in review:
+  `core.LeakRotation` rotates managed tunnels with immediate LEAK retirement
+  and orders agent `rotate-now`; `core.KillSwitch` persists the engaged flag
+  before stopping managed tunnels, ordering agent teardown with endpoint
+  withdrawal, stopping directory listeners, and recording audit/alert events;
+  `reenable` clears the flag and `BootReceiver` blocks restart until then;
+  main UI has confirmed rotate-all and kill-switch actions plus re-enable.
+  Tests `LeakRotationTest`, `KillSwitchTest`, `EmergencyAgentOrdersTest`,
+  `TunnelRotationLoopTest`, `AuditActionTest`,
+  `EmergencyControlsWiringTest`, `KillSwitchWiringTest`.
 - #173 wiki lint pass: script/CI wiring, skill checklist, state/wiki stale
   claim fixes and ICM audit follow-up issues (this branch).
 - M5.1 Agent (#87): #88 Go agent skeleton merged (#237); #89 Go WSS client
@@ -238,8 +248,7 @@ Updated: 2026-12-18. Update at every milestone boundary.
   #251 missing folder contracts open.
 
 ## Next
-- Epic 6 (#98) remaining: #104 network-change reconnect, #105 leak-rotation
-  one-tap + kill switch.
+- Epic 6 (#98) remaining: #104 network-change reconnect.
 - Epic 7 (#106) only with Michael's go-ahead per step: smoke script (#107),
   move ngrok dev domain (#108), SSH to Termux/NixOS (#109), website/app HTTP
   routes (#110), own-domain DNS TXT/CNAME/zrok/Tailscale/proxy fallback
