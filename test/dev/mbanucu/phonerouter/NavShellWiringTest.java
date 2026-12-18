@@ -49,10 +49,20 @@ public final class NavShellWiringTest {
     assertContains(activity, "selectScreen(AppScreen screen)");
     assertContains(navigation, "AppScreen.values()");
     assertContains(navigation, "NavigationViewModel.tabLabel(");
+    navigationIconsAreCenteredAboveLabels(navigation);
     for (String label :
         new String[] {"Status", "Routes", "Gadgets", "Providers", "Audit", "Settings"}) {
       assertContains(activity, "AppScreen." + label.toUpperCase());
     }
+  }
+
+  private static void navigationIconsAreCenteredAboveLabels(String navigation) {
+    assertContains(navigation, "tab.setOrientation(VERTICAL)");
+    assertContains(navigation, "icon.setGravity(Gravity.CENTER)");
+    assertContains(navigation, "label.setGravity(Gravity.CENTER)");
+    assertTrue(
+        navigation.indexOf("tab.addView(icon)") < navigation.indexOf("tab.addView(label)"),
+        "navigation icon must sit above its label");
   }
 
   private static void statusScreenRendersHealthDomainQuotaKillSwitchEventsAndSync()
@@ -65,18 +75,25 @@ public final class NavShellWiringTest {
     assertContains(activity, "statusQuotaView");
     assertContains(activity, "NgrokQuotaViewModel");
     assertContains(activity, "ngrokQuotaViewModel.replace(snapshot.ngrokQuota())");
-    assertContains(activity, "statusQuotaView.setText(ngrokQuotaViewModel.view(now))");
-    assertContains(activity, "requestMeter.setProgress(ngrokQuotaViewModel.requestPermille())");
-    assertContains(activity, "byteMeter.setProgress(ngrokQuotaViewModel.bytePermille())");
-    assertContains(activity, "tcpMeter.setProgress(ngrokQuotaViewModel.tcpPermille())");
+    assertContains(activity, "statusQuotaSourceView.setText(ngrokQuotaViewModel.sourceLine())");
+    assertContains(activity, "statusQuotaView.setText(ngrokQuotaViewModel.summaryText())");
+    assertContains(activity, "quotaMetricsContainer");
+    assertContains(activity, "createMetricRow(");
+    assertContains(activity, "ngrokQuotaViewModel.metrics(now)");
     assertContains(activity, "createUsageMeter()");
+    assertNotContains(activity, "ngrokQuotaViewModel.view(");
+    assertNotContains(activity, "requestMeterLabel");
+    assertNotContains(activity, "byteMeterLabel");
+    assertNotContains(activity, "tcpMeterLabel");
     assertNotContains(activity, "quotaViewModel.summary()");
     String status = methodBody(activity, "private View buildStatusScreen()");
     String settings = methodBody(activity, "private View buildSettingsScreen()");
     String refresh = methodBody(activity, "private void refreshUi(AppStateSnapshot snapshot)");
     assertNotContains(status, "quotaView");
-    assertContains(activity, "attentionCard");
-    assertContains(activity, "attentionView");
+    assertContains(activity, "attentionSectionLabel");
+    assertContains(activity, "attentionTiles");
+    assertContains(activity, "renderAttentionTiles(");
+    assertNotContains(activity, "attentionCard");
     assertContains(activity, "recentEventsView.setText(renderRecentEvents(snapshot))");
     assertContains(activity, "statusViewModel.view(snapshot, now)");
     assertContains(activity, "confirmKillSwitch()");
@@ -94,14 +111,38 @@ public final class NavShellWiringTest {
   private static void statusPolishPutsAttentionFirstAndMakesItTappable(
       String activity, String status, String settings, String refresh) throws IOException {
     assertTrue(
-        status.indexOf("attentionCard =") < status.indexOf("LinearLayout directoryCard"),
-        "Needs attention card must be the first Status card");
-    assertContains(status, "attentionCard.setClickable(true)");
-    assertContains(status, "attentionCard.setOnClickListener(");
-    assertContains(activity, "openAttentionTarget(");
+        status.indexOf("attentionSectionLabel =") < status.indexOf("LinearLayout directoryCard"),
+        "Needs attention section must be the first Status section");
+    assertNotContains(status, "attentionCard");
+    assertContains(status, "attentionSectionLabel");
+    assertContains(status, "content.addView(attentionSectionLabel);");
+    assertContains(status, "attentionTiles");
+    String tiles = methodBody(activity, "private void renderAttentionTiles(StatusView status)");
+    assertContains(tiles, "for (StatusAttentionItem item : status.attentionItems())");
+    assertContains(tiles, "createAttentionTile(item)");
+    String tile =
+        methodBody(activity, "private View createAttentionTile(StatusAttentionItem item)");
+    assertContains(tile, "AppTheme.card(this)");
+    assertContains(tile, "item.title()");
+    assertContains(tile, "item.detail()");
+    assertContains(tile, "tile.setClickable(true)");
+    assertContains(tile, "openAttentionTarget(item)");
+    String open =
+        methodBody(activity, "private void openAttentionTarget(StatusAttentionItem item)");
+    assertContains(open, "item.routeName()");
+    assertContains(open, "item.providerName()");
+    assertContains(open, "openRouteDetail(");
+    assertContains(open, "openProviderDetail(");
+    assertContains(open, "selectScreen(AppScreen.SETTINGS)");
+    String providerDetail =
+        methodBody(activity, "private void openProviderDetail(String provider)");
+    assertContains(providerDetail, "selectScreen(AppScreen.PROVIDERS)");
+    assertContains(providerDetail, "providersPanel.showDetail(provider)");
+    String providersPanel = read("app/src/dev/mbanucu/phonerouter/ProvidersPanel.java");
+    assertContains(providersPanel, "void showDetail(String provider)");
     assertContains(activity, "openRouteDetail(");
     assertContains(activity, "routesPanel.showDetail(");
-    assertContains(refresh, "attentionView.setText(status.attentionText())");
+    assertContains(refresh, "renderAttentionTiles(status)");
     String settingsPanel = read("app/src/dev/mbanucu/phonerouter/SettingsPanel.java");
     assertContains(settingsPanel, "listeningView");
     assertContains(settingsPanel, "actions.configuredListenAddress()");
@@ -112,13 +153,21 @@ public final class NavShellWiringTest {
 
   private static void quotaMetersShowPercentLabelsAndHumanDetails(
       String activity, String status, String refresh) {
-    assertContains(status, "requestMeterLabel");
-    assertContains(status, "byteMeterLabel");
-    assertContains(status, "tcpMeterLabel");
-    assertContains(refresh, "ngrokQuotaViewModel.requestPercentText()");
-    assertContains(refresh, "ngrokQuotaViewModel.bytePercentText()");
-    assertContains(refresh, "ngrokQuotaViewModel.tcpPercentText()");
-    assertContains(activity, "statusQuotaView.setText(ngrokQuotaViewModel.view(now))");
+    assertContains(status, "statusQuotaSourceView");
+    assertContains(status, "quotaMetricsContainer");
+    assertContains(activity, "createMetricRow(");
+    assertContains(refresh, "ngrokQuotaViewModel.sourceLine()");
+    assertContains(refresh, "ngrokQuotaViewModel.summaryText()");
+    assertContains(refresh, "renderQuotaMetrics(now)");
+    String row = methodBody(activity, "private View createMetricRow(NgrokQuotaMetric metric)");
+    assertContains(row, "LinearLayout.HORIZONTAL");
+    assertContains(row, "metric.text()");
+    assertContains(row, "createUsageMeter()");
+    assertContains(row, "metric.permille()");
+    String render = methodBody(activity, "private void renderQuotaMetrics(long now)");
+    assertContains(render, "ngrokQuotaViewModel.metrics(now)");
+    assertContains(render, "createMetricRow(metric)");
+    assertContains(activity, "statusQuotaView.setText(ngrokQuotaViewModel.summaryText())");
   }
 
   private static void domainIsTappableToCopyAndLongPressToOpen(String activity, String refresh) {

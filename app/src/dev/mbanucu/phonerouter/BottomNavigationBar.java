@@ -63,6 +63,7 @@ final class BottomNavigationBar extends LinearLayout {
     accent.setBackgroundColor(AppTheme.ACCENT);
     accent.setVisibility(INVISIBLE);
     TextView icon = AppTheme.text(context, iconFor(screen), 16f, AppTheme.TEXT_MUTED, false);
+    icon.setGravity(Gravity.CENTER);
     TextView label = AppTheme.text(context, screen.label(), 11f, AppTheme.TEXT_MUTED, false);
     label.setGravity(Gravity.CENTER);
     tab.addView(accent);

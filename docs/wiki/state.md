@@ -1,6 +1,6 @@
 # State checkpoint
 
-Updated: 2026-12-18. Update at every milestone boundary.
+Updated: 2026-12-19. Update at every milestone boundary.
 
 ## Done
 - Epics 1-5 complete: Epic 1 (#1), Epic 2 (#35), Epic 3 (#57), Epic 4
@@ -54,6 +54,16 @@ Updated: 2026-12-18. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #306 Status tiles, quota rows and nav centering (decision 0140, this
+  branch): Needs attention is a section label plus one tappable problem tile
+  per route/provider/settings issue with since/cause; degraded providers open
+  provider detail via `ProvidersPanel.showDetail`; ngrok quota card shows
+  `Source:`/`Status:` lines plus one inline row (label, value/limit, % and
+  bar) each for Requests/Bytes/TCP/Period, with the Period bar tracking elapsed
+  UTC billing-month fraction and the old duplicate text block/bars removed;
+  bottom navigation icons centered above labels; tests
+  `StatusViewModelTest`, `NgrokQuotaViewModelTest`, `NavShellWiringTest`,
+  `NgrokMcpWiringTest`.
 - #303 fast iterative test.sh (decision 0139, this branch): single-JVM
   `TestRunner` through reflection with single-JVM isolation audit
   (`test_isolation_audit.py`), content-hash incremental compile cache under

@@ -7,6 +7,7 @@
     <string name="status_quota_note">Service traffic bypasses ngrok via ephemeral tunnels — only control-plane traffic counts here.</string>
     <string name="status_attention_title">Needs attention</string>
     <string name="status_attention_tap_route">Tap to open route detail</string>
+    <string name="status_attention_tap_provider">Tap to open provider detail</string>
     <string name="status_attention_tap_settings">Tap to open Settings</string>
     <string name="status_domain_hint">Tap to copy · long-press to open</string>
     <string name="status_kill_switch_title">Kill switch</string>

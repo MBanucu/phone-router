@@ -50,7 +50,8 @@ public final class StatusViewModel {
     RouteHealthTone tone = routeTone(routeHealth);
     String routesCta = routesCta(routeHealth);
     List<StatusAttentionItem> attentionItems =
-        attentionItems(running, snapshot.killSwitchEngaged(), routeHealth.issues());
+        attentionItems(
+            running, snapshot.killSwitchEngaged(), routeHealth.issues(), snapshot.quota());
     String attentionText = joinAttention(attentionItems);
     return new StatusView(
         running,
@@ -117,7 +118,10 @@ public final class StatusViewModel {
                 snapshot, current.gadget(), now, zone, "agent connected; rotation has not run yet");
         issues.add(
             new StatusAttentionItem(
-                Optional.of(entry.name()), attentionLine(entry.name(), "expired", since, cause)));
+                Optional.of(entry.name()),
+                Optional.empty(),
+                entry.name() + " (expired)",
+                attentionDetail(since, cause)));
       } else if (current.health() != EndpointHealth.HEALTHY) {
         String problem = current.health().wireValue();
         String since = "since " + HumanTime.localWithRelative(current.issuedAt(), now, zone);
@@ -130,7 +134,10 @@ public final class StatusViewModel {
                 "agent connected; endpoint health check failing");
         issues.add(
             new StatusAttentionItem(
-                Optional.of(entry.name()), attentionLine(entry.name(), problem, since, cause)));
+                Optional.of(entry.name()),
+                Optional.empty(),
+                entry.name() + " (" + problem + ")",
+                attentionDetail(since, cause)));
       } else {
         healthy++;
       }
@@ -153,7 +160,10 @@ public final class StatusViewModel {
       cause = "agent not connected or route not registered";
     }
     return new StatusAttentionItem(
-        Optional.of(routeName), attentionLine(routeName, "no endpoint", since, cause));
+        Optional.of(routeName),
+        Optional.empty(),
+        routeName + " (no endpoint)",
+        attentionDetail(since, cause));
   }
 
   private static String likelyCause(
@@ -206,32 +216,53 @@ public final class StatusViewModel {
     return Math.min(endpoint.expiresAt(), endpoint.leaseExpiresAt());
   }
 
-  private static String attentionLine(
-      String routeName, String problem, String since, String cause) {
-    StringBuilder line = new StringBuilder(routeName).append(" (").append(problem).append(")");
+  private static String attentionDetail(String since, String cause) {
+    StringBuilder detail = new StringBuilder();
     if (!since.isBlank()) {
-      line.append(SEPARATOR).append(since);
+      detail.append(since);
     }
     if (!cause.isBlank()) {
-      line.append(SEPARATOR).append("likely cause: ").append(cause);
+      if (detail.length() > 0) {
+        detail.append(SEPARATOR);
+      }
+      detail.append("likely cause: ").append(cause);
     }
-    return line.toString();
+    return detail.toString();
   }
 
   private static List<StatusAttentionItem> attentionItems(
-      boolean running, boolean killSwitchEngaged, List<StatusAttentionItem> routeIssues) {
+      boolean running,
+      boolean killSwitchEngaged,
+      List<StatusAttentionItem> routeIssues,
+      ProviderQuotaSnapshot quota) {
     if (killSwitchEngaged) {
       return List.of(
           new StatusAttentionItem(
               Optional.empty(),
-              "Kill switch is engaged. Re-enable the directory to serve routes."));
+              Optional.empty(),
+              "Kill switch is engaged",
+              "Re-enable the directory to serve routes."));
     }
     if (!running) {
       return List.of(
           new StatusAttentionItem(
-              Optional.empty(), "Directory is stopped. Start it from Settings to serve routes."));
+              Optional.empty(),
+              Optional.empty(),
+              "Directory is stopped",
+              "Start it from Settings to serve routes."));
     }
-    return List.copyOf(routeIssues);
+    List<StatusAttentionItem> items = new ArrayList<>(routeIssues);
+    for (ProviderQuotaEntry entry : quota.entries()) {
+      if (entry.health() == EndpointHealth.UNHEALTHY) {
+        items.add(
+            new StatusAttentionItem(
+                Optional.empty(),
+                Optional.of(entry.provider()),
+                entry.provider() + " (provider unhealthy)",
+                "likely cause: provider reports unhealthy; new routes avoid it"));
+      }
+    }
+    return List.copyOf(items);
   }
 
   private static String joinAttention(List<StatusAttentionItem> items) {

@@ -43,10 +43,12 @@ import dev.mbanucu.phonerouter.core.state.ChangeActor;
 import dev.mbanucu.phonerouter.core.ui.AuditLogViewModel;
 import dev.mbanucu.phonerouter.core.ui.GadgetAuditEntries;
 import dev.mbanucu.phonerouter.core.ui.NavigationViewModel;
+import dev.mbanucu.phonerouter.core.ui.NgrokQuotaMetric;
 import dev.mbanucu.phonerouter.core.ui.NgrokQuotaViewModel;
 import dev.mbanucu.phonerouter.core.ui.ProviderAuditEntries;
 import dev.mbanucu.phonerouter.core.ui.RouteEditorViewModel;
 import dev.mbanucu.phonerouter.core.ui.RouteHealthTone;
+import dev.mbanucu.phonerouter.core.ui.StatusAttentionItem;
 import dev.mbanucu.phonerouter.core.ui.StatusView;
 import dev.mbanucu.phonerouter.core.ui.StatusViewModel;
 import dev.mbanucu.phonerouter.core.ui.TokenManagementView;
@@ -98,17 +100,12 @@ public final class MainActivity extends Activity {
   private TextView routesStatusView;
   private TextView statusHeadlineView;
   private TextView directoryDotView;
+  private TextView attentionSectionLabel;
+  private LinearLayout attentionTiles;
+  private TextView statusQuotaSourceView;
+  private LinearLayout quotaMetricsContainer;
   private TextView statusQuotaView;
-  private TextView requestMeterLabel;
-  private TextView byteMeterLabel;
-  private TextView tcpMeterLabel;
-  private LinearLayout attentionCard;
-  private TextView attentionView;
-  private TextView attentionHintView;
   private StatusView currentStatus;
-  private ProgressBar requestMeter;
-  private ProgressBar byteMeter;
-  private ProgressBar tcpMeter;
   private TextView changeBadgeView;
   private TextView recentEventsView;
   private Button killSwitchButton;
@@ -247,21 +244,14 @@ public final class MainActivity extends Activity {
   private View buildStatusScreen() {
     LinearLayout content = createScreenContent();
 
-    attentionCard = AppTheme.card(this);
-    attentionCard.addView(AppTheme.sectionLabel(this, getString(R.string.status_attention_title)));
-    attentionView = AppTheme.body(this, "");
-    attentionView.setTextColor(AppTheme.AMBER);
-    attentionCard.addView(attentionView);
-    attentionHintView =
-        AppTheme.text(
-            this, getString(R.string.status_attention_tap_route), 11f, AppTheme.TEXT_MUTED, false);
-    attentionHintView.setPadding(0, AppTheme.dp(this, 6), 0, 0);
-    attentionCard.addView(attentionHintView);
-    attentionCard.setClickable(true);
-    attentionCard.setFocusable(true);
-    attentionCard.setOnClickListener(view -> openAttentionTarget(currentStatus));
-    attentionCard.setVisibility(View.GONE);
-    content.addView(attentionCard);
+    attentionSectionLabel = AppTheme.sectionLabel(this, getString(R.string.status_attention_title));
+    attentionSectionLabel.setPadding(0, AppTheme.dp(this, 4), 0, AppTheme.dp(this, 8));
+    attentionSectionLabel.setVisibility(View.GONE);
+    content.addView(attentionSectionLabel);
+    attentionTiles = new LinearLayout(this);
+    attentionTiles.setOrientation(LinearLayout.VERTICAL);
+    attentionTiles.setVisibility(View.GONE);
+    content.addView(attentionTiles);
 
     LinearLayout directoryCard = AppTheme.card(this);
     LinearLayout headlineRow = new LinearLayout(this);
@@ -299,24 +289,15 @@ public final class MainActivity extends Activity {
 
     LinearLayout quotaCard = AppTheme.card(this);
     quotaCard.addView(AppTheme.sectionLabel(this, getString(R.string.status_quota_title)));
+    statusQuotaSourceView = AppTheme.body(this, "No tunnel providers");
+    statusQuotaSourceView.setTextIsSelectable(true);
+    quotaCard.addView(statusQuotaSourceView);
+    quotaMetricsContainer = new LinearLayout(this);
+    quotaMetricsContainer.setOrientation(LinearLayout.VERTICAL);
+    quotaCard.addView(quotaMetricsContainer);
     statusQuotaView = AppTheme.body(this, "No tunnel providers");
     statusQuotaView.setTextIsSelectable(true);
     quotaCard.addView(statusQuotaView);
-    requestMeterLabel = AppTheme.text(this, "Requests", 12f, AppTheme.TEXT_SECONDARY, false);
-    requestMeterLabel.setPadding(0, AppTheme.dp(this, 8), 0, 0);
-    quotaCard.addView(requestMeterLabel);
-    requestMeter = createUsageMeter();
-    quotaCard.addView(requestMeter);
-    byteMeterLabel = AppTheme.text(this, "Bytes", 12f, AppTheme.TEXT_SECONDARY, false);
-    byteMeterLabel.setPadding(0, AppTheme.dp(this, 8), 0, 0);
-    quotaCard.addView(byteMeterLabel);
-    byteMeter = createUsageMeter();
-    quotaCard.addView(byteMeter);
-    tcpMeterLabel = AppTheme.text(this, "TCP", 12f, AppTheme.TEXT_SECONDARY, false);
-    tcpMeterLabel.setPadding(0, AppTheme.dp(this, 8), 0, 0);
-    quotaCard.addView(tcpMeterLabel);
-    tcpMeter = createUsageMeter();
-    quotaCard.addView(tcpMeter);
     TextView quotaNote =
         AppTheme.text(this, getString(R.string.status_quota_note), 12f, AppTheme.TEXT_MUTED, false);
     quotaNote.setPadding(0, AppTheme.dp(this, 8), 0, 0);
@@ -368,10 +349,69 @@ public final class MainActivity extends Activity {
     meter.setProgressTintList(ColorStateList.valueOf(AppTheme.ACCENT));
     meter.setProgressBackgroundTintList(ColorStateList.valueOf(AppTheme.SURFACE_ALT));
     LinearLayout.LayoutParams params =
-        new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, AppTheme.dp(this, 8));
-    params.topMargin = AppTheme.dp(this, 8);
+        new LinearLayout.LayoutParams(AppTheme.dp(this, 72), AppTheme.dp(this, 8));
+    params.leftMargin = AppTheme.dp(this, 10);
     meter.setLayoutParams(params);
     return meter;
+  }
+
+  private void renderAttentionTiles(StatusView status) {
+    attentionTiles.removeAllViews();
+    boolean hasItems = status.needsAttention();
+    attentionSectionLabel.setVisibility(hasItems ? View.VISIBLE : View.GONE);
+    attentionTiles.setVisibility(hasItems ? View.VISIBLE : View.GONE);
+    for (StatusAttentionItem item : status.attentionItems()) {
+      attentionTiles.addView(createAttentionTile(item));
+    }
+  }
+
+  private View createAttentionTile(StatusAttentionItem item) {
+    LinearLayout tile = AppTheme.card(this);
+    tile.addView(AppTheme.text(this, item.title(), 15f, AppTheme.AMBER, true));
+    if (!item.detail().isBlank()) {
+      TextView detail = AppTheme.body(this, item.detail());
+      detail.setPadding(0, AppTheme.dp(this, 4), 0, 0);
+      tile.addView(detail);
+    }
+    TextView hint = AppTheme.text(this, attentionHint(item), 11f, AppTheme.TEXT_MUTED, false);
+    hint.setPadding(0, AppTheme.dp(this, 6), 0, 0);
+    tile.addView(hint);
+    tile.setClickable(true);
+    tile.setFocusable(true);
+    tile.setOnClickListener(view -> openAttentionTarget(item));
+    return tile;
+  }
+
+  private String attentionHint(StatusAttentionItem item) {
+    if (item.targetsRoute()) {
+      return getString(R.string.status_attention_tap_route);
+    }
+    if (item.targetsProvider()) {
+      return getString(R.string.status_attention_tap_provider);
+    }
+    return getString(R.string.status_attention_tap_settings);
+  }
+
+  private void renderQuotaMetrics(long now) {
+    quotaMetricsContainer.removeAllViews();
+    for (NgrokQuotaMetric metric : ngrokQuotaViewModel.metrics(now)) {
+      quotaMetricsContainer.addView(createMetricRow(metric));
+    }
+  }
+
+  private View createMetricRow(NgrokQuotaMetric metric) {
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setPadding(0, AppTheme.dp(this, 8), 0, 0);
+    TextView label = AppTheme.text(this, metric.text(), 12f, AppTheme.TEXT_SECONDARY, false);
+    label.setLayoutParams(
+        new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+    row.addView(label);
+    ProgressBar meter = createUsageMeter();
+    meter.setProgress(metric.permille());
+    row.addView(meter);
+    return row;
   }
 
   private View buildRoutesScreen() {
@@ -793,12 +833,7 @@ public final class MainActivity extends Activity {
             : status.routesLine() + " \u00b7 " + status.routesCta();
     routesStatusView.setText(routesText);
     routesStatusView.setTextColor(routeHealthColor(status.routesTone()));
-    attentionView.setText(status.attentionText());
-    attentionHintView.setText(
-        status.primaryAttentionRoute().isPresent()
-            ? R.string.status_attention_tap_route
-            : R.string.status_attention_tap_settings);
-    attentionCard.setVisibility(status.needsAttention() ? View.VISIBLE : View.GONE);
+    renderAttentionTiles(status);
     syncedView.setText(statusViewModel.syncedLabel(snapshot, now, ZoneId.systemDefault()));
     boolean killed = snapshot.killSwitchEngaged();
     killSwitchButton.setEnabled(!killed);
@@ -810,22 +845,9 @@ public final class MainActivity extends Activity {
     settingsPanel.refresh(snapshot);
     refreshTokenUi(snapshot);
     ngrokQuotaViewModel.replace(snapshot.ngrokQuota());
-    statusQuotaView.setText(ngrokQuotaViewModel.view(now));
-    requestMeterLabel.setText(
-        "Requests "
-            + ngrokQuotaViewModel.requestPercentText()
-            + " \u00b7 "
-            + ngrokQuotaViewModel.requestText());
-    byteMeterLabel.setText(
-        "Bytes "
-            + ngrokQuotaViewModel.bytePercentText()
-            + " \u00b7 "
-            + ngrokQuotaViewModel.byteText());
-    tcpMeterLabel.setText(
-        "TCP " + ngrokQuotaViewModel.tcpPercentText() + " \u00b7 " + ngrokQuotaViewModel.tcpText());
-    requestMeter.setProgress(ngrokQuotaViewModel.requestPermille());
-    byteMeter.setProgress(ngrokQuotaViewModel.bytePermille());
-    tcpMeter.setProgress(ngrokQuotaViewModel.tcpPermille());
+    statusQuotaSourceView.setText(ngrokQuotaViewModel.sourceLine());
+    renderQuotaMetrics(now);
+    statusQuotaView.setText(ngrokQuotaViewModel.summaryText());
     changeBadgeView.setText(renderBadge(snapshot));
     changeBadgeView.setEnabled(snapshot.totalUnreadChanges() > 0);
     changeBadgeView.setTextColor(
@@ -884,17 +906,24 @@ public final class MainActivity extends Activity {
     return true;
   }
 
-  private void openAttentionTarget(StatusView status) {
-    if (status == null) {
+  private void openAttentionTarget(StatusAttentionItem item) {
+    if (item == null) {
       return;
     }
-    if (status.primaryAttentionRoute().isPresent()) {
-      openRouteDetail(status.primaryAttentionRoute().get());
+    if (item.routeName().isPresent()) {
+      openRouteDetail(item.routeName().get());
       return;
     }
-    if (status.needsAttention()) {
-      selectScreen(AppScreen.SETTINGS);
+    if (item.providerName().isPresent()) {
+      openProviderDetail(item.providerName().get());
+      return;
     }
+    selectScreen(AppScreen.SETTINGS);
+  }
+
+  private void openProviderDetail(String provider) {
+    selectScreen(AppScreen.PROVIDERS);
+    providersPanel.showDetail(provider);
   }
 
   private void openRoutesTarget(StatusView status) {
