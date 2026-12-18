@@ -98,6 +98,13 @@ recorded here so any of them can be flipped deliberately later.
   notification itself is still posted if the permission is denied. Since the
   service is not exported (adb shell cannot start it directly), `MainActivity`
   starts it with `ACTION_START` on launch; T1.2.3 adds the Start/Stop buttons.
+- **Start/Stop UI — T1.2.3 (2026-12-18)**: `MainActivity` shows the service
+  status text and Start/Stop buttons driven by `ServiceState.startEnabled()`
+  and `stopEnabled()`. `RouterService` keeps one process-wide `ServiceState`
+  and exposes `isRunning()`; the activity refreshes on `onResume()` and shortly
+  after each button action. It keeps the automatic service start on launch.
+  Start sends `ACTION_START` via `startForegroundService`, Stop sends
+  `ACTION_STOP` via `startService`.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).

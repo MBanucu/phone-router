@@ -15,8 +15,12 @@ import dev.mbanucu.phonerouter.core.ServiceState;
 
 /** Foreground service hosting the phone-router directory. */
 public final class RouterService extends Service {
-    private final ServiceState state = new ServiceState();
+    private static final ServiceState STATE = new ServiceState();
     private NotificationManager notificationManager;
+
+    public static boolean isRunning() {
+        return STATE.isRunning();
+    }
 
     @Override
     public void onCreate() {
@@ -24,7 +28,7 @@ public final class RouterService extends Service {
         notificationManager = getSystemService(NotificationManager.class);
         NotificationChannel channel = new NotificationChannel(
                 ServiceState.CHANNEL_ID,
-                state.title(),
+                STATE.title(),
                 NotificationManager.IMPORTANCE_LOW);
         channel.setDescription("phone-router directory service");
         notificationManager.createNotificationChannel(channel);
@@ -34,13 +38,13 @@ public final class RouterService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
         if (ServiceState.ACTION_STOP.equals(action)) {
-            state.stop();
+            STATE.stop();
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
             return START_NOT_STICKY;
         }
 
-        state.start();
+        STATE.start();
         Notification notification = buildNotification();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(ServiceState.NOTIFICATION_ID, notification,
@@ -65,13 +69,13 @@ public final class RouterService extends Service {
 
         Notification.Action stopAction = new Notification.Action.Builder(
                 Icon.createWithResource(this, R.drawable.ic_stat_router),
-                state.stopActionLabel(),
+                STATE.stopActionLabel(),
                 stopPending).build();
 
         return new Notification.Builder(this, ServiceState.CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_router)
-                .setContentTitle(state.title())
-                .setContentText(state.text())
+                .setContentTitle(STATE.title())
+                .setContentText(STATE.text())
                 .setContentIntent(launchPending)
                 .setCategory(Notification.CATEGORY_SERVICE)
                 .setOngoing(true)
@@ -83,7 +87,7 @@ public final class RouterService extends Service {
 
     @Override
     public void onDestroy() {
-        state.stop();
+        STATE.stop();
         super.onDestroy();
     }
 

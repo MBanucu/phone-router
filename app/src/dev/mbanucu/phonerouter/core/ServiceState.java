@@ -29,6 +29,14 @@ public final class ServiceState {
         return running ? "Directory is running" : "Directory is stopped";
     }
 
+    public boolean startEnabled() {
+        return !running;
+    }
+
+    public boolean stopEnabled() {
+        return running;
+    }
+
     public String stopActionLabel() {
         return "Stop";
     }
