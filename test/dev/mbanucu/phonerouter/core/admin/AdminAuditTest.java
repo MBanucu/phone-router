@@ -35,6 +35,8 @@ public final class AdminAuditTest {
       auditReturnsRecordedEntriesAsJson(directory);
       registerEndpointWritesAuditEntry(directory);
       resolveLookupWritesAuditEntry(directory);
+      auditSupportsLimitAndOffsetPages(directory);
+      auditRejectsInvalidPageParameters(directory);
       unsupportedMethodReturnsMethodNotAllowed(directory);
     } finally {
       deleteRecursively(directory);
@@ -105,6 +107,32 @@ public final class AdminAuditTest {
     assertEquals("herdr", row.get("service"));
     assertEquals("192.0.2.7", row.get("actor"));
     assertEquals(1L, row.get("generation"));
+  }
+
+  private static void auditSupportsLimitAndOffsetPages(Path directory) throws Exception {
+    SqliteCliDatabase database = database(directory.resolve("pages.db"));
+    SqliteAuditDao dao = new SqliteAuditDao(database);
+    for (int generation = 1; generation <= 3; generation++) {
+      dao.record(
+          new AuditEntry(generation, AuditAction.RESOLVE, "herdr", "actor", generation));
+    }
+    RouterHandler handler = new RouterHandler(database);
+
+    Response response = send(handler, "GET", "/_admin/audit?limit=2&offset=1", "");
+
+    assertEquals(200, response.status());
+    List<?> rows = (List<?>) Json.parse(bodyText(response));
+    assertEquals(2, rows.size());
+    assertEquals(2L, ((Map<?, ?>) rows.get(0)).get("generation"));
+    assertEquals(3L, ((Map<?, ?>) rows.get(1)).get("generation"));
+  }
+
+  private static void auditRejectsInvalidPageParameters(Path directory) throws Exception {
+    RouterHandler handler = handler(directory.resolve("bad-page.db"));
+
+    assertEquals(400, send(handler, "GET", "/_admin/audit?limit=0", "").status());
+    assertEquals(400, send(handler, "GET", "/_admin/audit?limit=ten", "").status());
+    assertEquals(400, send(handler, "GET", "/_admin/audit?offset=-1", "").status());
   }
 
   private static void unsupportedMethodReturnsMethodNotAllowed(Path directory) throws Exception {

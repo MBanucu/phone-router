@@ -19,6 +19,7 @@ public final class SqliteAuditDaoTest {
       jsonUsesCamelCaseFieldsAndWireAction();
       reasonRoundTripsAndAppearsInJson(directory);
       actionParsesWireValues();
+      capsRetainedAuditEntries(directory.resolve("cap.db"));
     } finally {
       deleteRecursively(directory);
     }
@@ -105,12 +106,37 @@ public final class SqliteAuditDaoTest {
     assertThrows(IllegalArgumentException.class, () -> AuditAction.fromWire("bogus"));
   }
 
+  private static void capsRetainedAuditEntries(Path databaseFile) {
+    SqliteCliDatabase database = openDatabase(databaseFile);
+    SqliteAuditDao dao = new SqliteAuditDao(database);
+    int total = 1001;
+    database.transaction(
+        () -> {
+          for (int index = 1; index <= total; index++) {
+            dao.record(
+                new AuditEntry(
+                    index, AuditAction.RESOLVE, "herdr", "actor", index));
+          }
+          return null;
+        });
+
+    List<AuditEntry> retained = dao.findAll();
+
+    assertEquals(1000, retained.size());
+    assertEquals(2L, retained.get(0).generation());
+    assertEquals((long) total, retained.get(retained.size() - 1).generation());
+  }
+
   private static SqliteAuditDao openDao(Path databaseFile) {
+    return new SqliteAuditDao(openDatabase(databaseFile));
+  }
+
+  private static SqliteCliDatabase openDatabase(Path databaseFile) {
     SqliteCliDatabase database = new SqliteCliDatabase(databaseFile);
     for (String statement : RegistrySchema.CREATE_STATEMENTS) {
       database.execute(statement, List.of());
     }
-    return new SqliteAuditDao(database);
+    return database;
   }
 
   private static void deleteRecursively(Path directory) throws IOException {

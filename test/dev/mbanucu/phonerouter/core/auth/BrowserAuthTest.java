@@ -18,7 +18,7 @@ import java.util.Optional;
 /** JVM tests for the browser session guard on directory redirect paths. */
 public final class BrowserAuthTest {
   public static void main(String[] args) throws Exception {
-    unknownPathReachesDelegate();
+    unknownPathLooksNotFound();
     publicRouteReachesDelegateWithoutSession();
     nonPublicRoutesRequireSession();
     protectedRouteWithoutSessionLooksNotFound();
@@ -31,14 +31,13 @@ public final class BrowserAuthTest {
     System.out.println("PASS BrowserAuthTest");
   }
 
-  private static void unknownPathReachesDelegate() throws Exception {
+  private static void unknownPathLooksNotFound() throws Exception {
     Fixture fixture = new Fixture();
 
     Response response = fixture.send("GET", "/missing", Collections.emptyMap());
 
-    assertEquals(200, response.status());
-    assertEquals("handled /missing", bodyText(response));
-    assertTrue(fixture.delegateCalled());
+    assertNotFound(response);
+    assertTrue(!fixture.delegateCalled());
   }
 
   private static void publicRouteReachesDelegateWithoutSession() throws Exception {

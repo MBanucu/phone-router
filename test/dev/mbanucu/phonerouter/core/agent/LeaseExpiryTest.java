@@ -22,7 +22,7 @@ import java.util.Optional;
 
 /** JVM tests for withdrawing endpoints when their tunnel lease expires. */
 public final class LeaseExpiryTest {
-  private static final long NOW = 1_700_000_000_000L;
+  private static final long NOW = 4_000_000_000_000L;
   private static final long LEASE_MILLIS = 15 * 60 * 1000L;
   private static final String TOKEN = "gadget-secret";
 
