@@ -48,6 +48,35 @@ public final class JsonObject {
     return (Long) value;
   }
 
+  public List<String> optionalStringList(String name) {
+    if (!fields.containsKey(name) || fields.get(name) == null) {
+      return List.of();
+    }
+    Object value = fields.get(name);
+    if (!(value instanceof List)) {
+      throw new IllegalArgumentException(name + " must be an array");
+    }
+    List<String> strings = new ArrayList<>();
+    for (Object item : (List<?>) value) {
+      if (!(item instanceof String)) {
+        throw new IllegalArgumentException(name + " must contain strings");
+      }
+      strings.add((String) item);
+    }
+    return strings;
+  }
+
+  public Map<String, Object> optionalObject(String name) {
+    if (!fields.containsKey(name) || fields.get(name) == null) {
+      return Map.of();
+    }
+    Object value = fields.get(name);
+    if (!(value instanceof Map)) {
+      throw new IllegalArgumentException(name + " must be an object");
+    }
+    return castMap(value);
+  }
+
   public List<JsonObject> requireObjectList(String name) {
     Object value = requireField(name);
     if (!(value instanceof List)) {

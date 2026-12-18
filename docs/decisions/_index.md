@@ -47,3 +47,4 @@
 - [Wiki log as shelf](0044-wiki-log-shelf.md) - docs/wiki/log.md is a catalog pointer; each merged PR adds docs/wiki/log/<date>-<pr>.md; index is generated and not committed. (accepted)
 - [Deep-path redirect (T1.5.4)](0045-deep-path-redirect.md) - GET /<service>/<rest> maps to <endpoint>/<rest>, query kept; trailing slash kept; unknown 404, non-GET 405. (accepted)
 - [Directory login (T1.4.4)](0046-directory-login.md) - GET/POST /_login issues a 12 h in-memory session cookie; browser guard hides protected routes and deep paths behind the same 404 unless public. (accepted)
+- [Manifest admission and tunnel lease (T2.1.2)](0046-manifest-admission-lease.md) - Agent manifest admission: phone-managed remote upstream refused; lease {leaseId, generation, rotateBy} or refusal reply. (accepted)

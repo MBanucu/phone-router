@@ -11,20 +11,23 @@ Updated: 2026-12-18. Update at every milestone boundary.
 - M1.3 Registry + persistence (#16): data classes (#17), SQLite route DAO
   (#18), endpoint DAO with atomic generation flip (#19), stale-generation
   fencing (#20), admin routes CRUD (#21), registry export/import (#22).
+- M1.4 Auth (#23): #24 token hashing, #25 middleware, #26 revoke,
+  #28 rate limit, #27 directory login merged (M1.4 done).
+- M1.5 Resolution (#29): #31 overlap, #30 /_resolve, #34 audit log, #32
+  redirect, #33 deep-path merged (M1.5 done).
 - Process: protected main, conventional commits, TDD red-green, clean-code
   skill, native issue-status automation, quality gates
   (format/architecture/test-presence) required.
 
 ## In flight
-- M1.4 Auth (#23): #24 token hashing, #25 middleware, #26 revoke,
-  #28 rate limit merged; #27 directory login in review.
-- M1.5 Resolution (#29): #31 overlap, #30 /_resolve, #34 audit log, #32
-  redirect, #33 deep-path merged.
+- M2.1 Agent WSS (#36): #37 WSS echo/ping-pong in flight; #38 manifest
+  admission/lease core in review.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 
 ## Next
-- Merge #27; Epic 2 agent protocol after M1.4/M1.5.
+- M2.1 next: #39 register endpoint, #40 heartbeat/lease expiry,
+  #41 reconnect reconciliation; then events (M2.2).
 
 ## Blockers / open
 - Embedded ngrok termination is a spike (Epic 3); external ngrok agent in
