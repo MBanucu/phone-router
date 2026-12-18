@@ -192,6 +192,14 @@ recorded here so any of them can be flipped deliberately later.
   lands before the M1.4 token-auth middleware (T1.4.2, #23), so the admin
   endpoints have no token check yet and rely on the default loopback bind;
   token auth will wrap them in T1.4.2 as the issue allows.
+- **Gadget tokens — T1.4.1 (2026-12-18)**: `core.auth.GadgetToken`
+  generates a 32-byte random token with `SecureRandom` (base64url without
+  padding) and derives a lowercase hex SHA-256 hash; only `tokenHash()` is
+  stored in `Gadget.tokenHash`, while `token()` is returned once to the
+  caller. `GadgetToken.hash(token)` is a pure SHA-256 helper, and
+  `verify(candidateToken, storedHash)` recomputes the digest and compares
+  it with `MessageDigest.isEqual` (constant time). Blank token or stored
+  hash fail fast with `IllegalArgumentException`.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).
