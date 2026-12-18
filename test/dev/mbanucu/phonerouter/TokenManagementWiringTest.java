@@ -1,0 +1,75 @@
+package dev.mbanucu.phonerouter;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Locale;
+
+/**
+ * Wiring test: RouterService owns token management and MainActivity renders it without logging
+ * secrets.
+ */
+public final class TokenManagementWiringTest {
+  public static void main(String[] args) throws IOException {
+    routerServiceWiresTokenManagementWithoutLoggingPlaintext();
+    mainActivityRendersTokenControlsWithConfirmAndCopy();
+    System.out.println("PASS TokenManagementWiringTest");
+  }
+
+  private static void routerServiceWiresTokenManagementWithoutLoggingPlaintext()
+      throws IOException {
+    String source = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/RouterService.java"));
+
+    assertContains(source, "new TokenManagementViewModel(");
+    assertContains(source, "routerHandler.gadgetTokens()");
+    assertContains(source, "provisionDirectoryTokenIfMissing()");
+    assertContains(source, "publishedTokenManagement = tokens;");
+    assertContains(source, "public static TokenManagementViewModel tokenManagementViewModel()");
+    assertContains(source, "public static Optional<IssuedGadgetToken> createGadgetToken(");
+    assertContains(source, "public static Optional<Gadget> revokeGadgetToken(");
+    assertContains(source, "public static Optional<String> rotateDirectoryToken()");
+    assertContains(source, "publishedTokenManagement = null;");
+    assertNotContains(source, "Provisioned directory token");
+    assertNoLoggedTokenLine(source);
+  }
+
+  private static void mainActivityRendersTokenControlsWithConfirmAndCopy() throws IOException {
+    String source = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/MainActivity.java"));
+
+    assertContains(source, "TokenManagementViewModel");
+    assertContains(source, "RouterService.tokenManagementViewModel()");
+    assertContains(source, "RouterService.createGadgetToken(");
+    assertContains(source, "RouterService.revokeGadgetToken(");
+    assertContains(source, "RouterService.rotateDirectoryToken()");
+    assertContains(source, "tokensView.setText(");
+    assertContains(source, "new AlertDialog.Builder(this)");
+    assertContains(source, "setPositiveButton(");
+    assertContains(source, "ClipboardManager");
+    assertContains(source, "setPrimaryClip(");
+    assertContains(source, "copyGadgetTokenButton");
+    assertContains(source, "copyDirectoryTokenButton");
+    assertNoLoggedTokenLine(source);
+  }
+
+  private static void assertNoLoggedTokenLine(String source) {
+    for (String line : source.split("\n")) {
+      String lower = line.toLowerCase(Locale.ROOT);
+      if ((lower.contains("log.") || lower.contains("system.out") || lower.contains("system.err"))
+          && lower.contains("token")) {
+        throw new AssertionError("plaintext token may not be logged: " + line.trim());
+      }
+    }
+  }
+
+  private static void assertContains(String actual, String expectedPart) {
+    if (actual == null || !actual.contains(expectedPart)) {
+      throw new AssertionError("expected <" + actual + "> to contain <" + expectedPart + ">");
+    }
+  }
+
+  private static void assertNotContains(String actual, String forbidden) {
+    if (actual != null && actual.contains(forbidden)) {
+      throw new AssertionError("expected source not to contain <" + forbidden + ">");
+    }
+  }
+}

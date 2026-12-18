@@ -10,6 +10,7 @@ public final class DirectoryTokenProvisionerTest {
     secondStartReturnsNoPlaintextAndKeepsHash();
     existingHashIsNotReplaced();
     provisionedTokenVerifiesAgainstStoredHash();
+    rotateReplacesHashAndInvalidatesOldToken();
     System.out.println("PASS DirectoryTokenProvisionerTest");
   }
 
@@ -53,6 +54,19 @@ public final class DirectoryTokenProvisionerTest {
     String token = DirectoryTokenProvisioner.provisionIfMissing(store).orElseThrow();
 
     assertTrue(GadgetToken.verify(token, store.hash), "provisioned token must verify");
+  }
+
+  private static void rotateReplacesHashAndInvalidatesOldToken() {
+    MemoryStore store = new MemoryStore();
+    String oldToken = DirectoryTokenProvisioner.provisionIfMissing(store).orElseThrow();
+
+    String rotated = DirectoryTokenProvisioner.rotate(store);
+
+    assertTrue(!oldToken.equals(rotated), "rotation must generate a new token");
+    assertEquals(GadgetToken.hash(rotated), store.hash);
+    assertTrue(!GadgetToken.verify(oldToken, store.hash), "old token must stop verifying");
+    assertTrue(GadgetToken.verify(rotated, store.hash), "new token must verify");
+    assertTrue(!store.hash.equals(rotated), "only the hash may be stored");
   }
 
   private static final class MemoryStore implements DirectoryTokenProvisioner.TokenHashStore {

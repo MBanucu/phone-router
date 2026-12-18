@@ -3,7 +3,6 @@ package dev.mbanucu.phonerouter;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Locale;
 
 /** Wiring test: RouterService publishes the service list snapshot and MainActivity polls it. */
 public final class ServiceListWiringTest {
@@ -33,7 +32,6 @@ public final class ServiceListWiringTest {
     assertContains(source, "servicesView.setText(");
     assertContains(source, "REFRESH_INTERVAL_MS = 1000L");
     assertContains(source, "postDelayed(refreshTask");
-    assertNotContains(source.toLowerCase(Locale.ROOT), "token");
     String viewModelSource =
         Files.readString(
             Path.of("app/src/dev/mbanucu/phonerouter/core/ui/ServiceListViewModel.java"));
