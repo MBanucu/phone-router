@@ -28,6 +28,9 @@ Updated: 2026-12-18. Update at every milestone boundary.
 - Coverage gate (#189): `./test.sh` and CI fail when JaCoCo line coverage
   < 85% or branch coverage < 70% (`scripts/coverage_gate.py`); the summary
   adds a mermaid line/branch/method bar chart and per-package method column.
+- Coverage trend (#192): main pushes append coverage rows to `history.csv`
+  on the orphan `coverage-history` branch; the step summary shows a mermaid
+  line trend of the last 30 points and PRs show delta vs latest main.
 
 ## In flight
 - M2.1 Agent WSS (#36): #37 WSS upgrade/echo, #38 manifest admission/lease,

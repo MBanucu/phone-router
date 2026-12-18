@@ -22,6 +22,14 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   line/branch/method percent and a mermaid `xychart-beta` bar chart. CI
   writes the summary to the job step summary and uploads the
   `coverage-report` artifact, including when the gate fails.
+- Coverage trend (#192): `scripts/coverage_history.py` appends
+  `date,commit,line_percent,branch_percent` rows to `history.csv` on the
+  orphan `coverage-history` branch and renders a mermaid `xychart-beta` line
+  trend of the last 30 points plus delta vs the latest main row. CI's
+  `test` job reads that branch for the summary (PRs show delta vs latest
+  main); a separate `coverage-history` job with `contents: write` runs only
+  on main pushes and appends the row. `scripts/verify-coverage-trend.sh`
+  checks append, trend, delta and the workflow guards; decision 0064.
 - Foreground service type specialUse; HTTP/1.1 + WebSocket + SSE server
   written in-repo (`core/http` etc.). Android built-in org.json + SQLite.
   Core logic Android-free under core/ so JVM tests run without an emulator

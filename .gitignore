@@ -17,3 +17,6 @@ registry-export.json
 .env
 # generated wiki log index — rebuilt by scripts/wiki_log_index.py
 docs/wiki/log/_index.md
+
+# python bytecode
+__pycache__/

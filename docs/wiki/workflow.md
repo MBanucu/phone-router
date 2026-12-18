@@ -16,9 +16,11 @@
   external dependencies). `./test.sh` also measures JaCoCo coverage into
   `out/coverage/`, prints a summary with a mermaid bar chart and per-package
   table, and fails when line coverage is below 85% or branch coverage is
-  below 70% (`scripts/coverage_gate.py`; thresholds ratchet up as coverage
+  below 70% (  `scripts/coverage_gate.py`; thresholds ratchet up as coverage
   improves). CI publishes the summary and uploads the `coverage-report`
-  artifact. Android/UI behavior:
+  artifact. Main pushes append a row to `history.csv` on the orphan
+  `coverage-history` branch; the summary shows a mermaid line trend of the
+  last 30 points and PRs show delta vs latest main (#192). Android/UI behavior:
   adb smoke verify (install,
   launch, dumpsys, curl), quoted the same way. Docs/tooling tasks with no
   testable behavior say so in the PR and get the `no-test-required` label.
