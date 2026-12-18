@@ -2,15 +2,15 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
-	"fmt"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -112,7 +112,6 @@ func TestRunLiveModeFailsClosedOnMissingConfig(t *testing.T) {
 }
 
 func TestRunLiveModeAdmitsConfiguredService(t *testing.T) {
-	admitted := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		conn, err := websocket.Accept(writer, request, nil)
 		if err != nil {
@@ -148,7 +147,6 @@ func TestRunLiveModeAdmitsConfiguredService(t *testing.T) {
 			t.Errorf("write admission failed: %v", err)
 			return
 		}
-		close(admitted)
 		for {
 			if _, _, err := conn.Read(ctx); err != nil {
 				return
@@ -165,16 +163,13 @@ func TestRunLiveModeAdmitsConfiguredService(t *testing.T) {
 }`)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	var stdout, stderr bytes.Buffer
+	stdout := &safeBuffer{}
+	stderr := &safeBuffer{}
 	result := make(chan int, 1)
 	go func() {
-		result <- runContext(ctx, []string{"--config", configPath}, tokenEnv, &stdout, &stderr)
+		result <- runContext(ctx, []string{"--config", configPath}, tokenEnv, stdout, stderr)
 	}()
-	select {
-	case <-admitted:
-	case <-time.After(2 * time.Second):
-		t.Fatal("agent did not send manifest before timeout")
-	}
+	waitForOutput(t, stdout, "admitted service=herdr generation=1")
 	cancel()
 	select {
 	case code := <-result:
@@ -184,12 +179,39 @@ func TestRunLiveModeAdmitsConfiguredService(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("run did not stop after cancellation")
 	}
-	output := stdout.String()
-	if !strings.Contains(output, "admitted service=herdr generation=1") {
-		t.Errorf("stdout = %q, want admitted service line", output)
-	}
-	if strings.Contains(output, cliToken) || strings.Contains(stderr.String(), cliToken) {
+	if strings.Contains(stdout.String(), cliToken) || strings.Contains(stderr.String(), cliToken) {
 		t.Fatal("run output leaked the token")
+	}
+}
+
+type safeBuffer struct {
+	mu     sync.Mutex
+	buffer bytes.Buffer
+}
+
+func (b *safeBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buffer.Write(p)
+}
+
+func (b *safeBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buffer.String()
+}
+
+func waitForOutput(t *testing.T, buffer *safeBuffer, expected string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if strings.Contains(buffer.String(), expected) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("output %q did not contain %q", buffer.String(), expected)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 

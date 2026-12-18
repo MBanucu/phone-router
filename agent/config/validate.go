@@ -27,8 +27,13 @@ var concreteProviders = map[string]bool{
 	"ngrok-direct":     true,
 }
 
+// Validate checks the configuration fields and normalizes DirectoryURL.
+func (c *Config) Validate() error {
+	return c.validate()
+}
+
 func (c *Config) validate() error {
-	directoryURL, err := normalizeDirectoryURL(c.DirectoryURL)
+	directoryURL, err := NormalizeDirectoryURL(c.DirectoryURL)
 	if err != nil {
 		return err
 	}
@@ -103,7 +108,8 @@ func isASCIIAlphaNumeric(character byte) bool {
 		character >= '0' && character <= '9'
 }
 
-func normalizeDirectoryURL(raw string) (string, error) {
+// NormalizeDirectoryURL validates a directory origin and returns its canonical form.
+func NormalizeDirectoryURL(raw string) (string, error) {
 	if raw == "" {
 		return "", errors.New("directoryUrl is required")
 	}

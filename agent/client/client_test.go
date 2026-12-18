@@ -306,6 +306,23 @@ func TestRunStopsOnPolicyClose1008(t *testing.T) {
 	}
 }
 
+func TestRunStopsOnImmediatePolicyClose1008(t *testing.T) {
+	directory := startDirectory(t, nil, func(request *http.Request, conn *websocket.Conn, connection int) {
+		_ = conn.Close(websocket.StatusPolicyViolation, "unknown gadget")
+	})
+	running := startClient(t, testConfig(directory.server.URL), fastOptions(nil))
+
+	err := waitError(t, running.result, 2*time.Second)
+	var closeErr *client.CloseError
+	if !errors.As(err, &closeErr) || closeErr.Code != 1008 {
+		t.Fatalf("Run error = %v (%T), want *client.CloseError 1008", err, err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if got := directory.connections.Load(); got != 1 {
+		t.Fatalf("connections after immediate 1008 = %d, want 1", got)
+	}
+}
+
 func TestRunStopsOnErrorFrame(t *testing.T) {
 	directory := startDirectory(t, nil, func(request *http.Request, conn *websocket.Conn, connection int) {
 		readManifest(t, conn)
@@ -507,6 +524,42 @@ func TestRunCancellationStopsHandshake(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 	if got := directory.connections.Load(); got != 1 {
 		t.Fatalf("connections after cancellation = %d, want 1", got)
+	}
+}
+
+func TestRunCancelStopsBackoffWait(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		requests.Add(1)
+		http.Error(writer, "unavailable", http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(server.Close)
+	retries := make(chan struct{}, 1)
+	options := fastOptions(nil)
+	options.Backoff = client.Backoff{Initial: 10 * time.Second, Max: 10 * time.Second, Multiplier: 2, Jitter: 0}
+	options.OnRetry = func(attempt int, delay time.Duration, err error) {
+		if attempt == 1 && delay == 10*time.Second && strings.Contains(err.Error(), "503") {
+			select {
+			case retries <- struct{}{}:
+			default:
+			}
+		}
+	}
+	running := startClient(t, testConfig(server.URL), options)
+	select {
+	case <-retries:
+	case <-time.After(2 * time.Second):
+		t.Fatal("client did not schedule retry after 503")
+	}
+	started := time.Now()
+	if err := running.stop(t); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Run error = %v, want context.Canceled", err)
+	}
+	if elapsed := time.Since(started); elapsed > time.Second {
+		t.Fatalf("cancellation during backoff took %v, want prompt stop", elapsed)
+	}
+	if got := requests.Load(); got != 1 {
+		t.Fatalf("requests = %d, want 1 while waiting in backoff", got)
 	}
 }
 

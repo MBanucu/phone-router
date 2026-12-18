@@ -146,6 +146,12 @@ func tokenFilePath(configDir, configured string) (string, error) {
 	return filepath.Join(configDir, configured), nil
 }
 
+// Validate checks that the token is a bounded printable ASCII secret.
+func (t Token) Validate() error {
+	_, err := validateToken(string(t))
+	return err
+}
+
 func validateToken(raw string) (string, error) {
 	if raw == "" {
 		return "", errors.New("token must not be empty")
