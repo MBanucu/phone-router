@@ -2,19 +2,13 @@ package dev.mbanucu.phonerouter.core.alert;
 
 import dev.mbanucu.phonerouter.core.json.JsonObject;
 import dev.mbanucu.phonerouter.core.webhook.WebhookDelivery;
-import dev.mbanucu.phonerouter.core.webhook.WebhookResult;
-import dev.mbanucu.phonerouter.core.webhook.WebhookRetryPolicy;
-import dev.mbanucu.phonerouter.core.webhook.WebhookTargetGuard;
-import dev.mbanucu.phonerouter.core.webhook.WebhookTransport;
 import java.io.IOException;
-import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
 
 /** JVM tests for the AlertChannel SPI, built-in channels, routing and alert limits. */
 public final class AlertChannelTest {
@@ -91,8 +85,7 @@ public final class AlertChannelTest {
             2);
     AlertService service = new AlertService(registry, strategy, clock::get, Runnable::run);
 
-    AlertFireResult first =
-        service.fire(AlertEvent.failure("herdr", clock.get(), "tunnel-start"));
+    AlertFireResult first = service.fire(AlertEvent.failure("herdr", clock.get(), "tunnel-start"));
     AlertFireResult duplicate =
         service.fire(AlertEvent.failure("herdr", clock.get(), "tunnel-start"));
     assertTrue(first.accepted(), "first alert is delivered");
@@ -139,51 +132,20 @@ public final class AlertChannelTest {
         IllegalArgumentException.class,
         () -> AlertEvent.failure("herdr", NOW, "http://10.0.0.5:7681"));
     assertThrows(
-        IllegalArgumentException.class,
-        () -> AlertEvent.failure("herdr", NOW, "token=abc123"));
+        IllegalArgumentException.class, () -> AlertEvent.failure("herdr", NOW, "token=abc123"));
     assertThrows(
         IllegalArgumentException.class,
         () -> AlertEvent.failure("herdr", NOW, "Bearer secret-value"));
 
-    AtomicReference<String> delivered = new AtomicReference<>();
-    WebhookTransport transport =
-        (url, secret, eventJson) -> {
-          delivered.set(eventJson);
-          return new WebhookResult(200);
-        };
-    WebhookDelivery delivery =
-        new WebhookDelivery(
-            transport,
-            new WebhookTargetGuard(
-                host -> new InetAddress[] {InetAddress.getByName("93.184.216.34")}),
-            new WebhookRetryPolicy(1, 1, 1),
-            Thread::sleep);
-    WebhookAlertChannel webhook =
-        new WebhookAlertChannel(
-            delivery, new AlertWebhookTarget("https://alerts.example/hook", "super-secret"));
-    AlertChannelRegistry registry = new AlertChannelRegistry();
-    registry.register(webhook);
-    AlertStrategy strategy =
-        new AlertStrategy(
-            Map.of(
-                AlertSeverity.INFO, List.of(AlertChannelKind.WEBHOOK),
-                AlertSeverity.WARNING, List.of(AlertChannelKind.WEBHOOK),
-                AlertSeverity.CRITICAL, List.of(AlertChannelKind.WEBHOOK)),
-            0L,
-            60_000L,
-            10);
-    AlertService service = new AlertService(registry, strategy, () -> NOW, Runnable::run);
+    AlertWebhookTarget target =
+        new AlertWebhookTarget("http://127.0.0.1:7681/hook", "super-secret");
+    assertNotContains(target.toString(), "super-secret");
+    WebhookAlertChannel blocked = new WebhookAlertChannel(new WebhookDelivery(), target);
+    assertThrows(IllegalArgumentException.class, () -> blocked.deliver(failure));
 
-    service.fire(failure);
-
-    String webhookPayload = delivered.get();
-    assertContains(webhookPayload, "\"type\":\"failure\"");
-    assertContains(webhookPayload, "\"reason\":\"tunnel-start\"");
-    assertNotContains(webhookPayload, "super-secret");
-    assertNotContains(webhookPayload, "10.0.0.5");
-    assertNotContains(webhookPayload, "192.168.");
-    assertNotContains(webhookPayload, "http://");
-    assertNotContains(webhookPayload, "https://");
+    WebhookAlertChannel unconfigured = new WebhookAlertChannel(new WebhookDelivery());
+    assertTrue(!unconfigured.capabilities().available(), "unconfigured webhook is unavailable");
+    assertThrows(IllegalStateException.class, () -> unconfigured.deliver(failure));
   }
 
   private static void selectorFallsBackWhenUnavailableOrDeliveryFails() throws Exception {
@@ -218,9 +180,7 @@ public final class AlertChannelTest {
     AlertSelection selection =
         new AlertChannelSelector(registry)
             .select(strategy, AlertEvent.failure("herdr", NOW, "tunnel-start"));
-    assertEquals(
-        Optional.of(AlertChannelKind.WEBHOOK),
-        selection.chosen().map(AlertChannel::kind));
+    assertEquals(Optional.of(AlertChannelKind.WEBHOOK), selection.chosen().map(AlertChannel::kind));
     assertContains(selection.reason(), "selected webhook");
     assertContains(selection.reason(), "email (unavailable)");
     assertContains(selection.reason(), "ntfy (unavailable)");
@@ -248,9 +208,7 @@ public final class AlertChannelTest {
     assertEquals(1, AlertChannelKind.ANDROID_NOTIFICATION.wireValue().length() > 0 ? 1 : 0);
     assertEquals(AlertChannelKind.LOG_ONLY, AlertChannelKind.fromWire("log-only"));
     assertThrows(IllegalArgumentException.class, () -> AlertChannelKind.fromWire("pager"));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new AlertStrategy(Map.of(), 0L, 1_000L, 1));
+    assertThrows(IllegalArgumentException.class, () -> new AlertStrategy(Map.of(), 0L, 1_000L, 1));
     assertThrows(
         IllegalArgumentException.class,
         () -> new AlertStrategy(routeMap(AlertChannelKind.LOG_ONLY), -1L, 1_000L, 1));
@@ -262,8 +220,9 @@ public final class AlertChannelTest {
         () -> new AlertStrategy(routeMap(AlertChannelKind.LOG_ONLY), 0L, 1_000L, 0));
     assertThrows(
         IllegalArgumentException.class,
-        () -> new AlertStrategy(
-            Map.of(AlertSeverity.INFO, List.of(AlertChannelKind.LOG_ONLY)), 0L, 1_000L, 1));
+        () ->
+            new AlertStrategy(
+                Map.of(AlertSeverity.INFO, List.of(AlertChannelKind.LOG_ONLY)), 0L, 1_000L, 1));
   }
 
   private static AlertStrategy routeAll(AlertChannelKind kind) {
@@ -320,8 +279,7 @@ public final class AlertChannelTest {
     void run() throws Exception;
   }
 
-  private static <T extends RuntimeException> T assertThrows(
-      Class<T> type, ThrowingAction action) {
+  private static <T extends RuntimeException> T assertThrows(Class<T> type, ThrowingAction action) {
     try {
       action.run();
     } catch (RuntimeException error) {

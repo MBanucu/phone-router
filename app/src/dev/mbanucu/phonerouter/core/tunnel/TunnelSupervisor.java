@@ -19,9 +19,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Starts, restarts, rotates, fails over and stops phone-managed tunnels through provider plugins
@@ -34,6 +38,7 @@ import java.util.function.LongSupplier;
  * other services.
  */
 public final class TunnelSupervisor {
+  private static final Logger LOGGER = Logger.getLogger(TunnelSupervisor.class.getName());
   private static final String PHONE_GADGET = "phone";
   private static final Duration DEFAULT_ENDPOINT_LIFETIME = Duration.ofHours(24);
   private static final long RENEW_BEFORE_MILLIS = DEFAULT_ENDPOINT_LIFETIME.toMillis() / 2;
@@ -48,6 +53,7 @@ public final class TunnelSupervisor {
   private final Map<String, ActiveTunnel> running = new LinkedHashMap<>();
   private final Map<RetiredKey, TunnelProviderPlugin> retiring = new ConcurrentHashMap<>();
   private final List<Consumer<String>> stopListeners = new ArrayList<>();
+  private final List<BiConsumer<String, String>> failureListeners = new CopyOnWriteArrayList<>();
   private final Set<String> pending = new HashSet<>();
   private final Map<String, Long> epochs = new HashMap<>();
   private Thread monitorThread;
@@ -124,6 +130,11 @@ public final class TunnelSupervisor {
             "no viable tunnel provider for " + name + ": " + selection.reason());
       }
       return startViable(service, viable, now, token);
+    } catch (RuntimeException error) {
+      if (!(error instanceof OperationCancelled)) {
+        notifyFailure(name, "tunnel-start");
+      }
+      throw error;
     } finally {
       finishPending(name, token);
     }
@@ -236,6 +247,7 @@ public final class TunnelSupervisor {
       stopPlugins(oldPlugins);
       if (viable.isEmpty()) {
         withdrawIfCurrent(name, token);
+        notifyFailure(name, "tunnel-failover");
         throw new IllegalStateException(
             "no failover tunnel provider for " + name + ": " + selection.reason());
       }
@@ -243,6 +255,7 @@ public final class TunnelSupervisor {
         return startViable(config, viable, now, token);
       } catch (RuntimeException error) {
         withdrawIfCurrent(name, token);
+        notifyFailure(name, "tunnel-failover");
         throw error;
       }
     } finally {
@@ -311,6 +324,24 @@ public final class TunnelSupervisor {
       throw new IllegalArgumentException("listener must not be null");
     }
     stopListeners.add(listener);
+  }
+
+  /** Registers a callback invoked when a start or failover attempt fails (service, safe code). */
+  public void addFailureListener(BiConsumer<String, String> listener) {
+    if (listener == null) {
+      throw new IllegalArgumentException("listener must not be null");
+    }
+    failureListeners.add(listener);
+  }
+
+  private void notifyFailure(String service, String reason) {
+    for (BiConsumer<String, String> listener : failureListeners) {
+      try {
+        listener.accept(service, reason);
+      } catch (RuntimeException error) {
+        LOGGER.log(Level.WARNING, "tunnel failure listener failed for " + service, error);
+      }
+    }
   }
 
   /** Stops the service's running tunnel (if any) and withdraws its registered endpoint. */
