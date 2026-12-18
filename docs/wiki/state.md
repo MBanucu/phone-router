@@ -62,6 +62,17 @@ Updated: 2026-12-18. Update at every milestone boundary.
   classes fail-closed and compiles only fixture sources; explicit live
   exclusions and `ci_wiring_check.py` shard/artifact/direct-javac checks
   updated.
+- #269 shared app state store + change notifications (decision 0127, this
+  branch): Android-free `core.state.AppStateStore` holds the shared
+  `AppStateSnapshot` (running/kill switch, services, quota, tokens, bounded
+  recent `AppChange` events, per-screen unread badges, change sequence) with
+  `ChangeActor` (`ui`/`adb`/`system`) and `AppScreen` destinations; UI and adb
+  are equal callers through actor-tagged `RouterService` store operations;
+  adb gadget/directory-token actions record `actor=adb` audit entries;
+  `MainActivity` renders from the snapshot with live badge, Status recent
+  events and adb toast. Foundation for #270-#274, no screen split. Tests
+  `AppStateStoreTest`, `TokenManagementViewModelTest`, `GadgetTokensTest`,
+  `AuditActionTest`, updated wiring tests.
 - #266 shell-only adb control surface (decision 0124, this branch): exported
   `ShellControlProvider` guarded by `android.permission.DUMP` and
   `Binder.getCallingUid()` shell/root check dispatches `status`, `list`,
@@ -70,9 +81,9 @@ Updated: 2026-12-18. Update at every milestone boundary.
   `core.control.ShellControl` reusing `RouterService` shared state; plaintext
   tokens only in adb result extras; `RouterService` exported with DUMP
   permission for shell `am start-foreground-service` cold start/re-enable
-  (Android 12+ blocks background FGS starts from the app); `ChangeHub`
-  observable state plus `MainActivity` resume refresh/observation sync open
-  or later UI; exact `adb shell content call`/`am` commands in
+  (Android 12+ blocks background FGS starts from the app); shared observable
+  state (now `AppStateStore`, #269) plus `MainActivity` resume refresh and
+  observation sync open or later UI; exact `adb shell content call`/`am` commands in
   `docs/wiki/adb-control.md`; tests `ShellControlTest`,
   `TokenManagementViewModelTest` adb-create UI sync and
   `AdbControlWiringTest`.

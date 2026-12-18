@@ -20,11 +20,16 @@ existing `RouterService` operations.
 - Results are returned as string result extras (`ok`, `error`, operation
   fields). Plaintext gadget and directory tokens are returned only in the
   `token` extra of the creating/rotating command and are never logged.
-- Shared state: token/service views and service lifecycle live in
-  `RouterService`; mutations notify `ChangeHub` observers, and `MainActivity`
-  both refreshes on resume and observes changes, so adb-driven token
-  create/revoke, start/stop, leak-rotate, kill switch and service changes show
-  up in an open or later-opened UI without restart or manual refresh.
+- Shared state: `core.state.AppStateStore` (decision 0127) is the single source
+  of truth for token/service/lifecycle snapshots, recent events and per-screen
+  unread badges. The provider calls the same `RouterService` store operations
+  as the UI with `ChangeActor.ADB` (UI uses `ChangeActor.UI`); adb gadget
+  creates/revokes, directory-token rotation and start/stop write actor-tagged
+  audit entries (`actor=adb`). `MainActivity` renders from the store snapshot,
+  observes changes live, shows a badge (`New changes: N - Gadgets 1`) and
+  recent-events line, and toasts adb-originated summaries while open, so
+  adb-driven token create/revoke, start/stop, leak-rotate, kill switch and
+  service changes show up without restart or manual refresh.
 
 ## Commands
 
@@ -125,8 +130,10 @@ stopped. Every reply contains `ok=true` or `ok=false` plus `error` on failure.
 - `kill-switch-on` / `kill-switch-off`: `killSwitch=true` / `killSwitch=false`
 
 Tests: `ShellControlTest` covers shell/root authorization and every operation
-with a fake port plus no-secret output; `TokenManagementViewModelTest` covers
-observable shared gadget state for an adb create/revoke; `AdbControlWiringTest`
+with a fake port plus no-secret output; `AppStateStoreTest` covers adb create
+while UI is open (badge, recent event, no reveal, `actor=adb` audit),
+revoke/rotate/lifecycle and observer isolation; `TokenManagementViewModelTest`
+covers shared gadget state for adb/UI create/revoke; `AdbControlWiringTest`
 checks the manifest provider guard, provider UID check before dispatch,
-RouterService/MainActivity shared state wiring and these quoted commands.
-Decision 0124.
+RouterService/MainActivity store and observer wiring plus these quoted commands.
+Decisions 0124, 0127.

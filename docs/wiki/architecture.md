@@ -163,6 +163,17 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
 - Phone: Blackview XPLORE 2, Android 15, arm64, Termux; JDK 21, Go, adb, gh.
 
 ## Components
+- Shared app state store (#269, decision 0127): Android-free
+  `core.state.AppStateStore` is the single source of truth for `AppStateSnapshot`
+  (running/kill switch, service list, quota, token view, gadgets, bounded recent
+  `AppChange` events, per-screen unread badges, sequence). UI and adb callers go
+  through actor-tagged operations (`ChangeActor.UI`/`ADB`) exposed by
+  `RouterService`; observers get immutable snapshots outside state locks and a
+  failing observer does not block others. Gadget issue/revoke and directory-token
+  rotation record actor-tagged audit entries, and `MainActivity` renders from
+  the snapshot with live badge, recent-events list and adb toast. Foundation for
+  Epic 8 screens #270-#274; no screen split yet. See
+  [app-state](app-state.md).
 - Shell-only adb control surface (#266, decision 0124):
   `ShellControlProvider` (exported `content://dev.mbanucu.phonerouter.control`
   with `android.permission.DUMP` and a `Binder.getCallingUid` shell/root
@@ -173,8 +184,9 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   result extras and never logged. `RouterService` is also exported with
   `android.permission.DUMP` so shell can cold-start or re-enable it via
   `am start-foreground-service` (Android 12+ blocks background FGS starts
-  from the app). `core.ChangeHub` observable state plus
-  `MainActivity` resume refresh and change observation keep an open or
+  from the app). Shared `core.state.AppStateStore` (#269) replaced the earlier
+  `ChangeHub` and carries snapshots, change events, badges and actor tags;
+  `MainActivity` renders from it and observes changes, keeping an open or
   later-opened UI synced with adb actions. Exact `adb shell content call`
   commands and examples are in [adb-control](adb-control.md). Covered by
   `ShellControlTest`, `TokenManagementViewModelTest` and
@@ -186,19 +198,21 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   renders name, endpoint, generation, live expiry countdown (seconds/minutes/
   hours, then `expired`), health and `shortcutMode`, with the `No services yet`
   empty state and no gadget identity or tokens. `RouterService`'s existing 1 s
-  rotation thread publishes the snapshot to a volatile static accessor
-  (`serviceListSnapshot()`), clearing it to empty on query failure and on
-  stop/destroy; `MainActivity` stays a thin one-second poller that updates a
-  single `TextView` while resumed. Covered by `ServiceListViewModelTest`,
-  `ServiceCatalogTest` and `ServiceListWiringTest`.
+  rotation thread publishes the snapshot into the shared `AppStateStore`
+  (`updateServices`), clearing it to empty on query failure and on
+  stop/destroy; `MainActivity` renders the store snapshot (and refreshes on
+  observation plus its one-second poll) into a single `TextView` while
+  resumed. Covered by `ServiceListViewModelTest`, `ServiceCatalogTest` and
+  `ServiceListWiringTest`.
 - Admin UI quota meter + audit viewer/export (#102, decision 0097):
   `core.ui.ProviderQuotaCatalog` joins `TunnelProviderRegistry` capabilities
   with `SqliteEndpointDao` current endpoint counts; `ProviderQuotaViewModel`
   renders per-provider active usage, capability lifetime and quota notes with
   `quota: unknown` where no numeric limit exists (unregistered providers show
   unknown lifetime/quota). `RouterService` publishes a provider-sorted
-  `ProviderQuotaSnapshot` from the 1 s rotation tick and clears it on
-  stop/destroy; `MainActivity` polls it into one `TextView`.
+  `ProviderQuotaSnapshot` from the 1 s rotation tick into the shared
+  `AppStateStore` (`updateQuota`) and clears it on stop/destroy; `MainActivity`
+  renders the store snapshot into one `TextView`.
   `core.ui.AuditLogViewModel` paginates `SqliteAuditDao.findPage` (50-row
   default pages, Previous/Next) and renders time/action/service/actor/
   generation/reason; `AuditExport` emits all retained audit rows as JSON
@@ -276,10 +290,11 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   and agent revocation. `core.ui.TokenManagementViewModel` owns gadget
   create/list/revoke/dismiss state plus directory token provisioning and
   rotation, keeping newly shown plaintext only in memory; `RouterService`
-  publishes it through `tokenManagementViewModel()` and static create/revoke/
-  rotate/dismiss actions, refreshing on the 1 s tick and clearing it on stop.
-  Directory token plaintext is shown once in the UI and is no longer logged.
-  `MainActivity` renders the token text with gadget name input, provider
+  attaches it to the shared `AppStateStore` and exposes actor-tagged
+  create/revoke/rotate/dismiss actions, refreshing on the 1 s tick and
+  detaching on stop. Directory token plaintext is shown once in the UI and is
+  no longer logged. `MainActivity` renders the store token snapshot with
+  gadget name input, provider
   spinner, create/revoke/copy/dismiss/rotate buttons, an `AlertDialog` revoke
   confirmation warning that endpoints and live sessions terminate, and
   clipboard copy via `ClipboardManager`. Covered by `GadgetTokensTest`,

@@ -1,6 +1,5 @@
 package dev.mbanucu.phonerouter.core.ui;
 
-import dev.mbanucu.phonerouter.core.ChangeHub;
 import dev.mbanucu.phonerouter.core.RouterHandler;
 import dev.mbanucu.phonerouter.core.auth.DirectoryTokenProvisioner;
 import dev.mbanucu.phonerouter.core.auth.GadgetToken;
@@ -14,13 +13,13 @@ import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
 import dev.mbanucu.phonerouter.core.registry.SqliteGadgetDao;
 import dev.mbanucu.phonerouter.core.sql.SqliteCliDatabase;
+import dev.mbanucu.phonerouter.core.state.ChangeActor;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -33,7 +32,7 @@ public final class TokenManagementViewModelTest {
     Path directory = Files.createTempDirectory("phone-router-token-ui-test");
     try {
       emptyStateAndListHideHashes(directory.resolve("list.db"));
-      adbIssueNotifiesUiAndAppearsInSharedGadgetList(directory.resolve("adb-ui.db"));
+      adbIssueUpdatesSharedGadgetListWithoutReveal(directory.resolve("adb-ui.db"));
       createShowsPlaintextOnceAndDismissClearsIt(directory.resolve("create.db"));
       directoryTokenShownOnceOnFirstStartThenHidden(directory.resolve("directory.db"));
       rotateDirectoryTokenReplacesHashAndShowsNewToken(directory.resolve("rotate.db"));
@@ -57,7 +56,8 @@ public final class TokenManagementViewModelTest {
     assertEquals(Optional.empty(), empty.directoryToken());
     assertEquals(Optional.empty(), empty.revealedGadgetToken());
 
-    IssuedGadgetToken issued = viewModel.createGadgetToken("laptop-agent", Provider.NIXOS);
+    IssuedGadgetToken issued =
+        viewModel.createGadgetToken("laptop-agent", Provider.NIXOS, ChangeActor.UI);
     viewModel.dismissRevealedGadgetToken();
     TokenManagementView populated = viewModel.view();
 
@@ -67,15 +67,13 @@ public final class TokenManagementViewModelTest {
     assertEquals(Optional.empty(), populated.revealedGadgetToken());
   }
 
-  private static void adbIssueNotifiesUiAndAppearsInSharedGadgetList(Path databaseFile) {
+  private static void adbIssueUpdatesSharedGadgetListWithoutReveal(Path databaseFile) {
     Fixture fixture = Fixture.open(databaseFile);
     TokenManagementViewModel viewModel = fixture.viewModel(new MemoryStore());
-    List<Integer> notifications = new ArrayList<>();
-    ChangeHub.Subscription subscription = viewModel.observe(notifications::add);
 
-    IssuedGadgetToken issued = viewModel.issueGadgetToken("laptop-agent", Provider.NIXOS);
+    IssuedGadgetToken issued =
+        viewModel.issueGadgetToken("laptop-agent", Provider.NIXOS, ChangeActor.ADB);
 
-    assertTrue(notifications.size() > 0, "adb token issue must notify observers");
     TokenManagementView view = viewModel.view();
     assertContains("laptop-agent (nixos) token: active", view.text());
     assertNotContains(view.text(), issued.token());
@@ -84,31 +82,27 @@ public final class TokenManagementViewModelTest {
     assertEquals("laptop-agent", viewModel.gadgets().get(0).name());
     assertEquals(true, viewModel.gadgets().get(0).tokenActive());
 
-    int afterCreate = notifications.size();
-    viewModel.revokeGadget("laptop-agent");
-    assertTrue(notifications.size() > afterCreate, "adb revoke must notify observers");
+    viewModel.revokeGadget("laptop-agent", ChangeActor.ADB);
     assertContains("laptop-agent (nixos) token: revoked", viewModel.view().text());
 
-    IssuedGadgetToken uiShown = viewModel.createGadgetToken("laptop-agent", Provider.NIXOS);
+    IssuedGadgetToken uiShown =
+        viewModel.createGadgetToken("laptop-agent", Provider.NIXOS, ChangeActor.UI);
     assertEquals(Optional.of(uiShown.token()), viewModel.view().revealedGadgetToken());
-    IssuedGadgetToken adbReissue = viewModel.issueGadgetToken("laptop-agent", Provider.TERMUX);
+    IssuedGadgetToken adbReissue =
+        viewModel.issueGadgetToken("laptop-agent", Provider.TERMUX, ChangeActor.ADB);
     TokenManagementView reissued = viewModel.view();
     assertEquals(Optional.empty(), reissued.revealedGadgetToken());
     assertNotContains(reissued.text(), uiShown.token());
     assertContains("laptop-agent (termux) token: active", reissued.text());
     assertNotContains(reissued.text(), adbReissue.token());
-
-    subscription.close();
-    int afterClose = notifications.size();
-    viewModel.issueGadgetToken("other-agent", Provider.TERMUX);
-    assertEquals(afterClose, notifications.size());
   }
 
   private static void createShowsPlaintextOnceAndDismissClearsIt(Path databaseFile) {
     Fixture fixture = Fixture.open(databaseFile);
     TokenManagementViewModel viewModel = fixture.viewModel(new MemoryStore());
 
-    IssuedGadgetToken first = viewModel.createGadgetToken("laptop-agent", Provider.NIXOS);
+    IssuedGadgetToken first =
+        viewModel.createGadgetToken("laptop-agent", Provider.NIXOS, ChangeActor.UI);
     TokenManagementView shown = viewModel.view();
 
     assertEquals(Optional.of(first.token()), shown.revealedGadgetToken());
@@ -124,7 +118,8 @@ public final class TokenManagementViewModelTest {
     assertNotContains(dismissed.text(), first.token());
     assertNotContains(dismissed.text(), GadgetToken.hash(first.token()));
 
-    IssuedGadgetToken second = viewModel.createGadgetToken("laptop-agent", Provider.TERMUX);
+    IssuedGadgetToken second =
+        viewModel.createGadgetToken("laptop-agent", Provider.TERMUX, ChangeActor.UI);
     assertTrue(!first.token().equals(second.token()), "recreate must issue a fresh token");
     TokenManagementView replaced = viewModel.view();
     assertEquals(Optional.of(second.token()), replaced.revealedGadgetToken());
@@ -179,9 +174,10 @@ public final class TokenManagementViewModelTest {
   private static void revokeClearsGadgetAndShowsRevokedState(Path databaseFile) {
     Fixture fixture = Fixture.open(databaseFile);
     TokenManagementViewModel viewModel = fixture.viewModel(new MemoryStore());
-    IssuedGadgetToken issued = viewModel.createGadgetToken("laptop-agent", Provider.NIXOS);
+    IssuedGadgetToken issued =
+        viewModel.createGadgetToken("laptop-agent", Provider.NIXOS, ChangeActor.UI);
 
-    Optional<Gadget> revoked = viewModel.revokeGadget("laptop-agent");
+    Optional<Gadget> revoked = viewModel.revokeGadget("laptop-agent", ChangeActor.UI);
 
     assertEquals(true, revoked.isPresent());
     assertEquals(
@@ -190,7 +186,7 @@ public final class TokenManagementViewModelTest {
     assertContains("laptop-agent (nixos) token: revoked", view.text());
     assertEquals(Optional.empty(), view.revealedGadgetToken());
     assertNotContains(view.text(), issued.token());
-    assertEquals(Optional.empty(), viewModel.revokeGadget("missing-agent"));
+    assertEquals(Optional.empty(), viewModel.revokeGadget("missing-agent", ChangeActor.UI));
   }
 
   private static void revokeThroughProductionHandlerClosesLiveSubscription(Path databaseFile) {
@@ -204,7 +200,8 @@ public final class TokenManagementViewModelTest {
             hub);
     TokenManagementViewModel viewModel =
         new TokenManagementViewModel(handler.gadgetTokens(), new MemoryStore());
-    IssuedGadgetToken issued = viewModel.createGadgetToken("laptop-agent", Provider.NIXOS);
+    IssuedGadgetToken issued =
+        viewModel.createGadgetToken("laptop-agent", Provider.NIXOS, ChangeActor.UI);
     AtomicBoolean closed = new AtomicBoolean();
     EventHub.Subscription subscription =
         hub.subscribe(
@@ -214,7 +211,7 @@ public final class TokenManagementViewModelTest {
             GadgetToken.hash(issued.token()),
             () -> closed.set(true));
 
-    viewModel.revokeGadget("laptop-agent");
+    viewModel.revokeGadget("laptop-agent", ChangeActor.UI);
 
     assertEquals(true, closed.get());
     assertEquals(true, subscription.isClosed());
@@ -232,10 +229,11 @@ public final class TokenManagementViewModelTest {
       System.setOut(capture);
       System.setErr(capture);
       String directoryToken = viewModel.provisionDirectoryTokenIfMissing().orElseThrow();
-      IssuedGadgetToken gadgetToken = viewModel.createGadgetToken("laptop-agent", Provider.NIXOS);
+      IssuedGadgetToken gadgetToken =
+          viewModel.createGadgetToken("laptop-agent", Provider.NIXOS, ChangeActor.UI);
       String rotatedDirectoryToken = viewModel.rotateDirectoryToken();
       viewModel.view();
-      viewModel.revokeGadget("laptop-agent");
+      viewModel.revokeGadget("laptop-agent", ChangeActor.UI);
       String output = captured.toString(StandardCharsets.UTF_8);
       assertNotContains(output, directoryToken);
       assertNotContains(output, gadgetToken.token());

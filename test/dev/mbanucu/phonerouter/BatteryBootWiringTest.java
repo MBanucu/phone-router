@@ -52,7 +52,8 @@ public final class BatteryBootWiringTest {
     assertContains(service, "bootRestart = new BootRestart(new BootRestartStore(this));");
     assertContains(service, "restart.recordStarted();");
     assertContains(service, "restart.recordStopped();");
-    String stopRouter = service.substring(service.indexOf("private void stopRouter()"));
+    String stopRouter =
+        service.substring(service.indexOf("private void stopRouter(ChangeActor actor)"));
     assertContains(stopRouter, "persistServiceRunning(false);");
     String onStart = service.substring(service.indexOf("public int onStartCommand("));
     assertContains(onStart, "startHttpServer();");

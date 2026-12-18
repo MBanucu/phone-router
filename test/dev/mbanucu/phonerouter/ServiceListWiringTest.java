@@ -17,10 +17,10 @@ public final class ServiceListWiringTest {
     String source = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/RouterService.java"));
 
     assertContains(source, "new ServiceCatalog(");
-    assertContains(source, "publishedServiceList = catalog.snapshot();");
+    assertContains(source, "STORE.updateServices(catalog.snapshot());");
     assertContains(source, "refreshServiceList();");
-    assertContains(source, "public static ServiceListSnapshot serviceListSnapshot()");
-    assertContains(source, "publishedServiceList = ServiceListSnapshot.empty();");
+    assertContains(source, "public static AppStateSnapshot appState()");
+    assertContains(source, "STORE.updateServices(ServiceListSnapshot.empty());");
     String rotationLoop = source.substring(source.indexOf("private void startRotationLoop()"));
     assertContains(rotationLoop, "refreshServiceList();");
   }
@@ -29,7 +29,7 @@ public final class ServiceListWiringTest {
     String source = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/MainActivity.java"));
 
     assertContains(source, "ServiceListViewModel");
-    assertContains(source, "RouterService.serviceListSnapshot()");
+    assertContains(source, "serviceListViewModel.replace(snapshot.services());");
     assertContains(source, "servicesView.setText(");
     assertContains(source, "REFRESH_INTERVAL_MS = 1000L");
     assertContains(source, "postDelayed(refreshTask");

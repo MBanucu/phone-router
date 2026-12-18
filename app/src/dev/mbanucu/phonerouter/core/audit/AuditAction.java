@@ -11,7 +11,11 @@ public enum AuditAction {
   IMPORT("import"),
   ROTATE_ALL("rotate-all"),
   KILL_SWITCH("kill-switch"),
-  REENABLE("reenable");
+  REENABLE("reenable"),
+  CREATE_GADGET("create-gadget"),
+  ROTATE_DIRECTORY_TOKEN("rotate-directory-token"),
+  START("start"),
+  STOP("stop");
 
   private final String wireValue;
 

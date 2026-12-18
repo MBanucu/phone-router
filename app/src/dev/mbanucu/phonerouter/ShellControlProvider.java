@@ -16,9 +16,9 @@ import dev.mbanucu.phonerouter.core.control.ShellControl;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
 import dev.mbanucu.phonerouter.core.registry.Provider;
+import dev.mbanucu.phonerouter.core.state.ChangeActor;
 import dev.mbanucu.phonerouter.core.ui.ServiceListEntry;
 import dev.mbanucu.phonerouter.core.ui.ServiceListSnapshot;
-import dev.mbanucu.phonerouter.core.ui.TokenManagementViewModel;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -121,18 +121,10 @@ public final class ShellControlProvider extends ContentProvider {
     return context;
   }
 
-  private static TokenManagementViewModel requireTokens() {
-    TokenManagementViewModel tokens = RouterService.tokenManagementViewModel();
-    if (tokens == null) {
-      throw new IllegalStateException("service not running");
-    }
-    return tokens;
-  }
-
   private final class ProviderOperations implements ShellControl.Operations {
     @Override
     public boolean isRunning() {
-      return RouterService.isRunning();
+      return RouterService.appState().running();
     }
 
     @Override
@@ -142,38 +134,36 @@ public final class ShellControlProvider extends ContentProvider {
 
     @Override
     public List<String> serviceNames() {
-      ServiceListSnapshot snapshot = RouterService.serviceListSnapshot();
+      ServiceListSnapshot snapshot = RouterService.appState().services();
       return snapshot.entries().stream().map(ServiceListEntry::name).toList();
     }
 
     @Override
     public List<GadgetSummary> gadgets() {
-      return requireTokens().gadgets();
+      return RouterService.appState().gadgets();
     }
 
     @Override
     public IssuedGadgetToken issueGadget(String name, Provider provider) {
-      return RouterService.issueGadgetToken(name, provider)
+      return RouterService.createGadgetToken(ChangeActor.ADB, name, provider)
           .orElseThrow(() -> new IllegalStateException("service not running"));
     }
 
     @Override
     public Optional<Gadget> revokeGadget(String name) {
-      requireTokens();
-      return RouterService.revokeGadgetToken(name);
+      return RouterService.revokeGadgetToken(ChangeActor.ADB, name);
     }
 
     @Override
     public String rotateDirectoryToken() {
-      requireTokens();
-      return RouterService.rotateDirectoryToken()
+      return RouterService.rotateDirectoryToken(ChangeActor.ADB)
           .orElseThrow(() -> new IllegalStateException("service not running"));
     }
 
     @Override
     public void startDirectory() {
       try {
-        RouterService.start(providerContext());
+        RouterService.start(providerContext(), ChangeActor.ADB);
       } catch (RuntimeException error) {
         throw new IllegalStateException(
             "cannot start from background; use adb shell am start-foreground-service"
@@ -185,21 +175,21 @@ public final class ShellControlProvider extends ContentProvider {
 
     @Override
     public void stopDirectory() {
-      if (RouterService.isRunning()) {
-        RouterService.stop(providerContext());
+      if (RouterService.appState().running()) {
+        RouterService.stop(providerContext(), ChangeActor.ADB);
       }
     }
 
     @Override
     public LeakRotation.Result leakRotate() {
-      return RouterService.rotateAllOnLeak()
+      return RouterService.rotateAllOnLeak(ChangeActor.ADB)
           .orElseThrow(() -> new IllegalStateException("service not running"));
     }
 
     @Override
     public void engageKillSwitch() {
       try {
-        RouterService.kill(providerContext());
+        RouterService.kill(providerContext(), ChangeActor.ADB);
       } catch (RuntimeException error) {
         throw new IllegalStateException(
             "cannot signal service from background; use adb shell am start-service"
@@ -212,7 +202,7 @@ public final class ShellControlProvider extends ContentProvider {
     @Override
     public void reenableDirectory() {
       try {
-        RouterService.reenable(providerContext());
+        RouterService.reenable(providerContext(), ChangeActor.ADB);
       } catch (RuntimeException error) {
         throw new IllegalStateException(
             "cannot start from background; use adb shell am start-foreground-service"

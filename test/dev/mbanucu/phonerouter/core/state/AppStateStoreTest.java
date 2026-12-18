@@ -1,0 +1,355 @@
+package dev.mbanucu.phonerouter.core.state;
+
+import dev.mbanucu.phonerouter.core.audit.AuditAction;
+import dev.mbanucu.phonerouter.core.audit.AuditEntry;
+import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
+import dev.mbanucu.phonerouter.core.auth.DirectoryTokenProvisioner;
+import dev.mbanucu.phonerouter.core.auth.GadgetTokens;
+import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
+import dev.mbanucu.phonerouter.core.registry.Provider;
+import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
+import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
+import dev.mbanucu.phonerouter.core.sql.SqliteCliDatabase;
+import dev.mbanucu.phonerouter.core.ui.ProviderQuotaEntry;
+import dev.mbanucu.phonerouter.core.ui.ProviderQuotaSnapshot;
+import dev.mbanucu.phonerouter.core.ui.ServiceListEntry;
+import dev.mbanucu.phonerouter.core.ui.ServiceListSnapshot;
+import dev.mbanucu.phonerouter.core.ui.TokenManagementViewModel;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+
+/** JVM tests for the shared app state store, change notifications, badges and actor audits. */
+public final class AppStateStoreTest {
+  private static final long NOW = 1_700_000_000_000L;
+
+  public static void main(String[] args) throws Exception {
+    Path directory = Files.createTempDirectory("phone-router-app-state-store-test");
+    try {
+      adbCreateWhileUiOpenAppearsWithBadgeEventAndAdbAudit(directory.resolve("adb-create.db"));
+      uiCreateRevealsTokenOnceAndAuditsUiActor(directory.resolve("ui-create.db"));
+      adbRevokeClearsRevealedTokenAndRecordsAdbAudit(directory.resolve("adb-revoke.db"));
+      rotateDirectoryTokenAuditsActorAndBadgesSettings(directory.resolve("rotate.db"));
+      markScreenSeenClearsOnlyThatScreensBadge(directory.resolve("seen.db"));
+      serviceAndQuotaUpdatesNotifyWithoutEventsOrBadges(directory.resolve("services.db"));
+      detachTokensMakesOperationsUnavailable(directory.resolve("detach.db"));
+      lifecycleChangesRecordActorBadgesAndAudit(directory.resolve("lifecycle.db"));
+      observerFailuresDoNotBlockOthersAndCloseStopsNotifications(directory.resolve("observers.db"));
+    } finally {
+      deleteRecursively(directory);
+    }
+    System.out.println("PASS AppStateStoreTest");
+  }
+
+  private static void adbCreateWhileUiOpenAppearsWithBadgeEventAndAdbAudit(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    List<AppStateSnapshot> presented = new ArrayList<>();
+    AppStateStore.Subscription subscription = fixture.store.observe(presented::add);
+    int initialSequence = fixture.store.snapshot().changeSequence();
+
+    IssuedGadgetToken issued =
+        fixture
+            .store
+            .createGadgetToken(ChangeActor.ADB, "laptop-agent", Provider.NIXOS)
+            .orElseThrow();
+
+    assertTrue(presented.size() > 0, "open UI observer must receive adb change");
+    AppStateSnapshot state = presented.get(presented.size() - 1);
+    assertEquals(true, state.changeSequence() > initialSequence);
+    assertEquals(1, state.gadgets().size());
+    assertEquals("laptop-agent", state.gadgets().get(0).name());
+    assertEquals(true, state.gadgets().get(0).tokenActive());
+    assertEquals(false, state.tokens().revealedGadgetToken().isPresent());
+    assertNotContains(state.tokens().text(), issued.token());
+    assertEquals(1, state.recentChanges().size());
+    AppChange change = state.recentChanges().get(0);
+    assertEquals(ChangeActor.ADB, change.actor());
+    assertEquals(AppScreen.GADGETS, change.screen());
+    assertEquals("create-gadget", change.action());
+    assertContains("laptop-agent", change.summary());
+    assertNotContains(change.summary(), issued.token());
+    assertEquals(1, state.unreadCount(AppScreen.GADGETS));
+    assertEquals(1, state.totalUnreadChanges());
+    AuditEntry audit = lastAudit(fixture.auditLog);
+    assertEquals(AuditAction.CREATE_GADGET, audit.action());
+    assertEquals("laptop-agent", audit.service());
+    assertEquals("adb", audit.actor());
+    subscription.close();
+  }
+
+  private static void uiCreateRevealsTokenOnceAndAuditsUiActor(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+
+    IssuedGadgetToken issued =
+        fixture
+            .store
+            .createGadgetToken(ChangeActor.UI, "laptop-agent", Provider.NIXOS)
+            .orElseThrow();
+
+    AppStateSnapshot state = fixture.store.snapshot();
+    assertEquals(Optional.of(issued.token()), state.tokens().revealedGadgetToken());
+    assertContains(issued.token(), state.tokens().text());
+    AppChange change = state.recentChanges().get(0);
+    assertEquals(ChangeActor.UI, change.actor());
+    assertEquals(AppScreen.GADGETS, change.screen());
+    assertNotContains(change.summary(), issued.token());
+    assertEquals(0, state.totalUnreadChanges());
+    AuditEntry audit = lastAudit(fixture.auditLog);
+    assertEquals(AuditAction.CREATE_GADGET, audit.action());
+    assertEquals("ui", audit.actor());
+
+    List<AppStateSnapshot> presented = new ArrayList<>();
+    fixture.store.observe(presented::add);
+    fixture.store.dismissRevealedGadgetToken();
+    assertTrue(presented.size() > 0, "dismissing reveal must refresh open UI");
+    assertEquals(Optional.empty(), fixture.store.snapshot().tokens().revealedGadgetToken());
+  }
+
+  private static void adbRevokeClearsRevealedTokenAndRecordsAdbAudit(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    fixture.store.createGadgetToken(ChangeActor.UI, "laptop-agent", Provider.NIXOS);
+    fixture.store.markAllSeen();
+
+    Optional<?> revoked = fixture.store.revokeGadget(ChangeActor.ADB, "laptop-agent");
+
+    assertEquals(true, revoked.isPresent());
+    AppStateSnapshot state = fixture.store.snapshot();
+    assertEquals(Optional.empty(), state.tokens().revealedGadgetToken());
+    assertContains("laptop-agent (nixos) token: revoked", state.tokens().text());
+    AppChange change = state.recentChanges().get(0);
+    assertEquals(ChangeActor.ADB, change.actor());
+    assertEquals(AppScreen.GADGETS, change.screen());
+    assertEquals("revoke-gadget", change.action());
+    assertEquals(1, state.unreadCount(AppScreen.GADGETS));
+    AuditEntry audit = lastAudit(fixture.auditLog);
+    assertEquals(AuditAction.REVOKE, audit.action());
+    assertEquals("laptop-agent", audit.service());
+    assertEquals("adb", audit.actor());
+    assertEquals(Optional.empty(), fixture.store.revokeGadget(ChangeActor.ADB, "missing-agent"));
+  }
+
+  private static void rotateDirectoryTokenAuditsActorAndBadgesSettings(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+
+    String rotated = fixture.store.rotateDirectoryToken(ChangeActor.ADB).orElseThrow();
+
+    AppStateSnapshot state = fixture.store.snapshot();
+    assertEquals(Optional.of(rotated), state.tokens().directoryToken());
+    AppChange change = state.recentChanges().get(0);
+    assertEquals(ChangeActor.ADB, change.actor());
+    assertEquals(AppScreen.SETTINGS, change.screen());
+    assertEquals("rotate-directory-token", change.action());
+    assertNotContains(change.summary(), rotated);
+    assertNotContains(change.renderLine(), rotated);
+    assertEquals(1, state.unreadCount(AppScreen.SETTINGS));
+    AuditEntry audit = lastAudit(fixture.auditLog);
+    assertEquals(AuditAction.ROTATE_DIRECTORY_TOKEN, audit.action());
+    assertEquals("directory", audit.service());
+    assertEquals("adb", audit.actor());
+  }
+
+  private static void markScreenSeenClearsOnlyThatScreensBadge(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    fixture.store.createGadgetToken(ChangeActor.ADB, "laptop-agent", Provider.NIXOS);
+    fixture.store.rotateDirectoryToken(ChangeActor.ADB);
+
+    fixture.store.markScreenSeen(AppScreen.GADGETS);
+    AppStateSnapshot gadgetSeen = fixture.store.snapshot();
+    assertEquals(0, gadgetSeen.unreadCount(AppScreen.GADGETS));
+    assertEquals(1, gadgetSeen.unreadCount(AppScreen.SETTINGS));
+    assertEquals(1, gadgetSeen.totalUnreadChanges());
+    assertEquals(2, gadgetSeen.recentChanges().size());
+    assertEquals("rotate-directory-token", gadgetSeen.recentChanges().get(0).action());
+    assertEquals("create-gadget", gadgetSeen.recentChanges().get(1).action());
+
+    fixture.store.markAllSeen();
+    AppStateSnapshot allSeen = fixture.store.snapshot();
+    assertEquals(0, allSeen.totalUnreadChanges());
+    assertEquals(0, allSeen.unreadCount(AppScreen.SETTINGS));
+  }
+
+  private static void serviceAndQuotaUpdatesNotifyWithoutEventsOrBadges(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    List<AppStateSnapshot> presented = new ArrayList<>();
+    fixture.store.observe(presented::add);
+    int initialSequence = fixture.store.snapshot().changeSequence();
+    ServiceListSnapshot services =
+        new ServiceListSnapshot(
+            List.of(new ServiceListEntry("herdr", Optional.empty(), ShortcutMode.AUTO)));
+
+    fixture.store.updateServices(services);
+    fixture.store.updateQuota(
+        new ProviderQuotaSnapshot(List.of(new ProviderQuotaEntry("pinggy", 1, Optional.empty()))));
+
+    assertEquals(true, presented.size() >= 2);
+    AppStateSnapshot state = fixture.store.snapshot();
+    assertEquals(1, state.services().entries().size());
+    assertEquals("herdr", state.services().entries().get(0).name());
+    assertEquals(1, state.quota().entries().size());
+    assertEquals("pinggy", state.quota().entries().get(0).provider());
+    assertEquals(initialSequence, state.changeSequence());
+    assertEquals(0, state.recentChanges().size());
+    assertEquals(0, state.totalUnreadChanges());
+    fixture.store.updateServices(services);
+    fixture.store.updateQuota(fixture.store.snapshot().quota());
+  }
+
+  private static void detachTokensMakesOperationsUnavailable(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    List<AppStateSnapshot> presented = new ArrayList<>();
+    fixture.store.observe(presented::add);
+
+    fixture.store.detachTokens();
+
+    assertTrue(presented.size() > 0, "detaching tokens must refresh open UI");
+    AppStateSnapshot state = fixture.store.snapshot();
+    assertEquals(false, state.tokensAvailable());
+    assertEquals(
+        Optional.empty(),
+        fixture.store.createGadgetToken(ChangeActor.ADB, "laptop", Provider.NIXOS));
+    assertEquals(Optional.empty(), fixture.store.revokeGadget(ChangeActor.ADB, "laptop"));
+    assertEquals(Optional.empty(), fixture.store.rotateDirectoryToken(ChangeActor.ADB));
+    assertEquals(List.of(), state.gadgets());
+  }
+
+  private static void lifecycleChangesRecordActorBadgesAndAudit(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+
+    fixture.store.directoryStarted(ChangeActor.ADB);
+    AppStateSnapshot started = fixture.store.snapshot();
+    assertEquals(true, started.running());
+    assertEquals("start", started.recentChanges().get(0).action());
+    assertEquals(ChangeActor.ADB, started.recentChanges().get(0).actor());
+    assertEquals(AppScreen.STATUS, started.recentChanges().get(0).screen());
+    AuditEntry startAudit = lastAudit(fixture.auditLog);
+    assertEquals(AuditAction.START, startAudit.action());
+    assertEquals("adb", startAudit.actor());
+
+    fixture.store.directoryStopped(ChangeActor.UI);
+    assertEquals(false, fixture.store.snapshot().running());
+    assertEquals("stop", fixture.store.snapshot().recentChanges().get(0).action());
+    AuditEntry stopAudit = lastAudit(fixture.auditLog);
+    assertEquals(AuditAction.STOP, stopAudit.action());
+    assertEquals("ui", stopAudit.actor());
+
+    fixture.store.killSwitchEngaged(ChangeActor.ADB);
+    AppStateSnapshot killed = fixture.store.snapshot();
+    assertEquals(true, killed.killSwitchEngaged());
+    assertEquals(false, killed.running());
+    assertEquals("kill-switch", killed.recentChanges().get(0).action());
+    assertEquals(ChangeActor.ADB, killed.recentChanges().get(0).actor());
+
+    fixture.store.directoryReenabled(ChangeActor.UI);
+    AppStateSnapshot reenabled = fixture.store.snapshot();
+    assertEquals(false, reenabled.killSwitchEngaged());
+    assertEquals(true, reenabled.running());
+    assertEquals("reenable", reenabled.recentChanges().get(0).action());
+
+    fixture.store.recordLeakRotation(ChangeActor.ADB, 2);
+    AppChange leak = fixture.store.snapshot().recentChanges().get(0);
+    assertEquals("leak-rotate", leak.action());
+    assertEquals(ChangeActor.ADB, leak.actor());
+    assertContains("2", leak.summary());
+  }
+
+  private static void observerFailuresDoNotBlockOthersAndCloseStopsNotifications(
+      Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    List<AppStateSnapshot> received = new ArrayList<>();
+    fixture.store.observe(state -> {
+      throw new IllegalStateException("broken observer");
+    });
+    AppStateStore.Subscription subscription = fixture.store.observe(received::add);
+    ServiceListSnapshot services =
+        new ServiceListSnapshot(
+            List.of(new ServiceListEntry("herdr", Optional.empty(), ShortcutMode.AUTO)));
+
+    fixture.store.updateServices(services);
+    assertEquals(1, received.size());
+    subscription.close();
+    fixture.store.updateServices(ServiceListSnapshot.empty());
+    assertEquals(1, received.size());
+  }
+
+  private static Fixture fixture(Path databaseFile) {
+    SqliteCliDatabase database = new SqliteCliDatabase(databaseFile);
+    for (String statement : RegistrySchema.CREATE_STATEMENTS) {
+      database.execute(statement, List.of());
+    }
+    SqliteAuditDao auditLog = new SqliteAuditDao(database);
+    TokenManagementViewModel tokens =
+        new TokenManagementViewModel(new GadgetTokens(database), new MemoryStore());
+    tokens.refresh();
+    AppStateStore store = new AppStateStore(auditLog::record, () -> NOW);
+    store.attachTokens(tokens);
+    return new Fixture(auditLog, store);
+  }
+
+  private static AuditEntry lastAudit(SqliteAuditDao auditLog) {
+    List<AuditEntry> entries = auditLog.findAll();
+    if (entries.isEmpty()) {
+      throw new AssertionError("expected an audit entry");
+    }
+    return entries.get(entries.size() - 1);
+  }
+
+  private static final class Fixture {
+    final SqliteAuditDao auditLog;
+    final AppStateStore store;
+
+    Fixture(SqliteAuditDao auditLog, AppStateStore store) {
+      this.auditLog = auditLog;
+      this.store = store;
+    }
+  }
+
+  private static final class MemoryStore implements DirectoryTokenProvisioner.TokenHashStore {
+    String hash;
+
+    @Override
+    public Optional<String> readTokenHash() {
+      return Optional.ofNullable(hash);
+    }
+
+    @Override
+    public void writeTokenHash(String tokenHash) {
+      this.hash = tokenHash;
+    }
+  }
+
+  private static void deleteRecursively(Path directory) throws IOException {
+    try (var paths = Files.walk(directory)) {
+      for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+        Files.deleteIfExists(path);
+      }
+    }
+  }
+
+  private static void assertTrue(boolean condition, String message) {
+    if (!condition) {
+      throw new AssertionError(message);
+    }
+  }
+
+  private static void assertContains(String expectedPart, String actual) {
+    if (actual == null || !actual.contains(expectedPart)) {
+      throw new AssertionError("expected <" + actual + "> to contain <" + expectedPart + ">");
+    }
+  }
+
+  private static void assertNotContains(String actual, String forbidden) {
+    if (actual != null && actual.contains(forbidden)) {
+      throw new AssertionError("expected <" + actual + "> not to contain <" + forbidden + ">");
+    }
+  }
+
+  private static void assertEquals(Object expected, Object actual) {
+    if (expected == null ? actual != null : !expected.equals(actual)) {
+      throw new AssertionError("expected <" + expected + "> but was <" + actual + ">");
+    }
+  }
+}

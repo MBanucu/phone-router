@@ -19,10 +19,10 @@ public final class AuditUiWiringTest {
     String source = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/RouterService.java"));
 
     assertContains(source, "new ProviderQuotaCatalog(");
-    assertContains(source, "publishedProviderQuota = catalog.snapshot();");
+    assertContains(source, "STORE.updateQuota(catalog.snapshot());");
     assertContains(source, "refreshProviderQuota();");
-    assertContains(source, "public static ProviderQuotaSnapshot providerQuotaSnapshot()");
-    assertContains(source, "publishedProviderQuota = ProviderQuotaSnapshot.empty();");
+    assertContains(source, "public static AppStateSnapshot appState()");
+    assertContains(source, "STORE.updateQuota(ProviderQuotaSnapshot.empty());");
     String rotationLoop = source.substring(source.indexOf("private void startRotationLoop()"));
     assertContains(rotationLoop, "refreshProviderQuota();");
   }
@@ -31,20 +31,21 @@ public final class AuditUiWiringTest {
     String source = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/MainActivity.java"));
 
     assertContains(source, "ProviderQuotaViewModel");
-    assertContains(source, "RouterService.providerQuotaSnapshot()");
+    assertContains(source, "quotaViewModel.replace(snapshot.quota());");
     assertContains(source, "quotaView.setText(");
     assertContains(source, "new AuditLogViewModel(registryDatabase.auditLog())");
     assertContains(source, "new AuditLogPanel(this, auditLogViewModel)");
     assertContains(source, "auditLogViewModel.refresh()");
     assertContains(source, "auditLogPanel.refresh()");
     assertContains(source, "registryDatabase.close()");
-    assertContains(source, "TokenManagementViewModel");
-    assertContains(source, "RouterService.tokenManagementViewModel()");
+    assertContains(source, "AppStateSnapshot snapshot");
+    assertContains(source, "snapshot.tokensAvailable()");
+    assertContains(source, "snapshot.tokens()");
     String refreshUi =
         source.substring(
-            source.indexOf("private void refreshUi()"),
-            source.indexOf("private void refreshBatteryExemption()"));
-    assertContains(refreshUi, "quotaViewModel.replace(RouterService.providerQuotaSnapshot());");
+            source.indexOf("private void refreshUi(AppStateSnapshot snapshot)"),
+            source.indexOf("private static String renderBadge"));
+    assertContains(refreshUi, "quotaViewModel.replace(snapshot.quota());");
     assertContains(refreshUi, "quotaView.setText(quotaViewModel.view());");
     String showMessage =
         source.substring(

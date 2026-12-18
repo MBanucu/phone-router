@@ -26,7 +26,8 @@ public final class KillSwitchWiringTest {
     assertContains(service, "stopDirectoryListeners();");
     assertContains(service, "handler.killSwitch(store, this::stopDirectoryListeners)");
     assertContains(service, "ControlRecorder.NONE");
-    assertContains(service, "public static Optional<LeakRotation.Result> rotateAllOnLeak()");
+    assertContains(
+        service, "public static Optional<LeakRotation.Result> rotateAllOnLeak(ChangeActor actor)");
     assertContains(service, "publishedHandler");
     assertContains(service, ".rotateAllOnLeak(System.currentTimeMillis())");
     assertContains(service, "ServiceState.ACTION_KILL");
@@ -65,9 +66,9 @@ public final class KillSwitchWiringTest {
     assertContains(activity, "reenableButton");
     assertContains(activity, "confirmRotateAll()");
     assertContains(activity, "confirmKillSwitch()");
-    assertContains(activity, "RouterService.rotateAllOnLeak()");
-    assertContains(activity, "RouterService.kill(this)");
-    assertContains(activity, "RouterService.reenable(this)");
+    assertContains(activity, "RouterService.rotateAllOnLeak(ChangeActor.UI)");
+    assertContains(activity, "RouterService.kill(this, ChangeActor.UI)");
+    assertContains(activity, "RouterService.reenable(this, ChangeActor.UI)");
     assertContains(activity, "new AlertDialog.Builder(this)");
     assertContains(activity, "killSwitchStore.isEngaged()");
   }
