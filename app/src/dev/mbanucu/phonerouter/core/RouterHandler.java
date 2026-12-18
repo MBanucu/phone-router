@@ -4,6 +4,7 @@ import dev.mbanucu.phonerouter.core.admin.AdminAudit;
 import dev.mbanucu.phonerouter.core.admin.AdminGadgets;
 import dev.mbanucu.phonerouter.core.admin.AdminRoutes;
 import dev.mbanucu.phonerouter.core.admin.RegistryTransfer;
+import dev.mbanucu.phonerouter.core.agent.AgentEndpoint;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
@@ -35,6 +36,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private final ResolutionRoutes resolutionRoutes;
   private final RedirectRoutes redirectRoutes;
   private final AdminAudit adminAudit;
+  private final AgentEndpoint agentEndpoint = new AgentEndpoint();
 
   public RouterHandler(SqlDatabase database) {
     this(database, defaultRateLimiter(), candidateToken -> false);
@@ -83,6 +85,9 @@ public final class RouterHandler implements HttpServer.Handler {
     }
     if (AdminAudit.PATH.equals(request.path())) {
       return adminAudit.handle(request);
+    }
+    if (AgentEndpoint.PATH.equals(request.path())) {
+      return agentEndpoint.handle(request);
     }
     if (ResolutionRoutes.handles(request.path())) {
       return resolutionRoutes.handle(request);

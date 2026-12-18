@@ -92,13 +92,20 @@ public final class HttpServer implements AutoCloseable {
       } catch (Exception e) {
         response = Response.text(500, "Internal Server Error");
       }
-      writeResponse(open.getOutputStream(), response);
+      OutputStream out = open.getOutputStream();
+      writeResponse(out, response);
+      if (response.webSocketHandler().isPresent()) {
+        open.setSoTimeout(0);
+        WebSocketConnection connection = new WebSocketConnection(open.getInputStream(), out);
+        response.webSocketHandler().get().handle(connection);
+      }
     } catch (IOException ignored) {
       // Client disconnected or timed out.
     }
   }
 
   private static void writeResponse(OutputStream out, Response response) throws IOException {
+    boolean switchingProtocols = response.status() == 101;
     StringBuilder head = new StringBuilder();
     head.append("HTTP/1.1 ")
         .append(response.status())
@@ -106,22 +113,30 @@ public final class HttpServer implements AutoCloseable {
         .append(reasonPhrase(response.status()))
         .append("\r\n");
     for (Map.Entry<String, String> header : response.headers().entrySet()) {
-      if ("Content-Length".equalsIgnoreCase(header.getKey())
-          || "Connection".equalsIgnoreCase(header.getKey())) {
+      if (!switchingProtocols
+          && ("Content-Length".equalsIgnoreCase(header.getKey())
+              || "Connection".equalsIgnoreCase(header.getKey()))) {
         continue;
       }
       head.append(header.getKey()).append(": ").append(header.getValue()).append("\r\n");
     }
-    byte[] body = response.body();
-    head.append("Content-Length: ").append(body.length).append("\r\n");
-    head.append("Connection: close\r\n\r\n");
-    out.write(head.toString().getBytes(StandardCharsets.ISO_8859_1));
-    out.write(body);
+    if (switchingProtocols) {
+      head.append("\r\n");
+      out.write(head.toString().getBytes(StandardCharsets.ISO_8859_1));
+    } else {
+      byte[] body = response.body();
+      head.append("Content-Length: ").append(body.length).append("\r\n");
+      head.append("Connection: close\r\n\r\n");
+      out.write(head.toString().getBytes(StandardCharsets.ISO_8859_1));
+      out.write(body);
+    }
     out.flush();
   }
 
   private static String reasonPhrase(int status) {
     switch (status) {
+      case 101:
+        return "Switching Protocols";
       case 200:
         return "OK";
       case 201:
@@ -150,6 +165,8 @@ public final class HttpServer implements AutoCloseable {
         return "Method Not Allowed";
       case 413:
         return "Payload Too Large";
+      case 426:
+        return "Upgrade Required";
       case 429:
         return "Too Many Requests";
       case 431:
