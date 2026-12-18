@@ -11,10 +11,18 @@ import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Small HTTP/1.1 server: one thread per connection, Connection: close. Request headers are capped
- * at 16 KiB, bodies at 1 MiB, and sockets time out after 5 seconds.
+ * Small HTTP/1.1 server: bounded worker pool, Connection: close. Request headers are capped at 16
+ * KiB, bodies at 1 MiB, and sockets time out after 5 seconds. Connections beyond {@link
+ * #MAX_CONNECTIONS} get 503 Service Unavailable.
  */
 public final class HttpServer implements AutoCloseable {
   public interface Handler {
@@ -24,9 +32,13 @@ public final class HttpServer implements AutoCloseable {
   public static final int MAX_HEADER_BYTES = 16 * 1024;
   public static final int MAX_BODY_BYTES = 1024 * 1024;
   public static final int SOCKET_TIMEOUT_MS = 5000;
+  public static final int MAX_CONNECTIONS = 64;
+
+  private static final long WORKER_KEEP_ALIVE_SECONDS = 30;
 
   private final ServerSocket serverSocket;
   private final Handler handler;
+  private final ExecutorService connectionExecutor;
   private final Thread acceptThread;
   private boolean started;
 
@@ -36,8 +48,22 @@ public final class HttpServer implements AutoCloseable {
     this.serverSocket.setReuseAddress(true);
     this.serverSocket.bind(
         new InetSocketAddress(Objects.requireNonNull(bindAddress, "bindAddress"), port));
+    this.connectionExecutor = boundedExecutor();
     this.acceptThread = new Thread(this::acceptLoop, "http-accept");
     this.acceptThread.setDaemon(true);
+  }
+
+  private static ExecutorService boundedExecutor() {
+    ThreadPoolExecutor executor =
+        new ThreadPoolExecutor(
+            MAX_CONNECTIONS,
+            MAX_CONNECTIONS,
+            WORKER_KEEP_ALIVE_SECONDS,
+            TimeUnit.SECONDS,
+            new SynchronousQueue<>(),
+            new ConnectionThreadFactory());
+    executor.allowCoreThreadTimeOut(true);
+    return executor;
   }
 
   public int port() {
@@ -55,13 +81,27 @@ public final class HttpServer implements AutoCloseable {
   private void acceptLoop() {
     while (true) {
       try {
-        Socket socket = serverSocket.accept();
-        Thread connection = new Thread(() -> handleConnection(socket), "http-connection");
-        connection.setDaemon(true);
-        connection.start();
+        dispatch(serverSocket.accept());
       } catch (IOException e) {
         return;
       }
+    }
+  }
+
+  private void dispatch(Socket socket) {
+    try {
+      connectionExecutor.execute(() -> handleConnection(socket));
+    } catch (RejectedExecutionException e) {
+      rejectConnection(socket);
+    }
+  }
+
+  private static void rejectConnection(Socket socket) {
+    try (Socket open = socket) {
+      open.setSoTimeout(SOCKET_TIMEOUT_MS);
+      writeResponse(open.getOutputStream(), Response.text(503, "Service Unavailable"));
+    } catch (IOException ignored) {
+      // Client disconnected or timed out.
     }
   }
 
@@ -184,6 +224,21 @@ public final class HttpServer implements AutoCloseable {
 
   @Override
   public void close() throws IOException {
-    serverSocket.close();
+    try {
+      serverSocket.close();
+    } finally {
+      connectionExecutor.shutdownNow();
+    }
+  }
+
+  private static final class ConnectionThreadFactory implements ThreadFactory {
+    private final AtomicInteger nextId = new AtomicInteger(1);
+
+    @Override
+    public Thread newThread(Runnable task) {
+      Thread thread = new Thread(task, "http-connection-" + nextId.getAndIncrement());
+      thread.setDaemon(true);
+      return thread;
+    }
   }
 }

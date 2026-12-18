@@ -87,7 +87,7 @@ public final class HttpServerTest {
   }
 
   private static void capsConcurrentConnections() throws Exception {
-    int cap = 64;
+    int cap = HttpServer.MAX_CONNECTIONS;
     CountDownLatch busy = new CountDownLatch(cap);
     CountDownLatch release = new CountDownLatch(1);
     HttpServer.Handler handler =
