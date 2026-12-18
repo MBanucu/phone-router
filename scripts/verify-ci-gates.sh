@@ -640,6 +640,7 @@ check_ci_wiring() {
     mkdir -p "$repo/agent"
     cp agent/go.sum "$repo/agent/"
     cp scripts/verify-*.sh "$repo/scripts/"
+    cp scripts/verify-*.py "$repo/scripts/"
     cp scripts/wiki_lint.py "$repo/scripts/"
     expect_ok "ci wiring check temp root" python3 scripts/ci_wiring_check.py "$repo"
 
@@ -785,6 +786,31 @@ check_ci_wiring() {
     printf 'final class UnwiredVerify {}\n' > "$repo/test/dev/mbanucu/phonerouter/core/UnwiredVerify.java"
     expect_fail_contains "ci wiring unclassified Verify class" "UnwiredVerify" \
         python3 scripts/ci_wiring_check.py "$repo"
+    rm "$repo/test/dev/mbanucu/phonerouter/core/UnwiredVerify.java"
+
+    printf '\nclass SleepFixture { void run() throws Exception { Thread.sleep(10L); } }\n' \
+        >> "$repo/test/dev/mbanucu/phonerouter/core/agent/SupervisedModeVerify.java"
+    expect_fail_contains "ci wiring fixed numeric Java verify sleep" "fixed numeric sleep" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp test/dev/mbanucu/phonerouter/core/agent/SupervisedModeVerify.java \
+        "$repo/test/dev/mbanucu/phonerouter/core/agent/SupervisedModeVerify.java"
+
+    printf '\ntime.sleep(0.5)\n' >> "$repo/scripts/verify-command-channel.py"
+    expect_fail_contains "ci wiring fixed numeric Python verify sleep" "fixed numeric sleep" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp scripts/verify-command-channel.py "$repo/scripts/verify-command-channel.py"
+
+    printf '\n./test.sh\n' >> "$repo/scripts/verify-coverage-trend.sh"
+    expect_fail_contains "ci wiring coverage-trend reruns test suite" "must not rerun ./test.sh" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp scripts/verify-coverage-trend.sh "$repo/scripts/verify-coverage-trend.sh"
+
+    sed '/^\.\/test\.sh$/d' "$repo/scripts/verify-coverage.sh" \
+        > "$repo/scripts/verify-coverage.sh.tmp"
+    mv "$repo/scripts/verify-coverage.sh.tmp" "$repo/scripts/verify-coverage.sh"
+    expect_fail_contains "ci wiring coverage verifier skips test.sh" "must run ./test.sh" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp scripts/verify-coverage.sh "$repo/scripts/verify-coverage.sh"
 }
 
 check_coverage_gate
