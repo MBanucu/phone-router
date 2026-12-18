@@ -50,6 +50,8 @@ Updated: 2026-12-18. Update at every milestone boundary.
   merged (#201); #60 cloudflared runner merged (#202); #62 Pinggy ssh -R
   runner merged (#203); #63 localhost.run + Serveo ssh -R runners in
   review; #61 bore runner next.
+  runner merged (#203); #64 phone-managed service config + tunnel
+  supervisor in review; #61 bore and #63 localhost.run/Serveo runners open.
 - M3.2 Rotation + failover (Epic 3): #167 provider selection strategy per
   service merged; lifetime table #66, failover #69 next.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git

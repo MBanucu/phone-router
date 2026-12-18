@@ -3,6 +3,7 @@ package dev.mbanucu.phonerouter.core;
 import dev.mbanucu.phonerouter.core.admin.AdminAudit;
 import dev.mbanucu.phonerouter.core.admin.AdminGadgets;
 import dev.mbanucu.phonerouter.core.admin.AdminRoutes;
+import dev.mbanucu.phonerouter.core.admin.AdminServices;
 import dev.mbanucu.phonerouter.core.admin.RegistryTransfer;
 import dev.mbanucu.phonerouter.core.agent.AgentCommandChannel;
 import dev.mbanucu.phonerouter.core.agent.AgentEndpoint;
@@ -23,10 +24,15 @@ import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
 import dev.mbanucu.phonerouter.core.rate.TokenBucketRateLimiter;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
+import dev.mbanucu.phonerouter.core.registry.SqliteManagedServiceDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.resolution.RedirectRoutes;
 import dev.mbanucu.phonerouter.core.resolution.ResolutionRoutes;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
+import dev.mbanucu.phonerouter.core.tunnel.ProviderQuota;
+import dev.mbanucu.phonerouter.core.tunnel.ProviderSelector;
+import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
+import dev.mbanucu.phonerouter.core.tunnel.TunnelSupervisor;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -42,6 +48,7 @@ public final class RouterHandler implements HttpServer.Handler {
 
   private final AdminRoutes adminRoutes;
   private final AdminGadgets adminGadgets;
+  private final AdminServices adminServices;
   private final RegistryTransfer registryTransfer;
   private final TokenBucketRateLimiter rateLimiter;
   private final ResolutionRoutes resolutionRoutes;
@@ -52,22 +59,33 @@ public final class RouterHandler implements HttpServer.Handler {
   private final HandoverCoordinator handoverCoordinator;
   private final SseEndpoint sseEndpoint;
   private final SseTicketEndpoint sseTicketEndpoint;
+  private final TunnelSupervisor tunnelSupervisor;
 
   public RouterHandler(SqlDatabase database) {
-    this(database, defaultRateLimiter(), candidateToken -> false);
+    this(
+        database,
+        defaultRateLimiter(),
+        candidateToken -> false,
+        new EventHub(),
+        new TunnelProviderRegistry());
   }
 
   public RouterHandler(SqlDatabase database, TokenBucketRateLimiter rateLimiter) {
-    this(database, rateLimiter, candidateToken -> false);
+    this(
+        database,
+        rateLimiter,
+        candidateToken -> false,
+        new EventHub(),
+        new TunnelProviderRegistry());
   }
 
   public RouterHandler(SqlDatabase database, TokenVerifier verifier) {
-    this(database, defaultRateLimiter(), verifier);
+    this(database, defaultRateLimiter(), verifier, new EventHub(), new TunnelProviderRegistry());
   }
 
   public RouterHandler(
       SqlDatabase database, TokenBucketRateLimiter rateLimiter, TokenVerifier verifier) {
-    this(database, rateLimiter, verifier, new EventHub());
+    this(database, rateLimiter, verifier, new EventHub(), new TunnelProviderRegistry());
   }
 
   public RouterHandler(
@@ -75,9 +93,29 @@ public final class RouterHandler implements HttpServer.Handler {
       TokenBucketRateLimiter rateLimiter,
       TokenVerifier verifier,
       EventHub eventHub) {
+    this(database, rateLimiter, verifier, eventHub, new TunnelProviderRegistry());
+  }
+
+  public RouterHandler(SqlDatabase database, TunnelProviderRegistry tunnelProviders) {
+    this(database, defaultRateLimiter(), candidateToken -> false, new EventHub(), tunnelProviders);
+  }
+
+  public RouterHandler(
+      SqlDatabase database, TokenVerifier verifier, TunnelProviderRegistry tunnelProviders) {
+    this(database, defaultRateLimiter(), verifier, new EventHub(), tunnelProviders);
+  }
+
+  public RouterHandler(
+      SqlDatabase database,
+      TokenBucketRateLimiter rateLimiter,
+      TokenVerifier verifier,
+      EventHub eventHub,
+      TunnelProviderRegistry tunnelProviders) {
     SqlDatabase required = Objects.requireNonNull(database, "database");
     TokenVerifier requiredVerifier = Objects.requireNonNull(verifier, "verifier");
     EventHub requiredHub = Objects.requireNonNull(eventHub, "eventHub");
+    TunnelProviderRegistry requiredProviders =
+        Objects.requireNonNull(tunnelProviders, "tunnelProviders");
     SqliteAuditDao auditLog = new SqliteAuditDao(required);
     SqliteEndpointDao endpoints = new SqliteEndpointDao(required, requiredHub);
     this.adminRoutes = new AdminRoutes(new SqliteRouteDao(required));
@@ -97,11 +135,21 @@ public final class RouterHandler implements HttpServer.Handler {
     SseTicketStore sseTickets = new SseTicketStore();
     this.sseEndpoint = new SseEndpoint(serviceAcl, endpoints, eventLog, requiredHub, sseTickets);
     this.sseTicketEndpoint = new SseTicketEndpoint(sseTickets);
+    ProviderSelector selector =
+        new ProviderSelector(requiredProviders, ProviderQuota.allAvailable(), auditLog);
+    this.tunnelSupervisor =
+        new TunnelSupervisor(requiredProviders, selector, endpoints, System::currentTimeMillis);
+    this.adminServices = new AdminServices(new SqliteManagedServiceDao(required), tunnelSupervisor);
   }
 
   /** Handover wiring shared with the event socket; callers start and sweep handovers here. */
   public HandoverCoordinator handovers() {
     return handoverCoordinator;
+  }
+
+  /** Supervisor that starts and stops configured phone-managed tunnels. */
+  public TunnelSupervisor tunnels() {
+    return tunnelSupervisor;
   }
 
   @Override
@@ -124,6 +172,9 @@ public final class RouterHandler implements HttpServer.Handler {
     }
     if (AdminAudit.PATH.equals(request.path())) {
       return adminAudit.handle(request);
+    }
+    if (AdminServices.matchesPath(request.path())) {
+      return adminServices.handle(request);
     }
     if (AgentEndpoint.PATH.equals(request.path())) {
       return agentEndpoint.handle(request);
