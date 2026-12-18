@@ -32,6 +32,10 @@ import dev.mbanucu.phonerouter.core.registry.SqliteManagedServiceDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.resolution.RedirectRoutes;
 import dev.mbanucu.phonerouter.core.resolution.ResolutionRoutes;
+import dev.mbanucu.phonerouter.core.shortcut.CandidatePublicationLoop;
+import dev.mbanucu.phonerouter.core.shortcut.CandidatePublisher;
+import dev.mbanucu.phonerouter.core.shortcut.CandidateSourceRegistry;
+import dev.mbanucu.phonerouter.core.shortcut.EndpointCandidatePublisher;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.tunnel.HttpTunnelHealthProbe;
 import dev.mbanucu.phonerouter.core.tunnel.ProviderQuota;
@@ -65,6 +69,8 @@ public final class RouterHandler implements HttpServer.Handler {
   private final SseTicketEndpoint sseTicketEndpoint;
   private final TunnelSupervisor tunnelSupervisor;
   private final TunnelRotationLoop rotationLoop;
+  private final SqliteEndpointDao endpoints;
+  private final SqliteRouteDao routeDao;
   private final LeaseExpiry leaseExpiry;
 
   public RouterHandler(SqlDatabase database) {
@@ -126,6 +132,20 @@ public final class RouterHandler implements HttpServer.Handler {
 
   public RouterHandler(
       SqlDatabase database,
+      TokenVerifier verifier,
+      TunnelProviderRegistry tunnelProviders,
+      TunnelHealthProbe tunnelHealthProbe) {
+    this(
+        database,
+        defaultRateLimiter(),
+        verifier,
+        new EventHub(),
+        tunnelProviders,
+        tunnelHealthProbe);
+  }
+
+  public RouterHandler(
+      SqlDatabase database,
       TokenBucketRateLimiter rateLimiter,
       TokenVerifier verifier,
       EventHub eventHub,
@@ -150,6 +170,8 @@ public final class RouterHandler implements HttpServer.Handler {
     SqliteAuditDao auditLog = new SqliteAuditDao(required);
     SqliteEndpointDao endpoints = new SqliteEndpointDao(required, requiredHub);
     SqliteRouteDao routeDao = new SqliteRouteDao(required);
+    this.endpoints = endpoints;
+    this.routeDao = routeDao;
     this.adminRoutes = new AdminRoutes(routeDao);
     this.adminGadgets = new AdminGadgets(required, requiredHub);
     this.registryTransfer = new RegistryTransfer(required, requiredHub);
@@ -204,6 +226,15 @@ public final class RouterHandler implements HttpServer.Handler {
   /** Withdraws endpoints whose tunnel lease has expired; called from the 1 s service tick. */
   public int withdrawExpiredLeases() {
     return leaseExpiry.withdrawExpired();
+  }
+
+  /** Candidate publication loop wired with real sources, endpoint/route DAOs and the supervisor. */
+  public CandidatePublicationLoop candidatePublication(CandidateSourceRegistry sources) {
+    Objects.requireNonNull(sources, "sources");
+    CandidatePublisher candidatePublisher = new CandidatePublisher(sources);
+    EndpointCandidatePublisher endpointPublisher =
+        new EndpointCandidatePublisher(endpoints, candidatePublisher);
+    return new CandidatePublicationLoop(endpointPublisher, endpoints, routeDao, tunnelSupervisor);
   }
 
   @Override

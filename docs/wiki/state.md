@@ -65,7 +65,9 @@ Updated: 2026-12-18. Update at every milestone boundary.
   publisher merged (#215, decision 0072); #78 agent-registered LAN/overlay
   candidates stored in endpoint record and returned by resolve (decision 0074);
   #76 local interface enumeration (hotspot/Wi-Fi/USB) + service log line merged
-  (#223); #77 candidate publishing with TTL/withdraw event next.
+  (#223, decision 0075); #77 endpoint candidate publication with TTL,
+  withdrawal, `candidates.changed` events and RouterService tick wiring in
+  review (decision 0078).
 - Auth wiring fix (#216): directory token provisioned on first start (hash at
   rest, plaintext logged once), `/_admin`-only directory TokenAuth with
   per-gadget auth on `/_agent`/`/_events` and filtered public `/_resolve`,

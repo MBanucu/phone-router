@@ -57,8 +57,11 @@
   to subscribers of that service with the same wire fields (including
   `seq`); a dead subscriber is dropped without blocking the others, and
   the live subscription is registered before replay so no flip falls
-  between snapshot and subscribe. Then endpoint.prepared/changed/retired,
-  service.offline; generation fencing, per-service ACL. Push + snapshot;
+  between snapshot and subscribe. Then   endpoint.prepared/changed/retired,
+  service.offline; generation fencing, per-service ACL. Shortcut candidate
+  changes publish `candidates.changed` for the same generation with the
+  endpoint's `candidates[]` (logged and pushed live; reconnect snapshots carry
+  the current candidates). Push + snapshot;
   pull-only/webhook allowed per service. Read-only SSE variant: `POST
   /_events/ticket` (bearer token) issues a 60 s single-use ticket, and
   `GET /_events/sse?ticket=...&service=...&since=...` streams the snapshot,

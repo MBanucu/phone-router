@@ -43,8 +43,7 @@ Authorized clients only; per-service shortcutMode auto/never/local-only.
   returns them to authorized callers only. Decision 0074;
   `scripts/verify-agent-candidates.sh` drives a fake agent registration and
   checks resolve.
-- Phone-side candidate publishing into endpoint records/events and shortcut
-  modes are still landing with M4.1 tasks #76-#77 and M4.3 #84. Decision 0072.
+- Shortcut modes and their enforcement remain in M4.3 #84. Decision 0072.
 
 ## Interface enumeration (T4.1.1, #76)
 - `core.shortcut.InterfaceEnumerator` enumerates up interfaces via
@@ -55,5 +54,36 @@ Authorized clients only; per-service shortcutMode auto/never/local-only.
 - `RouterService` logs one deterministic info line per service start:
   `local interfaces: hotspot ap0 [10.163.139.67, 2a02:...]; wifi wlan0
   [...]; usb rndis0 [...]`, or `local interfaces: none`; enumeration errors
-  log a warning. Publishing candidates with TTL + withdraw events is #77.
-  Decision 0075.
+  log a warning. #77 below publishes TTL candidates into endpoint records
+  and emits withdrawal events. Decision 0075.
+
+## Endpoint publication (#77)
+- `EndpointCandidatePublisher` takes `SqliteEndpointDao` plus `CandidatePublisher`:
+  `sync(service, port, now)` refreshes all sources and writes the merged ranked
+  local candidates into the current endpoint record; `withdraw(service, now)`
+  withdraws all source offers and removes this publisher's candidates;
+  `sweep(now)` removes expired candidates from every endpoint record. Candidates
+  from other sources (agent registrations, tunnel/proxy-fallback) are kept; this
+  publisher only replaces the candidates it previously published.
+- `SqliteEndpointDao.updateCandidates(service, generation, candidates)` updates
+  only `candidates` under a service+generation fence and does not advance the
+  generation, so an agent's lease heartbeat stays valid. The 2-argument overload
+  (agent publication, #78) delegates to the same fenced path. It records a
+  `candidates.changed` event in `event_log` only when the list changes and
+  publishes it after commit through the shared `EventHub`; reconnect snapshots
+  carry the current candidate list.
+- Authorized `/_resolve` shows published local candidates; unauthorized callers
+  still get only tunnel/proxy-fallback candidates. Decision 0078;
+  `scripts/verify-candidates.sh` toggles a fake hotspot interface and shows
+  resolve output plus `candidates.changed` events before and after.
+- Production wiring: `ShortcutCandidateSources.system(InterfaceEnumerator)`
+  registers `InterfaceCandidateSource` + `UsbCandidateSource` over the #76
+  enumerator (`NetworkAddresses.from`); `RouterHandler.candidatePublication`
+  builds `CandidatePublicationLoop`; `RouterService` ticks it in the existing
+  1 s rotation thread. Every tick sweeps expired candidates; every 5 s
+  (`DEFAULT_SYNC_INTERVAL_MILLIS`) it syncs running managed services plus
+  registered endpoints with phone-local route upstreams (`localhost`,
+  `127.x.x.x`, `::1` with an explicit port), skipping remote upstreams.
+  `TunnelSupervisor` stop listeners call `EndpointCandidatePublisher.withdraw`
+  when a service stops; `CandidatePublicationWiringTest` proves tick -> endpoint
+  record -> resolve, throttling, sweep and stop withdrawal.

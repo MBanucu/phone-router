@@ -13,6 +13,26 @@ import java.util.List;
 public interface NetworkAddresses {
   List<NetworkAddress> current();
 
+  /** Adapts the T4.1.1 interface enumerator into address rows for candidate sources. */
+  static NetworkAddresses from(InterfaceEnumerator enumerator) {
+    if (enumerator == null) {
+      throw new IllegalArgumentException("enumerator must not be null");
+    }
+    return () -> {
+      try {
+        List<NetworkAddress> found = new ArrayList<>();
+        for (LocalInterface item : enumerator.enumerate()) {
+          for (String address : item.addresses()) {
+            found.add(new NetworkAddress(item.name(), address, false, false));
+          }
+        }
+        return List.copyOf(found);
+      } catch (IOException error) {
+        throw new IllegalStateException("failed to enumerate network interfaces", error);
+      }
+    };
+  }
+
   /** Enumerates this device's network interfaces and addresses. */
   static NetworkAddresses system() {
     return () -> {

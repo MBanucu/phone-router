@@ -452,6 +452,24 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   under the same stable service name with the next generation (withdrawing
   it when no replacement starts). `RouterService` starts the 1 s health
   monitor and stops it on shutdown; decision 0073.
+- Candidate publication (T4.1.2): `core.shortcut.EndpointCandidatePublisher`
+  bridges `CandidatePublisher` to `SqliteEndpointDao`: `sync(service, port,
+  now)` refreshes sources and writes the merged ranked local candidates into the
+  endpoint record, `withdraw(service, now)` removes them, and `sweep(now)` drops
+  expired candidates from every endpoint. `SqliteEndpointDao.updateCandidates`
+  updates only `candidates` under a service+generation fence without advancing
+  the generation, records a `candidates.changed` event in `event_log` when the
+  list changes, and publishes it after commit through the shared `EventHub`.
+  Candidates from other sources (agent registrations, `tunnel`,
+  `proxy-fallback`) stay; authorized `/_resolve` returns local candidates,
+  unauthorized callers do not. Production caller: `CandidatePublicationLoop`
+  ticks in `RouterService`'s existing 1 s rotation thread (sweep every tick,
+  sync every 5 s for running managed services and phone-local route upstreams,
+  withdraw via `TunnelSupervisor` stop listeners); sources come from
+  `ShortcutCandidateSources.system(InterfaceEnumerator)` (interface + USB over
+  the #76 enumeration). Decision 0078; `scripts/verify-candidates.sh` toggles a
+  fake hotspot and shows resolve before/after plus the events;
+  `CandidatePublicationWiringTest` proves the tick wiring.
 - Health probes (#194): `core.health.HealthProbe` SPI (kinds http, tcp,
   ssh-banner, websocket, process-alive, script) with a capability descriptor,
   `HealthProbeRegistry` and markdown capability table; typed `HealthTarget`
