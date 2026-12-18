@@ -3,7 +3,10 @@
 - Control plane: one long-lived WSS per gadget via ngrok (/_agent, /_events)
   plus lookup GETs. No polling.
 - Agent flow: manifest declare -> admission -> lease -> register
-  endpoint/candidates -> heartbeat/health.
+  endpoint/candidates -> heartbeat/health. A register message
+  `{service, provider, endpoint, expiresAt, candidates[]}` from an admitted
+  gadget flips the registry at the lease generation; a stale lease is
+  rejected and resolve returns the new endpoint.
 - Admission: manifest `{service, tunnelOwner, prefer[], constraints,
   upstream}` -> lease `{leaseId, generation, rotateBy}` or refusal with a
   reason. `supervised`/`phone` (phone-managed) with a remote upstream is

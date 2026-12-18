@@ -83,10 +83,7 @@ public final class EndpointRegistrarTest {
     Response response =
         fixture.handler.handle(
             new Request(
-                "GET",
-                "/_resolve/herdr",
-                Map.of("Authorization", "Bearer " + TOKEN),
-                new byte[0]));
+                "GET", "/_resolve/herdr", Map.of("Authorization", "Bearer " + TOKEN), new byte[0]));
 
     assertEquals(200, response.status());
     assertEquals(
@@ -128,8 +125,7 @@ public final class EndpointRegistrarTest {
     }
     SqliteEndpointDao endpoints = new SqliteEndpointDao(database);
     return new Fixture(
-        new RouterHandler(database, TOKEN::equals),
-        new EndpointRegistrar(endpoints, () -> NOW));
+        new RouterHandler(database, TOKEN::equals), new EndpointRegistrar(endpoints, () -> NOW));
   }
 
   private static RegisterEndpointMessage registerMessage(String endpoint) {

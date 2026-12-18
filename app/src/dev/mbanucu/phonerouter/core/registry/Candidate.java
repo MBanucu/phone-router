@@ -25,7 +25,7 @@ public record Candidate(CandidateKind kind, String address, long ttl, long expir
     return fromObject(JsonObject.parse(json));
   }
 
-  static Candidate fromObject(JsonObject object) {
+  public static Candidate fromObject(JsonObject object) {
     return new Candidate(
         CandidateKind.fromWire(object.requireString("kind")),
         object.requireString("address"),
