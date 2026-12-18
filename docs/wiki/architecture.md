@@ -10,6 +10,10 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
 - App: plain Java 17, **zero external dependencies**, no Gradle, no Kotlin.
   Build via vendored termux-apkbuild, same `./build.sh` on phone and CI;
   install/launch via `./install.sh` (adb to the phone at 127.0.0.1:5555).
+  `./build.sh` defaults to the release variant (`out/phone-router.apk`, not
+  debuggable); `./build.sh debug` generates a manifest with
+  `android:debuggable="true"` and builds `out/phone-router-debug.apk` for
+  `adb run-as`. `./install.sh [release|debug]` installs the matching APK.
 - Foreground service type specialUse; HTTP/1.1 + WebSocket + SSE server
   written in-repo (`core/http` etc.). Android built-in org.json + SQLite.
   Core logic Android-free under core/ so JVM tests run without an emulator
@@ -23,7 +27,8 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   come from `settings` SharedPreferences and apply on restart: `bind_mode`
   defaults to `loopback` (`127.0.0.1`); `lan` and `hotspot` bind `0.0.0.0`
   for now (interface-specific binding in Epic 4); invalid values fall back
-  to `loopback`. The debug APK is debuggable so `adb run-as` can set prefs.
+  to `loopback`. The debug variant is debuggable so `adb run-as` can set
+  prefs; the release APK is not debuggable (#164).
 - HTTP connection limits (#163): `HttpServer` worker threads are capped at
   `MAX_CONNECTIONS = 64` by a `ThreadPoolExecutor` over a `SynchronousQueue`
   (daemon `http-connection-N` threads, 30 s idle timeout). An over-cap

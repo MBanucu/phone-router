@@ -54,11 +54,26 @@ jobs:
           [ -n "$manager" ] || { echo "no sdkmanager under $sdk/cmdline-tools" >&2; exit 1; }
           "$manager" --install "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Build debug APK
+      - name: Build release APK
         run: |
           set -euo pipefail
           bin/apkbuild doctor
           ./build.sh
+
+      - name: Verify release APK is not debuggable
+        run: |
+          set -euo pipefail
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          xml=$("$aapt" dump xmltree out/phone-router.apk AndroidManifest.xml)
+          if printf '%s\n' "$xml" | grep -qE 'android:debuggable.*(0xffffffff|true)'; then
+            echo "release APK must not be debuggable" >&2
+            exit 1
+          fi
+          if "$aapt" dump badging out/phone-router.apk | grep -q '^application-debuggable'; then
+            echo "release APK badging says application-debuggable" >&2
+            exit 1
+          fi
+          echo "release APK is not debuggable"
 
       - name: Upload APK
         uses: actions/upload-artifact@v7

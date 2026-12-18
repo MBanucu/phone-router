@@ -1,15 +1,32 @@
 #!/bin/sh
-# Builds out/phone-router.apk with the vendored termux-apkbuild tool.
+# Builds the phone-router APK with the vendored termux-apkbuild tool.
+# Usage: ./build.sh [release|debug]   (default: release)
 set -eu
+
+variant=${1:-release}
+case "$variant" in
+    release|debug) ;;
+    *) echo "usage: $0 [release|debug]" >&2; exit 2 ;;
+esac
 
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here"
 mkdir -p out
 
+manifest=app/AndroidManifest.xml
+apk=out/phone-router.apk
+if [ "$variant" = debug ]; then
+    # Debug builds stay debuggable so adb run-as can edit prefs on the phone.
+    manifest=out/AndroidManifest-debug.xml
+    apk=out/phone-router-debug.apk
+    sed 's|<application|<application android:debuggable="true"|' \
+        app/AndroidManifest.xml > "$manifest"
+fi
+
 exec "$here/bin/apkbuild" apk \
-    --manifest app/AndroidManifest.xml \
+    --manifest "$manifest" \
     --sources app/src \
     --res app/res \
-    --out out/phone-router.apk \
+    --out "$apk" \
     --min-sdk 26 --target-sdk 35 \
     --version-code 1 --version-name 1.0
