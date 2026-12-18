@@ -43,8 +43,9 @@ Updated: 2026-12-18. Update at every milestone boundary.
   measurement/gate/trend (#165/#189/#192), AuthProvider SPI (#198, PR #248,
   decision 0091), ControlPlaneTransport SPI (#197, PR #243, decision 0089),
   EventTransport SPI (#196, PR #241, decision 0086), HealthProbe SPI
-  (#194/PR #208, decision 0068, not yet wired into TunnelSupervisor), and
-  parallel worktree driving.
+  (#194/PR #208, decision 0068, not yet wired into TunnelSupervisor),
+  service list UI (#99, PR #249, decision 0091) and parallel worktree
+  driving.
 - Wiki lint adoption (#173): `scripts/wiki_lint.py` fails closed on broken
   links, orphan wiki pages, invalid state checkpoint structure/stale Done
   markers, invalid/unindexed decision records and missing decision
@@ -52,8 +53,8 @@ Updated: 2026-12-18. Update at every milestone boundary.
   `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
-- Epic 6 (#98) started: #99 service list UI (PR #249) and #199 AlertChannel
-  SPI (PR #250) are in review on parallel branches.
+- Epic 6 (#98) started: #99 service list UI merged (PR #249, decision
+  0091); #199 AlertChannel SPI (PR #250) is in review on a parallel branch.
 - #173 wiki lint pass: script/CI wiring, skill checklist, state/wiki stale
   claim fixes and ICM audit follow-up issues (this branch).
 

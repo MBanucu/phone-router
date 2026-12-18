@@ -12,21 +12,29 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import dev.mbanucu.phonerouter.core.ServiceState;
+import dev.mbanucu.phonerouter.core.ui.ServiceListViewModel;
 
-/** Main screen with service status and Start/Stop controls. */
+/** Main screen with service status, live service list and Start/Stop controls. */
 public final class MainActivity extends Activity {
   private static final int NOTIFICATION_PERMISSION_REQUEST = 1;
   private static final int LAYOUT_PADDING_DP = 16;
-  private static final long REFRESH_DELAY_MS = 200;
+  private static final long REFRESH_INITIAL_DELAY_MS = 200L;
+  private static final long REFRESH_INTERVAL_MS = 1000L;
 
+  private final ServiceListViewModel serviceListViewModel = new ServiceListViewModel();
   private final Runnable refreshTask =
       new Runnable() {
         @Override
         public void run() {
           refreshUi();
+          if (resumed) {
+            scheduleRefresh(REFRESH_INTERVAL_MS);
+          }
         }
       };
+  private boolean resumed;
   private TextView statusView;
+  private TextView servicesView;
   private Button startButton;
   private Button stopButton;
 
@@ -43,6 +51,7 @@ public final class MainActivity extends Activity {
     TextView titleView = new TextView(this);
     titleView.setText(R.string.app_name);
     statusView = new TextView(this);
+    servicesView = new TextView(this);
     startButton =
         createButton(
             R.string.action_start,
@@ -63,6 +72,7 @@ public final class MainActivity extends Activity {
             });
     layout.addView(titleView);
     layout.addView(statusView);
+    layout.addView(servicesView);
     layout.addView(startButton);
     layout.addView(stopButton);
     return layout;
@@ -106,21 +116,21 @@ public final class MainActivity extends Activity {
 
   private void startRouter() {
     startForegroundService(serviceIntent(ServiceState.ACTION_START));
-    refreshSoon();
+    scheduleRefresh(REFRESH_INITIAL_DELAY_MS);
   }
 
   private void stopRouter() {
     startService(serviceIntent(ServiceState.ACTION_STOP));
-    refreshSoon();
+    scheduleRefresh(REFRESH_INITIAL_DELAY_MS);
   }
 
   private Intent serviceIntent(String action) {
     return new Intent(this, RouterService.class).setAction(action);
   }
 
-  private void refreshSoon() {
+  private void scheduleRefresh(long delayMillis) {
     statusView.removeCallbacks(refreshTask);
-    statusView.postDelayed(refreshTask, REFRESH_DELAY_MS);
+    statusView.postDelayed(refreshTask, delayMillis);
   }
 
   private void refreshUi() {
@@ -131,16 +141,21 @@ public final class MainActivity extends Activity {
     statusView.setText(state.text());
     startButton.setEnabled(state.startEnabled());
     stopButton.setEnabled(state.stopEnabled());
+    serviceListViewModel.replace(RouterService.serviceListSnapshot());
+    servicesView.setText(serviceListViewModel.view(System.currentTimeMillis()).text());
   }
 
   @Override
   protected void onResume() {
     super.onResume();
+    resumed = true;
     refreshUi();
+    scheduleRefresh(REFRESH_INTERVAL_MS);
   }
 
   @Override
   protected void onPause() {
+    resumed = false;
     statusView.removeCallbacks(refreshTask);
     super.onPause();
   }

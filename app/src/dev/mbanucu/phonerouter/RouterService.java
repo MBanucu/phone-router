@@ -34,6 +34,7 @@ import dev.mbanucu.phonerouter.core.events.BuiltInEventTransports;
 import dev.mbanucu.phonerouter.core.events.EventTransportRegistry;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.rate.FailedAuthThrottle;
+import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.shortcut.AdvertisementLog;
 import dev.mbanucu.phonerouter.core.shortcut.CandidatePublicationLoop;
@@ -47,6 +48,8 @@ import dev.mbanucu.phonerouter.core.shortcut.ShortcutCandidateSources;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.tunnel.BuiltInTunnelProviders;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
+import dev.mbanucu.phonerouter.core.ui.ServiceCatalog;
+import dev.mbanucu.phonerouter.core.ui.ServiceListSnapshot;
 import dev.mbanucu.phonerouter.db.RegistryDatabase;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -59,11 +62,13 @@ public final class RouterService extends Service {
   private static final long ROTATION_TICK_MILLIS = 1000L;
   private static final Duration FAILOVER_MONITOR_INTERVAL = Duration.ofSeconds(1);
   private static final ServiceState STATE = new ServiceState();
+  private static volatile ServiceListSnapshot publishedServiceList = ServiceListSnapshot.empty();
 
   private final InterfaceEnumerator interfaceEnumerator = new InterfaceEnumerator();
   private HttpServer httpServer;
   private RegistryDatabase registryDatabase;
   private RouterHandler routerHandler;
+  private ServiceCatalog serviceCatalog;
   private CandidatePublicationLoop candidatePublication;
   private LanForwarder lanForwarder;
   private LanDirectoryServer lanDirectory;
@@ -72,6 +77,10 @@ public final class RouterService extends Service {
 
   public static boolean isRunning() {
     return STATE.isRunning();
+  }
+
+  public static ServiceListSnapshot serviceListSnapshot() {
+    return publishedServiceList;
   }
 
   @Override
@@ -162,6 +171,7 @@ public final class RouterService extends Service {
                 } catch (RuntimeException error) {
                   Log.w(TAG, "server tick failed", error);
                 }
+                refreshServiceList();
                 CandidatePublicationLoop publication = candidatePublication;
                 if (publication != null) {
                   try {
@@ -208,6 +218,19 @@ public final class RouterService extends Service {
     thread.start();
   }
 
+  private void refreshServiceList() {
+    ServiceCatalog catalog = serviceCatalog;
+    if (catalog == null) {
+      return;
+    }
+    try {
+      publishedServiceList = catalog.snapshot();
+    } catch (RuntimeException error) {
+      publishedServiceList = ServiceListSnapshot.empty();
+      Log.w(TAG, "service list refresh failed", error);
+    }
+  }
+
   private void stopRotationLoop() {
     Thread thread = rotationThread;
     rotationThread = null;
@@ -252,6 +275,7 @@ public final class RouterService extends Service {
     SessionStore sessions = new SessionStore();
     SqlDatabase database = registryDatabase().database();
     SqliteRouteDao routes = new SqliteRouteDao(database);
+    serviceCatalog = new ServiceCatalog(routes, new SqliteEndpointDao(database));
     EventTransportRegistry eventTransports = BuiltInEventTransports.registry();
     ControlPlaneTransportRegistry controlPlaneTransports = controlPlaneTransports();
     AuthProviderRegistry authProviders =
@@ -391,6 +415,8 @@ public final class RouterService extends Service {
       registryDatabase.close();
       registryDatabase = null;
     }
+    serviceCatalog = null;
+    publishedServiceList = ServiceListSnapshot.empty();
   }
 
   private void closeLanForwarder() {

@@ -41,6 +41,6 @@ archived task list while closed issues are the tracker.
 Alternatives: keeping the inline CI Python snippet (rejected: only checked
 index links and relative links, with no decisions/state/log shelf checks);
 failing on legacy duplicate decision numbers immediately (rejected temporarily:
-18 existing collisions need a separate renumber and reference migration, filed
+existing collisions need a separate renumber and reference migration, filed
 as an ICM audit issue); rewriting historical log entries to remove stale
 claims (rejected: log shelf is append-only PR history).
