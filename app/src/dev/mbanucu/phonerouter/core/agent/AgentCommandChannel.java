@@ -12,6 +12,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Phone-to-owner command channel: sends commands over live agent sockets, matches ACKs, and
@@ -24,9 +26,11 @@ public final class AgentCommandChannel {
     void send(String json) throws IOException;
   }
 
+  private static final Logger LOGGER = Logger.getLogger(AgentCommandChannel.class.getName());
+
   private final SqliteEndpointDao endpoints;
   private final Supplier<String> commandIds;
-  private final Map<String, CommandSink> sinksByGadget = new HashMap<>();
+  private final Map<String, AgentLink> sinksByGadget = new HashMap<>();
   private final Map<String, PendingCommand> pending = new LinkedHashMap<>();
 
   public AgentCommandChannel(SqliteEndpointDao endpoints) {
@@ -40,13 +44,47 @@ public final class AgentCommandChannel {
 
   /** Registers the agent socket of a gadget; closing the connection removes it. */
   public Connection connect(String gadget, CommandSink sink) {
+    return connect(gadget, sink, () -> {});
+  }
+
+  /**
+   * Registers the agent socket of a gadget with a callback invoked when a network change asks the
+   * control plane to reconnect; the socket owner closes the transport so the agent reconnects and
+   * re-registers its live endpoints.
+   */
+  public Connection connect(String gadget, CommandSink sink, Runnable onReconnect) {
     requireText(gadget, "gadget");
     Objects.requireNonNull(sink, "sink");
-    Connection connection = new Connection(gadget, sink);
+    Objects.requireNonNull(onReconnect, "onReconnect");
+    AgentLink link = new AgentLink(gadget, sink, onReconnect);
     synchronized (sinksByGadget) {
-      sinksByGadget.put(gadget, sink);
+      sinksByGadget.put(gadget, link);
     }
-    return connection;
+    return new Connection(link);
+  }
+
+  /**
+   * Closes every connected agent control socket so agents reconnect with their own backoff+jitter
+   * and re-register live tunnels; returns how many connections were asked to reconnect.
+   */
+  public int disconnectAll() {
+    List<AgentLink> links;
+    synchronized (sinksByGadget) {
+      if (sinksByGadget.isEmpty()) {
+        return 0;
+      }
+      links = new ArrayList<>(sinksByGadget.values());
+      sinksByGadget.clear();
+    }
+    for (AgentLink link : links) {
+      try {
+        link.onReconnect().run();
+      } catch (RuntimeException error) {
+        LOGGER.log(
+            Level.WARNING, "agent control reconnect close failed for " + link.gadget(), error);
+      }
+    }
+    return links.size();
   }
 
   /**
@@ -72,15 +110,15 @@ public final class AgentCommandChannel {
     synchronized (pending) {
       pending.put(command.commandId(), new PendingCommand(gadget, command));
     }
-    Optional<CommandSink> sink = sinkFor(gadget);
-    if (sink.isEmpty()) {
+    Optional<AgentLink> link = linkFor(gadget);
+    if (link.isEmpty()) {
       escalate(command);
       return command;
     }
     try {
-      sink.get().send(command.toJson());
+      link.get().sink().send(command.toJson());
     } catch (IOException e) {
-      disconnect(gadget, sink.get());
+      disconnect(gadget, link.get());
       escalate(command);
     }
     return command;
@@ -138,18 +176,18 @@ public final class AgentCommandChannel {
   /** True when the gadget currently has a registered agent socket. */
   public boolean isConnected(String gadget) {
     requireText(gadget, "gadget");
-    return sinkFor(gadget).isPresent();
+    return linkFor(gadget).isPresent();
   }
 
-  private Optional<CommandSink> sinkFor(String gadget) {
+  private Optional<AgentLink> linkFor(String gadget) {
     synchronized (sinksByGadget) {
       return Optional.ofNullable(sinksByGadget.get(gadget));
     }
   }
 
-  private void disconnect(String gadget, CommandSink sink) {
+  private void disconnect(String gadget, AgentLink link) {
     synchronized (sinksByGadget) {
-      sinksByGadget.remove(gadget, sink);
+      sinksByGadget.remove(gadget, link);
     }
   }
 
@@ -168,19 +206,19 @@ public final class AgentCommandChannel {
 
   private record PendingCommand(String gadget, AgentCommand command) {}
 
+  private record AgentLink(String gadget, CommandSink sink, Runnable onReconnect) {}
+
   /** One live agent socket registered for a gadget; closing it removes the sink. */
   public final class Connection implements AutoCloseable {
-    private final String gadget;
-    private final CommandSink sink;
+    private final AgentLink link;
 
-    private Connection(String gadget, CommandSink sink) {
-      this.gadget = gadget;
-      this.sink = sink;
+    private Connection(AgentLink link) {
+      this.link = link;
     }
 
     @Override
     public void close() {
-      disconnect(gadget, sink);
+      disconnect(link.gadget(), link);
     }
   }
 }

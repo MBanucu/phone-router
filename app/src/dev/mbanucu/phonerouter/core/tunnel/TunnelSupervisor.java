@@ -51,6 +51,7 @@ public final class TunnelSupervisor {
   private final Consumer<String> stopNotifier;
   private final Function<String, ShortcutMode> shortcutModes;
   private final Map<String, ActiveTunnel> running = new LinkedHashMap<>();
+  private final Map<String, ManagedService> pendingNetworkRestarts = new LinkedHashMap<>();
   private final Map<RetiredKey, TunnelProviderPlugin> retiring = new ConcurrentHashMap<>();
   private final List<Consumer<String>> stopListeners = new ArrayList<>();
   private final List<BiConsumer<String, String>> failureListeners = new CopyOnWriteArrayList<>();
@@ -204,12 +205,134 @@ public final class TunnelSupervisor {
   public Endpoint restart(ManagedService service) {
     Objects.requireNonNull(service, "service");
     requireTunnelAllowed(service.service());
-    stopTunnels(service.service());
+    return restartDetached(service, detachTunnels(service.service()));
+  }
+
+  private Endpoint restartDetached(
+      ManagedService service, List<TunnelProviderPlugin> detachedPlugins) {
+    stopPlugins(detachedPlugins);
     try {
       return start(service);
     } catch (RuntimeException error) {
       endpoints.withdrawByService(service.service());
       throw error;
+    }
+  }
+
+  /**
+   * Re-probes every running tunnel after a network change and restarts only unhealthy ones through
+   * the normal provider selection, which re-registers their endpoints; healthy tunnels stay
+   * untouched. Continues past individual failures and rethrows the first failure afterwards.
+   */
+  public List<Endpoint> reprobeAndRestartUnhealthy() {
+    List<TunnelProbe> probes = new ArrayList<>();
+    List<ManagedService> retries;
+    synchronized (this) {
+      for (Map.Entry<String, ActiveTunnel> entry : running.entrySet()) {
+        ActiveTunnel active = entry.getValue();
+        probes.add(
+            new TunnelProbe(
+                entry.getKey(),
+                active.service(),
+                active.plugin(),
+                active.endpoint().generation(),
+                active.endpoint().endpoint()));
+      }
+      retries = List.copyOf(pendingNetworkRestarts.values());
+    }
+    List<Endpoint> restarted = new ArrayList<>();
+    RuntimeException firstFailure = null;
+    for (TunnelProbe probe : probes) {
+      if (!requiresRestart(probe)) {
+        continue;
+      }
+      try {
+        requireTunnelAllowed(probe.service().service());
+      } catch (RuntimeException error) {
+        clearPendingNetworkRestart(probe.serviceName());
+        firstFailure = collectFailure(firstFailure, error);
+        continue;
+      }
+      try {
+        List<TunnelProviderPlugin> detached;
+        synchronized (this) {
+          ActiveTunnel active = running.get(probe.serviceName());
+          if (active == null
+              || active.plugin() != probe.plugin()
+              || active.endpoint().generation() != probe.generation()) {
+            continue;
+          }
+          detached = detachTunnels(probe.serviceName());
+        }
+        restarted.add(restartDetached(probe.service(), detached));
+        clearPendingNetworkRestart(probe.serviceName());
+      } catch (RuntimeException error) {
+        if (!(error instanceof OperationCancelled)) {
+          keepPendingNetworkRestart(probe.service());
+        }
+        firstFailure = collectFailure(firstFailure, error);
+      }
+    }
+    for (ManagedService service : retries) {
+      if (!stillPendingNetworkRestart(service.service())) {
+        continue;
+      }
+      try {
+        requireTunnelAllowed(service.service());
+      } catch (RuntimeException error) {
+        clearPendingNetworkRestart(service.service());
+        firstFailure = collectFailure(firstFailure, error);
+        continue;
+      }
+      try {
+        restarted.add(start(service));
+        clearPendingNetworkRestart(service.service());
+      } catch (RuntimeException error) {
+        if (!(error instanceof OperationCancelled)) {
+          keepPendingNetworkRestart(service);
+        }
+        firstFailure = collectFailure(firstFailure, error);
+      }
+    }
+    if (firstFailure != null) {
+      throw firstFailure;
+    }
+    return List.copyOf(restarted);
+  }
+
+  private synchronized void keepPendingNetworkRestart(ManagedService service) {
+    pendingNetworkRestarts.put(service.service(), service);
+  }
+
+  private synchronized void clearPendingNetworkRestart(String service) {
+    pendingNetworkRestarts.remove(service);
+  }
+
+  private synchronized boolean stillPendingNetworkRestart(String service) {
+    return pendingNetworkRestarts.containsKey(service)
+        && !running.containsKey(service)
+        && !pending.contains(service);
+  }
+
+  private static RuntimeException collectFailure(
+      RuntimeException firstFailure, RuntimeException error) {
+    if (firstFailure == null) {
+      return error;
+    }
+    firstFailure.addSuppressed(error);
+    return firstFailure;
+  }
+
+  private boolean requiresRestart(TunnelProbe probe) {
+    if (probe.plugin().health() == EndpointHealth.UNHEALTHY) {
+      return true;
+    }
+    try {
+      return !healthProbe.isHealthy(probe.service().service(), probe.address());
+    } catch (RuntimeException error) {
+      LOGGER.log(
+          Level.WARNING, "network-change probe failed for " + probe.service().service(), error);
+      return true;
     }
   }
 
@@ -356,6 +479,7 @@ public final class TunnelSupervisor {
     List<Consumer<String>> listeners;
     synchronized (this) {
       stopNotifier.accept(name);
+      pendingNetworkRestarts.remove(name);
       plugins = detachTunnels(name);
       listeners = List.copyOf(stopListeners);
     }
@@ -374,6 +498,7 @@ public final class TunnelSupervisor {
     Set<String> services = new LinkedHashSet<>();
     synchronized (this) {
       services.addAll(running.keySet());
+      services.addAll(pendingNetworkRestarts.keySet());
       for (RetiredKey key : retiring.keySet()) {
         services.add(key.service());
       }
@@ -619,6 +744,7 @@ public final class TunnelSupervisor {
   private long beginPendingLocked(String service) {
     long token = epochs.getOrDefault(service, 0L) + 1;
     epochs.put(service, token);
+    pendingNetworkRestarts.remove(service);
     pending.add(service);
     return token;
   }
@@ -677,10 +803,6 @@ public final class TunnelSupervisor {
       }
     }
     return detached;
-  }
-
-  private void stopTunnels(String service) {
-    stopPlugins(detachTunnels(service));
   }
 
   private static void stopPlugins(List<TunnelProviderPlugin> plugins) {
@@ -795,6 +917,13 @@ public final class TunnelSupervisor {
   }
 
   record RotationTarget(ManagedService service, TunnelProviderPlugin plugin, Endpoint endpoint) {}
+
+  private record TunnelProbe(
+      String serviceName,
+      ManagedService service,
+      TunnelProviderPlugin plugin,
+      long generation,
+      String address) {}
 
   private record LeaseCandidate(String service, TunnelProviderPlugin plugin, long generation) {}
 

@@ -57,6 +57,7 @@ import dev.mbanucu.phonerouter.core.shortcut.MdnsAdvertisementLoop;
 import dev.mbanucu.phonerouter.core.shortcut.ShortcutCandidateSources;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.tunnel.BuiltInTunnelProviders;
+import dev.mbanucu.phonerouter.core.tunnel.NetworkChangeReconnect;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
 import dev.mbanucu.phonerouter.core.ui.ProviderQuotaCatalog;
 import dev.mbanucu.phonerouter.core.ui.ProviderQuotaSnapshot;
@@ -95,6 +96,7 @@ public final class RouterService extends Service {
   private LanForwarder lanForwarder;
   private LanDirectoryServer lanDirectory;
   private MdnsAdvertisementLoop mdnsAdvertisements;
+  private NetworkChangeReconnect networkReconnect;
   private AndroidAlertNotifier alertNotifier;
   private Thread rotationThread;
 
@@ -357,6 +359,14 @@ public final class RouterService extends Service {
                     Log.w(TAG, "mdns advertisement tick failed", error);
                   }
                 }
+                NetworkChangeReconnect reconnect = networkReconnect;
+                if (reconnect != null) {
+                  try {
+                    reconnect.tick(now);
+                  } catch (RuntimeException error) {
+                    Log.w(TAG, "network reconnect tick failed", error);
+                  }
+                }
                 try {
                   Thread.sleep(ROTATION_TICK_MILLIS);
                 } catch (InterruptedException interrupted) {
@@ -484,6 +494,7 @@ public final class RouterService extends Service {
         routing.candidatePublication(ShortcutCandidateSources.system(interfaceEnumerator));
     lanForwarder = routing.localForwarder(interfaceEnumerator, androidForwarderLog());
     mdnsAdvertisements = createMdnsAdvertisements(routing, directoryPort);
+    networkReconnect = routing.networkReconnect(interfaceEnumerator);
     HttpServer.Handler browserGuard =
         new BrowserAuth(
             routing,
@@ -593,6 +604,7 @@ public final class RouterService extends Service {
       handler.tunnels().stopMonitoring();
     }
     stopRotationLoop();
+    closeNetworkReconnect();
     closeLanForwarder();
     closeLanDirectory();
     closeMdnsAdvertisements();
@@ -617,6 +629,14 @@ public final class RouterService extends Service {
     tokenViewModel = null;
     publishedTokenManagement = null;
     publishedProviderQuota = ProviderQuotaSnapshot.empty();
+  }
+
+  private void closeNetworkReconnect() {
+    NetworkChangeReconnect reconnect = networkReconnect;
+    networkReconnect = null;
+    if (reconnect != null) {
+      reconnect.close();
+    }
   }
 
   private void closeLanForwarder() {

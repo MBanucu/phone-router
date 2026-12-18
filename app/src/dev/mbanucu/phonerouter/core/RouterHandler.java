@@ -85,8 +85,12 @@ import dev.mbanucu.phonerouter.core.shortcut.MdnsAdvertisementLoop;
 import dev.mbanucu.phonerouter.core.shortcut.ShortcutForwardTargets;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.tunnel.HealthProbeTunnelProbe;
+import dev.mbanucu.phonerouter.core.tunnel.NetworkChangeReconnect;
+import dev.mbanucu.phonerouter.core.tunnel.NetworkInterfaces;
 import dev.mbanucu.phonerouter.core.tunnel.ProviderQuota;
 import dev.mbanucu.phonerouter.core.tunnel.ProviderSelector;
+import dev.mbanucu.phonerouter.core.tunnel.ReconnectBackoff;
+import dev.mbanucu.phonerouter.core.tunnel.ReconnectLog;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelHealthProbe;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelRotationLoop;
@@ -95,13 +99,16 @@ import dev.mbanucu.phonerouter.core.webhook.WebhookDelivery;
 import dev.mbanucu.phonerouter.core.webhook.WebhookNotifier;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.LongSupplier;
+import java.util.logging.Logger;
 
 /** Routes directory requests: health, resolution, admin API, registry transfer, and 404. */
 public final class RouterHandler implements HttpServer.Handler {
   private static final String HEALTH_PATH = "/_health";
   private static final String ADMIN_PATH = "/_admin";
   private static final String HEALTH_JSON = "{\"ok\":true,\"version\":\"" + AppInfo.VERSION + "\"}";
+  private static final Logger LOGGER = Logger.getLogger(RouterHandler.class.getName());
   private static final int DEFAULT_BURST = 10;
   private static final double DEFAULT_REFILL_PER_SECOND = 1.0;
   private static final long COMMAND_DEADLINE_MILLIS = 15_000L;
@@ -887,6 +894,67 @@ public final class RouterHandler implements HttpServer.Handler {
     tunnelSupervisor.stopDisallowedTunnels();
     rotationLoop.tick(now);
     agentService.tick(now);
+  }
+
+  /**
+   * Network-change reconnect loop wired to tunnel re-probe/restart and agent control-plane
+   * reconnect, driven by the service's 1 s tick.
+   */
+  public NetworkChangeReconnect networkReconnect(InterfaceEnumerator interfaces) {
+    if (interfaces == null) {
+      throw new IllegalArgumentException("interfaces must not be null");
+    }
+    ReconnectLog log =
+        new ReconnectLog() {
+          @Override
+          public void info(String message) {
+            LOGGER.info(message);
+          }
+
+          @Override
+          public void warn(String message) {
+            LOGGER.warning(message);
+          }
+        };
+    return networkReconnect(
+        interfaces::enumerate,
+        new NetworkChangeReconnect.Config(
+            clock,
+            () -> ThreadLocalRandom.current().nextDouble(),
+            ReconnectBackoff.defaults(),
+            NetworkChangeReconnect.DEFAULT_DEBOUNCE_MILLIS,
+            log));
+  }
+
+  /** Network-change reconnect loop with injected interfaces, clock, jitter and backoff. */
+  public NetworkChangeReconnect networkReconnect(
+      NetworkInterfaces interfaces, NetworkChangeReconnect.Config config) {
+    if (interfaces == null) {
+      throw new IllegalArgumentException("interfaces must not be null");
+    }
+    Objects.requireNonNull(config, "config");
+    return new NetworkChangeReconnect(interfaces, this::reconnectAfterNetworkChange, config);
+  }
+
+  private void reconnectAfterNetworkChange(long now) {
+    RuntimeException firstFailure = null;
+    try {
+      tunnelSupervisor.reprobeAndRestartUnhealthy();
+    } catch (RuntimeException error) {
+      firstFailure = error;
+    }
+    try {
+      agentService.requestControlPlaneReconnect();
+    } catch (RuntimeException error) {
+      if (firstFailure == null) {
+        firstFailure = error;
+      } else {
+        firstFailure.addSuppressed(error);
+      }
+    }
+    if (firstFailure != null) {
+      throw firstFailure;
+    }
   }
 
   /** Handover wiring shared with the event socket; callers start and sweep handovers here. */

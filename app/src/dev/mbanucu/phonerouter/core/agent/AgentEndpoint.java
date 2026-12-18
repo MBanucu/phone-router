@@ -55,7 +55,9 @@ public final class AgentEndpoint implements HttpServer.Handler {
     }
     String gadget = resolved.get();
     AgentCommandChannel.Connection link =
-        service.commands().connect(gadget, payload -> connection.send(textFrame(payload)));
+        service
+            .commands()
+            .connect(gadget, payload -> connection.send(textFrame(payload)), connection::close);
     AgentSession session = new AgentSession(gadget, service);
     try {
       messageLoop(connection, session);
