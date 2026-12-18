@@ -31,34 +31,41 @@ public final class NgrokQuotaViewModel {
     meter = Objects.requireNonNull(updated, "updated");
   }
 
-  public String view() {
-    return view(System.currentTimeMillis());
+  public String sourceLine() {
+    return "Source: " + sourceLabel();
   }
 
-  public String view(long now) {
+  public String summaryText() {
+    StringBuilder text = new StringBuilder("Status: ").append(statusText());
+    meter.fetchError().ifPresent(error -> text.append("\nFetch error: ").append(error));
+    return text.toString();
+  }
+
+  public List<NgrokQuotaMetric> metrics(long now) {
     requireNow(now);
-    StringBuilder text =
-        new StringBuilder("Source: ")
-            .append(sourceLabel())
-            .append("\nRequests: ")
-            .append(requestText())
-            .append(" (")
-            .append(requestPercentText())
-            .append(")")
-            .append("\nBytes: ")
-            .append(byteText())
-            .append(" (")
-            .append(bytePercentText())
-            .append(")");
+    List<NgrokQuotaMetric> rows = new ArrayList<>();
+    rows.add(
+        new NgrokQuotaMetric("Requests", requestText(), requestPercentText(), requestPermille()));
+    rows.add(new NgrokQuotaMetric("Bytes", byteText(), bytePercentText(), bytePermille()));
     if (meter.accountUsage().isPresent()) {
-      text.append("\nTCP: ").append(tcpText()).append(" (").append(tcpPercentText()).append(")");
+      rows.add(new NgrokQuotaMetric("TCP", tcpText(), tcpPercentText(), tcpPermille()));
+    } else {
+      rows.add(new NgrokQuotaMetric("TCP", "not tracked", "", 0));
     }
-    text.append("\nPeriod: ").append(periodText(now));
-    text.append("\nStatus: ").append(statusText());
-    return meter
-        .fetchError()
-        .map(error -> text + "\nFetch error: " + error)
-        .orElse(text.toString());
+    rows.add(
+        new NgrokQuotaMetric(
+            "Period", periodText(now), periodPercentText(now), periodPermille(now)));
+    return List.copyOf(rows);
+  }
+
+  public String periodPercentText(long now) {
+    requireNow(now);
+    return percentText(periodElapsedMillis(now), periodLengthMillis(now));
+  }
+
+  public int periodPermille(long now) {
+    requireNow(now);
+    return permille(periodElapsedMillis(now), periodLengthMillis(now));
   }
 
   public String periodText(long now) {
@@ -67,8 +74,25 @@ public final class NgrokQuotaViewModel {
     if (meter.accountUsage().isPresent()) {
       return reset;
     }
-    YearMonth month = YearMonth.from(Instant.ofEpochMilli(now).atOffset(ZoneOffset.UTC));
-    return "counted locally since " + month.atDay(1) + " \u00b7 " + reset;
+    return "counted locally since " + billingMonth(now).atDay(1) + " \u00b7 " + reset;
+  }
+
+  private static YearMonth billingMonth(long now) {
+    return YearMonth.from(Instant.ofEpochMilli(now).atOffset(ZoneOffset.UTC));
+  }
+
+  private static long periodElapsedMillis(long now) {
+    return Math.max(0L, now - periodStartMillis(billingMonth(now)));
+  }
+
+  private static long periodLengthMillis(long now) {
+    YearMonth month = billingMonth(now);
+    long end = periodStartMillis(month.plusMonths(1));
+    return end - periodStartMillis(month);
+  }
+
+  private static long periodStartMillis(YearMonth month) {
+    return month.atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli();
   }
 
   public String requestPercentText() {

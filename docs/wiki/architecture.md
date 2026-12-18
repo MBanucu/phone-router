@@ -190,10 +190,11 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `MainActivity` swaps six `ScrollView` destinations while preserving existing
   views and saving the selected destination. `core.ui.StatusViewModel`/
   `StatusView` render directory health, domain, listening/health line, route
-  health, Needs attention, confirmed kill switch and recent events from
-  `AppStateSnapshot`; `core.ui.NgrokQuotaViewModel` renders the Status-only
-  ngrok quota meter from directory-counted usage (20,000 requests / 1 GB per
-  UTC month; per-provider quota stays on Providers; decision 0131). Header
+  health, Needs attention section tiles, confirmed kill switch and recent
+  events from `AppStateSnapshot`; `core.ui.NgrokQuotaViewModel` renders the
+  Status-only ngrok quota meter rows and bars from directory/account usage
+  (20,000 requests / 1 GB per UTC month; per-provider quota stays on Providers;
+  decision 0131). Header
   `synced` pill and live adb sync remain. Routes, Gadgets, Providers, Audit and
   Settings now host their dedicated screens; `SettingsPanel` (#274,
   decision 0137) uses clickable section tiles leading to reliability, adb

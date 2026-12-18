@@ -11,8 +11,9 @@ Audit screens, and #274 the Settings screen. Shared state comes from
 
 - `BottomNavigationBar` renders the fixed six destinations from
   `AppScreen.values()`: Status, Routes, Gadgets, Providers, Audit, Settings.
-  Each tab shows its label plus `(N)` when that destination has unread
-  background/adb changes; the active tab is accented.
+  Each tab shows its centered icon above its centered label, plus `(N)` when
+  that destination has unread background/adb changes; the active tab is
+  accented (decision 0140).
 - `core.ui.NavigationViewModel` holds the active destination (Status by
   default), reports selection changes and formats tab labels from the
   snapshot's unread counts. `MainActivity` saves the selected screen across
@@ -42,27 +43,28 @@ and bind address/port:
   opens the first route issue's detail, or Routes (creating when empty).
   `Listening: <addr:port> · /_health ok|unavailable` is demoted to the Settings
   lifecycle card.
-- Needs attention card comes first on Status: tappable route issues with since
-  when (endpoint issue/expiry, disconnected gadget last-seen) and likely cause
-  (agent disconnected/connected/no live session), or directory stopped/kill
-  switch which tap through to Settings; hidden when healthy (decision 0137).
+- Needs attention section comes first on Status as a section label only
+  (never a container card): each problem is its own clickable tile with
+  title, since-when/cause detail and a tap hint. Route tiles open route
+  detail; degraded-provider tiles (`<provider> (provider unhealthy)`) open
+  provider detail via `ProvidersPanel.showDetail`; directory stopped/kill
+  switch tiles open Settings; hidden when healthy (decisions 0137, 0140).
 - Ngrok quota meter card (Status only): `core.ui.NgrokQuotaViewModel` renders
   the selected `QuotaSource` chain (`AUTO`: OAuth -> scoped PAT -> local
-  counting; Settings can select Auto/OAuth/Scoped PAT/Local). With PAT/OAuth
-  account data it shows `Source: ngrok account (scoped PAT|OAuth) · fetched
-  YYYY-MM-DD HH:mm UTC`, `Requests: 283 / 20,000 (1.42%)`, `Bytes: 15.77 MiB /
-  1 GiB (1.54%)`, `TCP: 0 / 5,000 (0.00%)`, `Period: resets on the 1st (UTC)`,
-  `Status: within quota|limit reached (...)` and labeled
-  request/byte/TCP meter bars. Offline same-month cache shows `Source: cached
-  ngrok account (scoped PAT|OAuth) · fetched ...`; local fallback is labeled
-  `Source: local count (selected|no token|offline)` with directory-counted
-  requests and bytes, `Period: counted locally since YYYY-MM-01 · resets on the
-  1st (UTC)`, plus an explicit `Fetch error: <bounded token-free reason>` line
-  whenever the last account fetch failed (cleared on success; each new failure
-  transition is audited as `ngrok-quota-error`). Percent labels show `<0.01%`
-  for non-zero below 0.01% and `0.00%` for zero. OAuth is a fail-closed stub
-  (#297) with no dashboard cookies. Per-provider detail stays on Providers.
-  Decisions 0131, 0133, 0135 and 0137; see
+  counting; Settings can select Auto/OAuth/Scoped PAT/Local). A `Source:` line
+  shows account source (`ngrok account (scoped PAT|OAuth) · fetched YYYY-MM-DD
+  HH:mm UTC`, or cached/offline/local fallback labels), then `metrics(now)`
+  renders one horizontal row per metric with label, value/limit, percent and
+  its inline bar (no duplicate text block or unlabeled bars): `Requests`,
+  `Bytes`, `TCP` (`not tracked` locally) and `Period` (`resets on the 1st
+  (UTC)`, or `counted locally since YYYY-MM-01 · resets on the 1st (UTC)`) whose
+  bar is the elapsed fraction of the current UTC billing month. A `Status:`
+  line shows `within quota|limit reached (...)` and `Fetch error: <bounded
+  token-free reason>` appears whenever the last account fetch failed (cleared
+  on success; each new failure transition is audited as `ngrok-quota-error`).
+  Percent labels show `<0.01%` for non-zero below 0.01% and `0.00%` for zero.
+  OAuth is a fail-closed stub (#297) with no dashboard cookies. Per-provider
+  detail stays on Providers. Decisions 0131, 0133, 0135, 0137 and 0140; see
   [ngrok MCP quota](../decisions/0133-ngrok-mcp-quota.md),
   [fetch fix](../decisions/0135-ngrok-mcp-quota-fetch-fix.md) and
   [Status polish](../decisions/0137-status-polish.md).
@@ -276,7 +278,7 @@ Tests: `SettingsNavigationTest`, `SettingsViewModelTest`,
 
 Tests: `StatusViewModelTest`, `NavigationViewModelTest`,
 `NgrokQuotaViewModelTest`, `NgrokQuotaTest`, `HumanTimeTest`, `AppChangeTest`,
-`NavShellWiringTest`,
+`NavShellWiringTest`, `NgrokMcpWiringTest`,
 `RoutesViewModelTest`, `RoutesNavigationTest`, `RoutesScreenWiringTest`,
 `GadgetsViewModelTest`, `GadgetsNavigationTest`, `GadgetsScreenWiringTest`,
 `ProvidersViewModelTest`, `ProvidersNavigationTest`,
@@ -285,7 +287,7 @@ Tests: `StatusViewModelTest`, `NavigationViewModelTest`,
 `BootRestartPreferenceTest`, `SettingsScreenWiringTest`, with existing
 `AdbControlWiringTest`/`KillSwitchWiringTest`/`AuditUiWiringTest`/
 `TokenManagementWiringTest`/`ServiceListWiringTest`/`RouteUiWiringTest`/
-`BatteryBootWiringTest` still green. Decisions 0138, 0137, 0136, 0134,
+`BatteryBootWiringTest` still green. Decisions 0140, 0138, 0137, 0136, 0134,
 0133, 0132, 0130, 0131, 0127, 0124, 0097.
 
 ## Quota accounting

@@ -74,6 +74,12 @@ final class ProvidersPanel extends LinearLayout {
     }
   }
 
+  void showDetail(String provider) {
+    navigation.showDetail(provider);
+    scroll.scrollTo(0, 0);
+    renderDetail(provider);
+  }
+
   private void renderList() {
     page.removeAllViews();
     ProviderListView view = viewModel.list();
