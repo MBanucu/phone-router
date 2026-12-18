@@ -8,14 +8,14 @@ public final class RegistryValidation {
 
   private RegistryValidation() {}
 
-  static String requireText(String value, String fieldName) {
+  public static String requireText(String value, String fieldName) {
     if (value == null || value.isBlank()) {
       throw new IllegalArgumentException(fieldName + " must not be blank");
     }
     return value;
   }
 
-  static String requirePublicPath(String value) {
+  public static String requirePublicPath(String value) {
     requireText(value, "publicPath");
     if (!value.startsWith("/") || value.length() < 2 || value.indexOf('/', 1) >= 0) {
       throw new IllegalArgumentException("publicPath must be one /<segment> path: " + value);
