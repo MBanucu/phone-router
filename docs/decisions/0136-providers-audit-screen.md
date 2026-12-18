@@ -9,6 +9,9 @@ type: decision
 
 # Providers list/detail with per-provider quota and filterable actor-tagged Audit screen (#273)
 
+History: originally numbered 0135; renumbered to 0136 after #299
+claimed 0135 on main.
+
 Epic 8 (#268) splits the overloaded page into focused destinations. #273
 replaces the flat provider quota TextView and the old paged audit log with
 list/detail Providers and a category-filtered Audit screen over the shared

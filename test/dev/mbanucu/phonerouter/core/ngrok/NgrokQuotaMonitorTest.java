@@ -28,6 +28,7 @@ public final class NgrokQuotaMonitorTest {
     cachePersistFailureStillPublishesLiveUsage();
     tokenRemovalAndMonthRolloverDegradeToLocal();
     removedTokenIgnoresStaleCache();
+    offlineFailureSurfacesReasonAndClearsOnSuccess();
     System.out.println("PASS NgrokQuotaMonitorTest");
   }
 
@@ -41,6 +42,7 @@ public final class NgrokQuotaMonitorTest {
     assertEquals(local, updated.localCount());
     assertEquals(Optional.empty(), updated.accountUsage());
     assertEquals(Optional.empty(), updated.fetchedAtMillis());
+    assertEquals(Optional.empty(), updated.fetchError());
 
     NgrokQuotaMeter refreshed = fixture.monitor.refreshRemote();
     assertEquals(NgrokQuotaMeter.Source.LOCAL_NO_TOKEN, refreshed.source());
@@ -136,8 +138,15 @@ public final class NgrokQuotaMonitorTest {
     assertEquals(NgrokQuotaMeter.Source.CACHED_SCOPED_PAT, meter.source());
     assertEquals(Optional.of(CACHED_USAGE), meter.accountUsage());
     assertEquals(Optional.of(NOW - 60_000L), meter.fetchedAtMillis());
+    assertContains("scoped PAT: offline", meter.fetchError().orElse(""));
     assertEquals(0, fixture.cache.persistCount);
     assertSame(meter, fixture.lastPublished());
+
+    NgrokQuotaSnapshot laterLocal = new NgrokQuotaSnapshot(13L, 400L);
+    NgrokQuotaMeter updatedLocal = fixture.monitor.updateLocal(laterLocal);
+    assertEquals(NgrokQuotaMeter.Source.CACHED_SCOPED_PAT, updatedLocal.source());
+    assertEquals(Optional.of(CACHED_USAGE), updatedLocal.accountUsage());
+    assertContains("scoped PAT: offline", updatedLocal.fetchError().orElse(""));
   }
 
   private static void offlineWithoutCacheOrPreviousMonthFallsBackToLocalOffline() {
@@ -152,6 +161,7 @@ public final class NgrokQuotaMonitorTest {
     assertEquals(NgrokQuotaMeter.Source.LOCAL_OFFLINE, failed.source());
     assertEquals(local, failed.localCount());
     assertEquals(Optional.empty(), failed.accountUsage());
+    assertContains("scoped PAT: offline", failed.fetchError().orElse(""));
 
     NgrokQuotaMonitor.CachedUsage staleCache =
         new NgrokQuotaMonitor.CachedUsage(
@@ -214,6 +224,27 @@ public final class NgrokQuotaMonitorTest {
 
     assertEquals(NgrokQuotaMeter.Source.LOCAL_NO_TOKEN, meter.source());
     assertEquals(Optional.empty(), meter.accountUsage());
+    assertEquals(Optional.empty(), meter.fetchError());
+  }
+
+  private static void offlineFailureSurfacesReasonAndClearsOnSuccess() {
+    Fixture fixture = fixture(QuotaSourceSelection.AUTO, Optional.of(USAGE));
+    fixture.pat.failure = new IOException("ngrok MCP HTTP status 401");
+    NgrokQuotaSnapshot local = new NgrokQuotaSnapshot(12L, 345L);
+    fixture.setLocal(local);
+    fixture.monitor.updateLocal(local);
+
+    NgrokQuotaMeter failed = fixture.monitor.refreshRemote();
+    assertEquals(NgrokQuotaMeter.Source.LOCAL_OFFLINE, failed.source());
+    assertContains("ngrok MCP HTTP status 401", failed.fetchError().orElse(""));
+    assertContains("scoped PAT", failed.fetchError().orElse(""));
+    assertSame(failed, fixture.lastPublished());
+
+    fixture.pat.failure = null;
+    NgrokQuotaMeter recovered = fixture.monitor.refreshRemote();
+    assertEquals(NgrokQuotaMeter.Source.SCOPED_PAT, recovered.source());
+    assertEquals(Optional.of(USAGE), recovered.accountUsage());
+    assertEquals(Optional.empty(), recovered.fetchError());
   }
 
   private static Fixture fixture(
@@ -334,6 +365,12 @@ public final class NgrokQuotaMonitorTest {
     @Override
     public long getAsLong() {
       return now;
+    }
+  }
+
+  private static void assertContains(String expectedPart, String actual) {
+    if (actual == null || !actual.contains(expectedPart)) {
+      throw new AssertionError("expected <" + actual + "> to contain <" + expectedPart + ">");
     }
   }
 

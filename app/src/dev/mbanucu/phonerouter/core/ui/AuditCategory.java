@@ -45,7 +45,7 @@ public enum AuditCategory {
           };
       case SYSTEM ->
           switch (action) {
-            case ROTATE_ALL, KILL_SWITCH, REENABLE, START, STOP -> true;
+            case ROTATE_ALL, KILL_SWITCH, REENABLE, START, STOP, NGROK_QUOTA_ERROR -> true;
             default -> false;
           };
       case ALL -> true;

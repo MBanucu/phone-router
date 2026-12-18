@@ -17,6 +17,7 @@ public final class AuditActionTest {
     assertEquals("start", AuditAction.START.wireValue());
     assertEquals("stop", AuditAction.STOP.wireValue());
     assertEquals("set-ngrok-token", AuditAction.SET_NGROK_TOKEN.wireValue());
+    assertEquals("ngrok-quota-error", AuditAction.NGROK_QUOTA_ERROR.wireValue());
     assertEquals(AuditAction.ROTATE_ALL, AuditAction.fromWire("rotate-all"));
     assertEquals(AuditAction.ROTATE_ROUTE, AuditAction.fromWire("rotate-route"));
     assertEquals(AuditAction.KILL_SWITCH, AuditAction.fromWire("kill-switch"));
@@ -27,6 +28,7 @@ public final class AuditActionTest {
     assertEquals(AuditAction.START, AuditAction.fromWire("start"));
     assertEquals(AuditAction.STOP, AuditAction.fromWire("stop"));
     assertEquals(AuditAction.SET_NGROK_TOKEN, AuditAction.fromWire("set-ngrok-token"));
+    assertEquals(AuditAction.NGROK_QUOTA_ERROR, AuditAction.fromWire("ngrok-quota-error"));
     try {
       AuditAction.fromWire("unknown");
       throw new AssertionError("expected unknown action rejection");

@@ -107,6 +107,8 @@ public final class QuotaSourceTest {
     QuotaSourceChain.Result patResult = chain.read();
     assertEquals(QuotaSource.Kind.SCOPED_PAT, patResult.reading().kind());
     assertEquals(true, patResult.accountFailure());
+    assertContains("OAuth", patResult.failure().orElse(""));
+    assertContains("oauth failed", patResult.failure().orElse(""));
     assertEquals(List.of(QuotaSource.Kind.OAUTH, QuotaSource.Kind.SCOPED_PAT), calls);
 
     calls.clear();
@@ -124,6 +126,8 @@ public final class QuotaSourceTest {
     QuotaSourceChain.Result failedPatResult = chain.read();
     assertEquals(QuotaSource.Kind.LOCAL, failedPatResult.reading().kind());
     assertEquals(true, failedPatResult.accountFailure());
+    assertContains("scoped PAT", failedPatResult.failure().orElse(""));
+    assertContains("pat offline", failedPatResult.failure().orElse(""));
     assertEquals(List.of(QuotaSource.Kind.SCOPED_PAT, QuotaSource.Kind.LOCAL), calls);
   }
 
@@ -216,6 +220,12 @@ public final class QuotaSourceTest {
         throw failure;
       }
       return reading;
+    }
+  }
+
+  private static void assertContains(String expectedPart, String actual) {
+    if (actual == null || !actual.contains(expectedPart)) {
+      throw new AssertionError("expected <" + actual + "> to contain <" + expectedPart + ">");
     }
   }
 

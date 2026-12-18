@@ -41,7 +41,11 @@ public final class NgrokQuotaViewModel {
     if (meter.accountUsage().isPresent()) {
       text.append("\nTCP: ").append(tcpText());
     }
-    return text.append("\nStatus: ").append(statusText()).toString();
+    text.append("\nStatus: ").append(statusText());
+    return meter
+        .fetchError()
+        .map(error -> text + "\nFetch error: " + error)
+        .orElse(text.toString());
   }
 
   public String sourceLabel() {

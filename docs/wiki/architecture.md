@@ -197,26 +197,34 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `ngrok_access_token`) and `LocalQuotaSource` (directory counter);
   `QuotaSourceSelection` (`quota_source` prefs `auto|oauth|pat|local`) orders
   `AUTO` as OAuth -> scoped PAT -> local, with explicit choices falling back
-  local. `NgrokMcpClient` calls `platform_get_usage` and `platform_get_limits`
-  at `https://mcp.ngrok.com/mcp` over JSON/SSE; `NgrokUsageParser` extracts
-  HTTP requests, outbound bytes and TCP connections with plan limits;
-  `NgrokQuotaMonitor` runs `QuotaSourceChain`, caches the last successful
-  fetch with source kind + timestamp in `NgrokQuotaCacheStore` prefs, ignores
-  stale months/token-or-chain races, and publishes `NgrokQuotaMeter`
-  (`OAUTH`/`CACHED_OAUTH`, `SCOPED_PAT`/`CACHED_SCOPED_PAT`, `LOCAL_SELECTED`,
-  `LOCAL_NO_TOKEN`, `LOCAL_OFFLINE`) to `AppStateStore.updateNgrokQuota`.
+  local. `NgrokMcpClient` initializes a Streamable HTTP MCP session
+  (`initialize` + `notifications/initialized`, protocol/session/Mcp-Method/
+  Mcp-Name headers), then calls `platform_get_usage` with current-UTC-month
+  `start_time`/`end_time` + context and `platform_get_limits` at
+  `https://mcp.ngrok.com/mcp` over JSON/SSE (CRLF/CR/comments/BOM/arrays);
+  `NgrokUsageParser` extracts HTTP requests, outbound bytes and TCP
+  connections with plan limits from JSON/structuredContent/text tables and the
+  official YAML-style meter report. `NgrokQuotaMonitor` runs
+  `QuotaSourceChain`, caches the last successful fetch with source kind +
+  timestamp in `NgrokQuotaCacheStore` prefs, ignores stale months/token-or-
+  chain races, publishes `NgrokQuotaMeter` (`OAUTH`/`CACHED_OAUTH`,
+  `SCOPED_PAT`/`CACHED_SCOPED_PAT`, `LOCAL_SELECTED`, `LOCAL_NO_TOKEN`,
+  `LOCAL_OFFLINE` plus optional bounded token-free `fetchError`) to
+  `AppStateStore.updateNgrokQuota`, which audits one `ngrok-quota-error`
+  entry per new failure transition (`system` actor) without per-tick noise.
   `RouterService` wires the listener and monitor, runs chain reads on a single
   daemon executor from the 1 s tick (start/source/token change, 5 min refresh,
-  1 min retry), flushes local counts and shuts the executor down on
-  stop/destroy. Settings has the quota-source spinner + Save and a password PAT
-  field/clear button, and documents the exact adb push path
+  1 min retry), logs failure reasons, flushes local counts and shuts the
+  executor down on stop/destroy. Settings has the quota-source spinner + Save
+  and a password PAT field/clear button, and documents the exact adb push path
   `/sdcard/Android/data/dev.mbanucu.phonerouter/files/ngrok-token`;
   `NgrokTokenStore` imports the file on app start/resume via
   `NgrokTokenImporter`, stores it app-privately, deletes the external file and
   audits only redacted `set-ngrok-token`. Status renders account source or
-  labeled local fallback with fetched timestamp and request/byte/TCP meter
-  bars; route health comes from real services. Covered by `NgrokQuotaTest`,
-  `NgrokMcpClientTest`, `QuotaSourceTest`, `NgrokQuotaMonitorTest`,
+  labeled local fallback with fetched timestamp, request/byte/TCP meter bars
+  and an explicit `Fetch error:` line when present; route health comes from
+  real services. Covered by `NgrokQuotaTest`, `NgrokMcpClientTest`,
+  `NgrokMcpServerTest`, `QuotaSourceTest`, `NgrokQuotaMonitorTest`,
   `NgrokTokenTest`, `NgrokQuotaViewModelTest`, `NgrokMcpWiringTest`,
   `ServerSettingsTest`, `AppStateStoreTest`, `AuditActionTest`,
   `AuditExportTest` and `NavShellWiringTest`.
@@ -266,7 +274,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `RoutesNavigationTest`, `ServiceCatalogTest`, `ServiceListWiringTest` and
   `RoutesScreenWiringTest`.
 - Admin UI provider quota/health + audit viewer/export (#102/#273, decisions
-  0097/0135): `core.ui.ProviderQuotaCatalog` joins `TunnelProviderRegistry`
+  0097/0136): `core.ui.ProviderQuotaCatalog` joins `TunnelProviderRegistry`
   capabilities and combined registry/endpoint health with
   `SqliteEndpointDao` current endpoint counts into `ProviderQuotaEntry`
   (provider, active services, capabilities, `EndpointHealth`).

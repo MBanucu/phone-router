@@ -9,7 +9,8 @@ import java.util.logging.Logger;
 
 /**
  * Runs the selected QuotaSource chain, caches the last successful account fetch with timestamp, and
- * publishes labeled live/cached/local fallback state. I/O runs outside the state lock.
+ * publishes labeled live/cached/local fallback state with any fetch failure reason. I/O runs
+ * outside the state lock.
  */
 public final class NgrokQuotaMonitor {
   private static final Logger LOGGER = Logger.getLogger(NgrokQuotaMonitor.class.getName());
@@ -46,6 +47,7 @@ public final class NgrokQuotaMonitor {
   private volatile QuotaSourceChain chain;
   private NgrokQuotaSnapshot local = NgrokQuotaSnapshot.empty();
   private Optional<CachedUsage> cached = Optional.empty();
+  private Optional<String> lastFailure = Optional.empty();
   private NgrokQuotaMeter current =
       NgrokQuotaMeter.local(NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN);
 
@@ -72,7 +74,11 @@ public final class NgrokQuotaMonitor {
 
   /** Switches the active fallback chain after a Settings source-selection change. */
   public void setChain(QuotaSourceChain updated) {
-    chain = Objects.requireNonNull(updated, "updated");
+    QuotaSourceChain required = Objects.requireNonNull(updated, "updated");
+    synchronized (lock) {
+      chain = required;
+      lastFailure = Optional.empty();
+    }
   }
 
   /** True when the active chain has a configured non-local source to fetch. */
@@ -107,7 +113,8 @@ public final class NgrokQuotaMonitor {
     try {
       result = activeChain.read();
     } catch (IOException | RuntimeException unavailable) {
-      return publishLocalFallback(activeChain, true, clock.getAsLong());
+      return publishLocalFallback(
+          activeChain, Optional.of(NgrokFailure.detail(unavailable)), clock.getAsLong());
     }
     if (chain != activeChain) {
       return current();
@@ -115,7 +122,7 @@ public final class NgrokQuotaMonitor {
     QuotaReading reading = result.reading();
     long now = clock.getAsLong();
     if (reading.kind() == QuotaSource.Kind.LOCAL) {
-      return publishLocalFallback(activeChain, result.accountFailure(), now);
+      return publishLocalFallback(activeChain, result.failure(), now);
     }
     NgrokAccountUsage usage =
         reading
@@ -130,6 +137,7 @@ public final class NgrokQuotaMonitor {
     NgrokQuotaMeter meter;
     synchronized (lock) {
       cached = Optional.of(fresh);
+      lastFailure = Optional.empty();
       meter =
           new NgrokQuotaMeter(
               local, Optional.of(usage), Optional.of(now), accountSource(reading.kind(), false));
@@ -141,9 +149,11 @@ public final class NgrokQuotaMonitor {
 
   private NgrokQuotaMeter meterWithLocalLocked(QuotaSourceChain activeChain, long now) {
     if (activeChain.selection() == QuotaSourceSelection.LOCAL) {
+      lastFailure = Optional.empty();
       return NgrokQuotaMeter.local(local, NgrokQuotaMeter.Source.LOCAL_SELECTED);
     }
     if (!activeChain.hasConfiguredAccountSource()) {
+      lastFailure = Optional.empty();
       return NgrokQuotaMeter.local(local, NgrokQuotaMeter.Source.LOCAL_NO_TOKEN);
     }
     boolean accountCurrent =
@@ -152,38 +162,59 @@ public final class NgrokQuotaMonitor {
             && current.fetchedAtMillis().isPresent()
             && sameUtcMonth(current.fetchedAtMillis().get(), now);
     if (accountCurrent) {
-      return new NgrokQuotaMeter(
-          local, current.accountUsage(), current.fetchedAtMillis(), current.source());
+      return withFailure(
+          new NgrokQuotaMeter(
+              local, current.accountUsage(), current.fetchedAtMillis(), current.source()),
+          lastFailure);
     }
-    return NgrokQuotaMeter.local(local, NgrokQuotaMeter.Source.LOCAL_OFFLINE);
+    return withFailure(
+        NgrokQuotaMeter.local(local, NgrokQuotaMeter.Source.LOCAL_OFFLINE), lastFailure);
   }
 
   private NgrokQuotaMeter publishLocalFallback(
-      QuotaSourceChain activeChain, boolean accountFailure, long now) {
+      QuotaSourceChain activeChain, Optional<String> failure, long now) {
+    boolean accountConfigured = activeChain.hasConfiguredAccountSource();
+    Optional<String> safeFailure = failure.map(NgrokFailure::requireMessage);
     NgrokQuotaMeter meter;
     synchronized (lock) {
       if (activeChain.selection() == QuotaSourceSelection.LOCAL) {
+        lastFailure = Optional.empty();
         meter = NgrokQuotaMeter.local(local, NgrokQuotaMeter.Source.LOCAL_SELECTED);
-      } else if (accountFailure && activeChain.hasConfiguredAccountSource()) {
+      } else if (safeFailure.isPresent() && accountConfigured) {
+        lastFailure = safeFailure;
         CachedUsage validCache =
             cached.filter(entry -> sameUtcMonth(entry.fetchedAtMillis(), now)).orElse(null);
         if (validCache != null) {
           meter =
-              new NgrokQuotaMeter(
-                  local,
-                  Optional.of(validCache.usage()),
-                  Optional.of(validCache.fetchedAtMillis()),
-                  accountSource(validCache.kind(), true));
+              withFailure(
+                  new NgrokQuotaMeter(
+                      local,
+                      Optional.of(validCache.usage()),
+                      Optional.of(validCache.fetchedAtMillis()),
+                      accountSource(validCache.kind(), true)),
+                  safeFailure);
         } else {
-          meter = NgrokQuotaMeter.local(local, NgrokQuotaMeter.Source.LOCAL_OFFLINE);
+          meter =
+              withFailure(
+                  NgrokQuotaMeter.local(local, NgrokQuotaMeter.Source.LOCAL_OFFLINE), safeFailure);
         }
       } else {
+        lastFailure = Optional.empty();
         meter = NgrokQuotaMeter.local(local, NgrokQuotaMeter.Source.LOCAL_NO_TOKEN);
       }
       current = meter;
     }
+    if (safeFailure.isPresent()
+        && accountConfigured
+        && activeChain.selection() != QuotaSourceSelection.LOCAL) {
+      LOGGER.log(Level.WARNING, "ngrok quota fetch failed: {0}", safeFailure.get());
+    }
     publish(meter);
     return meter;
+  }
+
+  private static NgrokQuotaMeter withFailure(NgrokQuotaMeter meter, Optional<String> failure) {
+    return failure.map(meter::withFetchError).orElse(meter);
   }
 
   private static NgrokQuotaMeter.Source accountSource(QuotaSource.Kind kind, boolean cachedFlag) {

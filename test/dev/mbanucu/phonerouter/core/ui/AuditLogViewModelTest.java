@@ -109,6 +109,8 @@ public final class AuditLogViewModelTest {
 
     viewModel.setCategory(AuditCategory.SYSTEM);
     assertEquals(List.of(4_000L), occurredAt(viewModel.entries()));
+    assertEquals(true, AuditCategory.SYSTEM.includes(AuditAction.NGROK_QUOTA_ERROR));
+    assertEquals(false, AuditCategory.TOKENS.includes(AuditAction.NGROK_QUOTA_ERROR));
 
     viewModel.setCategory(AuditCategory.ALL);
     assertEquals(List.of(6_000L, 5_000L), occurredAt(viewModel.entries()));

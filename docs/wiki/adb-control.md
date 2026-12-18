@@ -174,4 +174,4 @@ wiring and live presence refresh; `ProvidersScreenWiringTest` covers the
 Providers/Audit live refresh, actor tags and status provider/ngrok parity;
 `AdbControlWiringTest` checks the manifest provider guard, provider UID check
 before dispatch, RouterService/MainActivity store and observer wiring plus
-these quoted commands. Decisions 0124, 0127, 0132, 0134, 0135.
+these quoted commands. Decisions 0124, 0127, 0132, 0134, 0136.

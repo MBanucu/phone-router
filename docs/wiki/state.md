@@ -54,7 +54,7 @@ Updated: 2026-12-18. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
-- #273 Providers + Audit screen (decision 0135, this branch):
+- #273 Providers + Audit screen (decision 0136, this branch):
   `ProvidersPanel` renders clickable provider tiles only (active/degraded/
   standby/not configured, lifetime/protocols/account summary, active endpoints
   and quota/usage plus labeled ngrok control-plane quota meter) and a detail
@@ -72,6 +72,16 @@ Updated: 2026-12-18. Update at every milestone boundary.
   `ProvidersScreenWiringTest`, updated `AuditLogViewModelTest`,
   `ProviderQuotaCatalogTest`, `ShellControlTest`, `AuditUiWiringTest`,
   `NavShellWiringTest`, `AdbControlWiringTest`.
+- #299 ngrok MCP quota fetch fix (decision 0135, this branch): Streamable HTTP
+  initialize/session + protocol/method/tool headers, current-UTC billing-cycle
+  `platform_get_usage` args (`start_time`/`end_time`/context), official
+  YAML-style meter report + robust SSE (CRLF/CR/comments/BOM/arrays) parsing,
+  trimmed token use, and bounded token-free fetch errors surfaced in Status
+  `Fetch error:` text plus one `ngrok-quota-error` audit per new failure
+  transition and RouterService log instead of silent local offline fallback;
+  tests `NgrokMcpClientTest`, `NgrokMcpServerTest`, `QuotaSourceTest`,
+  `NgrokQuotaMonitorTest`, `NgrokQuotaViewModelTest`, `AppStateStoreTest`,
+  `AuditActionTest`, `NgrokMcpWiringTest`.
 - #272 Gadgets & Tokens screen (decision 0134, this branch): `GadgetsPanel`
   renders clickable list tiles only plus a sticky Add gadget footer pinned
   above the bottom navigation while the list scrolls (hidden on
