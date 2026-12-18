@@ -5,4 +5,9 @@ package dev.mbanucu.phonerouter.core.tunnel;
 public interface TunnelHealthProbe {
   /** Returns true when the tunnel's public address reaches the service. */
   boolean isHealthy(String address);
+
+  /** Checks one service's tunnel; probes that need the service name override this. */
+  default boolean isHealthy(String service, String address) {
+    return isHealthy(address);
+  }
 }

@@ -69,7 +69,7 @@ public final class TunnelSupervisor {
       ProviderSelector selector,
       SqliteEndpointDao endpoints,
       LongSupplier clock) {
-    this(registry, selector, endpoints, clock, new HttpTunnelHealthProbe());
+    this(registry, selector, endpoints, clock, HealthProbeTunnelProbe.production());
   }
 
   public TunnelSupervisor(
@@ -113,6 +113,11 @@ public final class TunnelSupervisor {
     this.healthProbe = Objects.requireNonNull(healthProbe, "healthProbe");
     this.stopNotifier = Objects.requireNonNull(stopNotifier, "stopNotifier");
     this.shortcutModes = Objects.requireNonNull(shortcutModes, "shortcutModes");
+  }
+
+  /** Health probe used by pre-flip tunnel checks. */
+  public TunnelHealthProbe healthProbe() {
+    return healthProbe;
   }
 
   /** Selects a provider, starts its tunnel for the configured port and registers the endpoint. */
@@ -737,7 +742,7 @@ public final class TunnelSupervisor {
   }
 
   private void requireHealthy(String service, String address) {
-    if (!healthProbe.isHealthy(address)) {
+    if (!healthProbe.isHealthy(service, address)) {
       throw new TunnelUnhealthyException(service, address);
     }
   }
