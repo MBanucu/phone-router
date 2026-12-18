@@ -598,6 +598,36 @@ check_test_presence() {
         python3 scripts/test_presence.py --repo "$repo" "$base" "$head"
 }
 
+check_verify_java_env() {
+    helper=scripts/verify-java.sh
+    if [ ! -f "$helper" ]; then
+        bad "missing shared verify Java helper: $helper"
+        return
+    fi
+
+    prebuilt=$work/verify-java-classes
+    mkdir -p "$prebuilt/dev/mbanucu/phonerouter/core"
+    : > "$prebuilt/dev/mbanucu/phonerouter/core/RouterHandler.class"
+    expect_ok "verify java accepts prebuilt core classes" \
+        env PHONE_ROUTER_CORE_CLASSES="$prebuilt" \
+        sh -c '. ./scripts/verify-java.sh; load_core_classes "$1"; [ "$core_classes" = "$PHONE_ROUTER_CORE_CLASSES" ]' \
+        sh "$work"
+
+    expect_fail_contains "verify java rejects missing prebuilt classes" \
+        "PHONE_ROUTER_CORE_CLASSES" \
+        env PHONE_ROUTER_CORE_CLASSES="$work/missing-verify-classes" \
+        sh -c '. ./scripts/verify-java.sh; load_core_classes "$1"' sh "$work"
+
+    mkdir -p "$work/empty-verify-classes"
+    expect_fail_contains "verify java rejects empty prebuilt classes" \
+        "RouterHandler.class" \
+        env PHONE_ROUTER_CORE_CLASSES="$work/empty-verify-classes" \
+        sh -c '. ./scripts/verify-java.sh; load_core_classes "$1"' sh "$work"
+
+    expect_fail_contains "verify compile helper requires output dir" "usage" \
+        ./scripts/verify-compile-core.sh
+}
+
 check_ci_wiring() {
     expect_ok "ci wiring check" python3 scripts/ci_wiring_check.py
 
@@ -609,6 +639,40 @@ check_ci_wiring() {
     cp scripts/verify-*.sh "$repo/scripts/"
     cp scripts/wiki_lint.py "$repo/scripts/"
     expect_ok "ci wiring check temp root" python3 scripts/ci_wiring_check.py "$repo"
+
+    sed '/scripts\/verify-mdns\.sh/d' "$repo/.github/workflows/build.yml" \
+        > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring script missing from verify shards" "verify shard" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    sed '/^    needs: verify-classes$/d' "$repo/.github/workflows/build.yml" \
+        > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring verify job without classes dependency" "verify-classes" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    sed '/scripts\/verify-agent-candidates\.sh/a\              scripts/verify-cloudflared.sh' \
+        "$repo/.github/workflows/build.yml" \
+        > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring excluded live script in shard" "live-network" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    sed '/PHONE_ROUTER_CORE_CLASSES:/d' "$repo/.github/workflows/build.yml" \
+        > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring missing prebuilt classes env" "PHONE_ROUTER_CORE_CLASSES" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
+    printf '\njavac DirectCompile.java\n' >> "$repo/scripts/verify-mdns.sh"
+    expect_fail_contains "ci wiring direct javac in verify script" "verify-java.sh" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp scripts/verify-mdns.sh "$repo/scripts/verify-mdns.sh"
 
     sed 's|actions/checkout@[0-9a-f]\{40\}|actions/checkout@v7|' \
         "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
@@ -638,6 +702,7 @@ check_format_script
 check_release_variant
 check_missing_binary_skips
 check_test_presence
+check_verify_java_env
 check_ci_wiring
 
 if [ "$failures" -ne 0 ]; then
