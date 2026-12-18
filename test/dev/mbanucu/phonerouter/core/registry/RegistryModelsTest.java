@@ -28,6 +28,7 @@ public final class RegistryModelsTest {
     candidateRoundTripsJson();
     candidateRejectsUnsafeAddresses();
     endpointRoundTripsJson();
+    endpointExpiryHonorsLeaseAndLifetimeDeadlines();
     endpointOmitsAbsentFallback();
     endpointRejectsUnsafeAddresses();
     gadgetRoundTripsJson();
@@ -159,6 +160,30 @@ public final class RegistryModelsTest {
 
     assertEquals(false, json.contains("fallback"));
     assertEquals(endpoint, Endpoint.fromJson(json));
+  }
+
+  private static void endpointExpiryHonorsLeaseAndLifetimeDeadlines() {
+    Endpoint endpoint = herdrEndpoint();
+
+    assertEquals(false, endpoint.isExpiredAt(1766001800000L - 1L));
+    assertEquals(true, endpoint.isExpiredAt(1766001800000L));
+    assertEquals(true, endpoint.isExpiredAt(1766003600000L));
+    Endpoint lifetimeEnded =
+        new Endpoint(
+            "herdr",
+            "nixos-laptop",
+            TunnelProvider.CLOUDFLARE_QUICK,
+            TunnelOwner.SERVICE,
+            "https://x.trycloudflare.com",
+            3,
+            1766000000000L,
+            1766003600000L,
+            EndpointHealth.HEALTHY,
+            1766009000000L,
+            Optional.empty(),
+            List.of());
+    assertEquals(false, lifetimeEnded.isExpiredAt(1766003600000L - 1L));
+    assertEquals(true, lifetimeEnded.isExpiredAt(1766003600000L));
   }
 
   private static void endpointRejectsUnsafeAddresses() {

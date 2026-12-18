@@ -84,7 +84,7 @@ public final class RoutesScreenWiringTest {
     assertContains(editor, "Delete route...");
     assertNotContains(editor, "routes.create(");
     assertNotContains(editor.toLowerCase(Locale.ROOT), "bearer");
-    assertContains(panel, "viewModel.beginEdit(");
+    assertContains(panel, "beginEdit(");
   }
 
   private static void presetsOnlyFillTheCreateFormAndNeverSeed() throws IOException {

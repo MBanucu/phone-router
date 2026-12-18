@@ -75,6 +75,8 @@ public final class AdbControlWiringTest {
     assertContains(source, "RouterService.reenable(providerContext(), ChangeActor.ADB)");
     assertContains(source, "RouterService.appState().services()");
     assertContains(source, "RouterService.appState().gadgets()");
+    assertContains(source, "RouterService.rotateRoute(ChangeActor.ADB, service)");
+    assertContains(source, "ServiceListEntry::route");
     int guard = source.indexOf("ShellCaller.requireShellOrRoot(Binder.getCallingUid())");
     int dispatch = source.indexOf("control().execute(");
     if (guard < 0 || dispatch < 0 || guard > dispatch) {
@@ -131,6 +133,8 @@ public final class AdbControlWiringTest {
 
     assertContains(wiki, base + "status");
     assertContains(wiki, base + "list");
+    assertContains(wiki, base + "list-routes");
+    assertContains(wiki, base + "rotate --extra route:s:herdr");
     assertContains(wiki, base + "create-gadget --arg laptop-agent --extra provider:s:nixos");
     assertContains(wiki, base + "revoke-gadget --arg laptop-agent");
     assertContains(wiki, base + "rotate-directory-token");

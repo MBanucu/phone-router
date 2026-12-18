@@ -66,6 +66,7 @@ public final class ResolutionRoutesTest {
       resolveRejectsUnsupportedMethod(directory);
       resolveIgnoresQueryString(directory);
       expiredLeaseResolveReturnsNotFound(directory);
+      expiredLifetimeResolveReturnsNotFound(directory);
       expiredCandidateIsOmitted(directory);
       localOnlyResolveHidesPublicEndpointAndTunnelCandidates(directory);
       neverResolveHidesLocalCandidatesFromAuthorizedCallers(directory);
@@ -161,6 +162,18 @@ public final class ResolutionRoutesTest {
     Fixture fixture = fixture(directory.resolve("expired-lease.db"));
     long now = System.currentTimeMillis();
     fixture.endpoints.flip(endpoint(now - 120_000L, now - 60_000L, now + 3_600_000L));
+
+    Response response =
+        send(fixture.handler, "GET", "/_resolve/herdr", Map.of("Authorization", "Bearer " + TOKEN));
+
+    assertEquals(404, response.status());
+    assertEquals("Not Found", bodyText(response));
+  }
+
+  private static void expiredLifetimeResolveReturnsNotFound(Path directory) throws Exception {
+    Fixture fixture = fixture(directory.resolve("expired-lifetime.db"));
+    long now = System.currentTimeMillis();
+    fixture.endpoints.flip(endpoint(now - 120_000L, now + 3_600_000L, now - 60_000L));
 
     Response response =
         send(fixture.handler, "GET", "/_resolve/herdr", Map.of("Authorization", "Bearer " + TOKEN));
