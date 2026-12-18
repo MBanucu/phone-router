@@ -20,6 +20,8 @@ Updated: 2026-12-18. Update at every milestone boundary.
   (format/architecture/test-presence) required.
 - Hardening brought forward (#163): bounded HTTP connection workers
   (executor cap 64, 503 over cap) merged.
+- Release build hardening (#164): release APK is non-debuggable; `./build.sh
+  debug` keeps the debuggable dev APK for `adb run-as`.
 
 ## In flight
 - M2.1 Agent WSS (#36): #37 WSS upgrade/echo, #38 manifest admission/lease,
