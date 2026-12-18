@@ -64,6 +64,11 @@ Updated: 2026-12-18. Update at every milestone boundary.
 - M4.1 Candidate publisher (Epic 4): #195 CandidateSource SPI/sources/merge/
   publisher merged (#215, decision 0072); #78 agent-registered LAN/overlay
   candidates stored in endpoint record and returned by resolve (decision 0074).
+- Auth wiring fix (#216): directory token provisioned on first start (hash at
+  rest, plaintext logged once), `/_admin`-only directory TokenAuth with
+  per-gadget auth on `/_agent`/`/_events` and filtered public `/_resolve`,
+  unknown gadget close 1008, gadget+deadline-bound command ACKs, and global
+  plus per-identity failed-auth throttling (decision 0075).
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 

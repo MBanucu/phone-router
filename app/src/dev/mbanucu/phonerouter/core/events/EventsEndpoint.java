@@ -1,6 +1,7 @@
 package dev.mbanucu.phonerouter.core.events;
 
 import dev.mbanucu.phonerouter.core.auth.BearerToken;
+import dev.mbanucu.phonerouter.core.auth.UnauthorizedResponse;
 import dev.mbanucu.phonerouter.core.handover.EndpointAck;
 import dev.mbanucu.phonerouter.core.handover.HandoverCoordinator;
 import dev.mbanucu.phonerouter.core.handover.SubscriberKind;
@@ -56,8 +57,11 @@ public final class EventsEndpoint implements HttpServer.Handler {
     if (!"GET".equals(request.method())) {
       return Response.methodNotAllowed("GET");
     }
-    String token = BearerToken.from(request).orElse("");
-    return WebSocketHandshake.accept(request, connection -> serve(connection, token));
+    Optional<String> token = BearerToken.from(request);
+    if (token.isEmpty()) {
+      return UnauthorizedResponse.create();
+    }
+    return WebSocketHandshake.accept(request, connection -> serve(connection, token.get()));
   }
 
   private void serve(WebSocketConnection connection, String token) throws IOException {
