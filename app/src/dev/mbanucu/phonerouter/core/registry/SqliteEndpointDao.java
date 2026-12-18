@@ -49,6 +49,11 @@ public final class SqliteEndpointDao {
           + RegistrySchema.ENDPOINTS_TABLE
           + " SET fallback = ''"
           + " WHERE service = ? AND generation = ?";
+  private static final String UPDATE_CANDIDATES =
+      "UPDATE "
+          + RegistrySchema.ENDPOINTS_TABLE
+          + " SET candidates = ?"
+          + " WHERE service = ? AND generation = ?";
   private static final String ABSENT_FALLBACK = "";
 
   private final SqlDatabase database;
@@ -160,6 +165,43 @@ public final class SqliteEndpointDao {
   }
 
   /**
+   * Replaces the candidate list on one fenced generation without advancing it, and publishes a
+   * candidates.changed event only when the list changes. Empty when the service or generation does
+   * not match the stored row.
+   */
+  public Optional<Endpoint> updateCandidates(
+      String service, long generation, List<Candidate> candidates) {
+    String requiredService = requireService(service);
+    if (generation < 1) {
+      throw new IllegalArgumentException("generation must be at least 1: " + generation);
+    }
+    List<Candidate> requiredCandidates = requireCandidates(candidates);
+    Optional<CandidateUpdate> update =
+        database.transaction(
+            () -> updateCandidatesInTransaction(requiredService, generation, requiredCandidates));
+    update.ifPresent(result -> result.event().ifPresent(eventPublisher::publish));
+    return update.map(CandidateUpdate::endpoint);
+  }
+
+  private Optional<CandidateUpdate> updateCandidatesInTransaction(
+      String service, long generation, List<Candidate> candidates) {
+    Optional<Endpoint> found = findByService(service);
+    if (found.isEmpty() || found.get().generation() != generation) {
+      return Optional.empty();
+    }
+    Endpoint current = found.get();
+    if (current.candidates().equals(candidates)) {
+      return Optional.of(new CandidateUpdate(current, Optional.empty()));
+    }
+    database.execute(
+        UPDATE_CANDIDATES,
+        List.of(Candidate.listToJson(candidates), service, Long.toString(generation)));
+    Endpoint changed = withCandidates(current, candidates);
+    EndpointEvent event = eventLog.recordCandidatesChanged(changed, System.currentTimeMillis());
+    return Optional.of(new CandidateUpdate(changed, Optional.of(event)));
+  }
+
+  /**
    * Stores an endpoint whose claimed generation is newer than the stored one (or the first row),
    * keeping the claimed generation unchanged and recording a register audit entry.
    */
@@ -225,6 +267,18 @@ public final class SqliteEndpointDao {
     return RegistryValidation.requireText(service, "service");
   }
 
+  private static List<Candidate> requireCandidates(List<Candidate> candidates) {
+    if (candidates == null) {
+      throw new IllegalArgumentException("candidates must not be null");
+    }
+    for (Candidate candidate : candidates) {
+      if (candidate == null) {
+        throw new IllegalArgumentException("candidate must not be null");
+      }
+    }
+    return List.copyOf(candidates);
+  }
+
   private static Endpoint withGeneration(Endpoint endpoint, long generation) {
     return new Endpoint(
         endpoint.service(),
@@ -239,6 +293,22 @@ public final class SqliteEndpointDao {
         endpoint.leaseExpiresAt(),
         endpoint.fallback(),
         endpoint.candidates());
+  }
+
+  private static Endpoint withCandidates(Endpoint endpoint, List<Candidate> candidates) {
+    return new Endpoint(
+        endpoint.service(),
+        endpoint.gadget(),
+        endpoint.provider(),
+        endpoint.tunnelOwner(),
+        endpoint.endpoint(),
+        endpoint.generation(),
+        endpoint.issuedAt(),
+        endpoint.expiresAt(),
+        endpoint.health(),
+        endpoint.leaseExpiresAt(),
+        endpoint.fallback(),
+        candidates);
   }
 
   private static List<String> insertArguments(Endpoint endpoint) {
@@ -270,6 +340,8 @@ public final class SqliteEndpointDao {
   }
 
   private record Flip(Endpoint endpoint, EndpointEvent event) {}
+
+  private record CandidateUpdate(Endpoint endpoint, Optional<EndpointEvent> event) {}
 
   private static Endpoint endpointFrom(SqlRow row) {
     String fallback = row.text("fallback");

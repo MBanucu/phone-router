@@ -90,6 +90,11 @@ public final class SqliteEventLog implements EventReplay {
     return record(EndpointEvent.ENDPOINT_RETIRED, endpoint, occurredAt);
   }
 
+  /** Appends one candidates.changed event for the endpoint and returns it with its seq. */
+  public EndpointEvent recordCandidatesChanged(Endpoint endpoint, long occurredAt) {
+    return record(EndpointEvent.CANDIDATES_CHANGED, endpoint, occurredAt);
+  }
+
   private EndpointEvent record(String eventType, Endpoint endpoint, long occurredAt) {
     Objects.requireNonNull(endpoint, "endpoint");
     if (occurredAt < 0) {

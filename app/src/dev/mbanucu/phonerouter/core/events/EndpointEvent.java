@@ -13,6 +13,7 @@ public record EndpointEvent(
     long seq, String type, Endpoint endpoint, long occurredAt, Optional<HandoverNotice> handover) {
   public static final String ENDPOINT_CHANGED = "endpoint.changed";
   public static final String ENDPOINT_RETIRED = "endpoint.retired";
+  public static final String CANDIDATES_CHANGED = "candidates.changed";
 
   public EndpointEvent(long seq, String type, Endpoint endpoint, long occurredAt) {
     this(seq, type, endpoint, occurredAt, Optional.empty());
