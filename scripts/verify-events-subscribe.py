@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify /_events: token auth, WebSocket upgrade, and per-service subscription ACL."""
+"""Verify /_events: token auth, WebSocket upgrade, per-service ACL, and subscribe snapshot."""
 import argparse
 import base64
 import hashlib
@@ -146,6 +146,18 @@ def verify_subscribed(url, token, service):
         if ack.get("type") != "subscribed" or ack.get("services") != [service]:
             raise AssertionError(f"unexpected subscribe ack: {ack}")
         print(f"subscribed service {service}: {ack}")
+        opcode, payload = read_frame(sock)
+        if opcode != OPCODE_TEXT:
+            raise AssertionError(f"expected snapshot text frame, got opcode={opcode}")
+        snapshot = json.loads(payload.decode())
+        if snapshot.get("type") != "snapshot":
+            raise AssertionError(f"expected snapshot first, got {snapshot}")
+        entries = snapshot.get("services")
+        if not isinstance(entries, list) or [entry.get("service") for entry in entries] != [service]:
+            raise AssertionError(f"unexpected snapshot services: {snapshot}")
+        if not isinstance(entries[0].get("generation"), int):
+            raise AssertionError(f"snapshot missing generation: {snapshot}")
+        print(f"snapshot service {service}: {snapshot}")
         send_frame(sock, OPCODE_CLOSE, struct.pack("!H", 1000))
         opcode, _ = read_frame(sock)
         if opcode != OPCODE_CLOSE:

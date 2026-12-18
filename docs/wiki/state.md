@@ -26,7 +26,7 @@ Updated: 2026-12-18. Update at every milestone boundary.
   #39 register endpoint, #40 heartbeat/lease expiry, and #41 reconnect
   reconciliation merged (M2.1 done).
 - M2.2 Events (#42): #43 `/_events` subscribe with per-service ACL merged;
-  #44 snapshot on subscribe in progress.
+  #44 snapshot on subscribe in review.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 

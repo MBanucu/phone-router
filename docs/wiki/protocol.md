@@ -31,9 +31,10 @@
   subscribe/reconnect, bounded replay, generation fencing, per-service ACL.
   Push + snapshot; pull-only/webhook allowed per service. The subscribe
   snapshot is one `{"type":"snapshot","services":[...]}` message sent
-  before any pushed event: each subscribed service gets its current lookup
-  fields (or `generation: 0` when it has no endpoint), internals stay
-  hidden, and unsubscribed services are never included.
+  right after the `subscribed` ack, before any pushed event: each
+  subscribed service gets its current lookup fields (or `generation: 0`
+  when it has no endpoint), internals stay hidden, and unsubscribed
+  services are never included.
 - Handover: dual-serve; acquire replacement ~5 min before expiry (or
   80-90% lifetime), health-check, notify, retire old after required ACKs
   or ~1 min before hard expiry. Browsers/pull-only never block.

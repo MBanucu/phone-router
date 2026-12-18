@@ -87,8 +87,7 @@ public final class EventsSubscribeTest {
         assertEquals(List.of("herdr"), ack.optionalStringList("services"));
         Frame snapshot = readFrame(socket.getInputStream());
         assertEquals(OPCODE_TEXT, snapshot.opcode());
-        assertEquals(
-            expectedSnapshot, new String(snapshot.payload(), StandardCharsets.UTF_8));
+        assertEquals(expectedSnapshot, new String(snapshot.payload(), StandardCharsets.UTF_8));
         sendClose(socket);
         Frame close = readFrame(socket.getInputStream());
         assertEquals(OPCODE_CLOSE, close.opcode());

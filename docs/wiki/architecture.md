@@ -195,14 +195,16 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `scripts/verify-events-subscribe.py` verifies 401, refusal and optional
   allowed subscribe on a live endpoint.
 - Events snapshot (T2.2.2): `core.events.EventSnapshot` builds the
-  `{"type":"snapshot","services":[...]}` message sent on a subscription
-  before any event. Requested services are deduplicated and sorted; each
+  `{"type":"snapshot","services":[...]}` message sent immediately after
+  the `subscribed` ack, before any event. Requested services are
+  deduplicated and sorted; each
   present service carries its current endpoint's lookup fields (service,
   generation, provider, endpoint, issuedAt, expiresAt, health, optional
   fallback, candidates) and omits internals (`gadget`, `tunnelOwner`,
   `leaseExpiresAt`). A subscribed service without a current endpoint is
   reported with `generation: 0`. Only subscribed services are read, so
-  other services never leak.
+  other services never leak. `scripts/verify-events-subscribe.py` asserts
+  the snapshot frame arrives right after the subscribe ack.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).
