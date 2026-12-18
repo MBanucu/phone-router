@@ -1,0 +1,260 @@
+package dev.mbanucu.phonerouter.core.registry;
+
+import java.util.List;
+import java.util.Optional;
+
+/** JVM tests for registry data classes and their JSON serialization. */
+public final class RegistryModelsTest {
+  private static final String ROUTE_JSON =
+      "{\"name\":\"herdr\",\"provider\":\"nixos\",\"protocol\":\"website\","
+          + "\"publicPath\":\"/herdr\",\"upstream\":\"http://127.0.0.1:7681\","
+          + "\"auth\":\"gateway-login\",\"status\":\"active\","
+          + "\"tunnelProvider\":\"cloudflare-quick\",\"resolution\":\"redirect\","
+          + "\"tunnelOwner\":\"supervised\",\"updateMode\":\"push-pull\","
+          + "\"handoverMode\":\"ack-barrier\",\"shortcutMode\":\"auto\",\"notes\":\"via ttyd\"}";
+  private static final String ENDPOINT_JSON =
+      "{\"service\":\"herdr\",\"gadget\":\"nixos-laptop\",\"provider\":\"cloudflare-quick\","
+          + "\"tunnelOwner\":\"service\",\"endpoint\":\"https://x.trycloudflare.com\","
+          + "\"generation\":3,\"issuedAt\":1766000000000,\"expiresAt\":1766003600000,"
+          + "\"health\":\"healthy\",\"leaseExpiresAt\":1766001800000,"
+          + "\"fallback\":\"https://old.trycloudflare.com\","
+          + "\"candidates\":[{\"kind\":\"loopback\",\"address\":\"127.0.0.1:7681\","
+          + "\"ttl\":30,\"expiresAt\":1766000030000}]}";
+
+  public static void main(String[] args) {
+    routeRoundTripsJson();
+    routeRejectsPublicPathWithoutSlash();
+    candidateRoundTripsJson();
+    endpointRoundTripsJson();
+    endpointOmitsAbsentFallback();
+    gadgetRoundTripsJson();
+    gadgetOmitsAbsentTokenHash();
+    enumsUseSchemaWireValues();
+    jsonRejectsUnknownEnumValue();
+    System.out.println("PASS RegistryModelsTest");
+  }
+
+  private static void routeRoundTripsJson() {
+    Route route = herdrRoute();
+
+    assertEquals(ROUTE_JSON, route.toJson());
+    assertEquals(route, Route.fromJson(ROUTE_JSON));
+  }
+
+  private static void routeRejectsPublicPathWithoutSlash() {
+    IllegalArgumentException error =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                new Route(
+                    "herdr",
+                    Provider.NIXOS,
+                    Protocol.WEBSITE,
+                    "herdr",
+                    "http://127.0.0.1:7681",
+                    AuthMode.GATEWAY_LOGIN,
+                    RouteStatus.ACTIVE,
+                    TunnelProvider.CLOUDFLARE_QUICK,
+                    ResolutionMode.REDIRECT,
+                    TunnelOwner.SUPERVISED,
+                    UpdateMode.PUSH_PULL,
+                    HandoverMode.ACK_BARRIER,
+                    ShortcutMode.AUTO,
+                    ""));
+
+    assertContains("publicPath", error.getMessage());
+  }
+
+  private static void candidateRoundTripsJson() {
+    Candidate candidate =
+        new Candidate(CandidateKind.HOTSPOT, "192.168.1.20:7681", 30, 1766000030000L);
+    String json =
+        "{\"kind\":\"hotspot\",\"address\":\"192.168.1.20:7681\",\"ttl\":30,"
+            + "\"expiresAt\":1766000030000}";
+
+    assertEquals(json, candidate.toJson());
+    assertEquals(candidate, Candidate.fromJson(json));
+  }
+
+  private static void endpointRoundTripsJson() {
+    Endpoint endpoint = herdrEndpoint();
+
+    assertEquals(ENDPOINT_JSON, endpoint.toJson());
+    assertEquals(endpoint, Endpoint.fromJson(ENDPOINT_JSON));
+  }
+
+  private static void endpointOmitsAbsentFallback() {
+    Endpoint endpoint =
+        new Endpoint(
+            "herdr",
+            "nixos-laptop",
+            TunnelProvider.CLOUDFLARE_QUICK,
+            TunnelOwner.SERVICE,
+            "https://x.trycloudflare.com",
+            1,
+            1766000000000L,
+            1766003600000L,
+            EndpointHealth.HEALTHY,
+            1766001800000L,
+            Optional.empty(),
+            List.of());
+
+    String json = endpoint.toJson();
+
+    assertEquals(false, json.contains("fallback"));
+    assertEquals(endpoint, Endpoint.fromJson(json));
+  }
+
+  private static void gadgetRoundTripsJson() {
+    Gadget gadget = new Gadget("nixos-laptop", Provider.NIXOS, Optional.of("abc123"));
+    String json = "{\"name\":\"nixos-laptop\",\"provider\":\"nixos\",\"tokenHash\":\"abc123\"}";
+
+    assertEquals(json, gadget.toJson());
+    assertEquals(gadget, Gadget.fromJson(json));
+  }
+
+  private static void gadgetOmitsAbsentTokenHash() {
+    Gadget gadget = new Gadget("termux-phone", Provider.TERMUX, Optional.empty());
+    String json = "{\"name\":\"termux-phone\",\"provider\":\"termux\"}";
+
+    assertEquals(json, gadget.toJson());
+    assertEquals(gadget, Gadget.fromJson(json));
+  }
+
+  private static void enumsUseSchemaWireValues() {
+    assertEquals("phone-apps", Provider.PHONE_APPS.wireValue());
+    assertEquals("termux", Provider.TERMUX.wireValue());
+    assertEquals("nixos", Provider.NIXOS.wireValue());
+    assertEquals("Muse", Provider.MUSE.wireValue());
+    assertEquals(Provider.MUSE, Provider.fromWire("Muse"));
+
+    assertEquals("website", Protocol.WEBSITE.wireValue());
+    assertEquals("http-api", Protocol.HTTP_API.wireValue());
+    assertEquals("websocket", Protocol.WEBSOCKET.wireValue());
+    assertEquals("ssh", Protocol.SSH.wireValue());
+    assertEquals("tcp", Protocol.TCP.wireValue());
+
+    assertEquals("gateway-login", AuthMode.GATEWAY_LOGIN.wireValue());
+    assertEquals("per-service-token", AuthMode.PER_SERVICE_TOKEN.wireValue());
+    assertEquals("service-own-auth", AuthMode.SERVICE_OWN_AUTH.wireValue());
+    assertEquals("public", AuthMode.PUBLIC.wireValue());
+
+    assertEquals("draft", RouteStatus.DRAFT.wireValue());
+    assertEquals("active", RouteStatus.ACTIVE.wireValue());
+    assertEquals("paused", RouteStatus.PAUSED.wireValue());
+
+    assertEquals("auto", TunnelProvider.AUTO.wireValue());
+    assertEquals("cloudflare-quick", TunnelProvider.CLOUDFLARE_QUICK.wireValue());
+    assertEquals("pinggy", TunnelProvider.PINGGY.wireValue());
+    assertEquals("localhost-run", TunnelProvider.LOCALHOST_RUN.wireValue());
+    assertEquals("serveo", TunnelProvider.SERVEO.wireValue());
+    assertEquals("bore", TunnelProvider.BORE.wireValue());
+    assertEquals("zrok", TunnelProvider.ZROK.wireValue());
+    assertEquals("tailscale-funnel", TunnelProvider.TAILSCALE_FUNNEL.wireValue());
+    assertEquals("ngrok-direct", TunnelProvider.NGROK_DIRECT.wireValue());
+
+    assertEquals("redirect", ResolutionMode.REDIRECT.wireValue());
+    assertEquals("directory", ResolutionMode.DIRECTORY.wireValue());
+    assertEquals("dns-cname", ResolutionMode.DNS_CNAME.wireValue());
+    assertEquals("dns-txt", ResolutionMode.DNS_TXT.wireValue());
+    assertEquals("proxy-fallback", ResolutionMode.PROXY_FALLBACK.wireValue());
+
+    assertEquals("supervised", TunnelOwner.SUPERVISED.wireValue());
+    assertEquals("service", TunnelOwner.SERVICE.wireValue());
+    assertEquals("phone", TunnelOwner.PHONE.wireValue());
+
+    assertEquals("push-pull", UpdateMode.PUSH_PULL.wireValue());
+    assertEquals("pull-only", UpdateMode.PULL_ONLY.wireValue());
+    assertEquals("push-webhook", UpdateMode.PUSH_WEBHOOK.wireValue());
+
+    assertEquals("ack-barrier", HandoverMode.ACK_BARRIER.wireValue());
+    assertEquals("overlap-timer", HandoverMode.OVERLAP_TIMER.wireValue());
+    assertEquals("immediate", HandoverMode.IMMEDIATE.wireValue());
+
+    assertEquals("auto", ShortcutMode.AUTO.wireValue());
+    assertEquals("never", ShortcutMode.NEVER.wireValue());
+    assertEquals("local-only", ShortcutMode.LOCAL_ONLY.wireValue());
+
+    assertEquals("loopback", CandidateKind.LOOPBACK.wireValue());
+    assertEquals("lan", CandidateKind.LAN.wireValue());
+    assertEquals("hotspot", CandidateKind.HOTSPOT.wireValue());
+    assertEquals("usb", CandidateKind.USB.wireValue());
+    assertEquals("overlay", CandidateKind.OVERLAY.wireValue());
+    assertEquals("tunnel", CandidateKind.TUNNEL.wireValue());
+    assertEquals("proxy-fallback", CandidateKind.PROXY_FALLBACK.wireValue());
+
+    assertEquals("healthy", EndpointHealth.HEALTHY.wireValue());
+    assertEquals("unhealthy", EndpointHealth.UNHEALTHY.wireValue());
+    assertEquals("unknown", EndpointHealth.UNKNOWN.wireValue());
+  }
+
+  private static void jsonRejectsUnknownEnumValue() {
+    String badJson = ROUTE_JSON.replace("\"website\"", "\"gopher\"");
+
+    IllegalArgumentException error =
+        assertThrows(IllegalArgumentException.class, () -> Route.fromJson(badJson));
+
+    assertContains("gopher", error.getMessage());
+  }
+
+  private static Route herdrRoute() {
+    return new Route(
+        "herdr",
+        Provider.NIXOS,
+        Protocol.WEBSITE,
+        "/herdr",
+        "http://127.0.0.1:7681",
+        AuthMode.GATEWAY_LOGIN,
+        RouteStatus.ACTIVE,
+        TunnelProvider.CLOUDFLARE_QUICK,
+        ResolutionMode.REDIRECT,
+        TunnelOwner.SUPERVISED,
+        UpdateMode.PUSH_PULL,
+        HandoverMode.ACK_BARRIER,
+        ShortcutMode.AUTO,
+        "via ttyd");
+  }
+
+  private static Endpoint herdrEndpoint() {
+    Candidate candidate =
+        new Candidate(CandidateKind.LOOPBACK, "127.0.0.1:7681", 30, 1766000030000L);
+    return new Endpoint(
+        "herdr",
+        "nixos-laptop",
+        TunnelProvider.CLOUDFLARE_QUICK,
+        TunnelOwner.SERVICE,
+        "https://x.trycloudflare.com",
+        3,
+        1766000000000L,
+        1766003600000L,
+        EndpointHealth.HEALTHY,
+        1766001800000L,
+        Optional.of("https://old.trycloudflare.com"),
+        List.of(candidate));
+  }
+
+  private static IllegalArgumentException assertThrows(
+      Class<? extends RuntimeException> type, Runnable action) {
+    try {
+      action.run();
+    } catch (RuntimeException error) {
+      if (type.isInstance(error)) {
+        return (IllegalArgumentException) error;
+      }
+      throw new AssertionError("expected " + type.getSimpleName() + " but was " + error, error);
+    }
+    throw new AssertionError("expected " + type.getSimpleName() + " but nothing was thrown");
+  }
+
+  private static void assertContains(String expectedPart, String actual) {
+    if (actual == null || !actual.contains(expectedPart)) {
+      throw new AssertionError("expected <" + actual + "> to contain <" + expectedPart + ">");
+    }
+  }
+
+  private static void assertEquals(Object expected, Object actual) {
+    if (!expected.equals(actual)) {
+      throw new AssertionError("expected <" + expected + "> but was <" + actual + ">");
+    }
+  }
+}
