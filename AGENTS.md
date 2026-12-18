@@ -54,7 +54,7 @@ Full rules in docs/CLEAN_CODE.md. The short version:
   (label `no-test-required` exempts docs/tooling PRs).
 
 ## Wiki (LLM-maintained context)
-- Read `docs/wiki/index.md` first, then only the pages you need;
+- Load the `llm-wiki` skill; read `docs/wiki/index.md` first, then only the pages you need;
   `docs/wiki/state.md` is the current checkpoint.
 - Every PR updates the wiki page(s) it touches and appends one line to
   `docs/wiki/log.md`. Decisions still go to `docs/DECISIONS.md`.
