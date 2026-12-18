@@ -44,6 +44,8 @@ public final class TunnelRotationLoopTest {
       rotationFailureBacksOffAndOtherServicesStillRotate(directory.resolve("backoff.db"));
       rotationAbortsAndCleansUpWhenStoppedDuringAcquire(directory.resolve("race.db"));
       runningTunnelLeaseIsRenewedBeforeExpiry(directory.resolve("renew.db"));
+      leakRotateAllRotatesEveryActiveTunnelAndRetiresOldImmediately(
+          directory.resolve("leak-all.db"));
     } finally {
       deleteRecursively(directory);
     }
@@ -345,6 +347,43 @@ public final class TunnelRotationLoopTest {
     assertEquals(renewed.expiresAt(), renewed.leaseExpiresAt());
     assertEquals(1L, renewed.generation());
     assertEquals(Optional.of(renewed), fixture.supervisor.activeEndpoint("herdr"));
+  }
+
+  private static void leakRotateAllRotatesEveryActiveTunnelAndRetiresOldImmediately(
+      Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    FakeTunnelFactory factory =
+        fixture.registerFactory(
+            TunnelProvider.CLOUDFLARE_QUICK, Optional.of(Duration.ofMinutes(10)));
+    fixture.supervisor.start(managed("herdr", 7681, TunnelProvider.CLOUDFLARE_QUICK));
+    fixture.supervisor.start(managed("mail", 7682, TunnelProvider.CLOUDFLARE_QUICK));
+    List<FakePlugin> initial = factory.startedPlugins();
+    FakePlugin oldHerdr = initial.get(0);
+    FakePlugin oldMail = initial.get(1);
+    long now = STARTED_AT + 1_000L;
+    fixture.clock.set(now);
+
+    List<String> rotated = fixture.loop.rotateAllOnLeak(now);
+
+    assertEquals(List.of("herdr", "mail"), rotated);
+    List<FakePlugin> all = factory.startedPlugins();
+    assertEquals(4, all.size());
+    FakePlugin newHerdr = all.get(2);
+    FakePlugin newMail = all.get(3);
+    assertEquals(7681, newHerdr.startedPort());
+    assertEquals(7682, newMail.startedPort());
+    assertEquals(1, oldHerdr.stopCount());
+    assertEquals(1, oldMail.stopCount());
+    assertEquals(0, newHerdr.stopCount());
+    assertEquals(0, newMail.stopCount());
+    Endpoint herdr = fixture.endpoints.findByService("herdr").orElseThrow();
+    Endpoint mail = fixture.endpoints.findByService("mail").orElseThrow();
+    assertEquals(2L, herdr.generation());
+    assertEquals(2L, mail.generation());
+    assertEquals(newHerdr.address(), herdr.endpoint());
+    assertEquals(newMail.address(), mail.endpoint());
+    assertEquals(Optional.empty(), herdr.fallback());
+    assertEquals(Optional.empty(), mail.fallback());
   }
 
   private static ManagedService managed(String service, int port, TunnelProvider provider) {
