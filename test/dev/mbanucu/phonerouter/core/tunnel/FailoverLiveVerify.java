@@ -43,6 +43,7 @@ public final class FailoverLiveVerify {
   private static final String BODY = "failover-dummy-ok";
   private static final Duration MONITOR_INTERVAL = Duration.ofMillis(50);
   private static final Duration RESOLVE_TIMEOUT = Duration.ofSeconds(20);
+  private static final long POLL_MILLIS = 100L;
 
   public static void main(String[] args) throws Exception {
     try (ServerSocket primary = new ServerSocket(0, 16, InetAddress.getLoopbackAddress());
@@ -170,7 +171,7 @@ public final class FailoverLiveVerify {
       } catch (IOException | IllegalArgumentException error) {
         last = error instanceof IOException io ? io : new IOException(error);
       }
-      Thread.sleep(100);
+      Thread.sleep(POLL_MILLIS);
     }
     throw last != null ? last : new IOException("no failover endpoint after kill");
   }

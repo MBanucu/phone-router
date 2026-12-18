@@ -54,6 +54,14 @@ Updated: 2026-12-18. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #283 verify-script sleeps/timeouts audit (decision 0129, this branch):
+  `RotationLiveVerify` forced lifetime 2m -> 5s (acquire 4.25s) with
+  `elapsed >= dueAt - startedAt`; `verify-coverage-trend.sh` uses a
+  deterministic JaCoCo fixture instead of rerunning `./test.sh` (coverage
+  gate stays in `test` and `verify-coverage.sh`); command-channel,
+  supervised-mode, handover and live-fetch fixtures replace fixed sleeps with
+  bounded condition waits; `ci_wiring_check.py` + `verify-ci-gates.sh` gate
+  fixed numeric sleeps and the coverage/trend `./test.sh` wiring.
 - #282 docs-only path filter (decision 0128, this branch): `build.yml`
   `changes` job uses SHA-pinned `dorny/paths-filter` with
   `some-with-excludes` and `'**'`/`'!docs/**'` so `docs/**`-only PRs print

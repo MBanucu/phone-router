@@ -34,7 +34,9 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   reads that branch for the summary (PRs show delta vs latest main); a
   separate `coverage-history` job with `contents: write` runs only on main
   pushes and appends the row. `scripts/verify-coverage-trend.sh` checks
-  append, trend, delta and the workflow guards; decision 0064.
+  append, trend, delta and the workflow guards against a deterministic JaCoCo
+  fixture without rerunning `./test.sh` (the real report and gate stay in
+  `test` and `verify-coverage.sh`); decision 0064, timing 0129.
 - Fail-closed gates and deterministic verifiers (#221): all workflow actions
   are pinned to 40-char commit SHAs. `scripts/architecture_check.py` rejects
   both `android.*` imports and fully-qualified `android.`/`androidx.`
@@ -64,8 +66,10 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   explicitly and exit 77 when their binary is absent.
   `scripts/ci_wiring_check.py` enforces action pins, exactly-once shard
   assignment, exclusion of every live script and explicit comment,
-  compile/artifact/env wiring, no direct `javac` in verify scripts, and
-  explicit classification of every `*Verify.java` class; decision 0111.
+  compile/artifact/env wiring, no direct `javac` in verify scripts,
+  explicit classification of every `*Verify.java` class, and no fixed
+  numeric sleeps in verify scripts/fixtures (condition waits with named poll
+  intervals instead; decision 0129); decision 0111.
 - CI caching (#281, decision 0126): `build.yml` `test`/`verify` cache the pinned
   JaCoCo jars and `quality.yml` `format` caches google-java-format via pinned
   `actions/cache` under `~/.cache/phone-router`, keyed by runner OS, version and
@@ -760,9 +764,9 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   retirement listener and clears the fallback. Failed replacement stops the
   replacement and keeps the old primary. `RouterHandler` exposes
   `rotation()`; `RouterService` ticks it every second. Decision 0070;
-  `scripts/verify-rotation.sh` forces a 2-minute lifetime and asserts zero
+  `scripts/verify-rotation.sh` forces a 5-second lifetime and asserts zero
   failed resolves/fetches through acquire -> dual-serve -> flip -> handover
-  -> retire.
+  -> retire (decision 0129).
 - Failover (T3.2.4): `TunnelSupervisor.start` tries each viable provider in
   order on spawn failure or an unhealthy endpoint; `failover(service)` /
   `failoverUnhealthy()` skip the dead provider, stop the service's running

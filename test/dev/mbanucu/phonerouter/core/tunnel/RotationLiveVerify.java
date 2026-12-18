@@ -33,18 +33,17 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 /**
- * Live loop verification for tunnel rotation: a fake provider with a forced 2-minute lifetime
+ * Live loop verification for tunnel rotation: a fake provider with a forced 5-second lifetime
  * rotates through a real directory server while the script resolves and fetches continuously.
  */
 public final class RotationLiveVerify {
   private static final String TOKEN = "verify-rotation-token";
   private static final String SERVICE = "rotating";
   private static final String BODY = "rotation-dummy-ok";
-  private static final Duration FORCED_LIFETIME = Duration.ofMinutes(2);
+  private static final Duration FORCED_LIFETIME = Duration.ofSeconds(5);
   private static final long TICK_MILLIS = 200L;
   private static final long POLL_MILLIS = 100L;
-  private static final long TIMEOUT_MILLIS = 150_000L;
-  private static final long MIN_ROTATION_ELAPSED_MILLIS = 100_000L;
+  private static final long TIMEOUT_MILLIS = FORCED_LIFETIME.toMillis() + 25_000L;
 
   public static void main(String[] args) throws Exception {
     Path directory = Files.createTempDirectory("phone-router-rotation-verify");
@@ -100,7 +99,11 @@ public final class RotationLiveVerify {
     FakeLocalPlugin oldPlugin = startedPlugins(plugins).get(0);
     long dueAt = router.tunnels().rotationDueAt(SERVICE).orElseThrow();
     System.out.println(
-        "DUE_AFTER_MS " + (dueAt - oldPlugin.startedAtMillis()) + " (acquire formula 85% of 2m)");
+        "DUE_AFTER_MS "
+            + (dueAt - oldPlugin.startedAtMillis())
+            + " (acquire formula 85% of "
+            + FORCED_LIFETIME.toSeconds()
+            + "s)");
 
     Thread rotationThread = startRotationThread(router);
     long startedAt = System.currentTimeMillis();
@@ -158,7 +161,7 @@ public final class RotationLiveVerify {
     require(old.stopCount() > 0, "old tunnel must be stopped after retirement");
     require(replacement.stopCount() == 0, "replacement tunnel must stay running");
     require(old.startedAtMillis() > 0, "old tunnel start time recorded");
-    require(elapsed >= MIN_ROTATION_ELAPSED_MILLIS, "rotation ran before the acquire deadline");
+    require(elapsed >= dueAt - startedAt, "rotation ran before the acquire deadline");
     require(resolveFailed == 0, "expected zero failed resolves, got " + resolveFailed);
     require(fetchFailed == 0, "expected zero failed fetches, got " + fetchFailed);
     require(resolveOk > 0 && fetchOk > 0, "expected continuous successful resolves and fetches");

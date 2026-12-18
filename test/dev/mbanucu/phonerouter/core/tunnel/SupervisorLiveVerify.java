@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Live check: configures a phone-managed service through the admin API, starts a real cloudflared
@@ -33,7 +34,8 @@ public final class SupervisorLiveVerify {
   private static final String TOKEN = "verify-supervisor-token";
   private static final String SERVICE = "live-dummy";
   private static final String BODY = "supervisor-dummy-ok";
-  private static final int MAX_FETCH_ATTEMPTS = 20;
+  private static final long FETCH_TIMEOUT_MILLIS = 40_000L;
+  private static final long RETRY_DELAY_MILLIS = 500L;
   private static final String DOH_URL = "https://cloudflare-dns.com/dns-query";
 
   public static void main(String[] args) throws Exception {
@@ -128,8 +130,11 @@ public final class SupervisorLiveVerify {
   }
 
   private static String fetchWithRetry(String address) throws Exception {
+    long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(FETCH_TIMEOUT_MILLIS);
     IOException last = null;
-    for (int attempt = 1; attempt <= MAX_FETCH_ATTEMPTS; attempt++) {
+    int attempt = 0;
+    while (System.nanoTime() < deadline) {
+      attempt++;
       try {
         String body = fetch(address);
         if (body.contains(BODY)) {
@@ -140,7 +145,10 @@ public final class SupervisorLiveVerify {
         last = error;
       }
       System.out.println("attempt " + attempt + " pending: " + last.getMessage());
-      Thread.sleep(2000);
+      if (System.nanoTime() >= deadline) {
+        break;
+      }
+      Thread.sleep(RETRY_DELAY_MILLIS);
     }
     throw last != null ? last : new IOException("no response from " + address);
   }

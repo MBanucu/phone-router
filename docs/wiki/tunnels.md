@@ -161,9 +161,9 @@ lifecycle: [0109](../decisions/0109-tunnel-runtime-hardening.md).
   the generation still matches; fixed-lifetime provider expiry is not
   extended. `RouterHandler` owns the loop and exposes `rotation()`;
   `RouterService` ticks it every second. `scripts/verify-rotation.sh` forces
-  a 2-minute lifetime (acquire ~1m42s) against a real server loop and
+  a 5-second lifetime (acquire ~4.25s) against a real server loop and
   asserts zero failed resolves/fetches through acquire -> dual-serve ->
-  flip -> handover -> retire.
+  flip -> handover -> retire (decision 0129).
 
 ## Failover on spawn failure and early death (T3.2.4)
 - `TunnelSupervisor.start` walks the ordered viable providers with fresh

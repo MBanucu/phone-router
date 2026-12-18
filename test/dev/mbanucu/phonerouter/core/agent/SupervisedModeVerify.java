@@ -26,6 +26,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Live fixture for scripts/verify-supervised-mode.sh: the phone sends a provider order and deadline
@@ -36,7 +37,12 @@ public final class SupervisedModeVerify {
   private static final String GADGET = "laptop-agent";
   private static final String SERVICE = "herdr";
   private static final long SWEEP_INTERVAL_MILLIS = 20L;
+  private static final long POLL_MILLIS = 10L;
+  private static final long WAIT_TIMEOUT_MILLIS = 5_000L;
+  private static final long ACKED_DEADLINE_MILLIS = 500L;
+  private static final long IGNORED_DEADLINE_MILLIS = 500L;
   private static final List<String> ESCALATED = new CopyOnWriteArrayList<>();
+  private static final AtomicLong LAST_SWEEP_MILLIS = new AtomicLong();
   private static final Object DATABASE_LOCK = new Object();
 
   public static void main(String[] args) throws Exception {
@@ -73,7 +79,7 @@ public final class SupervisedModeVerify {
 
   private static void verifyStubExecutesOrderAndAcks(
       Socket socket, AgentCommandChannel channel, SqliteEndpointDao endpoints) throws Exception {
-    long deadline = System.currentTimeMillis() + 1500L;
+    long deadline = System.currentTimeMillis() + ACKED_DEADLINE_MILLIS;
     AgentCommand sent =
         channel.supervise(
             GADGET,
@@ -103,7 +109,7 @@ public final class SupervisedModeVerify {
     TestWebSocketClient.sendText(socket, ack.toJson());
     awaitPendingCleared(channel, received.commandId());
     System.out.println("AGENT_ACK " + ack.toJson());
-    sleepPast(deadline);
+    awaitSweepPast(deadline);
     boolean present;
     synchronized (DATABASE_LOCK) {
       present = endpoints.findByService(SERVICE).isPresent();
@@ -115,16 +121,16 @@ public final class SupervisedModeVerify {
 
   private static void verifyIgnoredOrderEscalates(
       Socket socket, AgentCommandChannel channel, SqliteEndpointDao endpoints) throws Exception {
-    long deadline = System.currentTimeMillis() + 500L;
+    long deadline = System.currentTimeMillis() + IGNORED_DEADLINE_MILLIS;
     AgentCommand sent =
         channel.supervise(GADGET, SERVICE, List.of(TunnelProvider.CLOUDFLARE_QUICK), deadline);
     AgentCommand received = readCommand(socket);
     require(sent.equals(received), "agent received a different ignored order: " + received);
     System.out.println("PHONE_SENT_IGNORED " + received.toJson());
 
-    long limit = System.currentTimeMillis() + 2500L;
+    long limit = System.currentTimeMillis() + WAIT_TIMEOUT_MILLIS;
     while (!ESCALATED.contains(received.commandId()) && System.currentTimeMillis() < limit) {
-      Thread.sleep(25L);
+      Thread.sleep(SWEEP_INTERVAL_MILLIS);
     }
     require(ESCALATED.contains(received.commandId()), "ignored supervise order was not escalated");
     boolean present;
@@ -157,11 +163,20 @@ public final class SupervisedModeVerify {
 
   private static void awaitPendingCleared(AgentCommandChannel channel, String commandId)
       throws InterruptedException {
-    long limit = System.nanoTime() + 2_000_000_000L;
+    long limit = System.nanoTime() + WAIT_TIMEOUT_MILLIS * 1_000_000L;
     while (channel.isPending(commandId) && System.nanoTime() < limit) {
-      Thread.sleep(10L);
+      Thread.sleep(POLL_MILLIS);
     }
     require(!channel.isPending(commandId), "ACK was not processed for command " + commandId);
+  }
+
+  private static void awaitSweepPast(long deadline) throws InterruptedException {
+    long limit = System.currentTimeMillis() + WAIT_TIMEOUT_MILLIS;
+    while (LAST_SWEEP_MILLIS.get() < deadline && System.currentTimeMillis() < limit) {
+      Thread.sleep(SWEEP_INTERVAL_MILLIS);
+    }
+    require(
+        LAST_SWEEP_MILLIS.get() >= deadline, "deadline sweeper did not pass deadline " + deadline);
   }
 
   private static void startEscalationSweeper(AgentCommandChannel channel) {
@@ -169,11 +184,13 @@ public final class SupervisedModeVerify {
         new Thread(
             () -> {
               while (true) {
+                long now = System.currentTimeMillis();
                 synchronized (DATABASE_LOCK) {
-                  for (AgentCommand command : channel.escalateOverdue(System.currentTimeMillis())) {
+                  for (AgentCommand command : channel.escalateOverdue(now)) {
                     ESCALATED.add(command.commandId());
                   }
                 }
+                LAST_SWEEP_MILLIS.set(now);
                 try {
                   Thread.sleep(SWEEP_INTERVAL_MILLIS);
                 } catch (InterruptedException interrupted) {
@@ -184,11 +201,6 @@ public final class SupervisedModeVerify {
             "supervise-deadline-sweeper");
     sweeper.setDaemon(true);
     sweeper.start();
-  }
-
-  private static void sleepPast(long deadline) throws InterruptedException {
-    long wait = Math.max(0L, deadline - System.currentTimeMillis()) + 150L;
-    Thread.sleep(wait);
   }
 
   private static Endpoint endpoint(long now) {

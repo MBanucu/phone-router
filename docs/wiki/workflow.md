@@ -69,7 +69,11 @@
   validates prebuilt core classes (must contain `RouterHandler.class`, no
   silent recompile) or compiles core locally when the env var is unset, and
   compiles only fixture sources; no verify script calls `javac` directly
-  (decision 0125). Live-network/external-binary scripts
+  (decision 0125). Verify scripts and fixtures use bounded condition waits
+  with named poll intervals, not fixed numeric sleeps; `verify-rotation`
+  forces a 5-second lifetime and `verify-coverage-trend` uses a deterministic
+  JaCoCo fixture while `verify-coverage` keeps the real `./test.sh` gate
+  (decision 0129, enforced by `scripts/ci_wiring_check.py`). Live-network/external-binary scripts
   (`verify-cloudflared`, `verify-supervisor`, `verify-ssh-runners`,
   `verify-tailscale-serve`, `verify-zrok`, `verify-events-sse`) are excluded
   explicitly in the workflow comment; scripts that skip because a binary is

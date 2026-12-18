@@ -14,6 +14,8 @@ import urllib.request
 
 OPCODE_TEXT = 0x1
 OPCODE_CLOSE = 0x8
+WAIT_TIMEOUT_SECONDS = 5.0
+POLL_SECONDS = 0.02
 
 
 def open_connection(url, token):
@@ -183,6 +185,22 @@ def close_subscriber(sock):
     sock.close()
 
 
+def subscriber_count(base_url):
+    with urllib.request.urlopen(f"{base_url}/_verify/subscribers", timeout=5) as response:
+        if response.status != 200:
+            raise AssertionError(f"subscriber lookup failed: HTTP {response.status}")
+        return json.loads(response.read().decode())["subscribers"]
+
+
+def wait_for_no_subscribers(base_url):
+    deadline = time.monotonic() + WAIT_TIMEOUT_SECONDS
+    while time.monotonic() < deadline:
+        if subscriber_count(base_url) == 0:
+            return
+        time.sleep(POLL_SECONDS)
+    raise AssertionError("subscribers did not disconnect before timeout")
+
+
 def verify_all_ack(url, base_url, token, service):
     first = open_subscriber(url, token, service)
     second = open_subscriber(url, token, service)
@@ -219,7 +237,7 @@ def verify_all_ack(url, base_url, token, service):
     finally:
         close_subscriber(first)
         close_subscriber(second)
-    time.sleep(0.1)
+    wait_for_no_subscribers(base_url)
 
 
 def verify_deadline_missing_ack(url, base_url, token, service):

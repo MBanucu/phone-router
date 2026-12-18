@@ -1,6 +1,6 @@
 #!/bin/sh
-# Verifies supervised tunnel rotation loop with a forced 2-minute lifetime:
-# acquire at 85% (1m42s) -> dual-serve -> flip -> handover -> retire, zero failed resolves.
+# Verifies supervised tunnel rotation loop with a forced 5-second lifetime:
+# acquire at 85% (4.25s) -> dual-serve -> flip -> handover -> retire, zero failed resolves.
 set -eu
 
 here=$(cd "$(dirname "$0")/.." && pwd)

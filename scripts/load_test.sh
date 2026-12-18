@@ -54,7 +54,6 @@ try:
     while workers < cap and time.monotonic() < deadline:
         time.sleep(0.1)
         workers = worker_threads()
-    time.sleep(0.3)
 
     over_cap = status_line()
     workers_after = worker_threads()

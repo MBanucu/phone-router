@@ -1,12 +1,11 @@
 #!/bin/sh
 # Checks coverage history appends, the trend chart and delta in the summary,
-# and the workflow wiring for the coverage-history branch.
+# and the workflow wiring for the coverage-history branch. Uses a deterministic
+# JaCoCo fixture; the real report and coverage gate run in verify-coverage.sh.
 set -eu
 
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here"
-
-./test.sh
 
 history=scripts/coverage_history.py
 [ -f "$history" ] || {
@@ -17,8 +16,13 @@ history=scripts/coverage_history.py
 work=$(mktemp -d "${TMPDIR:-/tmp}/phone-router-coverage-trend.XXXXXX")
 trap "rm -rf '$work'" EXIT
 
-python3 "$history" append "$work/history.csv" out/coverage/jacoco.csv 2026-12-17 abc1234def
-python3 "$history" append "$work/history.csv" out/coverage/jacoco.csv 2026-12-18 def5678abc
+cat > "$work/jacoco.csv" <<'CSV'
+PACKAGE,CLASS,LINE_COVERED,LINE_MISSED,BRANCH_COVERED,BRANCH_MISSED,METHOD_COVERED,METHOD_MISSED,INSTRUCTION_COVERED,INSTRUCTION_MISSED
+p,c,90,10,80,20,90,10,100,0
+CSV
+
+python3 "$history" append "$work/history.csv" "$work/jacoco.csv" 2026-12-17 abc1234def
+python3 "$history" append "$work/history.csv" "$work/jacoco.csv" 2026-12-18 def5678abc
 
 head -n 1 "$work/history.csv" | grep -qx 'date,commit,line_percent,branch_percent' || {
     echo "FAIL: history CSV header is wrong" >&2
@@ -36,7 +40,7 @@ grep -q '^2026-12-18,def5678abc,' "$work/history.csv" || {
     exit 1
 }
 
-python3 scripts/coverage_summary.py out/coverage/jacoco.csv \
+python3 scripts/coverage_summary.py "$work/jacoco.csv" \
     --history "$work/history.csv" > "$work/summary.md"
 grep -q '^xychart-beta$' "$work/summary.md" || {
     echo "FAIL: summary has no mermaid chart" >&2
