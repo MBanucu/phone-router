@@ -24,8 +24,8 @@
   withdraws its endpoints in one transaction (`POST
   /_admin/gadgets/<name>/revoke`).
 - Resolution: browsers get `GET /<service>` → 302 with `Location` set to the
-  current tunnel endpoint (query string kept, `redirect` audited; unknown
-  service 404); programs get JSON
+  current tunnel endpoint; deep paths map (`/site/docs` → `<endpoint>/docs`),
+  query string kept, `redirect` audited, unknown service 404. Programs get JSON
   from `GET /_resolve/<service>` (endpoint minus internals). Unauthorized
   callers never see local candidates (loopback/LAN/hotspot/USB/overlay),
   only tunnel/proxy-fallback candidates; unknown services return 404.

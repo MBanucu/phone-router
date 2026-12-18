@@ -96,9 +96,10 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `GET /<service>` for one top-level segment that does not start with `/_`.
   It returns `302 Found` with `Location` set to the current endpoint from
   `SqliteEndpointDao`; a request query string is kept on the `Location`.
-  Unknown service 404, non-GET 405 with `Allow: GET`. Nested paths
-  (`/herdr/docs`) stay 404 until deep-path mapping (T1.5.4, #33). The route
-  stays public until directory login (T1.4.4).
+  Unknown service 404, non-GET 405 with `Allow: GET`. Deep paths map
+  (`/herdr/docs/guide` → `<endpoint>/docs/guide`) with the query string kept
+  (T1.5.4, #33); the service is the first segment. The route stays public
+  until directory login (T1.4.4).
 - Audit log (T1.5.5): `core.audit` holds `AuditAction`
   (`resolve|redirect|register`), `AuditEntry`, and `SqliteAuditDao` over the
   append-only `audit_log` table (`RegistryDatabase` v3).

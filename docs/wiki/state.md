@@ -18,13 +18,13 @@ Updated: 2026-12-18. Update at every milestone boundary.
 ## In flight
 - M1.4 Auth (#23): #24 token hashing, #25 middleware, #26 revoke,
   #28 rate limit merged; #27 directory login in progress (paused WIP).
-- M1.5 Resolution (#29): #31 overlap, #30 /_resolve and #34 audit log
-  merged; #32 redirect in review; #33 deep-path next.
+- M1.5 Resolution (#29): #31 overlap, #30 /_resolve, #34 audit log, #32
+  redirect merged; #33 deep-path in review.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 
 ## Next
-- Finish #27, #30, #34, then #32/#33; Epic 2 agent protocol after.
+- Finish #27; Epic 2 agent protocol after M1.5 (#33) merges.
 
 ## Blockers / open
 - Embedded ngrok termination is a spike (Epic 3); external ngrok agent in

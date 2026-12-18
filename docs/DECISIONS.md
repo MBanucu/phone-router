@@ -300,6 +300,13 @@ recorded here so any of them can be flipped deliberately later.
   (`/site/docs` → `<endpoint>/docs`) is left to T1.5.4, so nested paths
   return 404 for now. `Response.methodNotAllowed(allow)` centralizes the 405
   response builder shared by the resolution handlers and admin responses.
+- **Deep-path redirect — T1.5.4 (2026-12-18)**: `RedirectRoutes` takes the
+  first path segment as the service and appends the remaining path to the
+  endpoint `Location` (`/herdr/docs/guide` → `https://one.example/docs/guide`),
+  keeping the query string. `/herdr/` keeps the trailing slash. Internal
+  `/_` paths and blank first segments are not handled. Unknown service, deep
+  or not, returns 404; non-GET still returns 405 with `Allow: GET`. Audit and
+  rate-limit behavior are unchanged.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).
