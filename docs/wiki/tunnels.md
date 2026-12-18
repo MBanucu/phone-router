@@ -70,6 +70,23 @@
   parsing (stdout and stderr), kill, restart-on-death, restart cap,
   bounded output and binary-missing state; decision 0064.
 
+## Pinggy runner (T3.1.4)
+- `core.tunnel.PinggyRunner` implements the SPI for `pinggy` in HTTP and TCP
+  modes (`PinggyRunner.http` / `.tcp`) on top of `ProcessRunner`: ssh
+  `-p 443 -T` with `BatchMode=yes` (keys only) and
+  `StrictHostKeyChecking=accept-new` (pin the host key on first use) forwards
+  `-R0:localhost:<port>` to `free.pinggy.io` (HTTP) or `tcp@free.pinggy.io`
+  (TCP). `maxRestarts` is 0: a dead ssh turns `health` unhealthy so failover
+  can rotate instead of hiding a changed URL.
+- `PinggyOutputParser` is the line parser: public hosts under Pinggy domains
+  (pinggy.io/link/net/pinggy-free.link/online) pass, service hosts such as
+  `free.pinggy.io` are rejected; HTTP URLs normalize to `https://<host>`,
+  TCP URLs keep `tcp://<host>:<port>`.
+- Endpoints expire 60 minutes after start. Startup waits up to 30s; a missing
+  ssh binary, timeout or early exit fails fast with the captured output and
+  stops the process. Health is healthy while `RUNNING`, unhealthy once the
+  process exits, unknown before start and after stop. Decision 0065.
+
 ## Providers
 - HTTP: Cloudflare Quick primary; Pinggy/localhost.run/Serveo/zrok failover.
 - SSH: bore.pub DNS verified dead 2026-12-18 (REFUSED) — not usable;
