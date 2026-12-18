@@ -4,7 +4,7 @@ Epic 8 (#268) replaced the single overloaded `MainActivity` page with a
 bottom navigation shell and six destinations. #270 built the shell and the
 Status screen, #271 the Routes list/detail/editor screens, #272 the Gadgets
 list/detail/create screens, #273 the Providers list/detail and filterable
-Audit screens, and #274 refines Settings. Shared state comes from
+Audit screens, and #274 the Settings screen. Shared state comes from
 [app-state](app-state.md) (decision 0127).
 
 ## Shell
@@ -220,6 +220,49 @@ Tests: `AuditLogViewModelTest`, `AuditExportTest`, `AuditUiWiringTest`,
 `ProvidersScreenWiringTest`. Decision 0136; supersedes the old ascending page
 from 0097.
 
+## Settings screen
+
+`SettingsPanel` follows the list-tile pattern: the root is clickable section
+tiles only, each opening a focused subpage with its controls, back link and
+scroll reset. State comes from Android-free `SettingsNavigation`,
+`SettingsListTile` and `SettingsViewModel`/`SettingsView` plus the shared
+`AppStateSnapshot` (decision 0138):
+
+- List tiles (no buttons/switches/inputs on the list): `Reliability` (battery
+  + restart state), `ADB control surface` (shell-uid guarded commands),
+  `Ngrok account usage` (source + token saved/not set), `Ngrok domain`
+  (configured domain or `Not configured`), `Directory lifecycle`
+  (Running/Stopped/Kill switch engaged) and `Danger zone`.
+- Reliability subpage: battery exemption shows a status dot, granted/not
+  granted copy, a pill and the request button only while missing;
+  `Restart on boot` is a persisted `BootRestartPreference` switch
+  (`boot_restart_enabled`, default enabled) gating `BootReceiver` alongside the
+  persisted running flag and kill switch; `Foreground notification` is a
+  checked disabled platform switch because the foreground service requires it.
+- ADB control surface subpage: explains the shell-uid guard and UI/adb parity,
+  shows monospaced selectable examples from `SettingsViewModel.adbCommands()`
+  using the real `content://dev.mbanucu.phonerouter.control` `content call`
+  commands, and `Copy commands` copies them to the clipboard.
+- Ngrok account usage subpage keeps the quota-source spinner
+  (Auto/OAuth/Scoped PAT/Local counting), Save action, token saved/missing
+  status, password token field, Save/Clear actions and pushed-token-file import
+  hint; Ngrok domain keeps the domain field/Save and Directory lifecycle keeps
+  Start/Stop plus the `Listening: <addr:port> · /_health ok|unavailable` detail.
+- Danger zone subpage: `Directory token` explains the blast radius and has
+  Copy directory token plus confirmed `Rotate...`, `Leak-rotate...` and `Kill
+  switch` actions with re-enable visible only while engaged. Each dialog
+  spells out its blast radius before running.
+- Live sync: `SettingsPanel.refresh(snapshot)` recomputes the view model on
+  every observe/resume/1 s refresh; the list redraws live summaries and an open
+  subpage updates status/enabled/visibility in place without dropping typed
+  input, so adb actions appear without restart.
+
+Tests: `SettingsNavigationTest`, `SettingsViewModelTest`,
+`BootRestartPreferenceTest`, `SettingsScreenWiringTest`, updated
+`NavShellWiringTest`, `BatteryBootWiringTest`, `NgrokMcpWiringTest`,
+`KillSwitchWiringTest`, `TokenManagementWiringTest` and
+`GadgetsScreenWiringTest`. Decision 0138.
+
 ## Destinations
 
 | Destination | Current screen |
@@ -229,7 +272,7 @@ from 0097.
 | Gadgets | `GadgetsPanel` list/detail/create/reveal (#272) |
 | Providers | `ProvidersPanel` list/detail with per-provider quota/health (#273) |
 | Audit | `AuditLogPanel` category filters, actor tags, redacted export (#273) |
-| Settings | Domain config, quota source selector + ngrok MCP PAT field/clear + token-file import hint, battery exemption, Start/Stop lifecycle (with listening address detail), Rotate all, copy/rotate directory token (#274 may refine) |
+| Settings | `SettingsPanel` section tiles/subpages (#274) |
 
 Tests: `StatusViewModelTest`, `NavigationViewModelTest`,
 `NgrokQuotaViewModelTest`, `NgrokQuotaTest`, `HumanTimeTest`, `AppChangeTest`,
@@ -237,11 +280,13 @@ Tests: `StatusViewModelTest`, `NavigationViewModelTest`,
 `RoutesViewModelTest`, `RoutesNavigationTest`, `RoutesScreenWiringTest`,
 `GadgetsViewModelTest`, `GadgetsNavigationTest`, `GadgetsScreenWiringTest`,
 `ProvidersViewModelTest`, `ProvidersNavigationTest`,
-`ProviderAuditEntriesTest`, `ProvidersScreenWiringTest`, with existing
+`ProviderAuditEntriesTest`, `ProvidersScreenWiringTest`,
+`SettingsNavigationTest`, `SettingsViewModelTest`,
+`BootRestartPreferenceTest`, `SettingsScreenWiringTest`, with existing
 `AdbControlWiringTest`/`KillSwitchWiringTest`/`AuditUiWiringTest`/
 `TokenManagementWiringTest`/`ServiceListWiringTest`/`RouteUiWiringTest`/
-`BatteryBootWiringTest` still green. Decisions 0137, 0136, 0134, 0133, 0132,
-0130, 0131, 0127, 0124, 0097.
+`BatteryBootWiringTest` still green. Decisions 0138, 0137, 0136, 0134,
+0133, 0132, 0130, 0131, 0127, 0124, 0097.
 
 ## Quota accounting
 

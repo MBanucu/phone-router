@@ -7,6 +7,7 @@ public final class ServerSettings {
   public static final String BIND_MODE_KEY = "bind_mode";
   public static final String AUTH_TOKEN_HASH_KEY = "auth_token_hash";
   public static final String SERVICE_WAS_RUNNING_KEY = "service_was_running";
+  public static final String BOOT_RESTART_ENABLED_KEY = "boot_restart_enabled";
   public static final String KILL_SWITCH_KEY = "kill_switch_engaged";
   public static final String DOMAIN_KEY = "directory_domain";
   public static final String NGROK_USAGE_MONTH_KEY = "ngrok_usage_month";

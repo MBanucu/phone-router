@@ -15,24 +15,20 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
-import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 import dev.mbanucu.phonerouter.core.BatteryExemptionStatus;
+import dev.mbanucu.phonerouter.core.BootRestartPreference;
 import dev.mbanucu.phonerouter.core.LeakRotation;
 import dev.mbanucu.phonerouter.core.RouteRotation;
 import dev.mbanucu.phonerouter.core.ServerSettings;
-import dev.mbanucu.phonerouter.core.ServiceState;
 import dev.mbanucu.phonerouter.core.audit.AuditEntry;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokTokenImporter;
@@ -81,6 +77,7 @@ public final class MainActivity extends Activity {
   private RoutesPanel routesPanel;
   private GadgetsPanel gadgetsPanel;
   private ProvidersPanel providersPanel;
+  private SettingsPanel settingsPanel;
   private AuditLogViewModel auditLogViewModel;
   private AuditLogPanel auditLogPanel;
   private BottomNavigationBar navigationBar;
@@ -99,7 +96,6 @@ public final class MainActivity extends Activity {
   private TextView syncedView;
   private TextView domainView;
   private TextView routesStatusView;
-  private TextView listeningView;
   private TextView statusHeadlineView;
   private TextView directoryDotView;
   private TextView statusQuotaView;
@@ -115,24 +111,9 @@ public final class MainActivity extends Activity {
   private ProgressBar tcpMeter;
   private TextView changeBadgeView;
   private TextView recentEventsView;
-  private TextView batteryStatusView;
-  private EditText domainInput;
-  private Button saveDomainButton;
-  private Button startButton;
-  private Button stopButton;
-  private Button rotateAllButton;
   private Button killSwitchButton;
   private Button reenableButton;
-  private Button requestBatteryExemptionButton;
-  private Button copyDirectoryTokenButton;
-  private Button rotateDirectoryTokenButton;
   private NgrokTokenStore ngrokTokenStore;
-  private Spinner quotaSourceSpinner;
-  private Button saveQuotaSourceButton;
-  private EditText ngrokTokenInput;
-  private TextView ngrokTokenStatusView;
-  private Button saveNgrokTokenButton;
-  private Button clearNgrokTokenButton;
   private TokenManagementView tokenManagementView =
       new TokenManagementView("", Optional.empty(), Optional.empty());
   private long lastAnnouncedChangeSequence;
@@ -468,142 +449,121 @@ public final class MainActivity extends Activity {
   }
 
   private View buildSettingsScreen() {
-    LinearLayout content = createScreenContent();
-    LinearLayout domainCard = AppTheme.card(this);
-    domainCard.addView(AppTheme.sectionLabel(this, getString(R.string.settings_domain_title)));
-    domainInput = new EditText(this);
-    domainInput.setHint(R.string.settings_domain_hint);
-    domainInput.setSingleLine(true);
-    domainInput.setText(configuredDomain());
-    domainCard.addView(domainInput);
-    saveDomainButton =
-        AppTheme.button(
-            this, getString(R.string.action_save_domain), AppTheme.BUTTON, view -> saveDomain());
-    addButton(domainCard, saveDomainButton);
-    content.addView(domainCard);
-
-    LinearLayout ngrokCard = AppTheme.card(this);
-    ngrokCard.addView(AppTheme.sectionLabel(this, getString(R.string.settings_ngrok_usage_title)));
-    ngrokTokenStatusView = AppTheme.body(this, "");
-    ngrokCard.addView(ngrokTokenStatusView);
-    TextView sourceLabel =
-        AppTheme.text(
-            this,
-            getString(R.string.settings_quota_source_title),
-            14f,
-            AppTheme.TEXT_PRIMARY,
-            true);
-    sourceLabel.setPadding(0, AppTheme.dp(this, 12), 0, 4);
-    ngrokCard.addView(sourceLabel);
-    quotaSourceSpinner = createQuotaSourceSpinner();
-    ngrokCard.addView(quotaSourceSpinner);
-    saveQuotaSourceButton =
-        AppTheme.button(
-            this,
-            getString(R.string.action_save_quota_source),
-            AppTheme.BUTTON,
-            view -> saveQuotaSource());
-    addButton(ngrokCard, saveQuotaSourceButton);
-    TextView sourceHint =
-        AppTheme.text(
-            this, getString(R.string.settings_quota_source_hint), 12f, AppTheme.TEXT_MUTED, false);
-    sourceHint.setPadding(0, AppTheme.dp(this, 4), 0, 0);
-    ngrokCard.addView(sourceHint);
-    ngrokTokenInput = new EditText(this);
-    ngrokTokenInput.setHint(R.string.settings_ngrok_token_hint);
-    ngrokTokenInput.setSingleLine(true);
-    ngrokTokenInput.setInputType(
-        InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-    ngrokCard.addView(ngrokTokenInput);
-    saveNgrokTokenButton =
-        AppTheme.button(
-            this,
-            getString(R.string.action_save_ngrok_token),
-            AppTheme.BUTTON,
-            view -> saveNgrokToken());
-    addButton(ngrokCard, saveNgrokTokenButton);
-    clearNgrokTokenButton =
-        AppTheme.button(
-            this,
-            getString(R.string.action_clear_ngrok_token),
-            AppTheme.BUTTON,
-            view -> clearNgrokToken());
-    addButton(ngrokCard, clearNgrokTokenButton);
-    TextView importHint =
-        AppTheme.text(
-            this, getString(R.string.settings_ngrok_import_hint), 12f, AppTheme.TEXT_MUTED, false);
-    importHint.setPadding(0, AppTheme.dp(this, 8), 0, 0);
-    importHint.setTextIsSelectable(true);
-    ngrokCard.addView(importHint);
-    content.addView(ngrokCard);
-
-    LinearLayout reliabilityCard = AppTheme.card(this);
-    reliabilityCard.addView(
-        AppTheme.sectionLabel(this, getString(R.string.settings_reliability_title)));
-    batteryStatusView = AppTheme.body(this, "");
-    reliabilityCard.addView(batteryStatusView);
-    requestBatteryExemptionButton =
-        AppTheme.button(
-            this,
-            getString(R.string.action_request_battery_exemption),
-            AppTheme.BUTTON,
-            view -> requestBatteryExemption());
-    addButton(reliabilityCard, requestBatteryExemptionButton);
-    content.addView(reliabilityCard);
-
-    LinearLayout lifecycleCard = AppTheme.card(this);
-    lifecycleCard.addView(
-        AppTheme.sectionLabel(this, getString(R.string.settings_lifecycle_title)));
-    listeningView = AppTheme.text(this, "", 12f, AppTheme.TEXT_MUTED, false);
-    listeningView.setPadding(0, 0, 0, AppTheme.dp(this, 4));
-    lifecycleCard.addView(listeningView);
-    startButton =
-        AppTheme.button(
-            this, getString(R.string.action_start), AppTheme.BUTTON, view -> startRouter());
-    stopButton =
-        AppTheme.button(
-            this, getString(R.string.action_stop), AppTheme.BUTTON, view -> stopRouter());
-    addButton(lifecycleCard, startButton);
-    addButton(lifecycleCard, stopButton);
-    content.addView(lifecycleCard);
-
-    LinearLayout dangerCard = AppTheme.card(this);
-    dangerCard.addView(AppTheme.sectionLabel(this, getString(R.string.settings_danger_title)));
-    rotateAllButton =
-        AppTheme.dangerButton(
-            this, getString(R.string.action_rotate_all), view -> confirmRotateAll());
-    copyDirectoryTokenButton =
-        AppTheme.button(
-            this,
-            getString(R.string.action_copy_directory_token),
-            AppTheme.BUTTON,
-            view -> copyToken(tokenManagementView.directoryToken()));
-    rotateDirectoryTokenButton =
-        AppTheme.dangerButton(
-            this,
-            getString(R.string.action_rotate_directory_token),
-            view -> rotateDirectoryToken());
-    addButton(dangerCard, rotateAllButton);
-    addButton(dangerCard, copyDirectoryTokenButton);
-    addButton(dangerCard, rotateDirectoryTokenButton);
-    content.addView(dangerCard);
-    return createScreen(content);
+    settingsPanel = new SettingsPanel(this, settingsActions());
+    settingsPanel.refresh(RouterService.appState());
+    return settingsPanel;
   }
 
-  private void addButton(LinearLayout parent, Button button) {
-    LinearLayout.LayoutParams params =
-        new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-    params.topMargin = AppTheme.dp(this, 8);
-    parent.addView(button, params);
+  private SettingsPanel.Actions settingsActions() {
+    return new SettingsPanel.Actions() {
+      @Override
+      public BatteryExemptionStatus batteryStatus() {
+        return batteryExemptionStatus();
+      }
+
+      @Override
+      public void requestBatteryExemption() {
+        MainActivity.this.requestBatteryExemption();
+      }
+
+      @Override
+      public boolean bootRestartEnabled() {
+        return MainActivity.this.bootRestartEnabled();
+      }
+
+      @Override
+      public boolean saveBootRestartEnabled(boolean enabled) {
+        return MainActivity.this.saveBootRestartEnabled(enabled);
+      }
+
+      @Override
+      public boolean ngrokTokenSaved() {
+        return ngrokTokenStore != null && ngrokTokenStore.hasToken();
+      }
+
+      @Override
+      public boolean saveNgrokToken(String raw) {
+        return MainActivity.this.saveNgrokToken(raw);
+      }
+
+      @Override
+      public boolean clearNgrokToken() {
+        return MainActivity.this.clearNgrokToken();
+      }
+
+      @Override
+      public QuotaSourceSelection configuredQuotaSource() {
+        return configuredQuotaSourceSelection();
+      }
+
+      @Override
+      public boolean saveQuotaSource(QuotaSourceSelection selection) {
+        return MainActivity.this.saveQuotaSource(selection);
+      }
+
+      @Override
+      public String configuredDomain() {
+        return MainActivity.this.configuredDomain();
+      }
+
+      @Override
+      public String configuredListenAddress() {
+        return MainActivity.this.configuredListenAddress();
+      }
+
+      @Override
+      public Optional<String> saveDomain(String raw) {
+        return MainActivity.this.saveDomain(raw);
+      }
+
+      @Override
+      public void startDirectory() {
+        startRouter();
+      }
+
+      @Override
+      public void stopDirectory() {
+        stopRouter();
+      }
+
+      @Override
+      public void copyDirectoryToken() {
+        MainActivity.this.copyDirectoryToken();
+      }
+
+      @Override
+      public void rotateDirectoryToken() {
+        MainActivity.this.rotateDirectoryToken();
+      }
+
+      @Override
+      public void rotateAllOnLeak() {
+        MainActivity.this.rotateAllOnLeak();
+      }
+
+      @Override
+      public void killSwitch() {
+        engageKillSwitch();
+      }
+
+      @Override
+      public void reenable() {
+        reenableRouter();
+      }
+
+      @Override
+      public void copyCommands(String commands) {
+        copyToClipboard("phone-router adb commands", commands, R.string.message_commands_copied);
+      }
+    };
   }
 
-  private void saveDomain() {
-    String raw = domainInput.getText().toString().trim();
+  private Optional<String> saveDomain(String rawInput) {
+    String raw = rawInput.trim();
     String domain = ServerSettings.directoryDomainFromStoredValue(raw);
     if (!raw.isEmpty() && domain.isEmpty()) {
       showMessage(R.string.message_invalid_domain);
-      return;
+      return Optional.empty();
     }
     boolean persisted =
         getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE)
@@ -612,11 +572,11 @@ public final class MainActivity extends Activity {
             .commit();
     if (!persisted) {
       showMessage(R.string.message_domain_save_failed);
-      return;
+      return Optional.empty();
     }
-    domainInput.setText(domain);
     showMessage(R.string.message_domain_saved);
     refreshUi();
+    return Optional.of(domain);
   }
 
   private QuotaSourceSelection configuredQuotaSourceSelection() {
@@ -626,10 +586,7 @@ public final class MainActivity extends Activity {
     return QuotaSourceSelection.fromStoredValue(stored);
   }
 
-  private void saveQuotaSource() {
-    int position = Math.max(0, quotaSourceSpinner.getSelectedItemPosition());
-    QuotaSourceSelection selection =
-        QuotaSourceSelection.values()[position % QuotaSourceSelection.values().length];
+  private boolean saveQuotaSource(QuotaSourceSelection selection) {
     boolean persisted =
         getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE)
             .edit()
@@ -637,10 +594,28 @@ public final class MainActivity extends Activity {
             .commit();
     if (!persisted) {
       showMessage(R.string.message_quota_source_save_failed);
-      return;
+      return false;
     }
     showMessage(R.string.message_quota_source_saved);
     refreshUi();
+    return true;
+  }
+
+  private boolean bootRestartEnabled() {
+    return new BootRestartPreference(new BootRestartStore(this)).isEnabled();
+  }
+
+  private boolean saveBootRestartEnabled(boolean enabled) {
+    try {
+      new BootRestartPreference(new BootRestartStore(this)).setEnabled(enabled);
+    } catch (RuntimeException error) {
+      showMessage(R.string.message_boot_restart_save_failed);
+      return false;
+    }
+    showMessage(
+        enabled ? R.string.message_boot_restart_enabled : R.string.message_boot_restart_disabled);
+    refreshUi();
+    return true;
   }
 
   private void importNgrokTokenFile() {
@@ -663,50 +638,35 @@ public final class MainActivity extends Activity {
     }
   }
 
-  private void saveNgrokToken() {
-    String raw = ngrokTokenInput.getText().toString();
+  private boolean saveNgrokToken(String raw) {
     try {
       ngrokTokenStore.save(raw);
       new NgrokQuotaCacheStore(this).clear();
     } catch (IllegalArgumentException invalid) {
       showMessage(R.string.message_ngrok_token_invalid);
-      return;
+      return false;
     } catch (IllegalStateException failed) {
       showMessage(R.string.message_ngrok_token_save_failed);
-      return;
+      return false;
     }
-    ngrokTokenInput.setText("");
     RouterService.ngrokTokenUpdated(ChangeActor.UI);
     showMessage(R.string.message_ngrok_token_saved);
     refreshUi();
+    return true;
   }
 
-  private void clearNgrokToken() {
+  private boolean clearNgrokToken() {
     try {
       ngrokTokenStore.clear();
       new NgrokQuotaCacheStore(this).clear();
     } catch (IllegalStateException failed) {
       showMessage(R.string.message_ngrok_token_save_failed);
-      return;
+      return false;
     }
-    ngrokTokenInput.setText("");
     RouterService.ngrokTokenUpdated(ChangeActor.UI);
     showMessage(R.string.message_ngrok_token_cleared);
     refreshUi();
-  }
-
-  private void refreshNgrokTokenUi() {
-    if (ngrokTokenStatusView == null || ngrokTokenStore == null) {
-      return;
-    }
-    boolean hasToken = ngrokTokenStore.hasToken();
-    ngrokTokenStatusView.setText(
-        hasToken
-            ? R.string.settings_ngrok_token_saved_status
-            : R.string.settings_ngrok_token_missing_status);
-    if (clearNgrokTokenButton != null) {
-      clearNgrokTokenButton.setEnabled(hasToken);
-    }
+    return true;
   }
 
   private void selectScreen(AppScreen screen) {
@@ -732,21 +692,6 @@ public final class MainActivity extends Activity {
     }
   }
 
-  private Spinner createQuotaSourceSpinner() {
-    Spinner spinner = new Spinner(this);
-    QuotaSourceSelection[] selections = QuotaSourceSelection.values();
-    String[] labels = new String[selections.length];
-    for (int index = 0; index < selections.length; index++) {
-      labels[index] = selections[index].label();
-    }
-    ArrayAdapter<String> adapter =
-        new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, labels);
-    adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-    spinner.setAdapter(adapter);
-    spinner.setSelection(configuredQuotaSourceSelection().ordinal());
-    return spinner;
-  }
-
   private void requestNotificationPermission() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -767,15 +712,6 @@ public final class MainActivity extends Activity {
   private void stopRouter() {
     RouterService.stop(this, ChangeActor.UI);
     scheduleRefresh(REFRESH_INITIAL_DELAY_MS);
-  }
-
-  private void confirmRotateAll() {
-    new AlertDialog.Builder(this)
-        .setTitle(R.string.confirm_rotate_all_title)
-        .setMessage(R.string.confirm_rotate_all_message)
-        .setPositiveButton(R.string.action_rotate_all, (dialog, which) -> rotateAllOnLeak())
-        .setNegativeButton(android.R.string.cancel, null)
-        .show();
   }
 
   private void rotateAllOnLeak() {
@@ -844,10 +780,6 @@ public final class MainActivity extends Activity {
   }
 
   private void refreshUi(AppStateSnapshot snapshot) {
-    ServiceState state = new ServiceState();
-    if (snapshot.running()) {
-      state.start();
-    }
     statusViewModel.setDirectory(configuredDomain(), configuredListenAddress());
     long now = System.currentTimeMillis();
     StatusView status = statusViewModel.view(snapshot, now);
@@ -861,7 +793,6 @@ public final class MainActivity extends Activity {
             : status.routesLine() + " \u00b7 " + status.routesCta();
     routesStatusView.setText(routesText);
     routesStatusView.setTextColor(routeHealthColor(status.routesTone()));
-    listeningView.setText(status.listenLine());
     attentionView.setText(status.attentionText());
     attentionHintView.setText(
         status.primaryAttentionRoute().isPresent()
@@ -870,16 +801,13 @@ public final class MainActivity extends Activity {
     attentionCard.setVisibility(status.needsAttention() ? View.VISIBLE : View.GONE);
     syncedView.setText(statusViewModel.syncedLabel(snapshot, now, ZoneId.systemDefault()));
     boolean killed = snapshot.killSwitchEngaged();
-    startButton.setEnabled(state.startEnabled() && !killed);
-    stopButton.setEnabled(state.stopEnabled());
-    rotateAllButton.setEnabled(snapshot.running());
     killSwitchButton.setEnabled(!killed);
     reenableButton.setEnabled(killed);
     reenableButton.setVisibility(killed ? View.VISIBLE : View.GONE);
-    refreshBatteryExemption();
     routesPanel.refresh(snapshot, now);
     gadgetsPanel.refresh(snapshot, now);
     providersPanel.refresh(snapshot, now);
+    settingsPanel.refresh(snapshot);
     refreshTokenUi(snapshot);
     ngrokQuotaViewModel.replace(snapshot.ngrokQuota());
     statusQuotaView.setText(ngrokQuotaViewModel.view(now));
@@ -898,7 +826,6 @@ public final class MainActivity extends Activity {
     requestMeter.setProgress(ngrokQuotaViewModel.requestPermille());
     byteMeter.setProgress(ngrokQuotaViewModel.bytePermille());
     tcpMeter.setProgress(ngrokQuotaViewModel.tcpPermille());
-    refreshNgrokTokenUi();
     changeBadgeView.setText(renderBadge(snapshot));
     changeBadgeView.setEnabled(snapshot.totalUnreadChanges() > 0);
     changeBadgeView.setTextColor(
@@ -1007,12 +934,6 @@ public final class MainActivity extends Activity {
     return text.toString();
   }
 
-  private void refreshBatteryExemption() {
-    BatteryExemptionStatus status = batteryExemptionStatus();
-    batteryStatusView.setText(status.statusText());
-    requestBatteryExemptionButton.setEnabled(status.requiresRequest());
-  }
-
   private BatteryExemptionStatus batteryExemptionStatus() {
     PowerManager powerManager = getSystemService(PowerManager.class);
     boolean ignoring =
@@ -1046,8 +967,6 @@ public final class MainActivity extends Activity {
             ? snapshot.tokens()
             : new TokenManagementView(
                 getString(R.string.message_start_service), Optional.empty(), Optional.empty());
-    rotateDirectoryTokenButton.setEnabled(snapshot.tokensAvailable());
-    copyDirectoryTokenButton.setEnabled(tokenManagementView.directoryToken().isPresent());
   }
 
   private void rotateDirectoryToken() {
@@ -1056,10 +975,15 @@ public final class MainActivity extends Activity {
         showMessage(R.string.message_service_not_running);
         return;
       }
+      showMessage(R.string.message_directory_token_rotated);
     } catch (RuntimeException error) {
       showMessage(error.getMessage());
     }
     refreshUi();
+  }
+
+  private void copyDirectoryToken() {
+    copyToken(tokenManagementView.directoryToken());
   }
 
   private void copyToken(Optional<String> token) {
@@ -1067,6 +991,10 @@ public final class MainActivity extends Activity {
   }
 
   private void copyToClipboard(String label, String text) {
+    copyToClipboard(label, text, R.string.message_token_copied);
+  }
+
+  private void copyToClipboard(String label, String text, int messageResource) {
     if (text == null || text.isEmpty()) {
       return;
     }
@@ -1075,7 +1003,7 @@ public final class MainActivity extends Activity {
       return;
     }
     clipboard.setPrimaryClip(ClipData.newPlainText(label, text));
-    showMessage(R.string.message_token_copied);
+    showMessage(messageResource);
   }
 
   private String rotateEndpointFromDetail(String routeName) {
