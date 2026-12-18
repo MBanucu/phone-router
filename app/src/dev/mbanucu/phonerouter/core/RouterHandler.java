@@ -29,8 +29,10 @@ import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.resolution.RedirectRoutes;
 import dev.mbanucu.phonerouter.core.resolution.ResolutionRoutes;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
+import dev.mbanucu.phonerouter.core.tunnel.HttpTunnelHealthProbe;
 import dev.mbanucu.phonerouter.core.tunnel.ProviderQuota;
 import dev.mbanucu.phonerouter.core.tunnel.ProviderSelector;
+import dev.mbanucu.phonerouter.core.tunnel.TunnelHealthProbe;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelSupervisor;
 import java.nio.charset.StandardCharsets;
@@ -101,6 +103,19 @@ public final class RouterHandler implements HttpServer.Handler {
   }
 
   public RouterHandler(
+      SqlDatabase database,
+      TunnelProviderRegistry tunnelProviders,
+      TunnelHealthProbe tunnelHealthProbe) {
+    this(
+        database,
+        defaultRateLimiter(),
+        candidateToken -> false,
+        new EventHub(),
+        tunnelProviders,
+        tunnelHealthProbe);
+  }
+
+  public RouterHandler(
       SqlDatabase database, TokenVerifier verifier, TunnelProviderRegistry tunnelProviders) {
     this(database, defaultRateLimiter(), verifier, new EventHub(), tunnelProviders);
   }
@@ -111,11 +126,23 @@ public final class RouterHandler implements HttpServer.Handler {
       TokenVerifier verifier,
       EventHub eventHub,
       TunnelProviderRegistry tunnelProviders) {
+    this(database, rateLimiter, verifier, eventHub, tunnelProviders, new HttpTunnelHealthProbe());
+  }
+
+  private RouterHandler(
+      SqlDatabase database,
+      TokenBucketRateLimiter rateLimiter,
+      TokenVerifier verifier,
+      EventHub eventHub,
+      TunnelProviderRegistry tunnelProviders,
+      TunnelHealthProbe tunnelHealthProbe) {
     SqlDatabase required = Objects.requireNonNull(database, "database");
     TokenVerifier requiredVerifier = Objects.requireNonNull(verifier, "verifier");
     EventHub requiredHub = Objects.requireNonNull(eventHub, "eventHub");
     TunnelProviderRegistry requiredProviders =
         Objects.requireNonNull(tunnelProviders, "tunnelProviders");
+    TunnelHealthProbe requiredHealthProbe =
+        Objects.requireNonNull(tunnelHealthProbe, "tunnelHealthProbe");
     SqliteAuditDao auditLog = new SqliteAuditDao(required);
     SqliteEndpointDao endpoints = new SqliteEndpointDao(required, requiredHub);
     this.adminRoutes = new AdminRoutes(new SqliteRouteDao(required));
@@ -138,7 +165,8 @@ public final class RouterHandler implements HttpServer.Handler {
     ProviderSelector selector =
         new ProviderSelector(requiredProviders, ProviderQuota.allAvailable(), auditLog);
     this.tunnelSupervisor =
-        new TunnelSupervisor(requiredProviders, selector, endpoints, System::currentTimeMillis);
+        new TunnelSupervisor(
+            requiredProviders, selector, endpoints, System::currentTimeMillis, requiredHealthProbe);
     this.adminServices = new AdminServices(new SqliteManagedServiceDao(required), tunnelSupervisor);
   }
 

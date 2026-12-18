@@ -1,6 +1,7 @@
 package dev.mbanucu.phonerouter.core.tunnel;
 
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
+import dev.mbanucu.phonerouter.core.registry.EndpointHealth;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
 import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
@@ -25,6 +26,7 @@ public final class TunnelSupervisor {
   private final ProviderSelector selector;
   private final SqliteEndpointDao endpoints;
   private final LongSupplier clock;
+  private final TunnelHealthProbe healthProbe;
   private final Map<String, TunnelProviderPlugin> running = new LinkedHashMap<>();
 
   public TunnelSupervisor(
@@ -37,10 +39,20 @@ public final class TunnelSupervisor {
       ProviderSelector selector,
       SqliteEndpointDao endpoints,
       LongSupplier clock) {
+    this(registry, selector, endpoints, clock, new HttpTunnelHealthProbe());
+  }
+
+  public TunnelSupervisor(
+      TunnelProviderRegistry registry,
+      ProviderSelector selector,
+      SqliteEndpointDao endpoints,
+      LongSupplier clock,
+      TunnelHealthProbe healthProbe) {
     this.registry = Objects.requireNonNull(registry, "registry");
     this.selector = Objects.requireNonNull(selector, "selector");
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
     this.clock = Objects.requireNonNull(clock, "clock");
+    this.healthProbe = Objects.requireNonNull(healthProbe, "healthProbe");
   }
 
   /** Selects a provider, starts its tunnel for the configured port and registers the endpoint. */
@@ -61,15 +73,10 @@ public final class TunnelSupervisor {
                         + ": "
                         + selection.reason()));
     TunnelProviderPlugin plugin = registry.require(provider);
-    TunnelEndpoint tunnel;
     try {
-      tunnel = plugin.start(service.localPort());
-    } catch (RuntimeException error) {
-      plugin.stop();
-      throw error;
-    }
-    try {
-      Endpoint registered = register(service.service(), plugin, tunnel, clock.getAsLong());
+      TunnelEndpoint tunnel = plugin.start(service.localPort());
+      requireHealthy(service.service(), tunnel.address());
+      Endpoint registered = register(service.service(), tunnel, clock.getAsLong());
       running.put(service.service(), plugin);
       return registered;
     } catch (RuntimeException error) {
@@ -115,8 +122,13 @@ public final class TunnelSupervisor {
     }
   }
 
-  private Endpoint register(
-      String service, TunnelProviderPlugin plugin, TunnelEndpoint tunnel, long issuedAt) {
+  private void requireHealthy(String service, String address) {
+    if (!healthProbe.isHealthy(address)) {
+      throw new TunnelUnhealthyException(service, address);
+    }
+  }
+
+  private Endpoint register(String service, TunnelEndpoint tunnel, long issuedAt) {
     long expiresAt = tunnel.expiresAt().orElse(issuedAt + DEFAULT_ENDPOINT_LIFETIME.toMillis());
     long generation = endpoints.findByService(service).map(Endpoint::generation).orElse(0L) + 1;
     Endpoint proposal =
@@ -129,7 +141,7 @@ public final class TunnelSupervisor {
             generation,
             issuedAt,
             expiresAt,
-            plugin.health(),
+            EndpointHealth.HEALTHY,
             expiresAt,
             Optional.empty(),
             List.of());

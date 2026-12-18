@@ -20,16 +20,20 @@ public final class HttpTunnelHealthProbeTest {
   }
 
   private static void reachableStatusBelow500IsHealthy() throws Exception {
-    assertEquals(true, probe().isHealthy(serverUrl(200)));
-    assertEquals(true, probe().isHealthy(serverUrl(302)));
-    assertEquals(true, probe().isHealthy(serverUrl(404)));
+    for (int status : new int[] {200, 302, 404}) {
+      try (HttpServer server = server(request -> Response.text(status, "health"))) {
+        assertEquals(true, probe().isHealthy(url(server.port())));
+      }
+    }
   }
 
   private static void serverErrorsAreUnhealthy() throws Exception {
-    HttpTunnelHealthProbe probe =
-        new HttpTunnelHealthProbe(Duration.ofSeconds(1), Duration.ZERO, 1);
+    try (HttpServer server = server(request -> Response.text(503, "unhealthy"))) {
+      HttpTunnelHealthProbe probe =
+          new HttpTunnelHealthProbe(Duration.ofSeconds(1), Duration.ZERO, 1);
 
-    assertEquals(false, probe.isHealthy(serverUrl(503)));
+      assertEquals(false, probe.isHealthy(url(server.port())));
+    }
   }
 
   private static void transientServerErrorsAreRetriedUntilHealthy() throws Exception {
@@ -97,12 +101,6 @@ public final class HttpTunnelHealthProbeTest {
 
   private static HttpTunnelHealthProbe probe() {
     return new HttpTunnelHealthProbe(Duration.ofSeconds(1), Duration.ZERO, 1);
-  }
-
-  private static String serverUrl(int status) throws IOException {
-    try (HttpServer server = server(request -> Response.text(status, "health"))) {
-      return url(server.port());
-    }
   }
 
   private static HttpServer server(HttpServer.Handler handler) throws IOException {
