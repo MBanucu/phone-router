@@ -35,6 +35,8 @@ import dev.mbanucu.phonerouter.core.rate.TokenBucketRateLimiter;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.HandoverMode;
+import dev.mbanucu.phonerouter.core.registry.Route;
+import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteGadgetDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteManagedServiceDao;
@@ -55,6 +57,7 @@ import dev.mbanucu.phonerouter.core.shortcut.InterfaceEnumerator;
 import dev.mbanucu.phonerouter.core.shortcut.LanDirectoryConfig;
 import dev.mbanucu.phonerouter.core.shortcut.LanDirectoryServer;
 import dev.mbanucu.phonerouter.core.shortcut.LanForwarder;
+import dev.mbanucu.phonerouter.core.shortcut.LanShortcutModeGuard;
 import dev.mbanucu.phonerouter.core.shortcut.MdnsAdvertisementLoop;
 import dev.mbanucu.phonerouter.core.shortcut.ShortcutForwardTargets;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
@@ -290,7 +293,7 @@ public final class RouterHandler implements HttpServer.Handler {
             requiredVerifier,
             new TokenGadgetLookup(required),
             Objects.requireNonNull(sessions, "sessions"));
-    this.resolutionRoutes = new ResolutionRoutes(endpoints, authorizer, auditLog);
+    this.resolutionRoutes = new ResolutionRoutes(endpoints, authorizer, routeDao, auditLog);
     this.redirectRoutes = new RedirectRoutes(endpoints, routeDao, auditLog, authorizer);
     this.adminAudit = new AdminAudit(auditLog);
     SqliteEventLog eventLog = new SqliteEventLog(required);
@@ -331,7 +334,9 @@ public final class RouterHandler implements HttpServer.Handler {
             requiredHealthProbe,
             service ->
                 agentService.teardownAgentOwned(
-                    service, requiredClock.getAsLong() + COMMAND_DEADLINE_MILLIS));
+                    service, requiredClock.getAsLong() + COMMAND_DEADLINE_MILLIS),
+            service ->
+                routeDao.findByName(service).map(Route::shortcutMode).orElse(ShortcutMode.AUTO));
     this.adminServices = new AdminServices(new SqliteManagedServiceDao(required), tunnelSupervisor);
     this.rotationLoop =
         new TunnelRotationLoop(
@@ -385,6 +390,7 @@ public final class RouterHandler implements HttpServer.Handler {
 
   /** One server tick: handovers/rotations plus agent command and lease deadline sweeps. */
   public void tick(long now) {
+    tunnelSupervisor.stopDisallowedTunnels();
     rotationLoop.tick(now);
     agentService.tick(now);
   }
@@ -427,7 +433,10 @@ public final class RouterHandler implements HttpServer.Handler {
     if (config == null) {
       throw new IllegalArgumentException("config must not be null");
     }
-    return new LanDirectoryServer(interfaces, config);
+    LanDirectoryConfig guarded =
+        new LanDirectoryConfig(
+            config.port(), new LanShortcutModeGuard(config.handler(), routeDao), config.log());
+    return new LanDirectoryServer(interfaces, guarded);
   }
 
   /** LAN forwarder wired with the shared interface enumerator, DAOs and tunnel supervisor. */

@@ -4,6 +4,7 @@ import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.EndpointHealth;
 import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
+import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
 import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
@@ -17,7 +18,9 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 
 /** JVM tests for the phone-managed tunnel supervisor and endpoint registration. */
 public final class TunnelSupervisorTest {
@@ -51,6 +54,7 @@ public final class TunnelSupervisorTest {
       failoverWhenNextProviderAlsoFailsWithdrawsEndpoint(directory.resolve("next-fails.db"));
       failoverUnhealthyPropagatesFailure(directory.resolve("sweep-failure.db"));
       failoverRejectsUnknownService(directory.resolve("unknown-service.db"));
+      localOnlyShortcutModeRejectsStartAndStopsRunningTunnel(directory.resolve("shortcut-mode.db"));
       monitoringRejectsInvalidIntervalAndStops(directory.resolve("monitor-lifecycle.db"));
     } finally {
       deleteRecursively(directory);
@@ -119,6 +123,30 @@ public final class TunnelSupervisorTest {
       assertEquals(Optional.of(endpoint), fixture.endpoints.findByService("ssh"));
       fixture.supervisor.stopAll();
     }
+  }
+
+  private static void localOnlyShortcutModeRejectsStartAndStopsRunningTunnel(Path databaseFile) {
+    AtomicReference<ShortcutMode> mode = new AtomicReference<>(ShortcutMode.LOCAL_ONLY);
+    Fixture fixture = fixtureWithShortcutMode(databaseFile, service -> mode.get());
+    FakePlugin cloudflare =
+        fixture.register(TunnelProvider.CLOUDFLARE_QUICK, cloudflareCapabilities());
+    ManagedService service = managed("herdr", 7681, TunnelProvider.CLOUDFLARE_QUICK);
+
+    IllegalStateException denied =
+        assertThrows(IllegalStateException.class, () -> fixture.supervisor.start(service));
+
+    assertContains("local-only", denied.getMessage());
+    assertEquals(0, cloudflare.startedPort());
+    assertEquals(Optional.empty(), fixture.endpoints.findByService("herdr"));
+
+    mode.set(ShortcutMode.AUTO);
+    fixture.supervisor.start(service);
+    mode.set(ShortcutMode.LOCAL_ONLY);
+
+    assertEquals(1, fixture.supervisor.stopDisallowedTunnels());
+    assertEquals(1, cloudflare.stopCount());
+    assertEquals(List.of(), fixture.supervisor.activeServices());
+    assertEquals(Optional.empty(), fixture.endpoints.findByService("herdr"));
   }
 
   private static void startWithoutProviderExpiryUsesDefaultWindow(Path databaseFile) {
@@ -532,6 +560,16 @@ public final class TunnelSupervisorTest {
   }
 
   private static Fixture fixtureWithHealthProbe(Path databaseFile, TunnelHealthProbe healthProbe) {
+    return fixture(databaseFile, healthProbe, service -> ShortcutMode.AUTO);
+  }
+
+  private static Fixture fixtureWithShortcutMode(
+      Path databaseFile, Function<String, ShortcutMode> modes) {
+    return fixture(databaseFile, new FakeHealthProbe(), modes);
+  }
+
+  private static Fixture fixture(
+      Path databaseFile, TunnelHealthProbe healthProbe, Function<String, ShortcutMode> modes) {
     SqliteCliDatabase database = new SqliteCliDatabase(databaseFile);
     for (String statement : RegistrySchema.CREATE_STATEMENTS) {
       database.execute(statement, List.of());
@@ -542,7 +580,8 @@ public final class TunnelSupervisorTest {
     ProviderSelector selector =
         new ProviderSelector(registry, ProviderQuota.allAvailable(), auditLog);
     TunnelSupervisor supervisor =
-        new TunnelSupervisor(registry, selector, endpoints, () -> NOW, healthProbe);
+        new TunnelSupervisor(
+            registry, selector, endpoints, () -> NOW, healthProbe, service -> {}, modes);
     return new Fixture(registry, endpoints, supervisor, healthProbe);
   }
 

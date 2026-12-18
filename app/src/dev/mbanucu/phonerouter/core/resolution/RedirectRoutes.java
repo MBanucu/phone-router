@@ -12,7 +12,6 @@ import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.ResolutionMode;
 import dev.mbanucu.phonerouter.core.registry.Route;
 import dev.mbanucu.phonerouter.core.registry.RouteStatus;
-import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import java.util.LinkedHashMap;
@@ -120,7 +119,7 @@ public final class RedirectRoutes implements HttpServer.Handler {
     return candidate.publicPath().equals(publicPath)
         && candidate.status() == RouteStatus.ACTIVE
         && candidate.resolution() == ResolutionMode.REDIRECT
-        && candidate.shortcutMode() != ShortcutMode.LOCAL_ONLY;
+        && candidate.shortcutMode().allowsTunnel();
   }
 
   private void recordRedirect(Request request, Endpoint endpoint) {

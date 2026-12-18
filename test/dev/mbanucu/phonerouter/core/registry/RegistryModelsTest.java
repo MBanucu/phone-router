@@ -34,8 +34,18 @@ public final class RegistryModelsTest {
     gadgetOmitsAbsentTokenHash();
     gadgetJsonOmitsTokenHash();
     enumsUseSchemaWireValues();
+    shortcutModesGateTunnelAndLocalExposure();
     jsonRejectsUnknownEnumValue();
     System.out.println("PASS RegistryModelsTest");
+  }
+
+  private static void shortcutModesGateTunnelAndLocalExposure() {
+    assertEquals(true, ShortcutMode.AUTO.allowsTunnel());
+    assertEquals(true, ShortcutMode.AUTO.allowsLocalExposure());
+    assertEquals(false, ShortcutMode.LOCAL_ONLY.allowsTunnel());
+    assertEquals(true, ShortcutMode.LOCAL_ONLY.allowsLocalExposure());
+    assertEquals(true, ShortcutMode.NEVER.allowsTunnel());
+    assertEquals(false, ShortcutMode.NEVER.allowsLocalExposure());
   }
 
   private static void routeRoundTripsJson() {

@@ -55,6 +55,28 @@ public final class EndpointCandidatePublisher {
     return writeLocalCandidates(serviceName, List.of(), now);
   }
 
+  /**
+   * Withdraws every local exposure for the service: all source offers and all local candidate kinds
+   * already stored on the endpoint, keeping only tunnel/proxy-fallback candidates.
+   */
+  public Optional<Endpoint> withdrawLocalExposure(String service, long now) {
+    String serviceName = ShortcutValidation.requireService(service);
+    ShortcutValidation.requireNonNegative(now, "now");
+    candidates.withdrawAll(serviceName);
+    publishedKeys.remove(serviceName);
+    Optional<Endpoint> found = endpoints.findByService(serviceName);
+    if (found.isEmpty()) {
+      return Optional.empty();
+    }
+    Endpoint current = found.get();
+    List<Candidate> kept =
+        current.candidates().stream().filter(candidate -> !candidate.kind().isLocal()).toList();
+    if (kept.size() == current.candidates().size()) {
+      return Optional.of(current);
+    }
+    return endpoints.updateCandidates(serviceName, current.generation(), kept);
+  }
+
   /** Removes expired candidates from every endpoint record and returns the changed endpoints. */
   public List<Endpoint> sweep(long now) {
     ShortcutValidation.requireNonNegative(now, "now");
