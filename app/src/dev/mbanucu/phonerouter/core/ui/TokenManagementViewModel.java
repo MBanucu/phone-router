@@ -56,11 +56,24 @@ public final class TokenManagementViewModel {
       if (updated.equals(baseGadgets)) {
         return false;
       }
+    }
+    Map<String, GadgetTokenOrigin> lookedUpOrigins = new HashMap<>();
+    for (GadgetSummary summary : updated) {
+      originSource
+          .latestCreation(summary.name())
+          .ifPresent(origin -> lookedUpOrigins.put(summary.name(), origin));
+    }
+    synchronized (this) {
+      if (updated.equals(baseGadgets)) {
+        return false;
+      }
       baseGadgets = updated;
       Map<String, GadgetTokenOrigin> refreshedOrigins = new HashMap<>();
       for (GadgetSummary summary : updated) {
-        GadgetTokenOrigin origin =
-            originSource.latestCreation(summary.name()).orElse(origins.get(summary.name()));
+        GadgetTokenOrigin origin = lookedUpOrigins.get(summary.name());
+        if (origin == null) {
+          origin = origins.get(summary.name());
+        }
         if (origin != null) {
           refreshedOrigins.put(summary.name(), origin);
         }
@@ -85,9 +98,11 @@ public final class TokenManagementViewModel {
       String gadgetName, Provider provider, ChangeActor actor) {
     Objects.requireNonNull(actor, "actor");
     IssuedGadgetToken issued = gadgetTokens.issue(gadgetName, provider, actor.wireValue());
+    List<GadgetSummary> refreshed = gadgetTokens.list();
+    GadgetTokenOrigin origin = new GadgetTokenOrigin(clock.getAsLong(), actor.wireValue());
     synchronized (this) {
-      baseGadgets = gadgetTokens.list();
-      origins.put(issued.gadgetName(), new GadgetTokenOrigin(clock.getAsLong(), actor.wireValue()));
+      baseGadgets = refreshed;
+      origins.put(issued.gadgetName(), origin);
       gadgets = enrich(baseGadgets);
       if (revealedGadgetToken
           .map(IssuedGadgetToken::gadgetName)
@@ -112,8 +127,9 @@ public final class TokenManagementViewModel {
   public Optional<Gadget> revokeGadget(String gadgetName, ChangeActor actor) {
     Objects.requireNonNull(actor, "actor");
     Optional<Gadget> revoked = gadgetTokens.revoke(gadgetName, actor.wireValue());
+    List<GadgetSummary> refreshed = gadgetTokens.list();
     synchronized (this) {
-      baseGadgets = gadgetTokens.list();
+      baseGadgets = refreshed;
       gadgets = enrich(baseGadgets);
       if (revoked.isPresent()
           && revealedGadgetToken
