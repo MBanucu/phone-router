@@ -48,11 +48,18 @@ public final class JsonObject {
     return (Long) value;
   }
 
+  public List<String> requireStringList(String name) {
+    return stringList(name, requireField(name));
+  }
+
   public List<String> optionalStringList(String name) {
     if (!fields.containsKey(name) || fields.get(name) == null) {
       return List.of();
     }
-    Object value = fields.get(name);
+    return stringList(name, fields.get(name));
+  }
+
+  private static List<String> stringList(String name, Object value) {
     if (!(value instanceof List)) {
       throw new IllegalArgumentException(name + " must be an array");
     }

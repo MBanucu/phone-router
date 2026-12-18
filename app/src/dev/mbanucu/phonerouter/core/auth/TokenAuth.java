@@ -8,7 +8,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 
 /** Bearer-token middleware for protected directory paths. */
 public final class TokenAuth implements HttpServer.Handler {
@@ -33,19 +32,7 @@ public final class TokenAuth implements HttpServer.Handler {
   }
 
   private boolean hasValidToken(Request request) {
-    return bearerToken(request.header("Authorization")).map(verifier::verify).orElse(false);
-  }
-
-  private static Optional<String> bearerToken(String header) {
-    if (header == null) {
-      return Optional.empty();
-    }
-    String[] parts = header.trim().split("\\s+", 2);
-    if (parts.length != 2 || !BEARER_SCHEME.equalsIgnoreCase(parts[0])) {
-      return Optional.empty();
-    }
-    String token = parts[1].trim();
-    return token.isEmpty() ? Optional.empty() : Optional.of(token);
+    return BearerToken.from(request).map(verifier::verify).orElse(false);
   }
 
   private static boolean requiresAuth(String path) {
