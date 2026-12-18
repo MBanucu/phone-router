@@ -370,6 +370,101 @@ def check_go_cache(workflow_name, workflow, job, errors):
         )
 
 
+def check_docs_path_filter(workflows, errors):
+    build_path = workflows / "build.yml"
+    if not build_path.is_file():
+        return
+    build = build_path.read_text(encoding="utf-8")
+    changes = extract_job(build, "changes")
+    if changes is None:
+        errors.append("docs-only path filter: missing changes job")
+    else:
+        if not re.search(r"dorny/paths-filter@[0-9a-f]{40}\b", changes):
+            errors.append(
+                "docs-only path filter: changes job must use SHA-pinned dorny/paths-filter"
+            )
+        if not re.search(
+            r"(?m)^\s*predicate-quantifier:\s*['\"]?some-with-excludes['\"]?\s*$",
+            changes,
+        ):
+            errors.append(
+                "docs-only path filter: changes job must set predicate-quantifier: some-with-excludes"
+            )
+        patterns = {
+            match.group(1)
+            for match in re.finditer(
+                r"(?m)^\s*-\s*['\"]?([^'\"\s]+)['\"]?\s*$", changes
+            )
+        }
+        if "**" not in patterns or "!docs/**" not in patterns:
+            errors.append(
+                "docs-only path filter: code filter must match '**' and exclude '!docs/**'"
+            )
+        required_changes = (
+            r"(?m)^\s*code:\s*\$\{\{\s*steps\.decision\.outputs\.code\s*\}\}\s*$",
+            r"(?m)^\s*id:\s*decision\s*$",
+            r"(?m)^\s*id:\s*filter\s*$",
+            r"github\.event_name",
+            r"steps\.filter\.outputs\.code",
+            r"code=false",
+            r"code=true",
+        )
+        for marker in required_changes:
+            if not re.search(marker, changes):
+                errors.append(
+                    "docs-only path filter: changes job must fail closed to code=true with "
+                    "decision output from the filter"
+                )
+                break
+        if "pull_request" not in changes:
+            errors.append(
+                "docs-only path filter: changes job must only skip pull_request events"
+            )
+
+    for job in ("test", "build"):
+        block = extract_job(build, job)
+        if block is None:
+            errors.append(f"docs-only path filter: missing required job {job}")
+            continue
+        if not re.search(r"(?m)^\s{4}needs:\s*changes\s*$", block):
+            errors.append(f"docs-only path filter: {job} job must depend on changes")
+        if not re.search(r"(?m)^\s{4}if:\s*\$\{\{\s*always\(\)\s*\}\}\s*$", block):
+            errors.append(
+                f"docs-only path filter: {job} job must keep running when changes fails (always())"
+            )
+        if "needs.changes.outputs.code == 'false'" not in block:
+            errors.append(
+                f"docs-only path filter: {job} job must report success with a skip notice"
+            )
+        heavy_command = "./test.sh" if job == "test" else "./scripts/verify-release-variant.sh"
+        heavy_step = next(
+            (step for step in job_steps(block) if heavy_command in active_lines(step)),
+            None,
+        )
+        gate = r"needs\.changes\.outputs\.code\s*!=\s*'false'"
+        if heavy_step is None or not re.search(
+            rf"(?m)^\s*if:\s*\$\{{\{{[^}}]*{gate}[^}}]*\}}\}}\s*$", heavy_step
+        ):
+            errors.append(
+                f"docs-only path filter: {job} job must run heavy steps when code != 'false'"
+            )
+
+    verify_classes = extract_job(build, "verify-classes")
+    if verify_classes is None:
+        return
+    if not re.search(r"(?m)^\s{4}needs:\s*changes\s*$", verify_classes):
+        errors.append(
+            "docs-only path filter: verify-classes job must depend on changes"
+        )
+    if not re.search(
+        r"(?m)^\s{4}if:\s*\$\{\{\s*always\(\)\s*&&\s*needs\.changes\.outputs\.code\s*!=\s*'false'\s*\}\}\s*$",
+        verify_classes,
+    ):
+        errors.append(
+            "docs-only path filter: verify-classes job must gate with always() and code != 'false'"
+        )
+
+
 def check_ci_caching(root, workflows, errors):
     pins = tool_pins(root, errors)
     if pins is None:
@@ -421,6 +516,7 @@ def main():
     check_verify_shards(workflows, errors)
     check_shared_verify_classes(root, workflows, errors)
     check_quality_wiring(root, workflows, errors)
+    check_docs_path_filter(workflows, errors)
     check_ci_caching(root, workflows, errors)
     if errors:
         fail(errors)
