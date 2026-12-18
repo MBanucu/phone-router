@@ -170,6 +170,14 @@ recorded here so any of them can be flipped deliberately later.
   proposal's generation is ignored) and inserts or updates the row.
   `RegistryDatabase` goes to version 2; `onUpgrade` re-runs the idempotent
   `IF NOT EXISTS` schema, and the adapter exposes `endpoints()`.
+- **Stale-generation fencing — T1.3.4 (2026-12-18)**: `SqliteEndpointDao.flip`
+  checks the proposal generation against the stored generation inside the same
+  transaction and rejects a lower (stale) generation with
+  `StaleGenerationException` (an `IllegalStateException` naming both
+  generations), leaving the stored endpoint and counter unchanged. Equal or
+  newer proposals are accepted and the store still assigns current + 1 per
+  T1.3.3; a new service starts at generation 1. Rationale: agents register with
+  a lease generation, and an old owner must not overwrite a newer endpoint.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).

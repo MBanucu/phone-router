@@ -42,7 +42,8 @@ public final class SqliteEndpointDao {
 
   /**
    * Makes the endpoint current for its service and advances the service generation by one in the
-   * same transaction. The proposal's generation is not used; the store assigns the next one.
+   * same transaction. The proposal's generation is not stored; the store assigns the next one, but
+   * a proposal older than the current generation is rejected as stale.
    */
   public Endpoint flip(Endpoint proposal) {
     Objects.requireNonNull(proposal, "proposal");
@@ -51,7 +52,9 @@ public final class SqliteEndpointDao {
 
   private Endpoint flipInTransaction(Endpoint proposal) {
     Optional<Endpoint> current = findByService(proposal.service());
-    long nextGeneration = current.map(endpoint -> endpoint.generation() + 1).orElse(1L);
+    long currentGeneration = current.map(Endpoint::generation).orElse(0L);
+    rejectStaleGeneration(proposal, currentGeneration);
+    long nextGeneration = currentGeneration + 1;
     Endpoint stored = withGeneration(proposal, nextGeneration);
     if (current.isPresent()) {
       database.execute(UPDATE, updateArguments(stored));
@@ -59,6 +62,13 @@ public final class SqliteEndpointDao {
       database.execute(INSERT, insertArguments(stored));
     }
     return stored;
+  }
+
+  private static void rejectStaleGeneration(Endpoint proposal, long currentGeneration) {
+    if (proposal.generation() < currentGeneration) {
+      throw new StaleGenerationException(
+          proposal.service(), proposal.generation(), currentGeneration);
+    }
   }
 
   private static String requireService(String service) {
