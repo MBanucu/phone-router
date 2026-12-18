@@ -53,6 +53,18 @@
   `phone`, generation 0) with a reason naming the pick and skipped
   providers; decision 0063.
 
+## Provider lifetimes and rotation timing (T3.2.1)
+- `core.tunnel.ProviderLifetimeTable` holds the fixed free-tier lifetimes: Pinggy 60 min
+  (HTTP/TCP), Serveo 10 min; Cloudflare Quick, localhost.run, bore, zrok,
+  Tailscale Funnel and ngrok-direct publish no fixed lifetime (empty table entry).
+- Acquire a replacement after `max(T - 5 min, 85% of T)` since issue
+  (`acquireAfter(provider)` / `acquireAfter(Duration)` / `acquireAt(issuedAt,
+  Duration)`); 85% is the midpoint of the 80-90% range, leaving 15% capped at
+  5 min for health check, flip and ACK handover. 60 min -> 55 min,
+  10 min -> 8 min 30 s, 2 min -> 1 min 42 s. Decision 0012 accepted;
+  `ProviderLifetimeTableTest` also asserts the table matches the implemented
+  runners' capability lifetimes.
+
 ## Phone-managed services and supervisor (T3.1.6)
 - `core.tunnel.ManagedService` is the JSON config `{service, localPort,
   strategy}` (port 1-65535, non-blank service without `/`, non-null

@@ -12,7 +12,7 @@
 - [Auth model](0009-auth-model.md) - Per-gadget tokens + directory login + service's own auth; unauthenticated callers learn nothing. (accepted)
 - [Stable name](0010-stable-name.md) - Existing ngrok dev domain for now; base URL as configuration so an own domain can replace it later. (accepted)
 - [Embedded ngrok termination](0011-embedded-ngrok-termination.md) - Spike ngrok-java briefly; fallback is an external ngrok agent in Termux. (open)
-- [Rotation timing](0012-rotation-timing.md) - One formula per provider lifetime: acquire at max(T-5 min, 80-90%), health-check, flip, ACK at T-1 min. (open)
+- [Rotation timing](0012-rotation-timing.md) - Provider lifetime table (Pinggy 60 min, Serveo 10 min, others no fixed lifetime) and acquisition at max(T-5 min, 85% of T), leaving 15% (capped at 5 min) for health check, flip and ACK. (accepted)
 - [App stack](0013-app-stack.md) - Plain Java 17, zero external dependencies, Gradle-free via vendored termux-apkbuild. (accepted)
 - [Skeleton vendoring (T1.1.2)](0014-skeleton-vendoring.md) - termux-apkbuild v1.2.1 vendored verbatim into the repo; build.sh writes out/phone-router.apk. (accepted)
 - [Phone dev tools (T1.1.7)](0015-phone-dev-tools.md) - Michael authorized tool installation; Termux + official arm64 tarball tools installed, ngrok not started. (accepted)
