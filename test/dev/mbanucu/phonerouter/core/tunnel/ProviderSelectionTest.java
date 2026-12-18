@@ -36,6 +36,7 @@ public final class ProviderSelectionTest {
       autoSelectsFirstViableProviderInRegistryOrder(directory.resolve("auto.db"));
       unhealthyAndExhaustedQuotaProvidersAreSkipped(directory.resolve("availability.db"));
       unregisteredProviderIsSkippedWithReason(directory.resolve("unregistered.db"));
+      excludedProviderIsSkippedWithReason(directory.resolve("excluded.db"));
       noViableProviderLogsReason(directory.resolve("none.db"));
       selectionDecisionIsAuditedWithReason(directory.resolve("audit.db"));
       strategyJsonRoundTrips(directory.resolve("json.db"));
@@ -201,6 +202,27 @@ public final class ProviderSelectionTest {
 
     assertEquals(Optional.of(TunnelProvider.PINGGY), selection.chosen());
     assertEquals("selected pinggy; skipped zrok (not registered)", selection.reason());
+  }
+
+  private static void excludedProviderIsSkippedWithReason(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    fixture.register(TunnelProvider.CLOUDFLARE_QUICK, cloudflareQuickCapabilities());
+    fixture.register(TunnelProvider.PINGGY, pinggyCapabilities());
+    ProviderSelector selector =
+        new ProviderSelector(fixture.registry, provider -> true, fixture.auditLog);
+    ProviderStrategy strategy =
+        strategy(
+            List.of(TunnelProvider.CLOUDFLARE_QUICK, TunnelProvider.PINGGY),
+            http(Duration.ZERO, false));
+
+    ProviderSelection selection =
+        selector.select("api", strategy, NOW, Set.of(TunnelProvider.CLOUDFLARE_QUICK));
+
+    assertEquals(Optional.of(TunnelProvider.PINGGY), selection.chosen());
+    assertEquals("selected pinggy; skipped cloudflare-quick (failed)", selection.reason());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> selector.select("api", strategy, NOW, null));
   }
 
   private static void noViableProviderLogsReason(Path databaseFile) {
