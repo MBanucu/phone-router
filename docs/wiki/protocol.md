@@ -30,7 +30,9 @@
   the deadline) and ACKs, and an ignored order escalates at the deadline.
   The server issues `rotate-now`/`teardown`/`revoke` from handover, supervisor
   stop and gadget-revocation paths to connected agent owners with a 15 s ACK
-  deadline.
+  deadline; a failover handover for a `supervised` owner sends the
+  `supervise` provider order from the admitted manifest strategy before
+  falling back to `teardown`.
 - Agent socket (T2.1.1): `WSS /_agent` (TLS at ngrok; plain `ws` on loopback)
   upgrades with the per-gadget bearer token, resolves the gadget from the
   token hash (missing bearer 401; unknown gadget closes 1008), registers the

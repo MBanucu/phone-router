@@ -1,12 +1,19 @@
 package dev.mbanucu.phonerouter.core.agent;
 
+import dev.mbanucu.phonerouter.core.json.JsonObject;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
+import dev.mbanucu.phonerouter.core.tunnel.ProviderConstraints;
+import dev.mbanucu.phonerouter.core.tunnel.ProviderSelector;
+import dev.mbanucu.phonerouter.core.tunnel.ProviderStrategy;
+import dev.mbanucu.phonerouter.core.tunnel.TunnelProtocol;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -22,6 +29,8 @@ public final class AgentService {
   private final LeaseHeartbeat heartbeat;
   private final LeaseExpiry expiry;
   private final AgentCommandChannel commands;
+  private final SupervisedMode supervisedMode;
+  private final Map<ServiceKey, ProviderStrategy> strategies = new ConcurrentHashMap<>();
 
   public AgentService(SqliteEndpointDao endpoints) {
     this(
@@ -29,7 +38,8 @@ public final class AgentService {
         new AgentCommandChannel(endpoints),
         System::currentTimeMillis,
         ManifestAdmission.DEFAULT_LEASE_MILLIS,
-        () -> UUID.randomUUID().toString());
+        () -> UUID.randomUUID().toString(),
+        null);
   }
 
   public AgentService(SqliteEndpointDao endpoints, LongSupplier clock, long leaseMillis) {
@@ -38,7 +48,22 @@ public final class AgentService {
         new AgentCommandChannel(endpoints),
         clock,
         leaseMillis,
-        () -> UUID.randomUUID().toString());
+        () -> UUID.randomUUID().toString(),
+        null);
+  }
+
+  public AgentService(
+      SqliteEndpointDao endpoints,
+      LongSupplier clock,
+      long leaseMillis,
+      ProviderSelector selector) {
+    this(
+        endpoints,
+        new AgentCommandChannel(endpoints),
+        clock,
+        leaseMillis,
+        () -> UUID.randomUUID().toString(),
+        selector);
   }
 
   public AgentService(
@@ -46,7 +71,7 @@ public final class AgentService {
       AgentCommandChannel commands,
       LongSupplier clock,
       long leaseMillis) {
-    this(endpoints, commands, clock, leaseMillis, () -> UUID.randomUUID().toString());
+    this(endpoints, commands, clock, leaseMillis, () -> UUID.randomUUID().toString(), null);
   }
 
   private AgentService(
@@ -54,7 +79,8 @@ public final class AgentService {
       AgentCommandChannel commands,
       LongSupplier clock,
       long leaseMillis,
-      Supplier<String> leaseIds) {
+      Supplier<String> leaseIds,
+      ProviderSelector selector) {
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
     this.commands = Objects.requireNonNull(commands, "commands");
     this.clock = Objects.requireNonNull(clock, "clock");
@@ -63,6 +89,7 @@ public final class AgentService {
     this.reconciler = new ReconnectReconciler(endpoints, clock);
     this.heartbeat = new LeaseHeartbeat(endpoints, leaseMillis, clock);
     this.expiry = new LeaseExpiry(endpoints, clock);
+    this.supervisedMode = selector == null ? null : new SupervisedMode(commands, selector, clock);
   }
 
   public SqliteEndpointDao endpoints() {
@@ -140,6 +167,48 @@ public final class AgentService {
     return commands.order(gadget, service, type, deadline);
   }
 
+  /** Remembers the admitted manifest's provider strategy for supervised orders. */
+  void rememberStrategy(String gadget, AgentManifest manifest) {
+    strategyFor(manifest)
+        .ifPresent(
+            strategy -> strategies.put(new ServiceKey(gadget, manifest.service()), strategy));
+  }
+
+  /**
+   * Sends a supervised provider order for the admitted service strategy; empty when no selector is
+   * wired, no strategy was admitted, or no provider is viable.
+   */
+  public Optional<AgentCommand> orderSupervise(String gadget, String service, long deadline) {
+    if (supervisedMode == null) {
+      return Optional.empty();
+    }
+    ProviderStrategy strategy = strategies.get(new ServiceKey(gadget, service));
+    if (strategy == null) {
+      return Optional.empty();
+    }
+    try {
+      return Optional.of(supervisedMode.order(gadget, service, strategy, deadline));
+    } catch (IllegalStateException noViableProvider) {
+      return Optional.empty();
+    }
+  }
+
+  private static Optional<ProviderStrategy> strategyFor(AgentManifest manifest) {
+    try {
+      ProviderConstraints constraints =
+          ProviderConstraints.fromObject(JsonObject.of(manifest.constraints()));
+      return Optional.of(new ProviderStrategy(manifest.prefer(), constraints));
+    } catch (IllegalArgumentException invalidConstraints) {
+      try {
+        ProviderConstraints defaults =
+            new ProviderConstraints(TunnelProtocol.HTTP, Optional.empty(), false);
+        return Optional.of(new ProviderStrategy(manifest.prefer(), defaults));
+      } catch (IllegalArgumentException invalidPrefer) {
+        return Optional.empty();
+      }
+    }
+  }
+
   /** Orders revoke to every current endpoint service owned by the gadget. */
   public List<AgentCommand> revokeGadget(String gadget, long deadline) {
     List<AgentCommand> ordered = new ArrayList<>();
@@ -154,4 +223,6 @@ public final class AgentService {
   public boolean isConnected(String gadget) {
     return commands.isConnected(gadget);
   }
+
+  private record ServiceKey(String gadget, String service) {}
 }

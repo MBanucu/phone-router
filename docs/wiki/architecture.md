@@ -362,8 +362,10 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   gadgets with 1008, registers the socket as the gadget's command sink, and
   dispatches protocol frames through `AgentSession`. `AgentService` issues
   `rotate-now`/`teardown`/`revoke` from handover, supervisor stop and gadget
-  revocation paths (15 s deadline, only to connected owners), and
-  `RouterHandler.tick` sweeps overdue commands and expired leases.
+  revocation paths (15 s deadline, only to connected owners); a supervised
+  failover handover sends the `supervise` order from the admitted manifest
+  strategy before falling back to teardown, and `RouterHandler.tick` sweeps
+  overdue commands and expired leases.
   `scripts/verify-command-channel.sh` runs a fake agent that ACKs
   `rotate-now` (endpoint kept) and ignores `teardown` (endpoint withdrawn).
 - Supervised mode (T3.2.5): `CommandType.SUPERVISE` sends an ordered concrete

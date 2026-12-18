@@ -56,6 +56,7 @@ final class AgentSession {
     if (decision instanceof LeaseIssued issued) {
       admittedByService.put(
           manifest.service(), new AdmittedAgent(gadget, manifest.tunnelOwner(), issued.lease()));
+      service.rememberStrategy(gadget, manifest);
     }
     return decision.toJson();
   }

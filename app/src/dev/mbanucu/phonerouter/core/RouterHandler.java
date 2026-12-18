@@ -35,6 +35,7 @@ import dev.mbanucu.phonerouter.core.registry.HandoverMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteManagedServiceDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
+import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
 import dev.mbanucu.phonerouter.core.resolution.RedirectRoutes;
 import dev.mbanucu.phonerouter.core.resolution.ResolutionRoutes;
 import dev.mbanucu.phonerouter.core.shortcut.CandidatePublicationLoop;
@@ -282,6 +283,11 @@ public final class RouterHandler implements HttpServer.Handler {
         return;
       }
       long deadline = now + COMMAND_DEADLINE_MILLIS;
+      if (reason == HandoverReason.FAILOVER
+          && displaced.tunnelOwner() == TunnelOwner.SUPERVISED
+          && agents.orderSupervise(displaced.gadget(), displaced.service(), deadline).isPresent()) {
+        return;
+      }
       agents.orderForGadget(displaced.gadget(), displaced.service(), commandFor(reason), deadline);
     };
   }

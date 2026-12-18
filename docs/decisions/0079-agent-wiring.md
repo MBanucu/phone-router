@@ -31,13 +31,15 @@ clock and lease window. `RouterHandler.tick(now)` runs `TunnelRotationLoop.tick(
 instead of only the rotation loop.
 
 Command issuance is wired into production paths with a 15 s ACK deadline: handover starts dispatch
-`rotate-now` (rotation), `teardown` (failover/leak) or `revoke` (revoke) through a
-`HandoverCommandHook` only when the displaced owner is a connected agent gadget; `TunnelSupervisor.stop`
-sends `teardown` for an agent-owned endpoint before withdrawing (phone-managed endpoints are
-skipped); `AdminGadgets` revocation sends `revoke` to each service owned by the gadget before
-clearing the token and withdrawing. `AgentService.order`/`rotateNow`/`teardown`/`revoke` resolve
-the current endpoint's owner gadget; no live socket still escalates by withdrawing the service
-endpoint as before.
+`rotate-now` (rotation), `teardown` (leak) or `revoke` (revoke) through a `HandoverCommandHook`
+only when the displaced owner is a connected agent gadget; a failover handover of a `supervised`
+owner first sends the `SupervisedMode` provider order built from the admitted manifest's
+`prefer`/`constraints` (falling back to `teardown` when no selector/strategy/provider is viable).
+`TunnelSupervisor.stop` sends `teardown` for an agent-owned endpoint before withdrawing
+(phone-managed endpoints are skipped); `AdminGadgets` revocation sends `revoke` to each service
+owned by the gadget before clearing the token and withdrawing. `AgentService.order`/`rotateNow`/
+`teardown`/`revoke` resolve the current endpoint's owner gadget; no live socket still escalates by
+withdrawing the service endpoint as before.
 
 `core.webhook.WebhookNotifier` implements `EndpointEventPublisher`. `RouterHandler` installs a
 composite publisher on `SqliteEndpointDao` that fans committed flips to both `EventHub` and the
