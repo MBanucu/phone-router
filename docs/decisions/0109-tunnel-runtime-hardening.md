@@ -9,6 +9,8 @@ type: decision
 
 # Tunnel provider wiring, protocol-aware registry, rotation safety and process hardening (#218)
 
+History: originally recorded as decision `0078` (duplicate number shared with [Publish shortcut candidates into endpoint records (T4.1.2)](0078-endpoint-candidate-publication.md)); renumbered to `0109` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 - **Production wiring.** `core.tunnel.BuiltInTunnelProviders.registry(knownHostsFile)` registers
   Cloudflared, Pinggy HTTP+TCP, localhost.run, Serveo, Tailscale serve HTTP+TCP and zrok through
   plugin factories. `RouterService` builds that registry with the app-private

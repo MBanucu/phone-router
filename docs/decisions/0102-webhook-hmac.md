@@ -9,6 +9,8 @@ type: decision
 
 # HMAC-signed webhook event POST (T2.4.1)
 
+History: originally recorded as decision `0056` (duplicate number shared with [Per-service handover mode (T2.3.4)](0056-per-service-handover-mode.md)); renumbered to `0102` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `core.webhook.WebhookSignature` signs a webhook delivery with HMAC-SHA256: the signature is the lowercase hex digest of `<timestamp>.<body>`, prefixed with `sha256=`. The timestamp is Unix epoch seconds in the `X-Phone-Router-Timestamp` header; `X-Phone-Router-Signature` carries the signature. `WebhookSignature.matches(secret, timestamp, body, signature)` recomputes the expected value and compares it in constant time (`MessageDigest.isEqual`), returning false for a missing or different signature.
 
 `core.webhook.WebhookPoster` POSTs the event JSON body to a target URL with `Content-Type: application/json; charset=utf-8` plus those two headers. The default clock is `System.currentTimeMillis() / 1000`; tests pass a fixed epoch-seconds clock. Connect and read timeouts are 5 seconds, and the transport is `HttpURLConnection` so core stays Android-free. `post` returns `WebhookResult(status)`; `accepted()` is true for any 2xx response and false for 4xx/5xx. Network failures propagate as `IOException`. The poster does not retry, back off, or check the target address; those land in T2.4.2.

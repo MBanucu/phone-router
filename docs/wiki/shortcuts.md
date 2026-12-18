@@ -97,7 +97,7 @@ are treated as local.
   `scripts/verify-agent-candidates.sh` drives a fake agent registration and
   checks resolve.
 - Shortcut mode filtering applies to these candidates too (see Shortcut modes
-  above, #84); decision 0072.
+  above, #84); decision 0108.
 
 ## LAN forwarder (T4.2.1, #80)
 - `core.shortcut.LanForwarder` binds one TCP listener per (hotspot/Wi-Fi/USB
@@ -127,7 +127,7 @@ are treated as local.
 - Wiring: `RouterHandler.localForwarder(InterfaceEnumerator, ForwarderLog)`
   builds it from the shared DAOs and supervisor; `RouterService` ticks it on
   the existing 1 s rotation thread after candidate publication and closes it
-  on shutdown. Decision 0079; `scripts/verify-lan-forwarder.sh` reaches a
+  on shutdown. Decision 0110; `scripts/verify-lan-forwarder.sh` reaches a
   dummy loopback service through the hotspot address and shows the port
   closed after hotspot off.
 

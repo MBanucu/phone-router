@@ -9,6 +9,8 @@ type: decision
 
 # Manifest admission and tunnel lease (T2.1.2)
 
+History: originally recorded as decision `0046` (duplicate number shared with [Directory login (T1.4.4)](0046-directory-login.md)); renumbered to `0098` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `core.agent.AgentManifest` parses the manifest `{service, tunnelOwner, prefer[], constraints, upstream}`. Omitted optional fields default to `tunnelOwner = supervised`, empty `prefer`, and empty `constraints`. Provider names in `prefer` must be known `TunnelProvider` wire values; blank service/upstream and non-object `constraints` fail fast. `JsonObject` gains `optionalStringList` and `optionalObject` for these fields.
 
 `core.agent.ManifestAdmission` takes a manifest plus the service's current generation (0 when no endpoint exists) and returns a sealed `AdmissionDecision`:

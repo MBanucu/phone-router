@@ -9,6 +9,8 @@ type: decision
 
 # Directory login (T1.4.4)
 
+History: number `0046` was also used by [Manifest admission and tunnel lease (T2.1.2)](0098-manifest-admission-lease.md), recorded alongside this decision; that record was renumbered to `0098` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `core.auth.LoginPage` serves `GET /_login` (HTML token form; `next` must be a safe local absolute path, otherwise `/`) and `POST /_login` (form field `token` checked by `TokenVerifier`; success `303 See Other` to `next` with `Set-Cookie: phone_router_session=...; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200`; wrong or missing token `401` with the form and no cookie; malformed body `400`; other methods `405 Allow: GET, POST`).
 
 `core.auth.SessionStore` keeps 32-byte random URL-safe tokens in memory with a 12 h default lifetime (clock injectable for tests), prunes expired entries on create, and rejects expired tokens; sessions reset on service restart.

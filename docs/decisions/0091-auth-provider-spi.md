@@ -9,6 +9,8 @@ type: decision
 
 # AuthProvider SPI, built-in bearer/login providers, unavailable stubs and per-surface selection (#198)
 
+History: number `0091` was also used by [App service list UI from RouterService snapshot (#99)](0117-service-list-ui.md), recorded alongside this decision; that record was renumbered to `0117` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `core.auth.AuthProvider` is the authentication SPI: `kind()` returns an `AuthProviderKind`
 (`basic`, `bearer`, `directory-login`, `mtls`, `tailscale-identity`), `capabilities()` returns
 `AuthProviderCapabilities {available, interactive, description}`, `authenticate(AuthRequest

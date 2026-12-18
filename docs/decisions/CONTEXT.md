@@ -7,7 +7,9 @@ One job: hold every adopted decision and build choice as one numbered record.
 - Reference (every run): `../DECISIONS.md`
 
 ## How it works
-- One record per decision, file name `NNNN-slug.md`; numbers increase.
+- One record per decision, file name `NNNN-slug.md`; numbers are unique and
+  increase. Renumbering a duplicate collision takes the next number above the
+  high-water mark and adds a history note linking the old number's record.
 - Each record starts with YAML frontmatter: `title`, `description`,
   `status` (`accepted` or `open`), `date`, `tags`, `type: decision`.
 - Records 0001-0010 are the design space's 10 decision-log entries. The
@@ -27,4 +29,5 @@ One job: hold every adopted decision and build choice as one numbered record.
 Run from the repo root: `python3 -I _tools/index.py docs/decisions`,
 `python3 -I _tools/links.py` and `python3 scripts/wiki_lint.py`; all must
 exit 0. `scripts/wiki_lint.py` also validates each record's frontmatter,
-H1, index link and wiki decision references fail-closed.
+H1, index link, unique decision numbers and wiki decision references
+fail-closed; duplicate numbers fail the lint.

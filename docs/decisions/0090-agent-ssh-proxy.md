@@ -9,6 +9,8 @@ type: decision
 
 # Go SSH ProxyCommand over resolved TCP candidates (#97)
 
+History: number `0090` was also used by [Go agent phone-unreachable behavior (#92)](0116-agent-phone-unreachable.md), recorded alongside this decision; that record was renumbered to `0116` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `agent/cmd/phone-router-agent` adds the `ssh-proxy <service>` subcommand as the
 SSH `ProxyCommand` helper. It shares config/env token loading, service-name
 validation and `GET /_resolve/<service>` with `resolve` (#94), then filters

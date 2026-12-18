@@ -28,9 +28,9 @@
   and target-type mismatches fail with a reason; a throwing probe becomes a
   failed outcome. Result is `HealthEvaluation {health, outcomes, reason}`
   with `healthy`/`unhealthy` and `unhealthy: http (HTTP 503), ...` reasons.
-  Decision 0068.
+  Decision 0106.
 
-## Production tunnel wiring (#254, decision 0095)
+## Production tunnel wiring (#254, decision 0118)
 - `BuiltInHealthProbes` registers production built-ins: `registry()` (all
   six at 2 s, `HttpStatusProbe` 200-only), `registry(timeout)` (all six at
   one timeout) and `tunnelRegistry(timeout)` (all six at one timeout with
@@ -55,7 +55,7 @@
   installed probe. Injected `TunnelHealthProbe` constructors remain for
   tests. `HttpTunnelHealthProbe` remains tested for compatibility but has no
   production callers; HTTP (below 500 healthy) and TCP (`tcp://host:port`
-  connect) behavior is identical to decisions 0068/0078.
+  connect) behavior is identical to decisions 0068/0109.
 - Tests: `BuiltInHealthProbesTest`, `HealthProbeTunnelProbeTest`,
   `HealthProbeWiringTest`; existing `HttpTunnelHealthProbeTest` and
   `TunnelSupervisorTest` stay green.

@@ -9,6 +9,8 @@ type: decision
 
 # Health probe SPI, built-in probes and per-service strategy (#194)
 
+History: originally recorded as decision `0068` (duplicate number shared with [Through-tunnel health check before flip (T3.2.2)](0068-through-tunnel-health-check.md)); renumbered to `0106` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `core.health.HealthProbe` is the health-probe SPI: `kind()` returns a `HealthProbeKind` (`http`, `tcp`, `ssh-banner`, `websocket`, `process-alive`, `script`), `capabilities()` returns a `HealthProbeCapabilities {targetType, timeout, description}` descriptor, and `probe(HealthTarget)` returns a `ProbeResult {healthy, detail}`. Targets are typed records implementing sealed `HealthTarget`: `UrlTarget {service, url}` for HTTP/WebSocket, `HostPortTarget {service, host, port}` for TCP/SSH banner, `ProcessTarget {service, processId}` for process-alive and `ScriptTarget {service, command, expectedExitCode}` for the custom script probe. All targets validate their fields at the boundary (non-blank service without `/`, valid port, absolute URL with a host, positive process id, non-empty command).
 
 `core.health.HealthProbeRegistry` stores probes by kind, rejects null/duplicate probes and missing capabilities, resolves `find`/`require`, lists probes ordered by kind wire value and renders a markdown table through `ProbeCapabilityTable` (`| Probe | Target | Timeout | Description |`).

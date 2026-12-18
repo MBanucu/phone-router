@@ -9,6 +9,8 @@ type: decision
 
 # Go subscriber daemon, services cache file and handover ACK (#96)
 
+History: number `0088` was also used by [Go agent heartbeats, deadline/command rotation and supervised orders (#91)](0115-agent-heartbeat-rotation.md), recorded alongside this decision; that record was renumbered to `0115` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `agent/subscriber` implements the Go subscriber daemon (`phone-router-agent
 daemon [--cache FILE]`, default `$XDG_CACHE_HOME/phone-router/services.json`
 or `~/.cache/phone-router/services.json`). The daemon dials

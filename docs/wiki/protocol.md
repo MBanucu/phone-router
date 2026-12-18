@@ -67,7 +67,7 @@
   are re-registered after control reconnect; shutdown, terminal failures and
   server `revoke`/`teardown` commands kill the process-group tree (revoke/
   teardown disable the service and send `command.ack`). Heartbeats, rotation
-  and supervised orders (#91, decision 0088): every admitted service sends
+  and supervised orders (#91, decision 0115): every admitted service sends
   `{type:"heartbeat", service, generation, health}` every third of its lease
   window (window from `rotateBy-now` when plausible, else `Options.LeaseInterval`,
   else 15 min; past/far `rotateBy` falls back as clock skew), reporting
@@ -83,7 +83,7 @@
   sends no ACK; a failed deadline rotation reconnects. Rotations are serialized
   per service, use the client lifecycle context (replacement survives later
   reconnects), and do not hold locks across I/O.
-  Phone-unreachable behavior (#92, decision 0090): after admission per-service
+  Phone-unreachable behavior (#92, decision 0116): after admission per-service
   deadlines are seeded from the last `rotateBy`/lease timing and run on the
   client lifecycle, not the WSS session. While the directory is down tunnels
   keep serving, the lease deadline still triggers make-before-break rotation
@@ -169,7 +169,7 @@
   delivers on a bounded daemon worker pool (4 workers, 64 queued tasks, drop
   on overflow) so slow receivers cannot block flips/handovers;
   per-service targets are held in memory via `WebhookSubscription`.
-- Event transports (SPI #196, decision 0086): `core.events.EventTransport`
+- Event transports (SPI #196, decision 0114): `core.events.EventTransport`
   is the delivery SPI (`kind`, `capabilities {push, deliveryReceipts,
   ackCapable, description}`, `rejection(EventTransportRequest)`). The
   registry rejects duplicate transports, lists them by wire value and renders

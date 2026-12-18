@@ -9,6 +9,8 @@ type: decision
 
 # Go agent heartbeats, deadline/command rotation and supervised orders (#91)
 
+History: originally recorded as decision `0088` (duplicate number shared with [Go subscriber daemon, services cache file and handover ACK (#96)](0088-agent-subscriber-cache.md)); renumbered to `0115` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `agent/client` starts per-service heartbeat and deadline loops after admission. A heartbeat is
 sent every third of the lease window as `{"type":"heartbeat","service":...,"generation":...,
 "health":...}` with the admitted generation and `healthy` when a tunnel endpoint is registered

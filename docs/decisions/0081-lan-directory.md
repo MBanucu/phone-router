@@ -9,6 +9,8 @@ type: decision
 
 # LAN directory served on hotspot/Wi-Fi/USB addresses (T4.2.2, #81)
 
+History: number `0081` was also used by [Fail-closed CI gates and deterministic verifiers (#221)](0111-fail-closed-ci-gates.md), recorded alongside this decision; that record was renumbered to `0111` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 The directory base listener remains on `127.0.0.1:<port>`. `ServerSettings.BindMode`
 still parses `loopback`, `lan` and `hotspot` for stored-preference compatibility, but
 none of them maps to `0.0.0.0` anymore: every mode reports the loopback address, and

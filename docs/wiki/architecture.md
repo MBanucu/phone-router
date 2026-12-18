@@ -47,7 +47,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   generates the index before checking. `scripts/wiki_lint.py` fails closed on
   missing wiki/index/state/log files, unlinked topic pages, broken relative
   links, invalid state sections or Done claims still marked "in review",
-  missing decision references, and invalid or unindexed decision records;
+  missing decision references, invalid or unindexed decision records and duplicate decision numbers;
   CI's wiki job runs it. `format.sh` rejects unknown arguments
   with exit 2 before downloading or rewriting; `test.sh` and `format.sh` retry
   jar downloads with curl. `scripts/verify-ci-gates.sh` exercises every gate
@@ -55,7 +55,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `verify-*.sh` scripts (and their `*Verify.java` fixtures); live-network /
   external-binary verifiers are excluded explicitly and exit 77 when their
   binary is absent. `scripts/ci_wiring_check.py` enforces action pins, wiring
-  and explicit exclusion of every `*Verify.java` class; decision 0081.
+  and explicit exclusion of every `*Verify.java` class; decision 0111.
 - Foreground service type specialUse; HTTP/1.1 + WebSocket + SSE server
   written in-repo (`core/http` etc.). Android built-in org.json + SQLite.
   Core logic Android-free under core/ so JVM tests run without an emulator
@@ -75,7 +75,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   bodies, prints endpoint/provider/health/generation/expiry countdown plus
   numbered candidates in returned rank order (or the validated JSON with
   `--json`), never prints the token, and exits 0 ok / 1 error / 2 usage /
-  3 not found / 4 unreachable / 5 auth failed (decision 0084). Candidate
+  3 not found / 4 unreachable / 5 auth failed (decision 0113). Candidate
   probing (#95, decision 0086): `resolve <service> --probe` walks returned
   candidates sequentially best-first with a 500 ms per-candidate timeout and
   2 s overall deadline, TCP connect for local kinds and bearer-free,
@@ -118,7 +118,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   carry age/stale warnings and expired entries fail closed. When WSS is
   down the daemon polls `/_resolve/<service>` at the poll interval as the
   pull fallback (no ACK), keeping cached entries until expiry.
-- Heartbeat/rotation/orders (#91, decision 0088): per-service heartbeats every
+- Heartbeat/rotation/orders (#91, decision 0115): per-service heartbeats every
   leaseWindow/3 with `{type:"heartbeat", service, generation, health}`, clock
   skew fallback for past/far `rotateBy`, reconnect+live re-registration on
   heartbeat/transport or deadline-rotation failure (Java has no heartbeat ACK),
@@ -133,7 +133,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   4 with no TCP candidate, and logs chosen candidate to stderr without
   leaking the bearer token; host key pinning guidance and
   `config/ssh_config.example`; see [ssh](ssh.md).
-- Phone-unreachable behavior (#92, decision 0090): per-service rotation
+- Phone-unreachable behavior (#92, decision 0116): per-service rotation
   deadlines live on the client lifecycle seeded by the last admitted
   `rotateBy`/lease policy, so tunnels keep serving and rotate offline with the
   new endpoint queued as current (offline endpoint changes do not error); on
@@ -143,7 +143,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
 - Phone: Blackview XPLORE 2, Android 15, arm64, Termux; JDK 21, Go, adb, gh.
 
 ## Components
-- Admin UI service list (#99, decision 0091): `core.ui.ServiceCatalog` joins
+- Admin UI service list (#99, decision 0117): `core.ui.ServiceCatalog` joins
   `SqliteRouteDao` routes and `SqliteEndpointDao` endpoints into a sorted
   immutable snapshot (route-only services show no endpoint; endpoint-only
   services default `shortcutMode` to `auto`), and `core.ui.ServiceListViewModel`
@@ -602,7 +602,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   selector's viable order (audited `select-provider`), the stub
   `SupervisedExecutor` walks the order before the deadline and fails over on a
   launch failure, an ACK clears pending, and an ignored order escalates at the
-  deadline by withdrawing the service endpoint. Decision 0070.
+  deadline by withdrawing the service endpoint. Decision 0107.
 - Handover state machine (T2.3.2): `core.handover.HandoverStateMachine` is a
   pure, I/O-free state machine for one endpoint handover defined by
   `HandoverStart` (handover id, service, old/new generation, reason,
@@ -639,7 +639,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   any. `acknowledge` retires when the machine is ready; `sweep(now)` retires
   handovers whose drain grace or deadline arrived. `RouterHandler` owns the
   coordinator, shares it with `EventsEndpoint`, and exposes `handovers()`
-  for the rotation loop; decision 0062.
+  for the rotation loop; decision 0103.
   `scripts/verify-handover.sh` drives two subscribers ACKing and a
   missing-ACKer deadline against a fixture server.
 - Tunnel provider SPI (T3.1.0): `core.tunnel.TunnelProviderPlugin` is the
@@ -658,7 +658,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   tcp connect; 5 s timeout, 5 attempts, 2 s delay). Unhealthy endpoints stop
   the plugin and throw `TunnelUnhealthyException` without replacing the
   existing primary. `RouterHandler` accepts an injected probe for tests and
-  defaults to the SPI probe; decisions 0068, 0095.
+  defaults to the SPI probe; decisions 0068, 0118.
 - Phone-managed services and supervisor (T3.1.6): `core.tunnel.ManagedService`
   `{service, localPort, strategy}` persists via `SqliteManagedServiceDao`
   (`managed_services` table, `RegistryDatabase` v7). `core.admin.AdminServices`
@@ -721,7 +721,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `LoopbackUpstream.parse`. Bounded worker pool, idle timeout, fail-closed
   binds, transition logs via `ForwarderLog`. `RouterHandler` builds it
   (`localForwarder`), `RouterService` ticks it on the 1 s rotation thread and
-  closes it on shutdown. Decision 0079; `scripts/verify-lan-forwarder.sh`.
+  closes it on shutdown. Decision 0110; `scripts/verify-lan-forwarder.sh`.
   `shortcutMode` is enforced on the next tick across tunnel start/stop,
   resolve, redirect, forwarding, LAN directory and mDNS (decision 0084).
 - LAN directory (T4.2.2, #81): `core.shortcut.LanDirectoryServer` serves the
@@ -767,7 +767,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   and per-transport health; `RouterService` wires live LAN status through
   `RouterHandler`. Activation/failover stays staged for Epic 7; default
   behavior is unchanged. Details in [tunnels](tunnels.md).
-- Event transports (#196, decision 0086): `core.events.EventTransport` SPI
+- Event transports (#196, decision 0114): `core.events.EventTransport` SPI
   with kinds `wss`, `sse`, `webhook`, `pull`, capability descriptor
   (`push`, `deliveryReceipts`, `ackCapable`, description), registry and
   capability table; `BuiltInEventTransports.registry()` wraps the existing
@@ -807,11 +807,11 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `HealthProbeRegistry` and markdown capability table; typed `HealthTarget`
   records and `ProbeResult`. `HealthProbeStrategy {probes, mode}` plus
   `HealthProbeEvaluator` evaluate first-success or all-must-pass per
-  service; built-in probes use a 2 s default timeout. Decision 0068;
+  service; built-in probes use a 2 s default timeout. Decision 0106;
   details in [health](health.md). Production tunnel checks are wired through
   `HealthProbeTunnelProbe` + `BuiltInHealthProbes.tunnelRegistry` +
   `TunnelHealthStrategies` (http/https -> http status < 500, tcp -> connect)
-  in `TunnelSupervisor`/`RouterHandler` defaults, decision 0095; the legacy
+  in `TunnelSupervisor`/`RouterHandler` defaults, decision 0118; the legacy
   `HttpTunnelHealthProbe` remains tested compatibility code only.
 - Private address visibility (#85, decision 0083): `core.registry.AddressPrivacy`
   classifies loopback/RFC1918/CGNAT/link-local/ULA/multicast/unspecified,

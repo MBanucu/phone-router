@@ -9,6 +9,8 @@ type: decision
 
 # Supervised mode provider order and deadline (T3.2.5)
 
+History: originally recorded as decision `0070` (duplicate number shared with [Supervised tunnel rotation loop (T3.2.3)](0070-rotation-loop.md)); renumbered to `0107` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `CommandType.SUPERVISE` (`supervise`) extends the existing phone-to-owner command message over `/_agent`: `{"type":"command","commandId":"...","command":"supervise","service":"herdr","deadline":<epoch ms>,"providers":["pinggy","cloudflare-quick"]}`. `AgentCommand.providerOrder` is a validated list of concrete `TunnelProvider` ids (never `auto`, no duplicates); `supervise` requires a non-empty order, while `rotate-now`/`teardown`/`revoke` reject one and keep their wire shape unchanged. `AgentCommandChannel.supervise(gadget, service, providerOrder, deadline)` sends it through the same pending/ACK/deadline lifecycle as the other commands.
 
 `core.agent.SupervisedMode.order(gadget, service, strategy, deadline)` is the phone side: it runs `ProviderSelector.select(service, strategy, now)` with the injected clock to get the viable providers in failover order (filtered by capabilities, health and quota, and audited as `select-provider`), fails fast with no viable provider, and sends that order plus the caller's deadline. The deadline is both the order acceptance/rotation deadline and the ACK deadline: the owner ACKs when it accepts the plan, and an ignored order escalates at the deadline by withdrawing the service endpoint.

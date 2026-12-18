@@ -9,6 +9,8 @@ type: decision
 
 # SSE events variant with short-lived ticket (T2.2.6)
 
+History: number `0055` was also used by [Handover state machine (T2.3.2)](0101-handover-state-machine.md), recorded alongside this decision; that record was renumbered to `0101` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `core.events.SseTicketStore` keeps random 32-byte URL-safe tickets in memory. Each ticket is bound to the authenticated bearer token, expires after 60 seconds (`DEFAULT_TTL_MILLIS`), and redeems once: `redeem` removes the ticket and returns the token only when the ticket is known and not expired. Nothing is stored at rest.
 
 `POST /_events/ticket` sits behind the bearer `TokenAuth` middleware and returns `200` with `{"ticket":"...","expiresAt":<epoch ms>}` and `Cache-Control: no-store`; other methods get `405 Allow: POST`. `GET /_events/sse?ticket=...&service=<name>&since=<service>:<generation>` opens the read-only stream. `TokenAuth` skips the bearer header only for the exact path `/_events/sse` because `EventSource` and curl cannot set request headers on the stream; the endpoint itself redeems the ticket (`401` when missing, unknown, used or expired), parses repeated `service` and `since` query parameters into the same `SubscribeMessage` validation as WebSocket subscribe (`400` when malformed), and checks the same per-service `GadgetServiceAcl` against the ticket's bearer token (`403` when a service is not owned).

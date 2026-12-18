@@ -9,6 +9,8 @@ type: decision
 
 # Coverage gate in test.sh and CI (#189)
 
+History: number `0062` was also used by [Handover wiring to events and registry flip/retire (T2.3.3)](0103-handover-wiring.md), recorded alongside this decision; that record was renumbered to `0103` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 `scripts/coverage_gate.py` sums the JaCoCo CSV LINE and BRANCH counters and exits non-zero with `FAIL: line coverage ... < ...` and/or `FAIL: branch coverage ... < ...` when coverage is below the thresholds. The thresholds are 85% for lines and 70% for branches; both constants sit at the top of the script so the gate ratchets up as coverage improves.
 
 `./test.sh` runs the gate after printing the coverage summary, so a low-coverage change fails the local test run and the CI `test` job. The summary from `scripts/coverage_summary.py` includes totals, a per-package table with line, branch and method percent, and a mermaid `xychart-beta` bar chart of overall line, branch and method coverage. CI publishes that summary to the job step summary and uploads `out/coverage/` (including the HTML report) even when the gate fails. `scripts/verify-coverage.sh` checks the artifacts and summary fields, runs the gate on the real report, and verifies that a low-coverage fixture is rejected.

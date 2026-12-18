@@ -9,6 +9,8 @@ type: decision
 
 # Go agent phone-unreachable behavior (#92)
 
+History: originally recorded as decision `0090` (duplicate number shared with [Go SSH ProxyCommand over resolved TCP candidates (#97)](0090-agent-ssh-proxy.md)); renumbered to `0116` under [#252](https://github.com/MBanucu/phone-router/issues/252) so each decision has one number.
+
 Per-service lease deadlines now live on the client lifecycle instead of inside one WSS session.
 After each admission the handshake seeds a per-service rotation deadline from the last admitted
 `rotateBy`/lease timing (the same clock-skew fallback as #91). When that deadline arrives while the
@@ -32,7 +34,7 @@ Tests in `agent/client/unreachable_test.go` use a fake directory that can stop a
 same loopback address: the tunnel stays alive during the outage, rotates when its lease deadline
 passes offline, re-registers the post-rotation endpoint on restart (not the stale one), queues an
 offline tunnel-death endpoint change without a registration error, and keeps retry delays capped
-across a long outage before recovering. Decision 0088 remains otherwise in force.
+across a long outage before recovering. Decision 0115 remains otherwise in force.
 
 Alternatives: gating rotation on an active WSS session (rejected: a phone outage would let the
 public tunnel expire until the directory returns); keeping per-session deadline timers and
