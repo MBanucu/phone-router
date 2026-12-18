@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/MBanucu/phone-router/agent/config"
+	"github.com/coder/websocket"
 )
 
 const cliToken = "cli-secret-token"
@@ -86,16 +89,143 @@ func TestRunRejectsTokenArgumentWithoutEchoingValue(t *testing.T) {
 	}
 }
 
-func TestRunRequiresPrintConfigMode(t *testing.T) {
+func TestRunLiveModeFailsClosedOnMissingConfig(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 
-	code := run(nil, tokenEnv, &stdout, &stderr)
+	code := runContext(
+		context.Background(),
+		[]string{"--config", filepath.Join(t.TempDir(), "missing.json")},
+		tokenEnv,
+		&stdout,
+		&stderr,
+	)
 
-	if code != 2 {
-		t.Fatalf("run exit code = %d, want 2", code)
+	if code != 1 {
+		t.Fatalf("run exit code = %d, want 1", code)
 	}
-	if !strings.Contains(stderr.String(), "--print-config") {
-		t.Errorf("usage does not mention --print-config:\n%s", stderr.String())
+	if stdout.Len() != 0 {
+		t.Errorf("stdout = %q, want empty", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "config") {
+		t.Errorf("stderr = %q, want config error", stderr.String())
+	}
+}
+
+func TestRunLiveModeAdmitsConfiguredService(t *testing.T) {
+	admitted := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		conn, err := websocket.Accept(writer, request, nil)
+		if err != nil {
+			return
+		}
+		defer conn.CloseNow()
+		if request.URL.Path != "/_agent" {
+			t.Errorf("request path = %q, want /_agent", request.URL.Path)
+			return
+		}
+		if got := request.Header.Get("Authorization"); got != "Bearer "+cliToken {
+			t.Errorf("Authorization = %q, want bearer token", got)
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		messageType, payload, err := conn.Read(ctx)
+		if err != nil || messageType != websocket.MessageText {
+			t.Errorf("read manifest failed: type=%v err=%v", messageType, err)
+			return
+		}
+		var manifest map[string]any
+		if err := json.Unmarshal(payload, &manifest); err != nil {
+			t.Errorf("manifest parse failed: %v", err)
+			return
+		}
+		if manifest["type"] != "manifest" || manifest["service"] != "herdr" {
+			t.Errorf("manifest = %v, want manifest for herdr", manifest)
+			return
+		}
+		reply := `{"admitted":true,"lease":{"leaseId":"cli-lease","generation":1,"rotateBy":1700000900000}}`
+		if err := conn.Write(ctx, websocket.MessageText, []byte(reply)); err != nil {
+			t.Errorf("write admission failed: %v", err)
+			return
+		}
+		close(admitted)
+		for {
+			if _, _, err := conn.Read(ctx); err != nil {
+				return
+			}
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	dir := t.TempDir()
+	configPath := writeCLIFile(t, dir, "agent.json", `{
+  "directoryUrl": "`+server.URL+`",
+  "gadgetId": "laptop-1",
+  "services": [{"name": "herdr", "localPort": 7681, "provider": "cloudflare-quick"}]
+}`)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var stdout, stderr bytes.Buffer
+	result := make(chan int, 1)
+	go func() {
+		result <- runContext(ctx, []string{"--config", configPath}, tokenEnv, &stdout, &stderr)
+	}()
+	select {
+	case <-admitted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("agent did not send manifest before timeout")
+	}
+	cancel()
+	select {
+	case code := <-result:
+		if code != 0 {
+			t.Fatalf("run exit code = %d, want 0; stderr: %s", code, stderr.String())
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("run did not stop after cancellation")
+	}
+	output := stdout.String()
+	if !strings.Contains(output, "admitted service=herdr generation=1") {
+		t.Errorf("stdout = %q, want admitted service line", output)
+	}
+	if strings.Contains(output, cliToken) || strings.Contains(stderr.String(), cliToken) {
+		t.Fatal("run output leaked the token")
+	}
+}
+
+func TestRunLiveModeStopsOnPolicyClose(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		conn, err := websocket.Accept(writer, request, nil)
+		if err != nil {
+			return
+		}
+		defer conn.CloseNow()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, _, err := conn.Read(ctx); err != nil {
+			return
+		}
+		_ = conn.Close(websocket.StatusPolicyViolation, "unknown gadget")
+	}))
+	t.Cleanup(server.Close)
+
+	dir := t.TempDir()
+	configPath := writeCLIFile(t, dir, "agent.json", `{
+  "directoryUrl": "`+server.URL+`",
+  "gadgetId": "laptop-1",
+  "services": [{"name": "herdr", "localPort": 7681, "provider": "cloudflare-quick"}]
+}`)
+	var stdout, stderr bytes.Buffer
+	code := runContext(context.Background(), []string{"--config", configPath}, tokenEnv, &stdout, &stderr)
+
+	if code != 1 {
+		t.Fatalf("run exit code = %d, want 1; stderr: %s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "1008") {
+		t.Errorf("stderr = %q, want policy close 1008", stderr.String())
+	}
+	if strings.Contains(stderr.String(), cliToken) {
+		t.Fatal("error output leaked the token")
 	}
 }
 
