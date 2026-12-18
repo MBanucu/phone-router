@@ -42,11 +42,12 @@ public final class HttpParserHardeningTest {
   private static void normalizesHeaderNamesToLowerCase() throws Exception {
     Request request = parse("GET / HTTP/1.1\r\nHost: localhost\r\nX-Request: abc\r\n\r\n");
 
-    assertTrue(
-        request.headers().keySet().contains("x-request"), request.headers().keySet().toString());
-    assertTrue(
-        !request.headers().keySet().contains("X-Request"),
-        "header names must be normalized: " + request.headers().keySet());
+    boolean hasLowercase =
+        request.headers().keySet().stream().anyMatch(name -> name.equals("x-request"));
+    boolean hasUppercase =
+        request.headers().keySet().stream().anyMatch(name -> name.equals("X-Request"));
+    assertTrue(hasLowercase, "header names must be lowercase: " + request.headers().keySet());
+    assertTrue(!hasUppercase, "header names must be normalized: " + request.headers().keySet());
     assertEquals("abc", request.header("X-REQUEST"));
   }
 
