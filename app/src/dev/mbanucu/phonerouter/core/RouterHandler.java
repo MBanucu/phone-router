@@ -81,7 +81,7 @@ import dev.mbanucu.phonerouter.core.shortcut.LanShortcutModeGuard;
 import dev.mbanucu.phonerouter.core.shortcut.MdnsAdvertisementLoop;
 import dev.mbanucu.phonerouter.core.shortcut.ShortcutForwardTargets;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
-import dev.mbanucu.phonerouter.core.tunnel.HttpTunnelHealthProbe;
+import dev.mbanucu.phonerouter.core.tunnel.HealthProbeTunnelProbe;
 import dev.mbanucu.phonerouter.core.tunnel.ProviderQuota;
 import dev.mbanucu.phonerouter.core.tunnel.ProviderSelector;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelHealthProbe;
@@ -223,7 +223,7 @@ public final class RouterHandler implements HttpServer.Handler {
         verifier,
         eventHub,
         tunnelProviders,
-        new HttpTunnelHealthProbe(),
+        HealthProbeTunnelProbe.production(),
         new WebhookDelivery(),
         System::currentTimeMillis,
         ManifestAdmission.DEFAULT_LEASE_MILLIS);
@@ -265,7 +265,7 @@ public final class RouterHandler implements HttpServer.Handler {
         verifier,
         new EventHub(),
         tunnelProviders,
-        new HttpTunnelHealthProbe(),
+        HealthProbeTunnelProbe.production(),
         new WebhookDelivery(),
         System::currentTimeMillis,
         ManifestAdmission.DEFAULT_LEASE_MILLIS,
@@ -290,7 +290,7 @@ public final class RouterHandler implements HttpServer.Handler {
         verifier,
         new EventHub(),
         tunnelProviders,
-        new HttpTunnelHealthProbe(),
+        HealthProbeTunnelProbe.production(),
         new WebhookDelivery(),
         System::currentTimeMillis,
         ManifestAdmission.DEFAULT_LEASE_MILLIS,
@@ -336,7 +336,7 @@ public final class RouterHandler implements HttpServer.Handler {
         verifier,
         new EventHub(),
         tunnelProviders,
-        new HttpTunnelHealthProbe(),
+        HealthProbeTunnelProbe.production(),
         new WebhookDelivery(),
         System::currentTimeMillis,
         ManifestAdmission.DEFAULT_LEASE_MILLIS,
@@ -367,7 +367,7 @@ public final class RouterHandler implements HttpServer.Handler {
         verifier,
         new EventHub(),
         tunnelProviders,
-        new HttpTunnelHealthProbe(),
+        HealthProbeTunnelProbe.production(),
         new WebhookDelivery(),
         System::currentTimeMillis,
         ManifestAdmission.DEFAULT_LEASE_MILLIS,
@@ -394,7 +394,7 @@ public final class RouterHandler implements HttpServer.Handler {
         verifier,
         new EventHub(),
         tunnelProviders,
-        new HttpTunnelHealthProbe(),
+        HealthProbeTunnelProbe.production(),
         new WebhookDelivery(),
         System::currentTimeMillis,
         ManifestAdmission.DEFAULT_LEASE_MILLIS,
@@ -415,7 +415,7 @@ public final class RouterHandler implements HttpServer.Handler {
         verifier,
         new EventHub(),
         tunnelProviders,
-        new HttpTunnelHealthProbe(),
+        HealthProbeTunnelProbe.production(),
         webhookDelivery,
         clock,
         leaseMillis);
