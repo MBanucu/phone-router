@@ -14,6 +14,7 @@ public final class NavigationViewModelTest {
     startsOnStatus();
     selectSwitchesScreenAndReportsChange();
     tabLabelsCarryUnreadBadgeCounts();
+    changeSummaryHumanizesUnreadChanges();
     rejectsNullScreen();
     System.out.println("PASS NavigationViewModelTest");
   }
@@ -57,6 +58,41 @@ public final class NavigationViewModelTest {
     assertEquals("Settings (1)", NavigationViewModel.tabLabel(snapshot, AppScreen.SETTINGS));
   }
 
+  private static void changeSummaryHumanizesUnreadChanges() {
+    AppStateSnapshot none =
+        snapshot(Map.of(), 0);
+    assertEquals("No new changes", NavigationViewModel.changeSummary(none));
+
+    AppStateSnapshot single = snapshot(Map.of(AppScreen.STATUS, 1), 1);
+    assertEquals("1 new change on Status", NavigationViewModel.changeSummary(single));
+
+    AppStateSnapshot sameScreen = snapshot(Map.of(AppScreen.ROUTES, 3), 3);
+    assertEquals("3 new changes on Routes", NavigationViewModel.changeSummary(sameScreen));
+
+    AppStateSnapshot multiple =
+        snapshot(Map.of(AppScreen.STATUS, 1, AppScreen.SETTINGS, 2), 3);
+    assertEquals(
+        "3 new changes: 1 on Status, 2 on Settings",
+        NavigationViewModel.changeSummary(multiple));
+  }
+
+  private static AppStateSnapshot snapshot(Map<AppScreen, Integer> unread, int sequence) {
+    return new AppStateSnapshot(
+        true,
+        false,
+        false,
+        ServiceListSnapshot.empty(),
+        ProviderQuotaSnapshot.empty(),
+        NgrokQuotaMeter.local(
+            NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN),
+        new TokenManagementView("", Optional.empty(), Optional.empty()),
+        List.of(),
+        List.of(),
+        List.of(),
+        unread,
+        sequence);
+  }
+
   private static void rejectsNullScreen() {
     NavigationViewModel viewModel = new NavigationViewModel();
     assertThrows(NullPointerException.class, () -> viewModel.select(null));
@@ -65,6 +101,8 @@ public final class NavigationViewModelTest {
     assertThrows(
         NullPointerException.class,
         () -> NavigationViewModel.tabLabel(AppStateSnapshotTestSupport.empty(), null));
+    assertThrows(
+        NullPointerException.class, () -> NavigationViewModel.changeSummary(null));
   }
 
   private static <T extends RuntimeException> void assertThrows(Class<T> type, Runnable action) {
