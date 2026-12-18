@@ -74,8 +74,9 @@ public final class EventsSubscribeTest {
       Socket socket = upgradedSocket(server, fixture.laptopToken().token());
       try {
         sendText(socket, "{\"services\":[\"herdr\"]}");
-        JsonObject ack = JsonObject.parse(new String(readFrame(socket.getInputStream()).payload()
-            , StandardCharsets.UTF_8));
+        JsonObject ack =
+            JsonObject.parse(
+                new String(readFrame(socket.getInputStream()).payload(), StandardCharsets.UTF_8));
 
         assertEquals("subscribed", ack.requireString("type"));
         assertEquals(List.of("herdr"), ack.optionalStringList("services"));
@@ -184,8 +185,10 @@ public final class EventsSubscribeTest {
         HttpServer server = fixture.server()) {
       Socket socket = upgradedSocket(server, fixture.laptopToken().token());
       try {
-        send(socket, maskedFrame(OPCODE_BINARY, "{\"services\":[\"herdr\"]}".getBytes(
-            StandardCharsets.UTF_8)));
+        send(
+            socket,
+            maskedFrame(
+                OPCODE_BINARY, "{\"services\":[\"herdr\"]}".getBytes(StandardCharsets.UTF_8)));
         Frame error = readFrame(socket.getInputStream());
 
         JsonObject body = JsonObject.parse(new String(error.payload(), StandardCharsets.UTF_8));

@@ -7,6 +7,8 @@ import dev.mbanucu.phonerouter.core.admin.RegistryTransfer;
 import dev.mbanucu.phonerouter.core.agent.AgentEndpoint;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
+import dev.mbanucu.phonerouter.core.events.EventsEndpoint;
+import dev.mbanucu.phonerouter.core.events.GadgetServiceAcl;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
@@ -37,6 +39,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private final RedirectRoutes redirectRoutes;
   private final AdminAudit adminAudit;
   private final AgentEndpoint agentEndpoint = new AgentEndpoint();
+  private final EventsEndpoint eventsEndpoint;
 
   public RouterHandler(SqlDatabase database) {
     this(database, defaultRateLimiter(), candidateToken -> false);
@@ -63,6 +66,7 @@ public final class RouterHandler implements HttpServer.Handler {
     this.resolutionRoutes = new ResolutionRoutes(endpoints, requiredVerifier, auditLog);
     this.redirectRoutes = new RedirectRoutes(endpoints, auditLog);
     this.adminAudit = new AdminAudit(auditLog);
+    this.eventsEndpoint = new EventsEndpoint(new GadgetServiceAcl(required));
   }
 
   @Override
@@ -88,6 +92,9 @@ public final class RouterHandler implements HttpServer.Handler {
     }
     if (AgentEndpoint.PATH.equals(request.path())) {
       return agentEndpoint.handle(request);
+    }
+    if (EventsEndpoint.PATH.equals(request.path())) {
+      return eventsEndpoint.handle(request);
     }
     if (ResolutionRoutes.handles(request.path())) {
       return resolutionRoutes.handle(request);
