@@ -94,9 +94,10 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   append-only `audit_log` table (`RegistryDatabase` v3).
   `SqliteEndpointDao.flip` writes a `register` row in the same transaction
   (actor = gadget, generation = stored generation); `restore` is not audited.
-  `GET /_admin/audit` returns rows as a JSON array in append order (405 for
-  other methods). Resolve/redirect handlers call `SqliteAuditDao.record` when
-  they land.
+  `ResolutionRoutes` writes a `resolve` row with the request peer address as
+  actor and the endpoint generation; the redirect handler (T1.5.3, pending)
+  will write `redirect` rows the same way. `GET /_admin/audit` returns rows
+  as a JSON array in append order (405 for other methods).
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).

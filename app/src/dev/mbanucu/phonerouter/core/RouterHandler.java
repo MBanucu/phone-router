@@ -55,7 +55,8 @@ public final class RouterHandler implements HttpServer.Handler {
     this.adminGadgets = new AdminGadgets(required);
     this.registryTransfer = new RegistryTransfer(required);
     this.rateLimiter = Objects.requireNonNull(rateLimiter, "rateLimiter");
-    this.resolutionRoutes = new ResolutionRoutes(new SqliteEndpointDao(required), requiredVerifier);
+    this.resolutionRoutes =
+        new ResolutionRoutes(new SqliteEndpointDao(required), requiredVerifier, auditLog);
     this.adminAudit = new AdminAudit(auditLog);
   }
 
