@@ -49,6 +49,10 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   the raw token is never stored. `verify(token, storedHash)` recomputes the
   digest and compares in constant time. Token auth middleware over HTTP
   paths comes in T1.4.2 (#23).
+- Resolution overlap (T1.5.2): `core.resolution.OverlapResponse` builds the
+  `{primary, fallback, retireAfter}` answer from two endpoint generations of
+  one service: newer generation is primary, older is fallback, and the older
+  endpoint's expiry is `retireAfter`.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).

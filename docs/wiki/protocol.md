@@ -19,4 +19,7 @@
   own auth. Unauthenticated callers learn nothing, including existence,
   except public routes. Revoking a gadget withdraws its endpoints.
 - Resolution: browsers get 302 to ephemeral origin; programs get JSON
-  from /_resolve/<service>.
+  from /_resolve/<service>. During overlap the lookup returns
+  `{primary, fallback, retireAfter}`: the higher endpoint generation is
+  primary, the older one is fallback, and `retireAfter` is the older
+  endpoint's expiry in epoch ms.
