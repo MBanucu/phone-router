@@ -3,12 +3,16 @@ package dev.mbanucu.phonerouter;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.ArrayAdapter;
@@ -19,6 +23,7 @@ import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
+import dev.mbanucu.phonerouter.core.BatteryExemptionStatus;
 import dev.mbanucu.phonerouter.core.ServiceState;
 import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.ui.RouteEditorViewModel;
@@ -51,12 +56,14 @@ public final class MainActivity extends Activity {
       };
   private boolean resumed;
   private TextView statusView;
+  private TextView batteryStatusView;
   private TextView servicesView;
   private TextView tokensView;
   private EditText gadgetNameInput;
   private Spinner providerSpinner;
   private Button startButton;
   private Button stopButton;
+  private Button requestBatteryExemptionButton;
   private Button createTokenButton;
   private Button revokeTokenButton;
   private Button copyGadgetTokenButton;
@@ -81,6 +88,7 @@ public final class MainActivity extends Activity {
     TextView titleView = new TextView(this);
     titleView.setText(R.string.app_name);
     statusView = new TextView(this);
+    batteryStatusView = new TextView(this);
     servicesView = new TextView(this);
     tokensView = new TextView(this);
     tokensView.setTextIsSelectable(true);
@@ -103,6 +111,15 @@ public final class MainActivity extends Activity {
               @Override
               public void onClick(View view) {
                 stopRouter();
+              }
+            });
+    requestBatteryExemptionButton =
+        createButton(
+            R.string.action_request_battery_exemption,
+            new View.OnClickListener() {
+              @Override
+              public void onClick(View view) {
+                requestBatteryExemption();
               }
             });
     createTokenButton =
@@ -164,6 +181,8 @@ public final class MainActivity extends Activity {
     tokensTitle.setText(R.string.tokens_title);
     layout.addView(titleView);
     layout.addView(statusView);
+    layout.addView(batteryStatusView);
+    layout.addView(requestBatteryExemptionButton);
     layout.addView(servicesView);
     layout.addView(tokensTitle);
     layout.addView(tokensView);
@@ -245,6 +264,21 @@ public final class MainActivity extends Activity {
     scheduleRefresh(REFRESH_INITIAL_DELAY_MS);
   }
 
+  private void requestBatteryExemption() {
+    Intent request =
+        new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+            .setData(Uri.parse("package:" + getPackageName()));
+    try {
+      startActivity(request);
+    } catch (ActivityNotFoundException error) {
+      try {
+        startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+      } catch (ActivityNotFoundException alsoMissing) {
+        showMessage(R.string.message_battery_settings_unavailable);
+      }
+    }
+  }
+
   private Intent serviceIntent(String action) {
     return new Intent(this, RouterService.class).setAction(action);
   }
@@ -262,9 +296,23 @@ public final class MainActivity extends Activity {
     statusView.setText(state.text());
     startButton.setEnabled(state.startEnabled());
     stopButton.setEnabled(state.stopEnabled());
+    refreshBatteryExemption();
     serviceListViewModel.replace(RouterService.serviceListSnapshot());
     servicesView.setText(serviceListViewModel.view(System.currentTimeMillis()).text());
     refreshTokenUi();
+  }
+
+  private void refreshBatteryExemption() {
+    BatteryExemptionStatus status = batteryExemptionStatus();
+    batteryStatusView.setText(status.statusText());
+    requestBatteryExemptionButton.setEnabled(status.requiresRequest());
+  }
+
+  private BatteryExemptionStatus batteryExemptionStatus() {
+    PowerManager powerManager = getSystemService(PowerManager.class);
+    boolean ignoring =
+        powerManager != null && powerManager.isIgnoringBatteryOptimizations(getPackageName());
+    return BatteryExemptionStatus.fromIgnoringOptimizations(ignoring);
   }
 
   private void refreshTokenUi() {

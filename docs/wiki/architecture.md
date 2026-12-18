@@ -172,6 +172,22 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `RouteFormValidatorTest`, `RouteTemplatesTest`,
   `RouteEditorViewModelTest`, `RouteEditorWiringTest` and
   `RouteUiWiringTest`.
+- Service boot restart and battery exemption (#103, decision 0096):
+  `core.BootRestart` persists a `service_was_running` flag through a `Store`
+  port; `RouterService` records started after successful server startup and
+  stopped on explicit Stop or startup failure (not in `onDestroy`, so system
+  kills still restart), and `BootReceiver` listens only for
+  `BOOT_COMPLETED` and starts the foreground service with `ACTION_START`
+  only when the flag is true. `BootRestartStore` is the SharedPreferences
+  adapter using a synchronous fail-closed commit. `core.BatteryExemptionStatus`
+  maps `isIgnoringBatteryOptimizations` to `EXEMPT`/`OPTIMIZED` status text
+  and whether the UI still needs a request; `MainActivity` shows that status,
+  disables the request button when exempt and launches
+  `Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` for the app package
+  with a general battery-settings fallback. Manifest adds only
+  `RECEIVE_BOOT_COMPLETED` and `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`;
+  `BootReceiver` is `exported="false"`. Covered by `BootRestartTest`,
+  `BatteryExemptionStatusTest` and `BatteryBootWiringTest`.
 - Admin UI token management (#101, decision 0095): `core.auth.GadgetTokens`
   is the shared gadget token service for HTTP admin revocation and the UI:
   lists hash-free `GadgetSummary` entries, issues a `GadgetToken` whose

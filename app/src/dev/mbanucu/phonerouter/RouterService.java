@@ -13,6 +13,7 @@ import android.net.nsd.NsdManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
+import dev.mbanucu.phonerouter.core.BootRestart;
 import dev.mbanucu.phonerouter.core.RouterHandler;
 import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.ServiceState;
@@ -73,6 +74,7 @@ public final class RouterService extends Service {
   private static volatile TokenManagementViewModel publishedTokenManagement;
 
   private final InterfaceEnumerator interfaceEnumerator = new InterfaceEnumerator();
+  private BootRestart bootRestart;
   private HttpServer httpServer;
   private RegistryDatabase registryDatabase;
   private RouterHandler routerHandler;
@@ -124,6 +126,7 @@ public final class RouterService extends Service {
   @Override
   public void onCreate() {
     super.onCreate();
+    bootRestart = new BootRestart(new BootRestartStore(this));
     NotificationManager manager = getSystemService(NotificationManager.class);
     NotificationChannel channel =
         new NotificationChannel(
@@ -152,7 +155,24 @@ public final class RouterService extends Service {
       stopRouter();
       return START_NOT_STICKY;
     }
+    persistServiceRunning(true);
     return START_STICKY;
+  }
+
+  private void persistServiceRunning(boolean running) {
+    BootRestart restart = bootRestart;
+    if (restart == null) {
+      return;
+    }
+    try {
+      if (running) {
+        restart.recordStarted();
+      } else {
+        restart.recordStopped();
+      }
+    } catch (RuntimeException error) {
+      Log.w(TAG, "failed to persist service running flag", error);
+    }
   }
 
   private void enterForeground(Notification notification) {
@@ -524,6 +544,7 @@ public final class RouterService extends Service {
   }
 
   private void stopRouter() {
+    persistServiceRunning(false);
     stopHttpServer();
     STATE.stop();
     stopForeground(STOP_FOREGROUND_REMOVE);

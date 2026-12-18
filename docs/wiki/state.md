@@ -56,6 +56,15 @@ Updated: 2026-12-18. Update at every milestone boundary.
 ## In flight
 - Epic 6 (#98) started: #99 service list UI merged (PR #249, decision
   0091); #199 AlertChannel SPI (PR #250) is in review on a parallel branch.
+- Lifecycle battery exemption + boot restart (#103, decision 0096) in
+  review: `core.BootRestart` persists the running flag through
+  `BootRestartStore` (RouterService marks started after startup and stopped
+  only on explicit stop/failure); `BootReceiver` restarts only on
+  `BOOT_COMPLETED` when the flag is true; `core.BatteryExemptionStatus` plus
+  MainActivity status/request intent and minimal manifest permissions
+  (`RECEIVE_BOOT_COMPLETED`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`).
+  Tests `BootRestartTest`, `BatteryExemptionStatusTest`,
+  `BatteryBootWiringTest`.
 - #173 wiki lint pass: script/CI wiring, skill checklist, state/wiki stale
   claim fixes and ICM audit follow-up issues (this branch).
 - Admin UI token management (#101, decision 0095) in review: shared
