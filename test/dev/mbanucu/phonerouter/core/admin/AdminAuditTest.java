@@ -34,6 +34,7 @@ public final class AdminAuditTest {
       auditInitiallyReturnsEmptyArray(directory);
       auditReturnsRecordedEntriesAsJson(directory);
       registerEndpointWritesAuditEntry(directory);
+      resolveLookupWritesAuditEntry(directory);
       unsupportedMethodReturnsMethodNotAllowed(directory);
     } finally {
       deleteRecursively(directory);
@@ -83,6 +84,27 @@ public final class AdminAuditTest {
     if (((Long) row.get("occurredAt")) <= 0L) {
       throw new AssertionError("occurredAt must be positive: " + row.get("occurredAt"));
     }
+  }
+
+  private static void resolveLookupWritesAuditEntry(Path directory) throws Exception {
+    SqliteCliDatabase database = database(directory.resolve("resolve.db"));
+    new SqliteEndpointDao(database).flip(endpoint("herdr", "laptop"));
+    RouterHandler handler = new RouterHandler(database);
+
+    Response resolve =
+        handler.handle(
+            new Request(
+                "GET", "/_resolve/herdr", Collections.emptyMap(), new byte[0], "192.0.2.7"));
+    Response audit = send(handler, "GET", "/_admin/audit", "");
+
+    assertEquals(200, resolve.status());
+    List<?> rows = (List<?>) Json.parse(bodyText(audit));
+    assertEquals(2, rows.size());
+    Map<?, ?> row = (Map<?, ?>) rows.get(1);
+    assertEquals("resolve", row.get("action"));
+    assertEquals("herdr", row.get("service"));
+    assertEquals("192.0.2.7", row.get("actor"));
+    assertEquals(1L, row.get("generation"));
   }
 
   private static void unsupportedMethodReturnsMethodNotAllowed(Path directory) throws Exception {
