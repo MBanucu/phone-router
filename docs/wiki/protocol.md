@@ -114,6 +114,25 @@
   delivers on a bounded daemon worker pool (4 workers, 64 queued tasks, drop
   on overflow) so slow receivers cannot block flips/handovers;
   per-service targets are held in memory via `WebhookSubscription`.
+- Event transports (SPI #196, decision 0086): `core.events.EventTransport`
+  is the delivery SPI (`kind`, `capabilities {push, deliveryReceipts,
+  ackCapable, description}`, `rejection(EventTransportRequest)`). The
+  registry rejects duplicate transports, lists them by wire value and renders
+  a markdown capability table; `BuiltInEventTransports.registry()` wraps the
+  four existing transports with unchanged behavior: WSS (`/_events` push plus
+  `endpoint.ack` receipts, the only `ackCapable` transport), SSE (ticketed
+  read-only stream), webhook (signed public-only POSTs with 2xx receipts but
+  not in the required ACK set) and pull (`/_resolve` + replay cursor).
+  `EventTransportStrategy` defaults to the fallback chain `wss -> sse ->
+  webhook -> pull`; the selector skips unavailable, unregistered or rejecting
+  transports and fails closed on plugin exceptions. Subscriptions may configure
+  the chain optionally (`SubscribeMessage.transports` on `/_events` or
+  `transports=a,b` on `/_events/sse`), restricted to the transport the
+  connection serves (a chain excluding it fails closed: WSS `bad_request` close
+  1002, SSE 400). `RouterHandler` wires the registry into both event endpoints
+  and exposes `eventTransports()`; `RouterService` constructs the built-in
+  registry in production. ACL, privacy filtering, bounded queues, replay and
+  snapshot behavior are unchanged.
 - Handover: dual-serve; acquire replacement at max(T-5 min, 85% of T),
   health-check through the new tunnel (HTTP probe, status < 500, retries) before
   flip, notify, retire old after required ACKs or at ~T-1 min. Required set = connected ACK-capable

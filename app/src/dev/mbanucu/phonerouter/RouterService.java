@@ -23,6 +23,8 @@ import dev.mbanucu.phonerouter.core.auth.LoginPage;
 import dev.mbanucu.phonerouter.core.auth.SessionStore;
 import dev.mbanucu.phonerouter.core.auth.TokenAuth;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
+import dev.mbanucu.phonerouter.core.events.BuiltInEventTransports;
+import dev.mbanucu.phonerouter.core.events.EventTransportRegistry;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.rate.FailedAuthThrottle;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
@@ -243,8 +245,10 @@ public final class RouterService extends Service {
     SessionStore sessions = new SessionStore();
     SqlDatabase database = registryDatabase().database();
     SqliteRouteDao routes = new SqliteRouteDao(database);
+    EventTransportRegistry eventTransports = BuiltInEventTransports.registry();
     RouterHandler routing =
-        new RouterHandler(database, directoryVerifier, tunnelProviders(), sessions);
+        new RouterHandler(
+            database, directoryVerifier, tunnelProviders(), sessions, eventTransports);
     routerHandler = routing;
     routing.tunnels().startMonitoring(FAILOVER_MONITOR_INTERVAL);
     candidatePublication =

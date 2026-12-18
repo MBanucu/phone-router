@@ -7,7 +7,16 @@ public final class JsonDepthTest {
   public static void main(String[] args) {
     parsesWithinDepthLimit();
     rejectsDeepNestingWithoutStackOverflow();
+    reportsPresentFieldsIncludingNull();
     System.out.println("PASS JsonDepthTest");
+  }
+
+  private static void reportsPresentFieldsIncludingNull() {
+    JsonObject object = JsonObject.parse("{\"present\":1,\"empty\":null}");
+
+    assertTrue(object.has("present"), "present field must be reported");
+    assertTrue(object.has("empty"), "present null field must be reported");
+    assertTrue(!object.has("missing"), "absent field must not be reported");
   }
 
   private static void parsesWithinDepthLimit() {

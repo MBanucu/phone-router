@@ -614,6 +614,16 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `MdnsAdvertisementRegistrar` is the thin `NsdManager` adapter, `RouterService`
   ticks and closes it, decision 0082; `scripts/verify-mdns.sh` (laptop check
   `avahi-browse -rt _phone-router._tcp`).
+- Event transports (#196, decision 0086): `core.events.EventTransport` SPI
+  with kinds `wss`, `sse`, `webhook`, `pull`, capability descriptor
+  (`push`, `deliveryReceipts`, `ackCapable`, description), registry and
+  capability table; `BuiltInEventTransports.registry()` wraps the existing
+  transports unchanged, `EventTransportStrategy` defines the default fallback
+  `wss -> sse -> webhook -> pull`, and `EventTransportSelector` picks the first
+  viable transport. Optional per-subscription `transports` config on `/_events`
+  and `/_events/sse` is restricted to the connected transport; `RouterService`
+  wires the registry through `RouterHandler`. Details in
+  [protocol](protocol.md).
 - Health probes (#194): `core.health.HealthProbe` SPI (kinds http, tcp,
   ssh-banner, websocket, process-alive, script) with a capability descriptor,
   `HealthProbeRegistry` and markdown capability table; typed `HealthTarget`

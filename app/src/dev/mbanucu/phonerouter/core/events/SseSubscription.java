@@ -17,7 +17,21 @@ public record SseSubscription(String ticket, SubscribeMessage subscribe) {
     String ticket = first(parameters, "ticket");
     List<String> services = parameters.getOrDefault("service", List.of());
     Map<String, Long> since = parseSince(parameters.getOrDefault("since", List.of()));
-    return new SseSubscription(ticket, new SubscribeMessage(services, since));
+    EventTransportStrategy transports = parseTransports(parameters.get("transports"));
+    return new SseSubscription(ticket, new SubscribeMessage(services, since, transports));
+  }
+
+  private static EventTransportStrategy parseTransports(List<String> entries) {
+    if (entries == null || entries.isEmpty()) {
+      return EventTransportStrategy.defaults();
+    }
+    List<String> values = new ArrayList<>();
+    for (String entry : entries) {
+      for (String part : entry.split(",", -1)) {
+        values.add(part.trim());
+      }
+    }
+    return EventTransportStrategy.fromWireValues(values);
   }
 
   private static Map<String, Long> parseSince(List<String> entries) {

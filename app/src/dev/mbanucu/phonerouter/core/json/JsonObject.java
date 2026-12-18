@@ -28,6 +28,11 @@ public final class JsonObject {
     return new JsonObject(castMap(parsed));
   }
 
+  /** True when the field is present, even if its value is null or of the wrong type. */
+  public boolean has(String name) {
+    return fields.containsKey(name);
+  }
+
   public String requireString(String name) {
     Object value = requireField(name);
     if (!(value instanceof String)) {
