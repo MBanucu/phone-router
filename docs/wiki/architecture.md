@@ -379,6 +379,21 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   and stops all managed tunnels on shutdown. Decision 0067;
   `scripts/verify-supervisor.sh` drives POST config -> live cloudflared
   tunnel -> `/_resolve` -> fetch through the endpoint -> DELETE 204 -> 404.
+- Supervised tunnel rotation (T3.2.3): `core.tunnel.TunnelRotationLoop`
+  ticks handovers and rotates due managed tunnels using
+  `ProviderLifetimeTable.acquireAt` (`ProviderLifetimeTable.lifetime` /
+  tunnel-reported expiry, no fixed lifetime means no automatic rotation).
+  `TunnelProviderRegistry.registerFactory` supplies fresh plugin instances
+  so `TunnelSupervisor.acquireReplacement` can start and health-check a
+  replacement while the old tunnel still serves. The flip goes through
+  `HandoverCoordinator.start` with the old endpoint as `fallback` and
+  reason `rotation`; retirement stops the old plugin via the coordinator's
+  retirement listener and clears the fallback. Failed replacement stops the
+  replacement and keeps the old primary. `RouterHandler` exposes
+  `rotation()`; `RouterService` ticks it every second. Decision 0069;
+  `scripts/verify-rotation.sh` forces a 2-minute lifetime and asserts zero
+  failed resolves/fetches through acquire -> dual-serve -> flip -> handover
+  -> retire.
 - Health probes (#194): `core.health.HealthProbe` SPI (kinds http, tcp,
   ssh-banner, websocket, process-alive, script) with a capability descriptor,
   `HealthProbeRegistry` and markdown capability table; typed `HealthTarget`
