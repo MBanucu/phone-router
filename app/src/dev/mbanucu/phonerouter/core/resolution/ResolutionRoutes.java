@@ -1,5 +1,8 @@
 package dev.mbanucu.phonerouter.core.resolution;
 
+import dev.mbanucu.phonerouter.core.audit.AuditAction;
+import dev.mbanucu.phonerouter.core.audit.AuditEntry;
+import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.BearerToken;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
@@ -24,10 +27,13 @@ public final class ResolutionRoutes implements HttpServer.Handler {
 
   private final SqliteEndpointDao endpoints;
   private final TokenVerifier verifier;
+  private final SqliteAuditDao auditLog;
 
-  public ResolutionRoutes(SqliteEndpointDao endpoints, TokenVerifier verifier) {
+  public ResolutionRoutes(
+      SqliteEndpointDao endpoints, TokenVerifier verifier, SqliteAuditDao auditLog) {
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
     this.verifier = Objects.requireNonNull(verifier, "verifier");
+    this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
   }
 
   public static boolean handles(String path) {
@@ -47,7 +53,19 @@ public final class ResolutionRoutes implements HttpServer.Handler {
     if (found.isEmpty()) {
       return Response.text(404, NOT_FOUND);
     }
-    return json(200, lookupJson(found.get(), isAuthorized(request)));
+    Endpoint endpoint = found.get();
+    recordResolve(request, endpoint);
+    return json(200, lookupJson(endpoint, isAuthorized(request)));
+  }
+
+  private void recordResolve(Request request, Endpoint endpoint) {
+    auditLog.record(
+        new AuditEntry(
+            System.currentTimeMillis(),
+            AuditAction.RESOLVE,
+            endpoint.service(),
+            request.remoteAddress(),
+            endpoint.generation()));
   }
 
   private static String serviceName(String path) {

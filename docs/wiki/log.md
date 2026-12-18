@@ -27,3 +27,4 @@
 - 2026-12-18 #30 resolve endpoint: GET /_resolve/<service> JSON minus internals; authorized gets all candidates, unauthorized gets only non-local (tunnel/proxy-fallback); 404 unknown, 405 non-GET.
 - 2026-12-18 wiki audit: state refreshed to parallel-merge reality; bore.pub marked dead in tunnels.
 - 2026-12-18 icm-architect skill vendored (.agents/skills/icm-architect, MIT, RinDig); ICM audit proposed.
+- 2026-12-18 #34 audit log: audit_log table (RegistryDatabase v3), SqliteAuditDao, flip records register atomically, resolve records resolve, GET /_admin/audit JSON list.

@@ -1,0 +1,30 @@
+package dev.mbanucu.phonerouter.core.audit;
+
+/** Audited directory action, stored as a stable lowercase wire value. */
+public enum AuditAction {
+  RESOLVE("resolve"),
+  REDIRECT("redirect"),
+  REGISTER("register");
+
+  private final String wireValue;
+
+  AuditAction(String wireValue) {
+    this.wireValue = wireValue;
+  }
+
+  public String wireValue() {
+    return wireValue;
+  }
+
+  public static AuditAction fromWire(String wireValue) {
+    if (wireValue == null) {
+      throw new IllegalArgumentException("action must not be null");
+    }
+    for (AuditAction action : values()) {
+      if (action.wireValue.equals(wireValue)) {
+        return action;
+      }
+    }
+    throw new IllegalArgumentException("unknown action wire value: " + wireValue);
+  }
+}

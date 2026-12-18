@@ -7,6 +7,7 @@ public final class RegistrySchema {
   public static final String ROUTES_TABLE = "routes";
   public static final String ENDPOINTS_TABLE = "endpoints";
   public static final String GADGETS_TABLE = "gadgets";
+  public static final String AUDIT_TABLE = "audit_log";
 
   public static final List<String> CREATE_STATEMENTS =
       List.of(
@@ -41,7 +42,14 @@ public final class RegistrySchema {
           "CREATE TABLE IF NOT EXISTS gadgets ("
               + "name TEXT PRIMARY KEY NOT NULL, "
               + "provider TEXT NOT NULL, "
-              + "token_hash TEXT NOT NULL)");
+              + "token_hash TEXT NOT NULL)",
+          "CREATE TABLE IF NOT EXISTS audit_log ("
+              + "id INTEGER PRIMARY KEY, "
+              + "occurred_at INTEGER NOT NULL, "
+              + "action TEXT NOT NULL, "
+              + "service TEXT NOT NULL, "
+              + "actor TEXT NOT NULL, "
+              + "generation INTEGER NOT NULL)");
 
   private RegistrySchema() {}
 }
