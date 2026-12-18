@@ -4,11 +4,13 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -53,7 +55,9 @@ final class GadgetsPanel extends LinearLayout {
   private final Actions actions;
   private final GadgetsViewModel viewModel = new GadgetsViewModel();
   private final GadgetsNavigation navigation = new GadgetsNavigation();
+  private final ScrollView scroll;
   private final LinearLayout page;
+  private final LinearLayout footer;
   private AppStateSnapshot snapshot;
   private long lastNow = System.currentTimeMillis();
   private EditText nameInput;
@@ -64,9 +68,25 @@ final class GadgetsPanel extends LinearLayout {
     super(context);
     this.actions = Objects.requireNonNull(actions, "actions");
     setOrientation(VERTICAL);
+    setBackgroundColor(AppTheme.BACKGROUND);
+    scroll = new ScrollView(getContext());
+    scroll.setFillViewport(true);
+    scroll.setLayoutParams(
+        new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
     page = new LinearLayout(context);
     page.setOrientation(VERTICAL);
-    addView(page);
+    int pagePaddingX = AppTheme.dp(context, 16);
+    page.setPadding(pagePaddingX, AppTheme.dp(context, 4), pagePaddingX, AppTheme.dp(context, 24));
+    scroll.addView(page);
+    addView(scroll);
+    footer = new LinearLayout(context);
+    footer.setOrientation(VERTICAL);
+    int footerPaddingX = AppTheme.dp(context, 16);
+    footer.setPadding(
+        footerPaddingX, AppTheme.dp(context, 8), footerPaddingX, AppTheme.dp(context, 12));
+    footer.setBackgroundColor(AppTheme.BACKGROUND);
+    footer.addView(buildAddGadgetFooter());
+    addView(footer);
     viewModel.replace(List.of(), ServiceListSnapshot.empty(), List.of());
     renderList(lastNow);
   }
@@ -87,6 +107,7 @@ final class GadgetsPanel extends LinearLayout {
 
   private void renderList(long now) {
     page.removeAllViews();
+    footer.setVisibility(VISIBLE);
     GadgetListView view = viewModel.list(now);
     LinearLayout heading = new LinearLayout(getContext());
     heading.setOrientation(VERTICAL);
@@ -139,12 +160,26 @@ final class GadgetsPanel extends LinearLayout {
       tile.setClickable(true);
       tile.setFocusable(true);
       tile.setOnClickListener(clicked -> {
+        scroll.scrollTo(0, 0);
         navigation.showDetail(item.name());
         renderDetail(item.name(), lastNow);
       });
       page.addView(tile);
     }
 
+    TextView note =
+        AppTheme.text(
+            getContext(),
+            "Token plaintext is shown once at creation \u2014 on the reveal page, or in the adb"
+                + " result. It is never written to logcat or the audit log.",
+            12f,
+            AppTheme.TEXT_MUTED,
+            false);
+    note.setPadding(0, AppTheme.dp(getContext(), 12), 0, 0);
+    page.addView(note);
+  }
+
+  private View buildAddGadgetFooter() {
     LinearLayout addTile = new LinearLayout(getContext());
     addTile.setOrientation(HORIZONTAL);
     addTile.setGravity(Gravity.CENTER_VERTICAL);
@@ -152,11 +187,9 @@ final class GadgetsPanel extends LinearLayout {
     addTile.setPadding(addPadding, addPadding, addPadding, addPadding);
     addTile.setBackground(
         AppTheme.rounded(getContext(), AppTheme.SURFACE, AppTheme.SURFACE_BORDER, 16));
-    LinearLayout.LayoutParams addParams =
+    addTile.setLayoutParams(
         new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    addParams.topMargin = gap;
-    addTile.setLayoutParams(addParams);
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     TextView plus = AppTheme.text(getContext(), "+", 20f, AppTheme.ACCENT, true);
     plus.setGravity(Gravity.CENTER);
     int plusSize = AppTheme.dp(getContext(), 36);
@@ -176,25 +209,16 @@ final class GadgetsPanel extends LinearLayout {
     addTile.setClickable(true);
     addTile.setFocusable(true);
     addTile.setOnClickListener(clicked -> {
+      scroll.scrollTo(0, 0);
       navigation.create();
       renderCreate();
     });
-    page.addView(addTile);
-
-    TextView note =
-        AppTheme.text(
-            getContext(),
-            "Token plaintext is shown once at creation \u2014 on the reveal page, or in the adb"
-                + " result. It is never written to logcat or the audit log.",
-            12f,
-            AppTheme.TEXT_MUTED,
-            false);
-    note.setPadding(0, AppTheme.dp(getContext(), 12), 0, 0);
-    page.addView(note);
+    return addTile;
   }
 
   private void renderDetail(String name, long now) {
     page.removeAllViews();
+    footer.setVisibility(GONE);
     Optional<GadgetDetailView> found = viewModel.detail(name, now);
     if (found.isEmpty()) {
       navigation.showList();
@@ -205,6 +229,7 @@ final class GadgetsPanel extends LinearLayout {
     TextView back = AppTheme.text(getContext(), "\u2039 Gadgets", 13f, AppTheme.ACCENT, true);
     back.setClickable(true);
     back.setOnClickListener(clicked -> {
+      scroll.scrollTo(0, 0);
       navigation.back();
       renderList(lastNow);
     });
@@ -316,6 +341,7 @@ final class GadgetsPanel extends LinearLayout {
                                     .getString(R.string.message_unknown_gadget, detail.name()));
                             return;
                           }
+                          scroll.scrollTo(0, 0);
                           navigation.showList();
                           renderList(lastNow);
                         })
@@ -331,9 +357,11 @@ final class GadgetsPanel extends LinearLayout {
 
   private void renderCreate() {
     page.removeAllViews();
+    footer.setVisibility(GONE);
     TextView back = AppTheme.text(getContext(), "\u2039 Gadgets", 13f, AppTheme.ACCENT, true);
     back.setClickable(true);
     back.setOnClickListener(clicked -> {
+      scroll.scrollTo(0, 0);
       navigation.back();
       renderList(lastNow);
     });
@@ -422,12 +450,14 @@ final class GadgetsPanel extends LinearLayout {
 
   private void renderReveal() {
     page.removeAllViews();
+    footer.setVisibility(GONE);
     String name = navigation.gadgetName().orElse("");
     Optional<String> revealed =
         snapshot == null ? Optional.empty() : snapshot.tokens().revealedGadgetToken();
     TextView back = AppTheme.text(getContext(), "\u2039 Gadgets", 13f, AppTheme.ACCENT, true);
     back.setClickable(true);
     back.setOnClickListener(clicked -> {
+      scroll.scrollTo(0, 0);
       actions.dismissReveal();
       navigation.back();
       renderList(lastNow);
@@ -468,6 +498,7 @@ final class GadgetsPanel extends LinearLayout {
               getContext().getString(R.string.action_dismiss_token),
               AppTheme.BUTTON,
               clicked -> {
+                scroll.scrollTo(0, 0);
                 actions.dismissReveal();
                 navigation.showDetail(name);
                 renderDetail(name, lastNow);
@@ -490,6 +521,7 @@ final class GadgetsPanel extends LinearLayout {
               "Continue to gadget",
               AppTheme.BUTTON,
               clicked -> {
+                scroll.scrollTo(0, 0);
                 actions.dismissReveal();
                 navigation.showDetail(name);
                 renderDetail(name, lastNow);

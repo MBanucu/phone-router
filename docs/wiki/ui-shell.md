@@ -104,9 +104,11 @@ Decision 0132; supersedes the text service list and flat form from 0094/0117.
 `AppStateSnapshot` gadget/token/services/presence state:
 
 - List: clickable gadget tiles only (no edit/revoke/copy buttons), count/helper
-  copy, `Add gadget` tile and the token-plaintext footnote. Tiles show a
-  status dot/pill (`connected`, `offline`, `revoked`), provider, masked token
-  id and last seen.
+  copy, and the token-plaintext footnote. `Add gadget` is a sticky footer
+  pinned above the bottom navigation while the tile list scrolls, hidden on
+  detail/create/reveal; page transitions reset the scroll to top. Tiles show
+  a status dot/pill (`connected`, `offline`, `revoked`), provider, masked
+  token id and last seen.
 - Detail (tap tile): back to Gadgets, status dot/name/subtitle/pill,
   `Connection & token` card (Session, Snapshot, Token id, Token created,
   Default provider) and `Routes & endpoint` card listing endpoints owned by

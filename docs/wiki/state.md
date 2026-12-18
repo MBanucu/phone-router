@@ -55,7 +55,9 @@ Updated: 2026-12-18. Update at every milestone boundary.
 
 ## In flight
 - #272 Gadgets & Tokens screen (decision 0134, this branch): `GadgetsPanel`
-  renders clickable list tiles only plus an Add gadget tile, and a detail
+  renders clickable list tiles only plus a sticky Add gadget footer pinned
+  above the bottom navigation while the list scrolls (hidden on
+  detail/create/reveal), and a detail
   page with Connection & token (Session, Snapshot, masked Token id, Token
   created with `via ui`/`via adb`, Default provider) and Routes & endpoint
   (owned routes, Current endpoint, Generation, Endpoint expires, Health)

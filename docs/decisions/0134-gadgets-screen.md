@@ -16,10 +16,12 @@ the Settings danger zone.
 
 - `GadgetsPanel` hosts four pages driven by `core.ui.GadgetsNavigation` and
   `core.ui.GadgetsViewModel`:
-  - List: clickable gadget tiles only (no row buttons), count/helper copy,
-    `Add gadget` tile, and the copy-once plaintext footnote. Each tile shows
-    connection status (`connected`/`offline`/`revoked`), provider, masked
-    token id and last seen.
+  - List: clickable gadget tiles only (no row buttons), count/helper copy and
+    the copy-once plaintext footnote. `Add gadget` is a sticky footer pinned
+    above the bottom navigation while the tile list scrolls (hidden on
+    detail/create/reveal, and page transitions reset the scroll to top). Each
+    tile shows connection status (`connected`/`offline`/`revoked`), provider,
+    masked token id and last seen.
   - Detail: back to Gadgets, status dot/header/pill, `Connection & token`
     card (Session, Snapshot, Token id, Token created, Default provider) and
     `Routes & endpoint` card listing endpoints owned by the gadget (route

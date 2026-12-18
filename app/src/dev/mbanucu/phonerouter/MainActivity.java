@@ -355,10 +355,8 @@ public final class MainActivity extends Activity {
   }
 
   private View buildGadgetsScreen() {
-    LinearLayout content = createScreenContent();
     gadgetsPanel = new GadgetsPanel(this, gadgetActions());
-    content.addView(gadgetsPanel);
-    return createScreen(content);
+    return gadgetsPanel;
   }
 
   private GadgetsPanel.Actions gadgetActions() {
