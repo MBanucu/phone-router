@@ -185,19 +185,12 @@ public final class StatusViewModelTest {
     long issuedAt = NOW - 3L * 60L * 1_000L;
     long lastSeen = NOW - 5L * 60L * 1_000L;
     Endpoint unhealthy =
-        endpoint(
-            "files",
-            "laptop-agent",
-            EndpointHealth.UNHEALTHY,
-            issuedAt,
-            FUTURE);
+        endpoint("files", "laptop-agent", EndpointHealth.UNHEALTHY, issuedAt, FUTURE);
     AppStateSnapshot snapshot =
         snapshot(
             true,
             false,
-            List.of(
-                service("files", Optional.of(unhealthy)),
-                service("herdr", Optional.empty())),
+            List.of(service("files", Optional.of(unhealthy)), service("herdr", Optional.empty())),
             List.of(new GadgetPresence("laptop-agent", false, OptionalLong.of(lastSeen))));
 
     StatusView view = viewModel.view(snapshot, NOW, ZoneOffset.UTC);
@@ -215,7 +208,9 @@ public final class StatusViewModelTest {
 
   private static void syncedLabelNamesLastChangeActorAndLocalTime() {
     StatusViewModel viewModel = new StatusViewModel();
-    assertEquals("synced \u00b7 no changes yet", viewModel.syncedLabel(snapshot(true, false, List.of()), NOW, ZoneOffset.UTC));
+    assertEquals(
+        "synced \u00b7 no changes yet",
+        viewModel.syncedLabel(snapshot(true, false, List.of()), NOW, ZoneOffset.UTC));
 
     AppChange change =
         new AppChange(
@@ -232,15 +227,15 @@ public final class StatusViewModelTest {
             false,
             ServiceListSnapshot.empty(),
             ProviderQuotaSnapshot.empty(),
-            NgrokQuotaMeter.local(NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN),
+            NgrokQuotaMeter.local(
+                NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN),
             new TokenManagementView("", Optional.empty(), Optional.empty()),
             List.of(),
             List.of(),
             List.of(change),
             Map.of(),
             1);
-    assertEquals(
-        "synced \u00b7 adb 20:09", viewModel.syncedLabel(withChange, NOW, ZoneOffset.UTC));
+    assertEquals("synced \u00b7 adb 20:09", viewModel.syncedLabel(withChange, NOW, ZoneOffset.UTC));
   }
 
   private static void rejectsBlankListenAddressAndNegativeClock() {

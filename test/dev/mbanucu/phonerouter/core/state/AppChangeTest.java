@@ -17,15 +17,9 @@ public final class AppChangeTest {
   private static void rendersLocalClockAndRelativeAgeInConfiguredZone() {
     AppChange change =
         new AppChange(
-            1,
-            NOW - 120_000L,
-            ChangeActor.ADB,
-            AppScreen.STATUS,
-            "start",
-            "directory started");
+            1, NOW - 120_000L, ChangeActor.ADB, AppScreen.STATUS, "start", "directory started");
     assertEquals(
-        "20:09 (2m ago) | adb | start | directory started",
-        change.renderLine(NOW, ZoneOffset.UTC));
+        "20:09 (2m ago) | adb | start | directory started", change.renderLine(NOW, ZoneOffset.UTC));
     assertEquals(
         "05:09 (2m ago) | adb | start | directory started",
         change.renderLine(NOW, ZoneId.of("Asia/Tokyo")));
@@ -36,8 +30,7 @@ public final class AppChangeTest {
 
   private static void rejectsNullZoneAndNegativeClock() {
     AppChange change =
-        new AppChange(
-            1, NOW, ChangeActor.SYSTEM, AppScreen.STATUS, "start", "directory started");
+        new AppChange(1, NOW, ChangeActor.SYSTEM, AppScreen.STATUS, "start", "directory started");
     try {
       change.renderLine(NOW, null);
       throw new AssertionError("expected NullPointerException");

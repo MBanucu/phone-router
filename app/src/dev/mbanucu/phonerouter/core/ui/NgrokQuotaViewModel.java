@@ -4,6 +4,7 @@ import dev.mbanucu.phonerouter.core.ngrok.NgrokAccountUsage;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
 import java.time.Instant;
+import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -31,21 +32,67 @@ public final class NgrokQuotaViewModel {
   }
 
   public String view() {
+    return view(System.currentTimeMillis());
+  }
+
+  public String view(long now) {
+    requireNow(now);
     StringBuilder text =
         new StringBuilder("Source: ")
             .append(sourceLabel())
             .append("\nRequests: ")
             .append(requestText())
+            .append(" (")
+            .append(requestPercentText())
+            .append(")")
             .append("\nBytes: ")
-            .append(byteText());
+            .append(byteText())
+            .append(" (")
+            .append(bytePercentText())
+            .append(")");
     if (meter.accountUsage().isPresent()) {
-      text.append("\nTCP: ").append(tcpText());
+      text.append("\nTCP: ").append(tcpText()).append(" (").append(tcpPercentText()).append(")");
     }
+    text.append("\nPeriod: ").append(periodText(now));
     text.append("\nStatus: ").append(statusText());
     return meter
         .fetchError()
         .map(error -> text + "\nFetch error: " + error)
         .orElse(text.toString());
+  }
+
+  public String periodText(long now) {
+    requireNow(now);
+    String reset = "resets on the 1st (UTC)";
+    if (meter.accountUsage().isPresent()) {
+      return reset;
+    }
+    YearMonth month = YearMonth.from(Instant.ofEpochMilli(now).atOffset(ZoneOffset.UTC));
+    return "counted locally since " + month.atDay(1) + " \u00b7 " + reset;
+  }
+
+  public String requestPercentText() {
+    if (meter.accountUsage().isPresent()) {
+      NgrokAccountUsage usage = meter.accountUsage().get();
+      return percentText(usage.httpRequests(), usage.httpRequestLimit());
+    }
+    return percentText(meter.localCount().requests(), NgrokQuotaSnapshot.MONTHLY_REQUEST_LIMIT);
+  }
+
+  public String bytePercentText() {
+    if (meter.accountUsage().isPresent()) {
+      NgrokAccountUsage usage = meter.accountUsage().get();
+      return percentText(usage.bytesOut(), usage.byteLimit());
+    }
+    return percentText(meter.localCount().bytes(), NgrokQuotaSnapshot.MONTHLY_BYTE_LIMIT);
+  }
+
+  public String tcpPercentText() {
+    if (meter.accountUsage().isEmpty()) {
+      return percentText(0L, 1L);
+    }
+    NgrokAccountUsage usage = meter.accountUsage().get();
+    return percentText(usage.tcpConnections(), usage.tcpConnectionLimit());
   }
 
   public String sourceLabel() {
@@ -169,6 +216,23 @@ public final class NgrokQuotaViewModel {
   private static int permille(long used, long limit) {
     double fraction = Math.min(1.0, (double) used / (double) limit);
     return (int) Math.round(fraction * METER_SCALE);
+  }
+
+  private static String percentText(long used, long limit) {
+    if (limit <= 0L || used <= 0L) {
+      return "0.00%";
+    }
+    double percent = Math.min(100.0, (double) used / (double) limit * 100.0);
+    if (percent < 0.01) {
+      return "<0.01%";
+    }
+    return String.format(Locale.ROOT, "%.2f%%", percent);
+  }
+
+  private static void requireNow(long now) {
+    if (now < 0) {
+      throw new IllegalArgumentException("now must not be negative: " + now);
+    }
   }
 
   private static String formatCount(long count) {

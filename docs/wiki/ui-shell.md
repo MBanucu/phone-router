@@ -20,9 +20,9 @@ Audit screens, and #274 refines Settings. Shared state comes from
   selected.
 - `MainActivity` keeps one `ScrollView` per destination and swaps visibility;
   existing view instances/inputs are preserved. The global header shows the
-  active destination, a green `synced` pill while observing shared state, and
-  the existing clickable change badge (`No new changes` / `New changes: N -
-  ...`).
+  active destination, a green `synced` pill with last-change actor/time while
+  observing shared state, and the clickable humanized change badge (`No new
+  changes` / `1 new change on Status` / `3 new changes: ...`).
 - `AppTheme` provides the dark platform-view palette, rounded cards, pills and
   buttons without external dependencies; `app/res/values/styles.xml` sets
   `Theme.Material.NoActionBar` with the dark window/status colors.
@@ -34,30 +34,47 @@ Audit screens, and #274 refines Settings. Shared state comes from
 and bind address/port:
 
 - Directory health card: `Directory running` / `Directory stopped`, status dot,
-  `Domain: <configured|not configured>`, `Listening: <addr:port> · /_health
-  ok|unavailable`, and `Routes healthy: healthy / total` where endpoints count
-  healthy only when present, unexpired and `HEALTHY`.
+  `Domain: <configured|not configured>` (tap copies, long-press opens
+  `https://<domain>`), and `Routes healthy: healthy / total` where endpoints
+  count healthy only when present, unexpired and `HEALTHY`. Route health is
+  coloured by `RouteHealthTone` (healthy green, partial amber, none red, empty
+  amber) with `No routes yet -> Add route` or `Needs attention ->` CTAs; tapping
+  opens the first route issue's detail, or Routes (creating when empty).
+  `Listening: <addr:port> · /_health ok|unavailable` is demoted to the Settings
+  lifecycle card.
+- Needs attention card comes first on Status: tappable route issues with since
+  when (endpoint issue/expiry, disconnected gadget last-seen) and likely cause
+  (agent disconnected/connected/no live session), or directory stopped/kill
+  switch which tap through to Settings; hidden when healthy (decision 0137).
 - Ngrok quota meter card (Status only): `core.ui.NgrokQuotaViewModel` renders
   the selected `QuotaSource` chain (`AUTO`: OAuth -> scoped PAT -> local
   counting; Settings can select Auto/OAuth/Scoped PAT/Local). With PAT/OAuth
   account data it shows `Source: ngrok account (scoped PAT|OAuth) · fetched
-  YYYY-MM-DD HH:mm UTC`, `Requests: 283 / 20,000`, `Bytes: 15.77 MiB / 1 GiB`,
-  `TCP: 0 / 5,000`, `Status: within quota|limit reached (...)` and
+  YYYY-MM-DD HH:mm UTC`, `Requests: 283 / 20,000 (1.42%)`, `Bytes: 15.77 MiB /
+  1 GiB (1.54%)`, `TCP: 0 / 5,000 (0.00%)`, `Period: resets on the 1st (UTC)`,
+  `Status: within quota|limit reached (...)` and labeled
   request/byte/TCP meter bars. Offline same-month cache shows `Source: cached
   ngrok account (scoped PAT|OAuth) · fetched ...`; local fallback is labeled
   `Source: local count (selected|no token|offline)` with directory-counted
-  requests and bytes, plus an explicit `Fetch error: <bounded token-free
-  reason>` line whenever the last account fetch failed (cleared on success;
-  each new failure transition is audited as `ngrok-quota-error`). OAuth is a
-  fail-closed stub (#297) with no dashboard cookies. Per-provider detail stays
-  on Providers. Decisions 0131, 0133 and 0135; see
-  [ngrok MCP quota](../decisions/0133-ngrok-mcp-quota.md) and
-  [fetch fix](../decisions/0135-ngrok-mcp-quota-fetch-fix.md).
-- Needs attention card: shown only when the kill switch is engaged, the
-  directory is stopped, or routes are missing/unhealthy/expired.
-- Kill switch card: prominent red action that still opens the existing
-  confirmation dialog; re-enable appears only when engaged.
-- Recent events card: snapshot change lines (`time | actor | action | summary`).
+  requests and bytes, `Period: counted locally since YYYY-MM-01 · resets on the
+  1st (UTC)`, plus an explicit `Fetch error: <bounded token-free reason>` line
+  whenever the last account fetch failed (cleared on success; each new failure
+  transition is audited as `ngrok-quota-error`). Percent labels show `<0.01%`
+  for non-zero below 0.01% and `0.00%` for zero. OAuth is a fail-closed stub
+  (#297) with no dashboard cookies. Per-provider detail stays on Providers.
+  Decisions 0131, 0133, 0135 and 0137; see
+  [ngrok MCP quota](../decisions/0133-ngrok-mcp-quota.md),
+  [fetch fix](../decisions/0135-ngrok-mcp-quota-fetch-fix.md) and
+  [Status polish](../decisions/0137-status-polish.md).
+- Recent events card: snapshot change lines with human local clock + relative
+  age (`20:09 (2m ago) | actor | action | summary`), never raw ISO UTC.
+- Synced header pill names the latest change actor and local clock time
+  (`synced · adb 20:09` or `synced · no changes yet`); the global change badge
+  is humanized (`1 new change on Status`, `3 new changes: 1 on Status, 2 on
+  Settings`).
+- Kill switch card is demoted below recent events and compact: the danger
+  action still opens the existing confirmation dialog; re-enable appears only
+  when engaged.
 
 Live adb sync from #269/#266 is preserved: adb token/start/stop/kill/rotate
 actions update the open screen, tab badge, toast and audit entry without
@@ -207,22 +224,23 @@ from 0097.
 
 | Destination | Current screen |
 | --- | --- |
-| Status | Directory health, ngrok-only quota meter, kill switch, recent events |
+| Status | Needs attention first, directory/domain/route health, ngrok-only quota meter, recent events, compact kill switch |
 | Routes | `RoutesPanel` list/detail/editor (#271) |
 | Gadgets | `GadgetsPanel` list/detail/create/reveal (#272) |
 | Providers | `ProvidersPanel` list/detail with per-provider quota/health (#273) |
 | Audit | `AuditLogPanel` category filters, actor tags, redacted export (#273) |
-| Settings | Domain config, quota source selector + ngrok MCP PAT field/clear + token-file import hint, battery exemption, Start/Stop lifecycle, Rotate all, copy/rotate directory token (#274 may refine) |
+| Settings | Domain config, quota source selector + ngrok MCP PAT field/clear + token-file import hint, battery exemption, Start/Stop lifecycle (with listening address detail), Rotate all, copy/rotate directory token (#274 may refine) |
 
 Tests: `StatusViewModelTest`, `NavigationViewModelTest`,
-`NgrokQuotaViewModelTest`, `NgrokQuotaTest`, `NavShellWiringTest`,
+`NgrokQuotaViewModelTest`, `NgrokQuotaTest`, `HumanTimeTest`, `AppChangeTest`,
+`NavShellWiringTest`,
 `RoutesViewModelTest`, `RoutesNavigationTest`, `RoutesScreenWiringTest`,
 `GadgetsViewModelTest`, `GadgetsNavigationTest`, `GadgetsScreenWiringTest`,
 `ProvidersViewModelTest`, `ProvidersNavigationTest`,
 `ProviderAuditEntriesTest`, `ProvidersScreenWiringTest`, with existing
 `AdbControlWiringTest`/`KillSwitchWiringTest`/`AuditUiWiringTest`/
 `TokenManagementWiringTest`/`ServiceListWiringTest`/`RouteUiWiringTest`/
-`BatteryBootWiringTest` still green. Decisions 0136, 0134, 0133, 0132,
+`BatteryBootWiringTest` still green. Decisions 0137, 0136, 0134, 0133, 0132,
 0130, 0131, 0127, 0124, 0097.
 
 ## Quota accounting

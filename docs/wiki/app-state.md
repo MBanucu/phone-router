@@ -17,7 +17,9 @@ screens and the shell-only adb surface until the screen split lands.
 - `AppChange` carries a monotonic sequence, timestamp, `ChangeActor`
   (`ui`, `adb`, `system`), destination `AppScreen` (`Status`, `Routes`,
   `Gadgets`, `Providers`, `Audit`, `Settings`), stable action and secret-free
-  summary. `renderLine()` is the Status recent-events line.
+  summary. `renderLine()` is the humanized Status recent-events line (local
+  clock + relative age via `core.ui.HumanTime`); `NavigationViewModel.changeSummary`
+  humanizes unread counts for the global badge (decision 0137).
 - Observers receive immutable snapshots after state locks release; failing
   observers are logged and never block other observers or callers. I/O runs
   outside store locks.

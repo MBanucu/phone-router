@@ -83,8 +83,7 @@ public final class NavShellWiringTest {
     assertContains(activity, "new AlertDialog.Builder(this)");
     assertContains(activity, "RouterService.kill(this, ChangeActor.UI)");
     assertContains(activity, "RouterService.reenable(this, ChangeActor.UI)");
-    statusPolishPutsAttentionFirstAndMakesItTappable(
-        activity, status, settings, refresh);
+    statusPolishPutsAttentionFirstAndMakesItTappable(activity, status, settings, refresh);
     quotaMetersShowPercentLabelsAndHumanDetails(activity, status, refresh);
     domainIsTappableToCopyAndLongPressToOpen(activity, refresh);
     killSwitchIsDemotedBelowRecentEvents(status);
