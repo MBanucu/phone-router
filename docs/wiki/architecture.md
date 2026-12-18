@@ -721,7 +721,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   under the same stable service name with the next generation (withdrawing
   it when no replacement starts). `RouterService` starts the 1 s health
   monitor and stops it on shutdown; decision 0073.
-- Network-change reconnect (#104, decision 0096): `core.tunnel.NetworkChangeReconnect`
+- Network-change reconnect (#104, decision 0122): `core.tunnel.NetworkChangeReconnect`
   detects debounced interface-set diffs from the #76 enumerator and retries
   failed reconnect actions with capped exponential backoff+jitter (1 s→30 s,
   0.5, `ReconnectBackoff`). `RouterHandler.networkReconnect` re-probes/restarts

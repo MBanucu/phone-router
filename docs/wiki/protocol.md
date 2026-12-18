@@ -93,7 +93,7 @@
   retired one) without respawning live tunnels; reconnect/retry logs follow the
   capped 1 s→30 s backoff cadence. Online deadline-rotation failures still
   close the session and reconnect.
-  Server network-change reconnect (#104, decision 0096): the phone's 1 s tick detects stable
+  Server network-change reconnect (#104, decision 0122): the phone's 1 s tick detects stable
   interface-set changes, re-probes/restarts unhealthy phone-managed tunnels, and closes live
   `/_agent` sockets through `AgentCommandChannel.disconnectAll()`; the Go agent then reconnects
   on its capped 1 s→30 s backoff+jitter path, re-admits manifests and re-registers current

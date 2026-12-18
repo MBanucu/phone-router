@@ -199,7 +199,7 @@ lifecycle: [0109](../decisions/0109-tunnel-runtime-hardening.md).
   cancels the pending change. Enumeration errors are logged and leave the baseline untouched.
   Failed reconnect actions retry with `ReconnectBackoff` (1 s doubling to 30 s cap, 0.5 jitter
   into `[base*(1-jitter), base]`, matching the Go agent cadence) using injected clock/jitter in
-  tests; ticks with no due retry do nothing and `close()` ignores later ticks. Decision 0096.
+  tests; ticks with no due retry do nothing and `close()` ignores later ticks. Decision 0122.
 - `TunnelSupervisor.reprobeAndRestartUnhealthy()` re-probes running managed tunnels through the
   installed `TunnelHealthProbe` (and plugin `UNHEALTHY` state) outside the monitor, restarts only
   unhealthy ones through normal provider selection (re-registering the endpoint with the next
@@ -214,7 +214,7 @@ lifecycle: [0109](../decisions/0109-tunnel-runtime-hardening.md).
   loop, ticks it from the existing 1 s rotation thread after the LAN/mDNS loops, catches per-tick
   runtime failures and closes it on shutdown. Tests: `ReconnectBackoffTest`,
   `NetworkChangeReconnectTest`, `NetworkReconnectSupervisorTest`, `AgentReconnectTest`,
-  `NetworkChangeWiringTest`, `NetworkChangeServiceWiringTest`. Decision 0096.
+  `NetworkChangeWiringTest`, `NetworkChangeServiceWiringTest`. Decision 0122.
 
 ## Phone-managed services and supervisor (T3.1.6)
 - `core.tunnel.ManagedService` is the JSON config `{service, localPort,

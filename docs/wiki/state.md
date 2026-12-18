@@ -72,15 +72,12 @@ Updated: 2026-12-18. Update at every milestone boundary.
   Tests `LeakRotationTest`, `KillSwitchTest`, `EmergencyAgentOrdersTest`,
   `TunnelRotationLoopTest`, `AuditActionTest`,
   `EmergencyControlsWiringTest`, `KillSwitchWiringTest`.
-- Epic 6 (#98) started: #99 service list UI merged (PR #249, decision
-  0091); #199 AlertChannel SPI (PR #250) is in review on a parallel branch.
-- #104 network-change reconnect in review (decision 0096): debounced
-  interface-set diff loop with `ReconnectBackoff` (1 s→30 s, 0.5 jitter),
+- #104 network-change reconnect (decision 0122): debounced interface-set diff
+  loop with `ReconnectBackoff` (1 s→30 s, 0.5 jitter),
   `TunnelSupervisor.reprobeAndRestartUnhealthy` for unhealthy managed tunnels,
   agent control-socket close/reconnect via `AgentService`, `RouterService` 1 s
-  tick wiring; tests `ReconnectBackoffTest`, `NetworkChangeReconnectTest`,
-  `NetworkReconnectSupervisorTest`, `AgentReconnectTest`,
-  `NetworkChangeWiringTest`, `NetworkChangeServiceWiringTest`.
+  tick wiring; tests `ReconnectBackoffTest`, `NetworkChangeReconnectTest`, `NetworkReconnectSupervisorTest`,
+  `AgentReconnectTest`, `NetworkChangeWiringTest`, `NetworkChangeServiceWiringTest`.
 - #173 wiki lint pass: script/CI wiring, skill checklist, state/wiki stale
   claim fixes and ICM audit follow-up issues (this branch).
 - #251 ICM folder contracts (this branch): root, `docs/`, `docs/wiki/` and
@@ -262,12 +259,6 @@ Updated: 2026-12-18. Update at every milestone boundary.
   contracts in flight (this branch).
 
 ## Next
-- Epic 6 (#98) remaining: #104 network-change reconnect.
-- Epic 6 (#98) remaining: #104 network-change reconnect, #105 leak-rotation
-  one-tap + kill switch.
-- Epic 6 (#98) remaining: #100 add/edit route UI + templates, #101 token
-  management UI, #102 quota meter + audit log viewer/export, #103 battery
-  exemption + BOOT_COMPLETED restart, #105 leak-rotation one-tap + kill switch.
 - Epic 7 (#106) only with Michael's go-ahead per step: smoke script (#107),
   move ngrok dev domain (#108), SSH to Termux/NixOS (#109), website/app HTTP
   routes (#110), own-domain DNS TXT/CNAME/zrok/Tailscale/proxy fallback
