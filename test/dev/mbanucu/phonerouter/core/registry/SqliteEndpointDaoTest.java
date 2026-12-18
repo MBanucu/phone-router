@@ -146,8 +146,7 @@ public final class SqliteEndpointDaoTest {
         1_700_000_100_000L,
         Optional.of("https://fallback.example"),
         List.of(
-            new Candidate(
-                CandidateKind.TUNNEL, "https://tunnel.example", 60, 1_700_000_300_000L),
+            new Candidate(CandidateKind.TUNNEL, "https://tunnel.example", 60, 1_700_000_300_000L),
             new Candidate(
                 CandidateKind.LOOPBACK, "http://127.0.0.1:7681", 60, 1_700_000_300_000L)));
   }

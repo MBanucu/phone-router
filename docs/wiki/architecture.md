@@ -25,12 +25,16 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
 - Registry (M1.3): routes + endpoints with generations and leases. Data
   records `Route`, `Endpoint`, `Candidate`, `Gadget` and BRIEF wire enums live
   in `core.registry` with zero-dependency JSON (`core.json`).
-  Persistence uses the `core.sql.SqlDatabase` port (`SqlRow` rows) so DAOs stay
-  Android-free. `RegistrySchema` owns the SQLite DDL; `SqliteRouteDao` does
-  route CRUD, storing enum wire values as text (name primary key,
-  `public_path` unique). Android adapters (`db.RegistryDatabase` version 1,
-  `db.AndroidSqlDatabase`) bind the port to Android SQLite. JVM tests drive the
-  same SQL through the `sqlite3` CLI against real SQLite.
+  Persistence uses the `core.sql.SqlDatabase` port (`SqlRow` rows +
+  `transaction` callback) so DAOs stay Android-free. `RegistrySchema` owns the
+  SQLite DDL; `SqliteRouteDao` does route CRUD, storing enum wire values as
+  text (name primary key, `public_path` unique). `SqliteEndpointDao` keeps one
+  current endpoint per service in `endpoints` (candidates as a JSON array
+  column); `flip` replaces it and increments the service generation in one
+  atomic transaction (new service starts at generation 1). Android adapters
+  (`db.RegistryDatabase` version 2, `db.AndroidSqlDatabase`; additive
+  `IF NOT EXISTS` upgrade) bind the port to Android SQLite. JVM tests drive
+  the same SQL through the `sqlite3` CLI against real SQLite.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).

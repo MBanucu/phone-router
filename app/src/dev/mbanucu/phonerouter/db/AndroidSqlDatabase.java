@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /** Adapter from the core SQL port to Android's SQLiteDatabase. */
 final class AndroidSqlDatabase implements SqlDatabase {
@@ -43,6 +44,18 @@ final class AndroidSqlDatabase implements SqlDatabase {
         rows.add(rowFrom(cursor));
       }
       return rows;
+    }
+  }
+
+  @Override
+  public <T> T transaction(Supplier<T> work) {
+    database.beginTransaction();
+    try {
+      T result = work.get();
+      database.setTransactionSuccessful();
+      return result;
+    } finally {
+      database.endTransaction();
     }
   }
 
