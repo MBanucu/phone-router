@@ -263,6 +263,26 @@
   control-plane path; embedded ngrok-java 1.2.1 stays a viable candidate for a
   later live test with Michael's go-ahead, closing the open spike in 0011.
 
+## External ngrok agent path (T3.3.2)
+- `scripts/ngrok-agent.sh` runs the external ngrok agent in Termux to forward
+  the configured public base URL to the local directory port:
+  `ngrok http --url=<BASE_URL> --log=stdout http://127.0.0.1:<DIRECTORY_PORT>`.
+- Config lives at `$HOME/.config/phone-router/ngrok-agent.conf` (template
+  `config/ngrok-agent.conf.example`; override with `--config` or
+  `NGROK_AGENT_CONFIG`): `BASE_URL` must be an `https://` origin with a public
+  DNS host and no path/query/fragment/userinfo; `DIRECTORY_PORT` defaults to
+  8787. Env overrides are `PHONE_ROUTER_BASE_URL` and
+  `PHONE_ROUTER_DIRECTORY_PORT`. This is the base URL config from decision
+  0010, so an own domain later only changes config. Unknown/duplicate keys,
+  malformed lines and invalid URLs/ports fail fast.
+- Modes: `--check` validates config and ngrok presence; `--dry-run` prints the
+  exact command and never starts ngrok; `run` execs it. The ngrok authtoken
+  stays in ngrok's own config or `NGROK_AUTHTOKEN`, never in repo/config/output.
+- `scripts/verify-ngrok-agent.sh` uses a fake ngrok to verify config parsing,
+  overrides, missing binary and run arguments without starting ngrok or moving
+  the live dev domain. Decision 0072; a real live start/domain move still waits
+  for Michael's Epic 7 go-ahead.
+
 ## Providers
 - HTTP: Cloudflare Quick primary; Pinggy/localhost.run/Serveo/zrok failover.
 - SSH: bore.pub DNS verified dead 2026-12-18 (REFUSED) — not usable;
