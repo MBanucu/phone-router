@@ -18,20 +18,18 @@ Updated: 2026-12-18. Update at every milestone boundary.
 - Process: protected main, conventional commits, TDD red-green, clean-code
   skill, native issue-status automation, quality gates
   (format/architecture/test-presence) required.
+- Hardening brought forward (#163): bounded HTTP connection workers
+  (executor cap 64, 503 over cap) merged.
 
 ## In flight
-- M2.1 Agent WSS (#36): #37 upgrade + token auth + echo ping/pong in review;
-  #38 manifest admission/lease core in review.
-- Hardening brought forward (#163): bounded HTTP connection workers (executor
-  cap 64, 503 over cap) in review.
-- M2.1 Agent WSS (#36): #37 WSS echo/ping-pong merged; #38 manifest
-  admission/lease core merged; #39 register endpoint core in review.
+- M2.1 Agent WSS (#36): #37 WSS upgrade/echo and #38 manifest
+  admission/lease merged; #39 register endpoint and #40 heartbeat/lease
+  expiry in review.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 
 ## Next
-- M2.1 next: #40 heartbeat/lease expiry, #41 reconnect reconciliation;
-  then events (M2.2).
+- M2.1 next: #41 reconnect reconciliation; then events (M2.2).
 
 ## Blockers / open
 - Embedded ngrok termination is a spike (Epic 3); external ngrok agent in
