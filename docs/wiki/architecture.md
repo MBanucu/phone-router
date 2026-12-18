@@ -24,6 +24,12 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   defaults to `loopback` (`127.0.0.1`); `lan` and `hotspot` bind `0.0.0.0`
   for now (interface-specific binding in Epic 4); invalid values fall back
   to `loopback`. The debug APK is debuggable so `adb run-as` can set prefs.
+- HTTP connection limits (#163): `HttpServer` worker threads are capped at
+  `MAX_CONNECTIONS = 64` by a `ThreadPoolExecutor` over a `SynchronousQueue`
+  (daemon `http-connection-N` threads, 30 s idle timeout). An over-cap
+  connection gets `503 Service Unavailable` and closes. `scripts/load_test.sh`
+  holds 80 slow connections against the phone and verifies worker threads
+  stay at or below 64 and the over-cap request gets 503.
 - core.RouterHandler: routes GET /_health, delegates /_admin/export and
   /_admin/import to core.admin.RegistryTransfer, rate limits the
   directory/redirect surface per client IP with

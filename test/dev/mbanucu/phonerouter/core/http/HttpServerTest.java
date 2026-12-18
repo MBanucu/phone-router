@@ -7,9 +7,13 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /** JVM test for the HTTP/1.1 server core: raw socket GET and POST. */
 public final class HttpServerTest {
@@ -78,7 +82,52 @@ public final class HttpServerTest {
           tooBig.startsWith("HTTP/1.1 413 Payload Too Large\r\n"),
           "oversized body status: " + firstLine(tooBig));
     }
+    capsConcurrentConnections();
     System.out.println("PASS HttpServerTest");
+  }
+
+  private static void capsConcurrentConnections() throws Exception {
+    int cap = HttpServer.MAX_CONNECTIONS;
+    CountDownLatch busy = new CountDownLatch(cap);
+    CountDownLatch release = new CountDownLatch(1);
+    HttpServer.Handler handler =
+        request -> {
+          if ("/block".equals(request.target())) {
+            busy.countDown();
+            release.await();
+            return Response.text(200, "released");
+          }
+          return Response.text(200, "ok");
+        };
+    try (HttpServer server = new HttpServer(InetAddress.getLoopbackAddress(), 0, handler)) {
+      server.start();
+      int port = server.port();
+      List<Socket> held = new ArrayList<>();
+      try {
+        for (int i = 0; i < cap; i++) {
+          held.add(open(port, "GET /block HTTP/1.1\r\nHost: localhost\r\n\r\n"));
+        }
+        assertTrue(busy.await(5, TimeUnit.SECONDS), "all connection slots busy");
+        String rejected = send(port, "GET /ok HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        assertTrue(
+            rejected.startsWith("HTTP/1.1 503 Service Unavailable\r\n"),
+            "over-cap connection status: " + firstLine(rejected));
+      } finally {
+        release.countDown();
+        for (Socket socket : held) {
+          socket.close();
+        }
+      }
+    }
+  }
+
+  private static Socket open(int port, String request) throws IOException {
+    Socket socket = new Socket(InetAddress.getLoopbackAddress(), port);
+    socket.setSoTimeout(2000);
+    OutputStream out = socket.getOutputStream();
+    out.write(request.getBytes(StandardCharsets.ISO_8859_1));
+    out.flush();
+    return socket;
   }
 
   private static String send(int port, String request) throws IOException {
