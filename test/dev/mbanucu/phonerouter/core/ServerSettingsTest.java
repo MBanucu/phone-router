@@ -49,8 +49,7 @@ public final class ServerSettingsTest {
 
   private static void invalidBindModeFallsBackToLoopback() {
     assertEquals(ServerSettings.BindMode.LOOPBACK, ServerSettings.bindModeFromStoredValue(""));
-    assertEquals(
-        ServerSettings.BindMode.LOOPBACK, ServerSettings.bindModeFromStoredValue("bogus"));
+    assertEquals(ServerSettings.BindMode.LOOPBACK, ServerSettings.bindModeFromStoredValue("bogus"));
     assertEquals(
         ServerSettings.BindMode.LOOPBACK, ServerSettings.bindModeFromStoredValue("0.0.0.0"));
   }

@@ -21,7 +21,6 @@ import java.net.InetAddress;
 /** Foreground service hosting the phone-router directory. */
 public final class RouterService extends Service {
   private static final String TAG = "RouterService";
-  private static final String LOOPBACK_ADDRESS = "127.0.0.1";
   private static final ServiceState STATE = new ServiceState();
 
   private HttpServer httpServer;
@@ -77,13 +76,13 @@ public final class RouterService extends Service {
       return;
     }
     int port = configuredPort();
+    String address = configuredBindMode().address();
     try {
-      HttpServer server =
-          new HttpServer(InetAddress.getByName(LOOPBACK_ADDRESS), port, new RouterHandler());
+      HttpServer server = new HttpServer(InetAddress.getByName(address), port, new RouterHandler());
       server.start();
       httpServer = server;
     } catch (IOException e) {
-      throw new IOException("cannot bind HTTP server to " + LOOPBACK_ADDRESS + ":" + port, e);
+      throw new IOException("cannot bind HTTP server to " + address + ":" + port, e);
     }
   }
 
@@ -105,6 +104,14 @@ public final class RouterService extends Service {
         getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE)
             .getInt(ServerSettings.PORT_KEY, ServerSettings.DEFAULT_PORT);
     return ServerSettings.portFromStoredValue(storedPort);
+  }
+
+  private ServerSettings.BindMode configuredBindMode() {
+    String storedMode =
+        getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE)
+            .getString(
+                ServerSettings.BIND_MODE_KEY, ServerSettings.DEFAULT_BIND_MODE.storedValue());
+    return ServerSettings.bindModeFromStoredValue(storedMode);
   }
 
   private void stopRouter() {

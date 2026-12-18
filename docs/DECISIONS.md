@@ -121,6 +121,15 @@ recorded here so any of them can be flipped deliberately later.
   the version comes from `core.AppInfo.VERSION` (matching the manifest and
   build versionName `1.0`). Other methods and unknown paths still return
   404 text.
+- **Bind-address setting — T1.2.6 (2026-12-18)**: `core.ServerSettings`
+  parses the stored string `bind_mode` in the `settings` SharedPreferences
+  (`loopback` default, `lan`, `hotspot`; null or invalid values fall back to
+  `loopback`). `loopback` binds `127.0.0.1`; `lan` and `hotspot` bind
+  `0.0.0.0` for now, with interface-specific binding deferred to Epic 4.
+  `RouterService` reads the mode when it starts the HTTP server, so a restart
+  applies a changed setting. The debug APK manifest sets
+  `android:debuggable="true"` so `adb run-as` can set the preference for
+  on-device verification; remove it for release builds.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).
