@@ -53,6 +53,12 @@ Full rules in docs/CLEAN_CODE.md. The short version:
   core/ Android-freedom, and that app/src changes come with test/ changes
   (label `no-test-required` exempts docs/tooling PRs).
 
+## Wiki (LLM-maintained context)
+- Read `docs/wiki/index.md` first, then only the pages you need;
+  `docs/wiki/state.md` is the current checkpoint.
+- Every PR updates the wiki page(s) it touches and appends one line to
+  `docs/wiki/log.md`. Decisions still go to `docs/DECISIONS.md`.
+
 ## Stack (decided, see docs/DECISIONS.md)
 - App: plain Java 17, **zero external dependencies**, no Gradle, no Kotlin.
   Build via vendored termux-apkbuild: `./build.sh`; install/launch:

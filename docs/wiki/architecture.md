@@ -1,0 +1,25 @@
+# Architecture
+
+Phone app = DNS-style directory, not a data proxy. The ngrok dev domain is
+control plane only (registry, auth, lookups, redirects, agent registration,
+endpoint events). Each gadget spawns an ephemeral tunnel next to its service
+and registers the current endpoint; clients resolve via the phone, then
+connect directly to the ephemeral tunnel, bypassing ngrok quota.
+
+## Stack (decided from phone probe, 2026-12-18)
+- App: plain Java 17, zero external dependencies, no Gradle/Kotlin.
+  Build via vendored termux-apkbuild, same build.sh on phone and CI.
+- Foreground service type specialUse; in-repo HTTP/1.1 + WebSocket + SSE.
+- Android built-in org.json + SQLite. Core logic Android-free under core/
+  so JVM tests run without an emulator (CI architecture gate enforces).
+- Gadget agent/helpers: Go single binary; coder/websocket the one dependency.
+- Phone: Blackview XPLORE 2, Android 15, arm64, Termux; JDK 21, Go, adb, gh.
+
+## Components
+- RouterService: foreground service hosting HttpServer (default
+  127.0.0.1:8787, port/bind from SharedPreferences).
+- core.RouterHandler: routing; GET /_health, 404 otherwise (routes land M1.3+).
+- Registry (M1.3): routes + endpoints with generations and leases.
+- Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
+  Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
+  migration (Epic 7, Michael's go-ahead per step).

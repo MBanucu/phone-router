@@ -1,0 +1,13 @@
+# Log (append-only, newest last)
+
+- 2026-12-18 repo seeded: brief, adopted decisions, 111 issues (7 epics).
+- 2026-12-18 phone probe -> Java 17 zero-dep + termux-apkbuild, Go agent.
+- 2026-12-18 #4 skeleton, #112 dev tools, #6 CI build, #7 test harness,
+  #8 adb install; M1.1 done.
+- 2026-12-18 main protected; conventional-commits gate; history rewritten.
+- 2026-12-18 #10 HTTP core, TDD workflow, #11 RouterService, clean-code
+  rules + AGENTS.md + skill, #12 Start/Stop UI.
+- 2026-12-18 issue-status automation (#126/#127); quality gates
+  format/architecture/test-presence required (#122/#128/#129).
+- 2026-12-18 #13 server in service (PR #130), #14 /_health (PR #131).
+- 2026-12-18 LLM-wiki added (#133).

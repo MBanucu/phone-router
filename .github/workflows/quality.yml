@@ -53,3 +53,26 @@ jobs:
             exit 1
           fi
           echo "test-presence: OK"
+  wiki:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Wiki links resolve and index is complete
+        run: |
+          python3 - <<'PYEOF'
+          import pathlib, re, sys
+          wiki = pathlib.Path("docs/wiki")
+          index = (wiki / "index.md").read_text()
+          errors = []
+          for page in sorted(wiki.glob("*.md")):
+              if page.name != "index.md" and f"({page.name})" not in index:
+                  errors.append(f"{page.name} not linked from index.md")
+              for target in re.findall(r"\]\(([^)]+)\)", page.read_text()):
+                  if target.startswith(("http", "#", "mailto:")):
+                      continue
+                  if not (page.parent / target.split("#")[0]).resolve().exists():
+                      errors.append(f"{page.name}: broken link {target}")
+          if errors:
+              print("\n".join(errors)); sys.exit(1)
+          print("wiki: OK")
+          PYEOF

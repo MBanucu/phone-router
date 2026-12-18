@@ -1,0 +1,22 @@
+# Protocol (adopted defaults, see DECISIONS.md)
+
+- Control plane: one long-lived WSS per gadget via ngrok (/_agent, /_events)
+  plus lookup GETs. No polling.
+- Agent flow: manifest declare -> admission -> lease -> register
+  endpoint/candidates -> heartbeat/health. Phone commands rotate-now,
+  teardown, revoke with ACK/deadline.
+- Events: endpoint.prepared/changed/retired, service.offline. Snapshot on
+  subscribe/reconnect, bounded replay, generation fencing, per-service ACL.
+  Push + snapshot; pull-only/webhook allowed per service.
+- Handover: dual-serve; acquire replacement ~5 min before expiry (or
+  80-90% lifetime), health-check, notify, retire old after required ACKs
+  or ~1 min before hard expiry. Browsers/pull-only never block.
+  Leak/revoke skips the barrier.
+- Ownership: exactly one owner per generation; generation is the fencing
+  token; stale registrations rejected; lease expiry withdraws endpoint.
+  Tunnel owner per service: supervised (default) / service / phone.
+- Auth: per-gadget tokens (hashed at rest) + directory login + service's
+  own auth. Unauthenticated callers learn nothing, including existence,
+  except public routes. Revoking a gadget withdraws its endpoints.
+- Resolution: browsers get 302 to ephemeral origin; programs get JSON
+  from /_resolve/<service>.
