@@ -5,13 +5,33 @@
 - Fresh context per issue: driver sends `/new` in freebuff before each new
   issue. AGENTS.md is re-injected every run anyway; /new drops accumulated
   context. The agent rebuilds from AGENTS.md + wiki + the issue.
+- Branch `task/<issue#>-<slug>`, one issue at a time in order; if blocked,
+  comment the exact error on the issue and move to the next unblocked task.
+  Never silently skip, never start a second issue.
 - TDD red-green inside each PR: failing test first (quoted RED), then
-  implement (quoted GREEN). Load the clean-code-tdd skill before coding.
-- main protected: PR-only, squash, strict required checks:
-  conventional-commits, build, test, format, architecture, test-presence.
-- Commits: <type>(<scope>): <summary> (#<issue>); PR title omits issue
-  number; body has Closes #<issue> + red/green output.
-- Issue native status automated: branch -> In progress (parents propagate),
-  PR -> In review, merge -> Done, parent auto-closes when children done.
-- Every PR updates touched wiki page(s) + one log line. Decisions recorded
-  in DECISIONS.md in the same PR. Never commit secrets; tokens on-device.
+  implement (quoted GREEN). Write the test, run it, quote RED, commit
+  `test(<scope>): … (#<issue#>)`, then implement. Load the clean-code-tdd
+  skill before coding.
+- Core logic: JVM tests via `./test.sh` (plain `javac`/`java`, no JUnit, no
+  external dependencies). Android/UI behavior: adb smoke verify (install,
+  launch, dumpsys, curl), quoted the same way. Docs/tooling tasks with no
+  testable behavior say so in the PR and get the `no-test-required` label.
+- main protected: PR-only, no direct pushes, no force-push, squash merge;
+  strict required checks: conventional-commits, build, test, format,
+  architecture, test-presence, wiki (branch up to date with main). Push the
+  branch, open the PR, stop; Muse reviews and merges.
+- Commits: `<type>(<scope>): <summary> (#<issue#>)` with type in
+  feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert. PR title omits
+  the issue number (GitHub appends the PR number on squash merge); body has
+  `Closes #<issue#>` plus verify output.
+- Issue native status automated (.github/workflows/issue-state.yml): pushing
+  `task/<n>-<slug>` labels the issue In progress (+label), opening its PR
+  sets In review, parents (milestone/epic) propagate to In progress, merging
+  closes it, and a parent auto-closes when all sub-issues close. Do not
+  hand-edit status labels.
+- Quality gates in CI: `./format.sh --check`, core/ Android-freedom, and
+  app/src changes require test/ changes (label `no-test-required` exempts
+  docs/tooling PRs). Run `./format.sh` before committing Java.
+- Every PR updates touched wiki page(s) + one log line. Every choice is
+  recorded in DECISIONS.md in the same PR. Never commit secrets or tokens;
+  tokens are generated on-device at runtime.

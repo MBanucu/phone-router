@@ -23,8 +23,9 @@ checks them when merging, freebuff applies them when writing.
 ## Comments and formatting
 - Comments explain *why*, never *what* the code already says. No commented-out
   code, no journal comments (git is the journal).
-- Consistent formatting, enforced in CI once the formatter task lands.
-  Vertical density: related lines together, blank line between concepts.
+- Consistent formatting, enforced in CI via `./format.sh --check`; run
+  `./format.sh` before committing Java. Vertical density: related lines
+  together, blank line between concepts.
 
 ## Error handling and boundaries
 - Exceptions over error codes; never return or pass `null` where an empty
