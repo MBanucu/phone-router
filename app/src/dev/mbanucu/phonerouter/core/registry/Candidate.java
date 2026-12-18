@@ -46,7 +46,7 @@ public record Candidate(CandidateKind kind, String address, long ttl, long expir
     return List.copyOf(candidates);
   }
 
-  Map<String, Object> toFields() {
+  public Map<String, Object> toFields() {
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("kind", kind.wireValue());
     fields.put("address", address);

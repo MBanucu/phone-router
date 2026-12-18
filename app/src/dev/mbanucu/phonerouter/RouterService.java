@@ -94,7 +94,7 @@ public final class RouterService extends Service {
 
   private HttpServer.Handler authenticatedRouterHandler() {
     TokenVerifier verifier = this::isConfiguredToken;
-    return new TokenAuth(new RouterHandler(registryDatabase().database()), verifier);
+    return new TokenAuth(new RouterHandler(registryDatabase().database(), verifier), verifier);
   }
 
   private boolean isConfiguredToken(String candidate) {

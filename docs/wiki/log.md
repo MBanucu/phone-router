@@ -24,3 +24,4 @@
 - 2026-12-18 #31 overlap response: OverlapResponse picks newer generation as primary, older as fallback, retireAfter = older expiry; JSON {primary, fallback, retireAfter}.
 - 2026-12-18 #28 rate limit directory/redirect: per-IP token bucket, 429 + Retry-After, /_health and /_admin exempt.
 - 2026-12-18 #26 revoke gadget token: gadgets table + SqliteGadgetDao, GadgetRevocation clears token hash and withdraws endpoints in one transaction, POST /_admin/gadgets/<name>/revoke.
+- 2026-12-18 #30 resolve endpoint: GET /_resolve/<service> JSON minus internals; authorized gets all candidates, unauthorized gets only non-local (tunnel/proxy-fallback); 404 unknown, 405 non-GET.

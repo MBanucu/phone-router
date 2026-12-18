@@ -21,6 +21,14 @@ public enum CandidateKind implements WireValue {
     return wireValue;
   }
 
+  /** True for candidates on private or local paths that authorized callers only may see. */
+  public boolean isLocal() {
+    return switch (this) {
+      case LOOPBACK, LAN, HOTSPOT, USB, OVERLAY -> true;
+      case TUNNEL, PROXY_FALLBACK -> false;
+    };
+  }
+
   public static CandidateKind fromWire(String wireValue) {
     return WireValue.fromWire(CandidateKind.class, wireValue);
   }

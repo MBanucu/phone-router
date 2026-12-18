@@ -3,18 +3,21 @@ package dev.mbanucu.phonerouter.core;
 import dev.mbanucu.phonerouter.core.admin.AdminGadgets;
 import dev.mbanucu.phonerouter.core.admin.AdminRoutes;
 import dev.mbanucu.phonerouter.core.admin.RegistryTransfer;
+import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
 import dev.mbanucu.phonerouter.core.rate.TokenBucketRateLimiter;
+import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
+import dev.mbanucu.phonerouter.core.resolution.ResolutionRoutes;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
-/** Routes directory requests: health, admin routes API, registry transfer, and 404 for the rest. */
+/** Routes directory requests: health, resolution, admin API, registry transfer, and 404. */
 public final class RouterHandler implements HttpServer.Handler {
   private static final String HEALTH_PATH = "/_health";
   private static final String ADMIN_PATH = "/_admin";
@@ -26,19 +29,29 @@ public final class RouterHandler implements HttpServer.Handler {
   private final AdminGadgets adminGadgets;
   private final RegistryTransfer registryTransfer;
   private final TokenBucketRateLimiter rateLimiter;
+  private final ResolutionRoutes resolutionRoutes;
 
   public RouterHandler(SqlDatabase database) {
-    this(
-        database,
-        new TokenBucketRateLimiter(DEFAULT_BURST, DEFAULT_REFILL_PER_SECOND, System::nanoTime));
+    this(database, defaultRateLimiter(), candidateToken -> false);
   }
 
   public RouterHandler(SqlDatabase database, TokenBucketRateLimiter rateLimiter) {
+    this(database, rateLimiter, candidateToken -> false);
+  }
+
+  public RouterHandler(SqlDatabase database, TokenVerifier verifier) {
+    this(database, defaultRateLimiter(), verifier);
+  }
+
+  public RouterHandler(
+      SqlDatabase database, TokenBucketRateLimiter rateLimiter, TokenVerifier verifier) {
     SqlDatabase required = Objects.requireNonNull(database, "database");
+    TokenVerifier requiredVerifier = Objects.requireNonNull(verifier, "verifier");
     this.adminRoutes = new AdminRoutes(new SqliteRouteDao(required));
     this.adminGadgets = new AdminGadgets(required);
     this.registryTransfer = new RegistryTransfer(required);
     this.rateLimiter = Objects.requireNonNull(rateLimiter, "rateLimiter");
+    this.resolutionRoutes = new ResolutionRoutes(new SqliteEndpointDao(required), requiredVerifier);
   }
 
   @Override
@@ -59,7 +72,14 @@ public final class RouterHandler implements HttpServer.Handler {
     if (AdminGadgets.matchesPath(request.path())) {
       return adminGadgets.handle(request);
     }
+    if (ResolutionRoutes.handles(request.path())) {
+      return resolutionRoutes.handle(request);
+    }
     return adminRoutes.handle(request);
+  }
+
+  private static TokenBucketRateLimiter defaultRateLimiter() {
+    return new TokenBucketRateLimiter(DEFAULT_BURST, DEFAULT_REFILL_PER_SECOND, System::nanoTime);
   }
 
   private static boolean isDirectoryOrRedirect(String target) {
