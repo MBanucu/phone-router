@@ -31,6 +31,10 @@ public final class TunnelSupervisorTest {
       startWithAutoStrategyPicksRegisteredProvider(directory.resolve("auto.db"));
       startFailsWhenNoProviderIsViable(directory.resolve("no-provider.db"));
       startFailureStopsPluginAndLeavesNoEndpoint(directory.resolve("start-failure.db"));
+      startFailsOverToNextProviderOnSpawnFailure(directory.resolve("spawn-failover.db"));
+      startFailsOverToNextProviderWhenFirstEndpointIsUnhealthy(
+          directory.resolve("health-failover.db"));
+      startFailsWhenEveryViableProviderFails(directory.resolve("all-fail.db"));
       unhealthyNewEndpointNeverBecomesPrimary(directory.resolve("unhealthy.db"));
       startRejectsSecondTunnelForSameService(directory.resolve("duplicate.db"));
       restartStopsOldPluginAndAdvancesGeneration(directory.resolve("restart.db"));
@@ -129,6 +133,68 @@ public final class TunnelSupervisorTest {
 
     assertContains("cloudflared", error.getMessage());
     assertEquals(1, cloudflare.stopCount());
+    assertEquals(Optional.empty(), fixture.endpoints.findByService("herdr"));
+  }
+
+  private static void startFailsOverToNextProviderOnSpawnFailure(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    FakePlugin cloudflare =
+        fixture.register(TunnelProvider.CLOUDFLARE_QUICK, cloudflareCapabilities());
+    FakePlugin pinggy = fixture.register(TunnelProvider.PINGGY, pinggyCapabilities());
+    cloudflare.failStart(new TunnelBinaryMissingException("cloudflared", "install it"));
+
+    Endpoint endpoint =
+        fixture.supervisor.start(
+            managed("herdr", 7681, TunnelProvider.CLOUDFLARE_QUICK, TunnelProvider.PINGGY));
+
+    assertEquals(TunnelProvider.PINGGY, endpoint.provider());
+    assertEquals("herdr", endpoint.service());
+    assertEquals(pinggy.address(), endpoint.endpoint());
+    assertEquals(7681, pinggy.startedPort());
+    assertEquals(1, cloudflare.stopCount());
+    assertEquals(Optional.of(endpoint), fixture.endpoints.findByService("herdr"));
+  }
+
+  private static void startFailsOverToNextProviderWhenFirstEndpointIsUnhealthy(
+      Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    FakePlugin cloudflare =
+        fixture.register(TunnelProvider.CLOUDFLARE_QUICK, cloudflareCapabilities());
+    FakePlugin pinggy = fixture.register(TunnelProvider.PINGGY, pinggyCapabilities());
+    fixture.probe.unhealthyAddress(cloudflare.address());
+
+    Endpoint endpoint =
+        fixture.supervisor.start(
+            managed("herdr", 7681, TunnelProvider.CLOUDFLARE_QUICK, TunnelProvider.PINGGY));
+
+    assertEquals(TunnelProvider.PINGGY, endpoint.provider());
+    assertEquals(pinggy.address(), endpoint.endpoint());
+    assertEquals(1, cloudflare.stopCount());
+    assertEquals(Optional.of(endpoint), fixture.endpoints.findByService("herdr"));
+  }
+
+  private static void startFailsWhenEveryViableProviderFails(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    FakePlugin cloudflare =
+        fixture.register(TunnelProvider.CLOUDFLARE_QUICK, cloudflareCapabilities());
+    FakePlugin pinggy = fixture.register(TunnelProvider.PINGGY, pinggyCapabilities());
+    cloudflare.failStart(new TunnelStartupException("cloudflared exited"));
+    pinggy.failStart(new TunnelStartupException("ssh exited"));
+
+    RuntimeException error =
+        assertThrows(
+            RuntimeException.class,
+            () ->
+                fixture.supervisor.start(
+                    managed(
+                        "herdr", 7681, TunnelProvider.CLOUDFLARE_QUICK, TunnelProvider.PINGGY)));
+
+    assertContains("cloudflare-quick", error.getMessage());
+    assertContains("pinggy", error.getMessage());
+    assertContains("cloudflared exited", error.getMessage());
+    assertContains("ssh exited", error.getMessage());
+    assertEquals(1, cloudflare.stopCount());
+    assertEquals(1, pinggy.stopCount());
     assertEquals(Optional.empty(), fixture.endpoints.findByService("herdr"));
   }
 
@@ -248,12 +314,12 @@ public final class TunnelSupervisorTest {
     assertEquals(Optional.empty(), fixture.endpoints.findByService("api"));
   }
 
-  private static ManagedService managed(String service, int port, TunnelProvider provider) {
+  private static ManagedService managed(String service, int port, TunnelProvider... providers) {
     return new ManagedService(
         service,
         port,
         new ProviderStrategy(
-            List.of(provider),
+            List.of(providers),
             new ProviderConstraints(TunnelProtocol.HTTP, Optional.empty(), false)));
   }
 
@@ -323,10 +389,15 @@ public final class TunnelSupervisorTest {
 
   private static final class FakeHealthProbe implements TunnelHealthProbe {
     private boolean healthy = true;
+    private final Set<String> unhealthyAddresses = new java.util.HashSet<>();
     private String lastAddress;
 
     void healthy(boolean healthy) {
       this.healthy = healthy;
+    }
+
+    void unhealthyAddress(String address) {
+      unhealthyAddresses.add(address);
     }
 
     String lastAddress() {
@@ -336,7 +407,7 @@ public final class TunnelSupervisorTest {
     @Override
     public boolean isHealthy(String address) {
       lastAddress = address;
-      return healthy;
+      return healthy && !unhealthyAddresses.contains(address);
     }
   }
 
