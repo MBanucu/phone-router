@@ -55,8 +55,14 @@
   per-service ACL.
 - Handover: dual-serve; acquire replacement ~5 min before expiry (or
   80-90% lifetime), health-check, notify, retire old after required ACKs
-  or ~1 min before hard expiry. Browsers/pull-only never block.
-  Leak/revoke skips the barrier.
+  or ~1 min before hard expiry. Required set = connected ACK-capable
+  subscribers snapshotted at start; offline and pull-only/browser
+  subscribers never block, and mid-handover joiners get the new snapshot
+  without joining the required set. ACKs report applied +
+  `activeSessionsOnOld`; the pure `core.handover` state machine moves
+  `AWAITING_ACKS` -> `DRAINING` -> `RETIRED` at `min(last ACK + drain
+  grace, ackDeadline)`, and retirement lists missing ACKers. Leak/revoke
+  skips the barrier and retires immediately.
 - Ownership: exactly one owner per generation; generation is the fencing
   token; stale registrations rejected; lease expiry withdraws endpoint.
   Tunnel owner per service: supervised (default) / service / phone.

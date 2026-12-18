@@ -29,11 +29,17 @@ Updated: 2026-12-18. Update at every milestone boundary.
   #44 snapshot on subscribe merged; #46 replay log + `since` resume merged;
   #45 endpoint.changed push merged; #47 snapshot fallback beyond the replay
   window merged; #48 SSE variant with short-lived ticket in review.
+  window in review.
+- M2.3 Commands + ACK handover (#49): #51 handover state machine in review;
+  #50 command channel next.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 
 ## Next
 - M2.2 next: close milestone #42 after #48 merges.
+- M2.2 next: #48 SSE variant.
+- M2.3 next: #50 phone→owner commands with ACK + deadline, #52 wire
+  handover to events and registry flip/retire, #53 per-service handoverMode.
 
 ## Blockers / open
 - Embedded ngrok termination is a spike (Epic 3); external ngrok agent in
