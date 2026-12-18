@@ -25,6 +25,13 @@ are treated as local.
   candidate exits 4. The prober's in-memory cache is keyed by
   service+candidate kind+address+generation, negative 30 s / positive 5 s
   capped by candidate expiry; a generation change invalidates immediately.
+- SSH ProxyCommand (#97, decision 0090): `phone-router-agent ssh-proxy
+  <service>` resolves + probes direct TCP candidates only (`loopback`,
+  `hotspot`, `lan`, `usb`, `overlay`; `tunnel`/`proxy-fallback` filtered
+  out), dials the chosen candidate and pipes stdin/stdout for SSH, failing
+  closed with exit 4 when no TCP candidate is reachable. Host key pinning
+  docs and example `ssh_config` are in [ssh](ssh.md) and
+  [`config/ssh_config.example`](../../config/ssh_config.example).
 - Example: laptop on phone hotspot resolves herdr and gets the phone's
   local hotspot IP instead of the public tunnel URL.
 - Candidates published/withdrawn dynamically. Android randomizes the

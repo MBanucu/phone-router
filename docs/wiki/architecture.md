@@ -125,6 +125,12 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   tree stop, `supervise` ordered provider failover before the command deadline,
   and per-service serialized rotations on the client lifecycle context.
   Cache/subscriber rotation (#96) remains staged.
+  SSH ProxyCommand (#97, decision 0090): `phone-router-agent ssh-proxy
+  <service>` resolves + probes direct TCP candidates only, dials the chosen
+  candidate and pipes stdin/stdout in Go (no `nc`/`socat`), fails closed exit
+  4 with no TCP candidate, and logs chosen candidate to stderr without
+  leaking the bearer token; host key pinning guidance and
+  `config/ssh_config.example`; see [ssh](ssh.md).
 - Phone: Blackview XPLORE 2, Android 15, arm64, Termux; JDK 21, Go, adb, gh.
 
 ## Components

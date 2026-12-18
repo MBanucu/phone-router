@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -906,6 +907,153 @@ func TestRunResolveProbeExitsUnreachableWhenNoCandidateIsReachable(t *testing.T)
 	}
 	if strings.Contains(output, cliToken) || strings.Contains(stderr.String(), cliToken) {
 		t.Fatalf("probe output leaked the token:\n%s", output)
+	}
+}
+
+func startEchoListener(t *testing.T) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen echo server: %v", err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	go func() {
+		for {
+			connection, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer connection.Close()
+				_, _ = io.Copy(connection, connection)
+			}()
+		}
+	}()
+	return listener.Addr().String()
+}
+
+func TestRunSSHProxyPipesStdinThroughChosenTCPCandidate(t *testing.T) {
+	now := time.Now()
+	deadHotspot := deadProbeAddress(t)
+	echoAddress := startEchoListener(t)
+	var tunnelHits atomic.Int64
+	tunnel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tunnelHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer tunnel.Close()
+	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, lookupResponse(now, []string{
+			candidateJSON("hotspot", deadHotspot, now.Add(5*time.Minute).UnixMilli()),
+			candidateJSON("hotspot", echoAddress, now.Add(5*time.Minute).UnixMilli()),
+			candidateJSON("tunnel", tunnel.URL, now.Add(10*time.Minute).UnixMilli()),
+		}))
+	}))
+	defer directory.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, directory.URL)
+	var stdout, stderr bytes.Buffer
+
+	code := runContextWithInput(
+		context.Background(),
+		[]string{"--config", configPath, "ssh-proxy", "herdr"},
+		tokenEnv,
+		strings.NewReader("ping through proxy\n"),
+		&stdout,
+		&stderr,
+	)
+
+	if code != 0 {
+		t.Fatalf("run exit code = %d, want 0; stderr: %s", code, stderr.String())
+	}
+	if stdout.String() != "ping through proxy\n" {
+		t.Fatalf("stdout = %q, want echoed stdin", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "chosen hotspot "+echoAddress) {
+		t.Errorf("stderr missing chosen hotspot:\n%s", stderr.String())
+	}
+	if tunnelHits.Load() != 0 {
+		t.Errorf("tunnel probe hits = %d, want 0 (TCP candidates only)", tunnelHits.Load())
+	}
+	if strings.Contains(stdout.String(), cliToken) || strings.Contains(stderr.String(), cliToken) {
+		t.Fatalf("ssh-proxy output leaked the token")
+	}
+}
+
+func TestRunSSHProxyFailsClosedWhenOnlyTunnelCandidateExists(t *testing.T) {
+	now := time.Now()
+	var tunnelHits atomic.Int64
+	tunnel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tunnelHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer tunnel.Close()
+	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, lookupResponse(now, []string{
+			candidateJSON("tunnel", tunnel.URL, now.Add(10*time.Minute).UnixMilli()),
+		}))
+	}))
+	defer directory.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, directory.URL)
+	var stdout, stderr bytes.Buffer
+
+	code := runContextWithInput(
+		context.Background(),
+		[]string{"--config", configPath, "ssh-proxy", "herdr"},
+		tokenEnv,
+		strings.NewReader("never sent\n"),
+		&stdout,
+		&stderr,
+	)
+
+	if code != 4 {
+		t.Fatalf("run exit code = %d, want 4; stderr: %s", code, stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout = %q, want empty", stdout.String())
+	}
+	if tunnelHits.Load() != 0 {
+		t.Errorf("tunnel probe hits = %d, want 0", tunnelHits.Load())
+	}
+	if !strings.Contains(stderr.String(), "no") || !strings.Contains(stderr.String(), "candidate") {
+		t.Errorf("stderr = %q, want no candidate error", stderr.String())
+	}
+	if strings.Contains(stdout.String(), cliToken) || strings.Contains(stderr.String(), cliToken) {
+		t.Fatalf("ssh-proxy output leaked the token")
+	}
+}
+
+func TestRunSSHProxyFailsClosedWhenTCPCandidatesAreDown(t *testing.T) {
+	now := time.Now()
+	deadHotspot := deadProbeAddress(t)
+	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, lookupResponse(now, []string{
+			candidateJSON("hotspot", deadHotspot, now.Add(5*time.Minute).UnixMilli()),
+		}))
+	}))
+	defer directory.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, directory.URL)
+	var stdout, stderr bytes.Buffer
+
+	code := runContextWithInput(
+		context.Background(),
+		[]string{"--config", configPath, "ssh-proxy", "herdr"},
+		tokenEnv,
+		strings.NewReader("never sent\n"),
+		&stdout,
+		&stderr,
+	)
+
+	if code != 4 {
+		t.Fatalf("run exit code = %d, want 4; stderr: %s", code, stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout = %q, want empty", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "candidate") {
+		t.Errorf("stderr = %q, want candidate reachability error", stderr.String())
 	}
 }
 

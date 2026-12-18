@@ -16,6 +16,7 @@ import (
 	"github.com/MBanucu/phone-router/agent/client"
 	"github.com/MBanucu/phone-router/agent/config"
 	"github.com/MBanucu/phone-router/agent/resolve"
+	"github.com/MBanucu/phone-router/agent/sshproxy"
 	"github.com/MBanucu/phone-router/agent/subscriber"
 )
 
@@ -31,7 +32,7 @@ const (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	os.Exit(runContext(ctx, os.Args[1:], os.Getenv, os.Stdout, os.Stderr))
+	os.Exit(runContextWithInput(ctx, os.Args[1:], os.Getenv, os.Stdin, os.Stdout, os.Stderr))
 }
 
 func run(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
@@ -43,6 +44,15 @@ func runContext(
 	args []string,
 	getenv func(string) string,
 	stdout, stderr io.Writer) int {
+	return runContextWithInput(ctx, args, getenv, strings.NewReader(""), stdout, stderr)
+}
+
+func runContextWithInput(
+	ctx context.Context,
+	args []string,
+	getenv func(string) string,
+	stdin io.Reader,
+	stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("phone-router-agent", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	configPath := flags.String("config", defaultConfigPath(getenv), "path to the agent config JSON file")
@@ -50,8 +60,9 @@ func runContext(
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] [--print-config]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] resolve <service> [--json] [--probe]")
+		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] ssh-proxy <service>")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] daemon [--cache FILE]")
-		fmt.Fprintln(stderr, "resolve exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 unreachable, 5 auth failed")
+		fmt.Fprintln(stderr, "resolve/ssh-proxy exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 unreachable, 5 auth failed")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -73,6 +84,8 @@ func runContext(
 		switch flags.Arg(0) {
 		case "resolve":
 			return runResolve(flags.Args()[1:], *configPath, getenv, stdout, stderr)
+		case "ssh-proxy":
+			return runSSHProxy(ctx, flags.Args()[1:], *configPath, getenv, stdin, stdout, stderr)
 		case "daemon":
 			return runDaemon(ctx, flags.Args()[1:], *configPath, getenv, stdout, stderr)
 		default:
@@ -255,6 +268,72 @@ func runResolve(args []string, configPath string, getenv func(string) string, st
 		return writeResolveJSON(lookup, stdout, stderr)
 	}
 	return writeResolveText(lookup, stdout, stderr)
+}
+
+func runSSHProxy(
+	ctx context.Context,
+	args []string,
+	configPath string,
+	getenv func(string) string,
+	stdin io.Reader,
+	stdout, stderr io.Writer) int {
+	service, ok := parseSSHProxyArgs(args, stderr)
+	if !ok {
+		return exitUsage
+	}
+	if err := config.ValidateServiceName(service); err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitUsage
+	}
+	cfg, err := config.Load(configPath, getenv)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	client, err := resolve.NewClient(cfg.DirectoryURL, string(cfg.Token), resolve.DefaultTimeout)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	lookup, err := client.Lookup(service)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return resolveExitCode(err)
+	}
+	tcpLookup := lookup.TCPCandidates()
+	if len(tcpLookup.Candidates) == 0 {
+		fmt.Fprintf(stderr, "error: no TCP candidate for %s\n", service)
+		return exitUnreachable
+	}
+	report := resolve.NewProber().Probe(tcpLookup)
+	if report.Chosen == nil {
+		fmt.Fprintf(stderr, "error: no reachable TCP candidate for %s\n", service)
+		return exitUnreachable
+	}
+	chosen := *report.Chosen
+	fmt.Fprintf(stderr, "ssh-proxy: service=%s chosen %s %s\n", service, chosen.Kind, chosen.Address)
+	connection, err := sshproxy.Dial(ctx, chosen, sshproxy.DefaultDialTimeout)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitUnreachable
+	}
+	defer connection.Close()
+	if err := sshproxy.Pipe(ctx, connection, stdin, stdout); err != nil {
+		if ctx.Err() != nil {
+			return exitOK
+		}
+		fmt.Fprintf(stderr, "error: proxy stream: %v\n", err)
+		return exitError
+	}
+	return exitOK
+}
+
+func parseSSHProxyArgs(args []string, stderr io.Writer) (string, bool) {
+	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
+		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] ssh-proxy <service>")
+		return "", false
+	}
+	return args[0], true
 }
 
 func writeProbedResolve(lookup resolve.Lookup, jsonOutput bool, stdout, stderr io.Writer) int {

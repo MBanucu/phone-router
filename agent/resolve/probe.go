@@ -192,9 +192,10 @@ func failedProbe(candidate Candidate, detail string, elapsed int64) ProbeResult 
 }
 
 func (p *Prober) probeCandidate(ctx context.Context, candidate Candidate) (bool, string) {
-	switch candidate.Kind {
-	case "loopback", "hotspot", "lan", "usb", "overlay":
+	if IsTCPCandidateKind(candidate.Kind) {
 		return p.probeTCP(ctx, candidate.Address)
+	}
+	switch candidate.Kind {
 	case "tunnel", "proxy-fallback":
 		return p.probeHTTPHead(ctx, candidate.Address)
 	default:

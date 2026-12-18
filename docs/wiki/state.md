@@ -56,7 +56,9 @@ Updated: 2026-12-18. Update at every milestone boundary.
   (decisions 0084/0086); #96 subscriber daemon + atomic 0600 token-free
   cache file + post-fsync `endpoint.ack` + generation-monotonic apply +
   reconnect snapshot reconcile + stale-cache age warning + pull fallback
-  polling in review (decision 0088).
+  polling in review (decision 0088); #97 SSH ProxyCommand subcommand (`ssh-proxy`,
+  TCP candidates only, Go pipe, fail closed exit 4) + pinned host key docs,
+  example `ssh_config` and `verify-ssh-proxy.sh` in review (decision 0090).
   restart on tunnel death, process-group tree kill on shutdown/revoke/teardown.
   #91 Go heartbeat/rotation/orders in review (decision 0088): heartbeats at
   leaseWindow/3, clock-skew fallback, reconnect + live tunnel re-registration
