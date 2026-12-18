@@ -6,6 +6,8 @@ set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here"
 
+. scripts/verify-java.sh
+
 if ! command -v tailscale >/dev/null 2>&1; then
     echo "tailscale binary missing; install: pkg install tailscale (Termux) or"
     echo "https://tailscale.com/download, then run tailscaled --tun=userspace-networking"
@@ -24,11 +26,9 @@ fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/phone-router-tailscale.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/classes"
 
-core_sources=$(find app/src/dev/mbanucu/phonerouter/core -name '*.java' -type f | sort)
 verify_source=test/dev/mbanucu/phonerouter/core/tunnel/TailscaleServeLiveVerify.java
 
-# shellcheck disable=SC2086
-javac --release 17 -d "$work/classes" $core_sources "$verify_source"
-java -cp "$work/classes" dev.mbanucu.phonerouter.core.tunnel.TailscaleServeLiveVerify "$socket"
+load_core_classes "$work"
+compile_verify_sources "$work" "$verify_source"
+java -cp "$classpath" dev.mbanucu.phonerouter.core.tunnel.TailscaleServeLiveVerify "$socket"

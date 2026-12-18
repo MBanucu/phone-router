@@ -8,6 +8,8 @@ set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here"
 
+. scripts/verify-java.sh
+
 work=$(mktemp -d "${TMPDIR:-/tmp}/phone-router-agent-client.XXXXXX")
 server_pid=
 agent_pid=
@@ -54,14 +56,14 @@ wait_process_gone() {
     return 0
 }
 
-mkdir -p "$work/classes" "$work/bin" "$work/upstream"
+mkdir -p "$work/bin" "$work/upstream"
 echo ok > "$work/upstream/index.html"
-core_sources=$(find app/src/dev/mbanucu/phonerouter/core -name '*.java' -type f | sort)
 verify_sources=$(find test/dev/mbanucu/phonerouter/core/sql test/dev/mbanucu/phonerouter/core/agent \
   -name 'SqliteCliDatabase.java' -o -name 'AgentClientVerify.java' | sort)
 
+load_core_classes "$work"
 # shellcheck disable=SC2086
-javac --release 17 -d "$work/classes" $core_sources $verify_sources
+compile_verify_sources "$work" $verify_sources
 (cd agent && go build -o "$work/phone-router-agent" ./cmd/phone-router-agent)
 
 cat > "$work/bin/cloudflared" <<'EOF'
@@ -74,7 +76,7 @@ wait
 EOF
 chmod +x "$work/bin/cloudflared"
 
-java -cp "$work/classes" dev.mbanucu.phonerouter.core.agent.AgentClientVerify \
+java -cp "$classpath" dev.mbanucu.phonerouter.core.agent.AgentClientVerify \
   > "$work/server.out" 2> "$work/server.err" &
 server_pid=$!
 

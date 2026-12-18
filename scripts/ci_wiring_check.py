@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Check workflow action pinning and deterministic verifier wiring."""
+"""Check workflow action pinning, verifier sharding/exclusions and prebuilt classes."""
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,6 +45,29 @@ def fail(errors):
     raise SystemExit(1)
 
 
+def active_lines(text):
+    return "\n".join(
+        line.split("#", 1)[0] for line in text.splitlines()
+    )
+
+
+def extract_job(text, name):
+    lines = text.splitlines()
+    start = None
+    for index, line in enumerate(lines):
+        if line == f"  {name}:":
+            start = index + 1
+            break
+    if start is None:
+        return None
+    end = len(lines)
+    for index in range(start, len(lines)):
+        if re.match(r"^  [A-Za-z0-9_-]+:\s*$", lines[index]):
+            end = index
+            break
+    return "\n".join(lines[start:end])
+
+
 def check_action_pins(workflows, errors):
     for path in sorted(workflows.glob("*.yml")):
         text = path.read_text(encoding="utf-8")
@@ -57,7 +81,7 @@ def check_action_pins(workflows, errors):
                 )
 
 
-def check_verify_wiring(root, workflows, errors):
+def check_verify_scripts(root, errors):
     deterministic_classes = {
         name for name in DETERMINISTIC.values() if name is not None
     }
@@ -90,12 +114,121 @@ def check_verify_wiring(root, workflows, errors):
         if class_name is not None and class_name not in script_path.read_text(encoding="utf-8"):
             errors.append(f"{script} does not reference {class_name}")
 
-    workflow_text = "\n".join(
-        path.read_text(encoding="utf-8") for path in sorted(workflows.glob("*.yml"))
+
+def check_verify_shards(workflows, errors):
+    build_path = workflows / "build.yml"
+    if not build_path.is_file():
+        errors.append("missing .github/workflows/build.yml")
+        return
+    verify_job = extract_job(build_path.read_text(encoding="utf-8"), "verify")
+    if verify_job is None:
+        errors.append("missing verify job in .github/workflows/build.yml")
+        return
+    wired = re.findall(
+        r"^\s+(scripts/verify-[a-z0-9-]+\.sh)\s*$",
+        active_lines(verify_job),
+        re.MULTILINE,
     )
-    for script in DETERMINISTIC:
-        if script not in workflow_text:
-            errors.append(f"deterministic verifier not wired into CI workflows: {script}")
+    counts = Counter(wired)
+    for script in sorted(DETERMINISTIC):
+        if counts[script] == 0:
+            errors.append(
+                f"deterministic verifier not assigned to a verify shard: {script}"
+            )
+        elif counts[script] > 1:
+            errors.append(
+                f"deterministic verifier appears in multiple verify shard entries: {script}"
+            )
+    for script in sorted(counts):
+        if script not in DETERMINISTIC and script not in EXCLUDED_LIVE:
+            errors.append(f"unknown script in verify shard matrix: {script}")
+
+    comments = "\n".join(
+        line for line in verify_job.splitlines() if line.lstrip().startswith("#")
+    )
+    for script in sorted(EXCLUDED_LIVE):
+        if Path(script).name not in comments:
+            errors.append(
+                f"excluded verifier missing from explicit workflow exclusion comment: {script}"
+            )
+    for path in sorted(workflows.glob("*.yml")):
+        active = active_lines(path.read_text(encoding="utf-8"))
+        for script in sorted(EXCLUDED_LIVE):
+            if script in active:
+                errors.append(
+                    f"live-network verifier must stay excluded from CI workflows: {script}"
+                )
+
+    if "matrix:" not in verify_job:
+        errors.append("verify job must use a matrix of shards")
+    if not re.search(r"SHARD_SCRIPTS:\s*\$\{\{\s*matrix\.scripts\s*\}\}", verify_job):
+        errors.append("verify shard job must bind SHARD_SCRIPTS to matrix.scripts")
+    if not re.search(r'\[ -n "\$SHARD_SCRIPTS" \]', verify_job):
+        errors.append("verify shard runner must fail closed on an empty shard")
+    if "set -euo pipefail" not in verify_job:
+        errors.append("verify shard runner must use set -euo pipefail")
+
+
+def check_shared_verify_classes(root, workflows, errors):
+    build_path = workflows / "build.yml"
+    if not build_path.is_file():
+        return
+    build_text = build_path.read_text(encoding="utf-8")
+    compile_job = extract_job(build_text, "verify-classes")
+    if compile_job is None:
+        errors.append("missing verify-classes job that compiles core once")
+    else:
+        if "scripts/verify-compile-core.sh" not in compile_job:
+            errors.append("verify-classes job must run scripts/verify-compile-core.sh")
+        if "out/verify-classes" not in compile_job:
+            errors.append("verify-classes job must compile into out/verify-classes")
+        if (
+            "actions/upload-artifact" not in compile_job
+            or not re.search(r"name:\s*verify-classes\b", compile_job)
+            or not re.search(r"path:\s*out/verify-classes\b", compile_job)
+        ):
+            errors.append(
+                "verify-classes job must upload the verify-classes artifact from out/verify-classes"
+            )
+    verify_job = extract_job(build_text, "verify")
+    if verify_job is None:
+        return
+    if not re.search(r"^\s*needs:\s*verify-classes\s*$", verify_job, re.MULTILINE):
+        errors.append("verify job must depend on verify-classes")
+    if "actions/download-artifact" not in verify_job:
+        errors.append("verify job must download the verify-classes artifact")
+    if (
+        not re.search(r"name:\s*verify-classes\b", verify_job)
+        or not re.search(r"path:\s*out/verify-classes\b", verify_job)
+    ):
+        errors.append(
+            "verify job must download the verify-classes artifact into out/verify-classes"
+        )
+    if not re.search(
+        r"PHONE_ROUTER_CORE_CLASSES:\s*\$\{\{\s*github\.workspace\s*\}\}/out/verify-classes",
+        verify_job,
+    ):
+        errors.append(
+            "verify job must set PHONE_ROUTER_CORE_CLASSES to the prebuilt classes dir"
+        )
+
+    helper = root / "scripts" / "verify-java.sh"
+    if not helper.is_file():
+        errors.append("missing shared scripts/verify-java.sh helper")
+    compile_script = root / "scripts" / "verify-compile-core.sh"
+    if not compile_script.is_file():
+        errors.append("missing scripts/verify-compile-core.sh")
+    for path in sorted((root / "scripts").glob("verify-*.sh")):
+        if path.name == "verify-java.sh":
+            continue
+        active = "\n".join(
+            line for line in path.read_text(encoding="utf-8").splitlines()
+            if not line.lstrip().startswith("#")
+        )
+        if re.search(r"^\s*javac\s", active, re.MULTILINE):
+            errors.append(
+                f"{path.name} compiles Java directly; use scripts/verify-java.sh"
+            )
 
 
 def check_quality_wiring(root, workflows, errors):
@@ -135,13 +268,15 @@ def main():
         fail([f"workflow directory missing: {workflows}"])
     errors = []
     check_action_pins(workflows, errors)
-    check_verify_wiring(root, workflows, errors)
+    check_verify_scripts(root, errors)
+    check_verify_shards(workflows, errors)
+    check_shared_verify_classes(root, workflows, errors)
     check_quality_wiring(root, workflows, errors)
     if errors:
         fail(errors)
     print(
-        f"ci wiring: OK ({len(DETERMINISTIC)} deterministic verifiers, "
-        f"{len(EXCLUDED_LIVE)} live exclusions)"
+        f"ci wiring: OK ({len(DETERMINISTIC)} deterministic verifiers in verify "
+        f"shards, {len(EXCLUDED_LIVE)} live exclusions, shared verify classes)"
     )
 
 

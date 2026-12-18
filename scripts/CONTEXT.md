@@ -18,9 +18,13 @@ exercise phone-router; no product code.
 - Coverage: `coverage_gate.py`, `coverage_summary.py`, `coverage_history.py`
   for `../test.sh`, CI history branch and summaries.
 - Verifiers: `verify-*.sh` + `verify-*.py`; deterministic ones run in CI
-  `verify` job using `*Verify.java` fixtures, live/network ones are explicitly
-  excluded and exit 77 when an external binary is absent; never exit 0 as a
-  skip. `verify-smoke.sh` runs the Epic 7 loopback flow through the Java
+  `verify` matrix shards using `*Verify.java` fixtures after
+  `verify-compile-core.sh` compiles core once, and pass the prebuilt classes
+  directory as `PHONE_ROUTER_CORE_CLASSES` (validated fail-closed by
+  `verify-java.sh`, which compiles only fixture sources; unset local runs
+  compile core themselves). Live/network ones are explicitly excluded and exit
+  77 when an external binary is absent; never exit 0 as a skip.
+  `verify-smoke.sh` runs the Epic 7 loopback flow through the Java
   `SmokeVerify` fixture, Go agent with fake tunnel, Go subscriber daemon and
   loopback dummy HTTP service. `verify-ci-gates.sh` self-tests gates with
   good/bad inputs.

@@ -9,6 +9,8 @@ set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here"
 
+. scripts/verify-java.sh
+
 work=$(mktemp -d "${TMPDIR:-/tmp}/phone-router-smoke.XXXXXX")
 server_pid=
 dummy_pid=
@@ -25,15 +27,15 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir -p "$work/classes" "$work/bin" "$work/dummy"
+mkdir -p "$work/bin" "$work/dummy"
 printf 'smoke-dummy-ok\n' > "$work/dummy/index.html"
 
-core_sources=$(find app/src/dev/mbanucu/phonerouter/core -name '*.java' -type f | sort)
 verify_sources=$(find test/dev/mbanucu/phonerouter/core \
   -maxdepth 2 \( -name 'SqliteCliDatabase.java' -o -name 'SmokeVerify.java' \) | sort)
 
+load_core_classes "$work"
 # shellcheck disable=SC2086
-javac --release 17 -d "$work/classes" $core_sources $verify_sources
+compile_verify_sources "$work" $verify_sources
 (cd agent && go build -o "$work/phone-router-agent" ./cmd/phone-router-agent)
 
 cat > "$work/bin/cloudflared" <<'EOF'
@@ -68,7 +70,7 @@ while ! curl -fsS "http://127.0.0.1:$dummy_port/" > /dev/null 2>&1; do
     sleep 0.1
 done
 
-java -cp "$work/classes" dev.mbanucu.phonerouter.core.SmokeVerify \
+java -cp "$classpath" dev.mbanucu.phonerouter.core.SmokeVerify \
     > "$work/server.out" 2> "$work/server.err" &
 server_pid=$!
 waited=0
