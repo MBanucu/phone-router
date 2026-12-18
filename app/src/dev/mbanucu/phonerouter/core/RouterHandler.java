@@ -47,6 +47,8 @@ import dev.mbanucu.phonerouter.core.shortcut.EndpointCandidatePublisher;
 import dev.mbanucu.phonerouter.core.shortcut.ForwarderConfig;
 import dev.mbanucu.phonerouter.core.shortcut.ForwarderLog;
 import dev.mbanucu.phonerouter.core.shortcut.InterfaceEnumerator;
+import dev.mbanucu.phonerouter.core.shortcut.LanDirectoryConfig;
+import dev.mbanucu.phonerouter.core.shortcut.LanDirectoryServer;
 import dev.mbanucu.phonerouter.core.shortcut.LanForwarder;
 import dev.mbanucu.phonerouter.core.shortcut.ShortcutForwardTargets;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
@@ -361,6 +363,18 @@ public final class RouterHandler implements HttpServer.Handler {
     EndpointCandidatePublisher endpointPublisher =
         new EndpointCandidatePublisher(endpoints, candidatePublisher);
     return new CandidatePublicationLoop(endpointPublisher, endpoints, routeDao, tunnelSupervisor);
+  }
+
+  /** LAN directory listeners wired with the shared interface enumerator and auth handler. */
+  public LanDirectoryServer lanDirectory(
+      InterfaceEnumerator interfaces, LanDirectoryConfig config) {
+    if (interfaces == null) {
+      throw new IllegalArgumentException("interfaces must not be null");
+    }
+    if (config == null) {
+      throw new IllegalArgumentException("config must not be null");
+    }
+    return new LanDirectoryServer(interfaces, config);
   }
 
   /** LAN forwarder wired with the shared interface enumerator, DAOs and tunnel supervisor. */

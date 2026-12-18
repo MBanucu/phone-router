@@ -106,6 +106,13 @@ Updated: 2026-12-18. Update at every milestone boundary.
   shared hardened SSH lifecycle (`ExitOnForwardFailure`, app-private
   known_hosts), Pinggy parser bounds and running lease renewal; decision
   0078, in review.
+- M4.2 LAN directory (#81): `LanDirectoryServer` additionally serves the
+  shared directory handler on up hotspot/Wi-Fi/USB private addresses on the
+  directory port, reconciled by the 1 s service tick (never wildcard,
+  cellular or public; fail closed; bind/close on interface toggle/shutdown);
+  auth chain, session store and failed-auth throttle shared with loopback,
+  non-loopback session cookies `Secure` for plain-HTTP LAN; decision 0080,
+  in review.
 - Parallel driving: up to 3 freebuff sessions (usage meter), one git
   worktree per issue; idle tabs hold concurrent-session slots, close them.
 

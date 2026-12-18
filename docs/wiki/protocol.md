@@ -138,7 +138,11 @@
   learn nothing, including existence, except public routes. Browser redirects
   need a session cookie issued by `GET /_login` (token form; 12 h in-memory
   session); protected and unknown paths return the same 404. The session
-  cookie is `HttpOnly; Secure; SameSite=Lax`. Revoking a gadget
+  cookie is `HttpOnly; Secure; SameSite=Lax`; because LAN plain HTTP is
+  sniffable, a browser will not keep that `Secure` cookie over plain LAN HTTP
+  (fail closed), while bearer tokens are unchanged and the local network is
+  trusted for public reads only, with the HTTPS tunnel for authenticated/admin
+  access (#81, decision 0080). Revoking a gadget
   clears its token hash, withdraws its endpoints in one transaction and
   closes its live event SSE/WebSocket sockets (`POST
   /_admin/gadgets/<name>/revoke`).
@@ -155,7 +159,10 @@
   socket peer; 429 + Retry-After on empty bucket); /_health and /_admin are
   exempt. Failed auth attempts on /_admin bearer checks and POST /_login are
   throttled by `FailedAuthThrottle` with global plus per-identity buckets; a
-  valid token/login still succeeds while failure buckets are exhausted.
+  valid token/login still succeeds while failure buckets are exhausted. The
+  loopback listener and LAN directory listeners share this handler chain,
+  session store and throttle, so auth rules are identical on every address
+  (#81).
 - Resolution: browsers get `GET /<service>` → 302 with `Location` set to the
   current tunnel endpoint only for an existing active `redirect` route whose
   `publicPath` matches `/<service>` (and shortcut mode is not `local-only`);

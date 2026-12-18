@@ -6,7 +6,9 @@ import dev.mbanucu.phonerouter.core.http.Response;
 import dev.mbanucu.phonerouter.core.rate.FailedAuthThrottle;
 import dev.mbanucu.phonerouter.core.rate.RateLimitResponse;
 import dev.mbanucu.phonerouter.core.rate.TokenBucketRateLimiter;
+import java.net.InetAddress;
 import java.net.URLDecoder;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -79,15 +81,36 @@ public final class LoginPage implements HttpServer.Handler {
       }
       return loginFormResponse(401, next, "Invalid token");
     }
-    return loggedInResponse(next);
+    return loggedInResponse(request, next);
   }
 
-  private Response loggedInResponse(String next) {
+  private Response loggedInResponse(Request request, String next) {
     Map<String, String> headers = new LinkedHashMap<>();
     headers.put("Location", next);
     headers.put(
-        "Set-Cookie", SessionCookie.setHeader(sessions.create(), sessions.lifetimeSeconds()));
+        "Set-Cookie",
+        SessionCookie.setHeader(
+            sessions.create(), sessions.lifetimeSeconds(), !requestArrivedOverLoopback(request)));
     return new Response(303, headers, new byte[0]);
+  }
+
+  /** LAN plain HTTP is sniffable, so only loopback peers may keep a reusable cookie. */
+  private static boolean requestArrivedOverLoopback(Request request) {
+    String address = request.remoteAddress();
+    if (address == null) {
+      return false;
+    }
+    String candidate = address.strip();
+    boolean ipv4Literal = candidate.matches("\\d{1,3}(\\.\\d{1,3}){3}");
+    boolean ipv6Literal = candidate.contains(":") && candidate.indexOf('%') < 0;
+    if (!ipv4Literal && !ipv6Literal) {
+      return false;
+    }
+    try {
+      return InetAddress.getByName(candidate).isLoopbackAddress();
+    } catch (UnknownHostException error) {
+      return false;
+    }
   }
 
   private static Response loginFormResponse(int status, String next, String error) {
