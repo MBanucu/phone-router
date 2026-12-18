@@ -15,7 +15,8 @@ split), docs/CLEAN_CODE.md (clean code rules).
   sub-issues are closed. Do not hand-edit status labels.
 - `main` is protected: **PRs only**, no direct pushes, no force-push.
   Branch `task/<issue#>-<slug>`, push branch, open PR, stop; Muse reviews
-  and merges. Required checks: conventional-commits, build, test (strict:
+  and merges. Required checks: conventional-commits, build, test, format,
+  architecture, test-presence (strict:
   branch must be up to date with main).
 - **Conventional Commits only**, CI-enforced on PR title and every commit:
   `<type>(<scope>): <summary> (#<issue#>)`, type in feat|fix|docs|style|
@@ -48,6 +49,9 @@ Full rules in docs/CLEAN_CODE.md. The short version:
   swallow exceptions silently.
 - Tests are code: one concept per test, behavior-naming test methods.
 - Boy Scout rule: leave touched files cleaner; no drive-by rewrites.
+- Run `./format.sh` before committing Java; CI checks formatting,
+  core/ Android-freedom, and that app/src changes come with test/ changes
+  (label `no-test-required` exempts docs/tooling PRs).
 
 ## Stack (decided, see docs/DECISIONS.md)
 - App: plain Java 17, **zero external dependencies**, no Gradle, no Kotlin.
