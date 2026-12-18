@@ -316,6 +316,29 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
   run; the runner is verified by fake-process tests and the binary-missing
   path. Decision 0069.
 
+## Go agent tunnel spawn (#90)
+- `agent/tunnel` spawns one tunnel per configured service after manifest
+  admission using argv templates (no shell interpolation) mirroring the Java
+  runners: Cloudflare Quick primary, hardened SSH Pinggy HTTP/localhost.run/
+  Serveo, tailscale serve and zrok2. Unsupported providers fail closed at
+  client construction; ports must be 1-65535.
+- Endpoint parsing mirrors the Java domain/host/port/token-boundary rules and
+  the parsed address is checked against the server's `requireAddress` grammar.
+  Before registering, the supervisor probes `GET http://127.0.0.1:<port>/`
+  (status < 500 healthy, bounded retries); an unhealthy upstream kills the
+  process and retries instead of registering.
+- Registration sends `{type:"register", service, provider, endpoint,
+  expiresAt, candidates:[]}` on the admitted WSS session; `expiresAt` is the
+  provider fixed lifetime (Pinggy 60 min, Serveo 10 min) or 24 h fallback.
+  Live endpoints re-register with the new lease after transport reconnect.
+- Each tunnel runs in its own process group; unexpected death clears the
+  endpoint and restarts with 1 s→30 s exponential backoff+jitter. Shutdown,
+  terminal protocol/auth failures and server `revoke`/`teardown` commands kill
+  the process tree (`kill(-pgid, SIGKILL)`); revoke/teardown mark the service
+  disabled and send `command.ack`. Heartbeat/rotation/order execution is #91.
+  Decision 0087; `scripts/verify-agent-client.sh` checks resolve returns the
+  fake tunnel endpoint and shutdown kills the tunnel process tree.
+
 ## ngrok control plane spike (T3.3.1)
 - Spike 2026-12-18 on this phone: Maven Central `com.ngrok:ngrok-java` 1.2.1
   (Beta, published 2026-12-17) has a Java 11 target and no runtime deps in

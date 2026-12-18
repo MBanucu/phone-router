@@ -227,6 +227,9 @@ exec sleep 300
 	if first.Address != "https://one-restart.trycloudflare.com" {
 		t.Fatalf("first endpoint = %+v", first)
 	}
+	if err := os.WriteFile(trigger, nil, 0o600); err != nil {
+		t.Fatalf("write trigger: %v", err)
+	}
 	select {
 	case service := <-gone:
 		if service != "herdr" {
@@ -234,9 +237,6 @@ exec sleep 300
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("supervisor did not report endpoint gone after death")
-	}
-	if err := os.WriteFile(trigger, nil, 0o600); err != nil {
-		t.Fatalf("write trigger: %v", err)
 	}
 	second := waitEndpoint(t, endpoints)
 	if second.Address != "https://two-restart.trycloudflare.com" {

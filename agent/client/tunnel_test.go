@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MBanucu/phone-router/agent/client"
 	"github.com/MBanucu/phone-router/agent/config"
 	"github.com/MBanucu/phone-router/agent/tunnel"
 	"github.com/coder/websocket"
@@ -190,7 +189,7 @@ wait
 `, directPID, childPID))
 	registers := make(chan map[string]any, 1)
 	directory := startDirectory(t, nil, func(request *http.Request, conn *websocket.Conn, connection int) {
-		assertManifest(t, readManifest(t, conn))
+		assertManifestForPort(t, readManifest(t, conn), port)
 		writeJSON(t, conn, leaseReply("lease-1", 1))
 		registers <- readRegisterFrame(t, conn)
 		holdConnection(conn)
@@ -241,7 +240,7 @@ exec sleep 300
 `, counter, counter, counter, firstTrigger, secondPID))
 	registers := make(chan map[string]any, 4)
 	directory := startDirectory(t, nil, func(request *http.Request, conn *websocket.Conn, connection int) {
-		assertManifest(t, readManifest(t, conn))
+		assertManifestForPort(t, readManifest(t, conn), port)
 		writeJSON(t, conn, leaseReply("lease-1", 1))
 		for {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -309,7 +308,7 @@ func TestRunDoesNotRegisterWhenLocalUpstreamIsUnhealthy(t *testing.T) {
 	script := writeTunnelScript(t, "printf 'https://unhealthy.trycloudflare.com\\nexec sleep 300\\n'")
 	registers := make(chan map[string]any, 1)
 	directory := startDirectory(t, nil, func(request *http.Request, conn *websocket.Conn, connection int) {
-		assertManifest(t, readManifest(t, conn))
+		assertManifestForPort(t, readManifest(t, conn), port)
 		writeJSON(t, conn, leaseReply("lease-1", 1))
 		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 		defer cancel()
@@ -363,7 +362,7 @@ exec sleep 300
 `, pidFile))
 	acknowledged := make(chan map[string]any, 1)
 	directory := startDirectory(t, nil, func(request *http.Request, conn *websocket.Conn, connection int) {
-		assertManifest(t, readManifest(t, conn))
+		assertManifestForPort(t, readManifest(t, conn), port)
 		writeJSON(t, conn, leaseReply("lease-1", 1))
 		register := readRegisterFrame(t, conn)
 		if endpoint := expectedRegisterEndpoint(t, register); endpoint != "https://revoke-test.trycloudflare.com" {

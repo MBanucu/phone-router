@@ -89,8 +89,20 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   typed errors, while transport drops reconnect with 1 s→30 s exponential
   backoff and jitter; answers pings, sends periodic pings, cancels promptly
   with context, and the CLI runs the live connection by default.
-  Cache/subscriber rotation, tunnel spawning and heartbeat/rotation/ACK
-  (#90/#91/#96) remain staged.
+  Tunnel spawn/registration (#90, decision 0087): after admission
+  `agent/client` starts one `agent/tunnel.Supervisor` per configured service
+  using argv provider templates mirroring the Java runners (no shell
+  interpolation; unsupported providers fail closed), parses and validates the
+  endpoint with the server address rules, probes `GET http://127.0.0.1:<port>/`
+  (< 500 healthy) before sending the exact `{type:"register", service,
+  provider, endpoint, expiresAt, candidates:[]}` frame (provider lifetime or
+  24 h fallback), re-registers live endpoints on transport reconnect, and
+  restarts unexpected tunnel deaths with exponential backoff (1 s→30 s +
+  jitter). Each process runs in its own process group; shutdown, terminal
+  failures and server `revoke`/`teardown` commands kill the whole process tree
+  (revoke/teardown mark the service disabled and send `command.ack`). Heartbeat,
+  rotation/order execution and remaining command handling (#91) stay staged.
+  Cache/subscriber rotation and heartbeat/rotation/ACK (#91/#96) remain staged.
 - Phone: Blackview XPLORE 2, Android 15, arm64, Termux; JDK 21, Go, adb, gh.
 
 ## Components

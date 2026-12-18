@@ -202,6 +202,11 @@ func leaseReply(leaseID string, generation int64) map[string]any {
 
 func assertManifest(t *testing.T, fields map[string]any) {
 	t.Helper()
+	assertManifestForPort(t, fields, testPort)
+}
+
+func assertManifestForPort(t *testing.T, fields map[string]any, port int) {
+	t.Helper()
 	if fields == nil {
 		return
 	}
@@ -225,7 +230,7 @@ func assertManifest(t *testing.T, fields map[string]any) {
 	if !ok || len(constraints) != 0 {
 		t.Errorf("manifest constraints = %v, want empty object", fields["constraints"])
 	}
-	wantUpstream := fmt.Sprintf("http://127.0.0.1:%d", testPort)
+	wantUpstream := fmt.Sprintf("http://127.0.0.1:%d", port)
 	if fields["upstream"] != wantUpstream {
 		t.Errorf("manifest upstream = %v, want %s", fields["upstream"], wantUpstream)
 	}

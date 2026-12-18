@@ -114,6 +114,19 @@ func TestRunLiveModeFailsClosedOnMissingConfig(t *testing.T) {
 }
 
 func TestRunLiveModeAdmitsConfiguredService(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		fmt.Fprint(writer, "ok")
+	}))
+	t.Cleanup(upstream.Close)
+	port := upstream.Listener.Addr().(*net.TCPAddr).Port
+	binDir := t.TempDir()
+	cloudflared := writeCLIFile(t, binDir, "cloudflared", "#!/bin/sh\nprintf 'starting\\nhttps://cli-test.trycloudflare.com\\n'\nexec sleep 300\n")
+	if err := os.Chmod(cloudflared, 0o755); err != nil {
+		t.Fatalf("chmod fake cloudflared: %v", err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	registers := make(chan map[string]any, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		conn, err := websocket.Accept(writer, request, nil)
 		if err != nil {
@@ -149,6 +162,13 @@ func TestRunLiveModeAdmitsConfiguredService(t *testing.T) {
 			t.Errorf("write admission failed: %v", err)
 			return
 		}
+		messageType, payload, err = conn.Read(ctx)
+		if err == nil && messageType == websocket.MessageText {
+			var register map[string]any
+			if json.Unmarshal(payload, &register) == nil {
+				registers <- register
+			}
+		}
 		for {
 			if _, _, err := conn.Read(ctx); err != nil {
 				return
@@ -158,11 +178,11 @@ func TestRunLiveModeAdmitsConfiguredService(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	dir := t.TempDir()
-	configPath := writeCLIFile(t, dir, "agent.json", `{
-  "directoryUrl": "`+server.URL+`",
+	configPath := writeCLIFile(t, dir, "agent.json", fmt.Sprintf(`{
+  "directoryUrl": %q,
   "gadgetId": "laptop-1",
-  "services": [{"name": "herdr", "localPort": 7681, "provider": "cloudflare-quick"}]
-}`)
+  "services": [{"name": "herdr", "localPort": %d, "provider": "cloudflare-quick"}]
+}`, server.URL, port))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stdout := &safeBuffer{}
@@ -172,6 +192,15 @@ func TestRunLiveModeAdmitsConfiguredService(t *testing.T) {
 		result <- runContext(ctx, []string{"--config", configPath}, tokenEnv, stdout, stderr)
 	}()
 	waitForOutput(t, stdout, "admitted service=herdr generation=1")
+	waitForOutput(t, stdout, "registered service=herdr endpoint=https://cli-test.trycloudflare.com")
+	select {
+	case register := <-registers:
+		if register["type"] != "register" || register["endpoint"] != "https://cli-test.trycloudflare.com" {
+			t.Fatalf("register frame = %v, want endpoint https://cli-test.trycloudflare.com", register)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("directory did not receive register frame")
+	}
 	cancel()
 	select {
 	case code := <-result:

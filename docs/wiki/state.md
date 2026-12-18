@@ -45,8 +45,13 @@ Updated: 2026-12-18. Update at every milestone boundary.
   admission/lease, fails closed on error/malformed frames, 1008/protocol
   closes and 4xx handshakes, reconnects transport drops with 1 s→30 s
   backoff+jitter, handles ping/pong and context cancellation, and runs by
-  default in the CLI; tunnel spawn (#90) and heartbeat/rotation/ACK (#91)
-  next; real Java fixture verifier `scripts/verify-agent-client.sh`.
+  default in the CLI; real Java fixture verifier `scripts/verify-agent-client.sh`.
+  #90 Go tunnel spawn/registration in review (decision 0087): per-service
+  provider argv templates without a shell, Java-equivalent endpoint parsing
+  and server-rule address validation, local upstream health probe before
+  register, register frame + reconnect re-registration, exponential-backoff
+  restart on tunnel death, process-group tree kill on shutdown/revoke/teardown;
+  heartbeat/rotation/ACK (#91) next.
 - M2.1 Agent WSS (#36): #37 WSS upgrade/echo, #38 manifest admission/lease,
   #39 register endpoint, #40 heartbeat/lease expiry, and #41 reconnect
   reconciliation merged (M2.1 done).

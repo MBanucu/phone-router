@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.agent;
 
+import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.GadgetToken;
 import dev.mbanucu.phonerouter.core.auth.TokenAuth;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
@@ -10,6 +11,7 @@ import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteGadgetDao;
+import dev.mbanucu.phonerouter.core.resolution.ResolutionRoutes;
 import dev.mbanucu.phonerouter.core.sql.SqliteCliDatabase;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -35,7 +37,9 @@ public final class AgentClientVerify {
     SqliteEndpointDao endpoints = new SqliteEndpointDao(database);
     AgentService service = new AgentService(endpoints, System::currentTimeMillis, 15 * 60 * 1000L);
     AgentEndpoint endpoint = new AgentEndpoint(service, new TokenGadgetLookup(database));
-    TokenAuth auth = new TokenAuth(request -> route(request, endpoint), TOKEN::equals);
+    ResolutionRoutes resolution =
+        new ResolutionRoutes(endpoints, TOKEN::equals, new SqliteAuditDao(database));
+    TokenAuth auth = new TokenAuth(request -> route(request, endpoint, resolution), TOKEN::equals);
     HttpServer server = new HttpServer(InetAddress.getLoopbackAddress(), 0, auth);
     Runtime.getRuntime().addShutdownHook(new Thread(() -> close(server, directory)));
     server.start();
@@ -44,9 +48,13 @@ public final class AgentClientVerify {
     Thread.currentThread().join();
   }
 
-  private static Response route(Request request, AgentEndpoint endpoint) throws IOException {
+  private static Response route(
+      Request request, AgentEndpoint endpoint, ResolutionRoutes resolution) throws IOException {
     if (AgentEndpoint.PATH.equals(request.path())) {
       return endpoint.handle(request);
+    }
+    if (ResolutionRoutes.handles(request.path())) {
+      return resolution.handle(request);
     }
     return Response.text(404, "Not Found");
   }
