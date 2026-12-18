@@ -36,6 +36,7 @@ public final class RegistryModelsTest {
     enumsUseSchemaWireValues();
     shortcutModesGateTunnelAndLocalExposure();
     jsonRejectsUnknownEnumValue();
+    registryValidationExposesSharedBoundaryRules();
     System.out.println("PASS RegistryModelsTest");
   }
 
@@ -308,6 +309,23 @@ public final class RegistryModelsTest {
         assertThrows(IllegalArgumentException.class, () -> Route.fromJson(badJson));
 
     assertContains("gopher", error.getMessage());
+  }
+
+  private static void registryValidationExposesSharedBoundaryRules() {
+    assertEquals("herdr", RegistryValidation.requireText("herdr", "name"));
+    assertEquals("/herdr", RegistryValidation.requirePublicPath("/herdr"));
+    assertContains(
+        "name",
+        assertThrows(
+                IllegalArgumentException.class, () -> RegistryValidation.requireText(" ", "name"))
+            .getMessage());
+    assertContains(
+        "publicPath",
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RegistryValidation.requirePublicPath("/_admin"))
+            .getMessage());
+    assertEquals("127.0.0.1:7681", RegistryValidation.requireAddress("127.0.0.1:7681", "upstream"));
   }
 
   private static Route herdrRoute() {

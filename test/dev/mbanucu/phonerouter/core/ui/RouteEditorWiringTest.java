@@ -1,6 +1,5 @@
 package dev.mbanucu.phonerouter.core.ui;
 
-import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
 import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;

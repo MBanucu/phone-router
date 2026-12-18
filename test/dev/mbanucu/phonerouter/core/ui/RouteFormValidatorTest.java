@@ -88,8 +88,7 @@ public final class RouteFormValidatorTest {
             "/herdr\\x",
             "/herdr x",
             "/herdr\r\nX: y")) {
-      RouteValidation result =
-          RouteFormValidator.validate(withField(validForm(), 3, publicPath));
+      RouteValidation result = RouteFormValidator.validate(withField(validForm(), 3, publicPath));
 
       assertEquals(false, result.valid());
       assertContains("publicPath", result.errors().toString());
@@ -111,8 +110,7 @@ public final class RouteFormValidatorTest {
             "127.0.0.1",
             "127.0.0.1:99999",
             "tcp://127.0.0.1")) {
-      RouteValidation result =
-          RouteFormValidator.validate(withField(validForm(), 4, upstream));
+      RouteValidation result = RouteFormValidator.validate(withField(validForm(), 4, upstream));
 
       assertEquals(false, result.valid());
       assertContains("upstream", result.errors().toString());
@@ -131,8 +129,9 @@ public final class RouteFormValidatorTest {
   }
 
   private static void rejectsMissingFieldsAndCollectsErrors() {
-    RouteForm form = new RouteForm(null, null, null, null, null, null, null, null, null, null,
-        null, null, null, null);
+    RouteForm form =
+        new RouteForm(
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     RouteValidation result = RouteFormValidator.validate(form);
 
@@ -162,57 +161,230 @@ public final class RouteFormValidatorTest {
 
   private static RouteForm withField(RouteForm form, int field, String value) {
     return switch (field) {
-      case 0 -> new RouteForm(value, form.provider(), form.protocol(), form.publicPath(),
-          form.upstream(), form.auth(), form.status(), form.tunnelProvider(), form.resolution(),
-          form.tunnelOwner(), form.updateMode(), form.handoverMode(), form.shortcutMode(),
-          form.notes());
-      case 1 -> new RouteForm(form.name(), value, form.protocol(), form.publicPath(),
-          form.upstream(), form.auth(), form.status(), form.tunnelProvider(), form.resolution(),
-          form.tunnelOwner(), form.updateMode(), form.handoverMode(), form.shortcutMode(),
-          form.notes());
-      case 2 -> new RouteForm(form.name(), form.provider(), value, form.publicPath(),
-          form.upstream(), form.auth(), form.status(), form.tunnelProvider(), form.resolution(),
-          form.tunnelOwner(), form.updateMode(), form.handoverMode(), form.shortcutMode(),
-          form.notes());
-      case 3 -> new RouteForm(form.name(), form.provider(), form.protocol(), value,
-          form.upstream(), form.auth(), form.status(), form.tunnelProvider(), form.resolution(),
-          form.tunnelOwner(), form.updateMode(), form.handoverMode(), form.shortcutMode(),
-          form.notes());
-      case 4 -> new RouteForm(form.name(), form.provider(), form.protocol(), form.publicPath(),
-          value, form.auth(), form.status(), form.tunnelProvider(), form.resolution(),
-          form.tunnelOwner(), form.updateMode(), form.handoverMode(), form.shortcutMode(),
-          form.notes());
-      case 5 -> new RouteForm(form.name(), form.provider(), form.protocol(), form.publicPath(),
-          form.upstream(), value, form.status(), form.tunnelProvider(), form.resolution(),
-          form.tunnelOwner(), form.updateMode(), form.handoverMode(), form.shortcutMode(),
-          form.notes());
-      case 6 -> new RouteForm(form.name(), form.provider(), form.protocol(), form.publicPath(),
-          form.upstream(), form.auth(), value, form.tunnelProvider(), form.resolution(),
-          form.tunnelOwner(), form.updateMode(), form.handoverMode(), form.shortcutMode(),
-          form.notes());
-      case 7 -> new RouteForm(form.name(), form.provider(), form.protocol(), form.publicPath(),
-          form.upstream(), form.auth(), form.status(), value, form.resolution(),
-          form.tunnelOwner(), form.updateMode(), form.handoverMode(), form.shortcutMode(),
-          form.notes());
-      case 8 -> new RouteForm(form.name(), form.provider(), form.protocol(), form.publicPath(),
-          form.upstream(), form.auth(), form.status(), form.tunnelProvider(), value,
-          form.tunnelOwner(), form.updateMode(), form.handoverMode(), form.shortcutMode(),
-          form.notes());
-      case 9 -> new RouteForm(form.name(), form.provider(), form.protocol(), form.publicPath(),
-          form.upstream(), form.auth(), form.status(), form.tunnelProvider(), form.resolution(),
-          value, form.updateMode(), form.handoverMode(), form.shortcutMode(), form.notes());
-      case 10 -> new RouteForm(form.name(), form.provider(), form.protocol(), form.publicPath(),
-          form.upstream(), form.auth(), form.status(), form.tunnelProvider(), form.resolution(),
-          form.tunnelOwner(), value, form.handoverMode(), form.shortcutMode(), form.notes());
-      case 11 -> new RouteForm(form.name(), form.provider(), form.protocol(), form.publicPath(),
-          form.upstream(), form.auth(), form.status(), form.tunnelProvider(), form.resolution(),
-          form.tunnelOwner(), form.updateMode(), value, form.shortcutMode(), form.notes());
-      case 12 -> new RouteForm(form.name(), form.provider(), form.protocol(), form.publicPath(),
-          form.upstream(), form.auth(), form.status(), form.tunnelProvider(), form.resolution(),
-          form.tunnelOwner(), form.updateMode(), form.handoverMode(), value, form.notes());
-      case 13 -> new RouteForm(form.name(), form.provider(), form.protocol(), form.publicPath(),
-          form.upstream(), form.auth(), form.status(), form.tunnelProvider(), form.resolution(),
-          form.tunnelOwner(), form.updateMode(), form.handoverMode(), form.shortcutMode(), value);
+      case 0 ->
+          new RouteForm(
+              value,
+              form.provider(),
+              form.protocol(),
+              form.publicPath(),
+              form.upstream(),
+              form.auth(),
+              form.status(),
+              form.tunnelProvider(),
+              form.resolution(),
+              form.tunnelOwner(),
+              form.updateMode(),
+              form.handoverMode(),
+              form.shortcutMode(),
+              form.notes());
+      case 1 ->
+          new RouteForm(
+              form.name(),
+              value,
+              form.protocol(),
+              form.publicPath(),
+              form.upstream(),
+              form.auth(),
+              form.status(),
+              form.tunnelProvider(),
+              form.resolution(),
+              form.tunnelOwner(),
+              form.updateMode(),
+              form.handoverMode(),
+              form.shortcutMode(),
+              form.notes());
+      case 2 ->
+          new RouteForm(
+              form.name(),
+              form.provider(),
+              value,
+              form.publicPath(),
+              form.upstream(),
+              form.auth(),
+              form.status(),
+              form.tunnelProvider(),
+              form.resolution(),
+              form.tunnelOwner(),
+              form.updateMode(),
+              form.handoverMode(),
+              form.shortcutMode(),
+              form.notes());
+      case 3 ->
+          new RouteForm(
+              form.name(),
+              form.provider(),
+              form.protocol(),
+              value,
+              form.upstream(),
+              form.auth(),
+              form.status(),
+              form.tunnelProvider(),
+              form.resolution(),
+              form.tunnelOwner(),
+              form.updateMode(),
+              form.handoverMode(),
+              form.shortcutMode(),
+              form.notes());
+      case 4 ->
+          new RouteForm(
+              form.name(),
+              form.provider(),
+              form.protocol(),
+              form.publicPath(),
+              value,
+              form.auth(),
+              form.status(),
+              form.tunnelProvider(),
+              form.resolution(),
+              form.tunnelOwner(),
+              form.updateMode(),
+              form.handoverMode(),
+              form.shortcutMode(),
+              form.notes());
+      case 5 ->
+          new RouteForm(
+              form.name(),
+              form.provider(),
+              form.protocol(),
+              form.publicPath(),
+              form.upstream(),
+              value,
+              form.status(),
+              form.tunnelProvider(),
+              form.resolution(),
+              form.tunnelOwner(),
+              form.updateMode(),
+              form.handoverMode(),
+              form.shortcutMode(),
+              form.notes());
+      case 6 ->
+          new RouteForm(
+              form.name(),
+              form.provider(),
+              form.protocol(),
+              form.publicPath(),
+              form.upstream(),
+              form.auth(),
+              value,
+              form.tunnelProvider(),
+              form.resolution(),
+              form.tunnelOwner(),
+              form.updateMode(),
+              form.handoverMode(),
+              form.shortcutMode(),
+              form.notes());
+      case 7 ->
+          new RouteForm(
+              form.name(),
+              form.provider(),
+              form.protocol(),
+              form.publicPath(),
+              form.upstream(),
+              form.auth(),
+              form.status(),
+              value,
+              form.resolution(),
+              form.tunnelOwner(),
+              form.updateMode(),
+              form.handoverMode(),
+              form.shortcutMode(),
+              form.notes());
+      case 8 ->
+          new RouteForm(
+              form.name(),
+              form.provider(),
+              form.protocol(),
+              form.publicPath(),
+              form.upstream(),
+              form.auth(),
+              form.status(),
+              form.tunnelProvider(),
+              value,
+              form.tunnelOwner(),
+              form.updateMode(),
+              form.handoverMode(),
+              form.shortcutMode(),
+              form.notes());
+      case 9 ->
+          new RouteForm(
+              form.name(),
+              form.provider(),
+              form.protocol(),
+              form.publicPath(),
+              form.upstream(),
+              form.auth(),
+              form.status(),
+              form.tunnelProvider(),
+              form.resolution(),
+              value,
+              form.updateMode(),
+              form.handoverMode(),
+              form.shortcutMode(),
+              form.notes());
+      case 10 ->
+          new RouteForm(
+              form.name(),
+              form.provider(),
+              form.protocol(),
+              form.publicPath(),
+              form.upstream(),
+              form.auth(),
+              form.status(),
+              form.tunnelProvider(),
+              form.resolution(),
+              form.tunnelOwner(),
+              value,
+              form.handoverMode(),
+              form.shortcutMode(),
+              form.notes());
+      case 11 ->
+          new RouteForm(
+              form.name(),
+              form.provider(),
+              form.protocol(),
+              form.publicPath(),
+              form.upstream(),
+              form.auth(),
+              form.status(),
+              form.tunnelProvider(),
+              form.resolution(),
+              form.tunnelOwner(),
+              form.updateMode(),
+              value,
+              form.shortcutMode(),
+              form.notes());
+      case 12 ->
+          new RouteForm(
+              form.name(),
+              form.provider(),
+              form.protocol(),
+              form.publicPath(),
+              form.upstream(),
+              form.auth(),
+              form.status(),
+              form.tunnelProvider(),
+              form.resolution(),
+              form.tunnelOwner(),
+              form.updateMode(),
+              form.handoverMode(),
+              value,
+              form.notes());
+      case 13 ->
+          new RouteForm(
+              form.name(),
+              form.provider(),
+              form.protocol(),
+              form.publicPath(),
+              form.upstream(),
+              form.auth(),
+              form.status(),
+              form.tunnelProvider(),
+              form.resolution(),
+              form.tunnelOwner(),
+              form.updateMode(),
+              form.handoverMode(),
+              form.shortcutMode(),
+              value);
       default -> throw new IllegalArgumentException("unknown field: " + field);
     };
   }

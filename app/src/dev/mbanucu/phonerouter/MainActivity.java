@@ -10,9 +10,12 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import dev.mbanucu.phonerouter.core.ServiceState;
+import dev.mbanucu.phonerouter.core.ui.RouteEditorViewModel;
 import dev.mbanucu.phonerouter.core.ui.ServiceListViewModel;
+import dev.mbanucu.phonerouter.db.RegistryDatabase;
 
 /** Main screen with service status, live service list and Start/Stop controls. */
 public final class MainActivity extends Activity {
@@ -22,6 +25,9 @@ public final class MainActivity extends Activity {
   private static final long REFRESH_INTERVAL_MS = 1000L;
 
   private final ServiceListViewModel serviceListViewModel = new ServiceListViewModel();
+  private RegistryDatabase registryDatabase;
+  private RouteEditorViewModel routeEditorViewModel;
+  private RouteEditorPanel routeEditorPanel;
   private final Runnable refreshTask =
       new Runnable() {
         @Override
@@ -41,6 +47,8 @@ public final class MainActivity extends Activity {
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
+    registryDatabase = new RegistryDatabase(this);
+    routeEditorViewModel = new RouteEditorViewModel(registryDatabase.routes());
     setContentView(createContentView());
     requestNotificationPermission();
     startRouter();
@@ -75,7 +83,12 @@ public final class MainActivity extends Activity {
     layout.addView(servicesView);
     layout.addView(startButton);
     layout.addView(stopButton);
-    return layout;
+    routeEditorPanel = new RouteEditorPanel(this, routeEditorViewModel);
+    layout.addView(routeEditorPanel);
+    ScrollView scroll = new ScrollView(this);
+    scroll.setFillViewport(true);
+    scroll.addView(layout);
+    return scroll;
   }
 
   private LinearLayout createLayout() {
@@ -149,6 +162,8 @@ public final class MainActivity extends Activity {
   protected void onResume() {
     super.onResume();
     resumed = true;
+    routeEditorViewModel.refresh();
+    routeEditorPanel.refresh();
     refreshUi();
     scheduleRefresh(REFRESH_INTERVAL_MS);
   }
@@ -158,5 +173,14 @@ public final class MainActivity extends Activity {
     resumed = false;
     statusView.removeCallbacks(refreshTask);
     super.onPause();
+  }
+
+  @Override
+  protected void onDestroy() {
+    if (registryDatabase != null) {
+      registryDatabase.close();
+      registryDatabase = null;
+    }
+    super.onDestroy();
   }
 }

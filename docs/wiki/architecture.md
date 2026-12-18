@@ -155,6 +155,23 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   stop/destroy; `MainActivity` stays a thin one-second poller that updates a
   single `TextView` while resumed. Covered by `ServiceListViewModelTest`,
   `ServiceCatalogTest` and `ServiceListWiringTest`.
+- Admin UI add/edit routes (#100, decision 0094): `core.ui.RouteForm` and
+  `RouteFormValidator` mirror `Route`/admin-API boundary rules fail-closed
+  through shared `RegistryValidation` and enum wire parsing, collecting
+  field errors; `RouteTemplates.all()` offers the five design templates
+  (herdr ttyd, SSH NixOS bore, SSH Termux Pinggy, website Cloudflare Quick,
+  phone-app HTTP directory JSON) as form presets only and never seeds them
+  (fresh `RegistryDatabase` has no routes). `RouteEditorViewModel` validates
+  conflicts (duplicate name/publicPath, renamed edit, missing edit/delete)
+  and persists creates/edits/deletes through `SqliteRouteDao`.
+  `RouteEditorPanel` renders preset buttons, form inputs, route rows with
+  Edit and Delete behind an `AlertDialog` confirmation, and errors;
+  `MainActivity` owns `RegistryDatabase`/view model, refreshes on resume and
+  closes the DB on destroy. Changes commit through the DAO and the existing
+  1 s `RouterService` catalog refresh sees them on the next tick. Covered by
+  `RouteFormValidatorTest`, `RouteTemplatesTest`,
+  `RouteEditorViewModelTest`, `RouteEditorWiringTest` and
+  `RouteUiWiringTest`.
 - RouterService: foreground service hosting HttpServer. Port and bind mode
   come from `settings` SharedPreferences and apply on restart: `bind_mode`
   defaults to `loopback` (`127.0.0.1`); `lan` and `hotspot` no longer bind

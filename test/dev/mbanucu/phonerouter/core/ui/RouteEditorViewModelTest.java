@@ -97,6 +97,7 @@ public final class RouteEditorViewModelTest {
     Fixture fixture = Fixture.open(databaseFile);
     RouteEditorViewModel viewModel = new RouteEditorViewModel(fixture.routes);
     assertEquals(List.of(), viewModel.save(validForm()));
+    viewModel.beginCreate();
 
     List<String> errors = viewModel.save(form("herdr", "/other", "http://127.0.0.1:7682"));
 
@@ -109,6 +110,7 @@ public final class RouteEditorViewModelTest {
     Fixture fixture = Fixture.open(databaseFile);
     RouteEditorViewModel viewModel = new RouteEditorViewModel(fixture.routes);
     assertEquals(List.of(), viewModel.save(validForm()));
+    viewModel.beginCreate();
 
     List<String> errors = viewModel.save(form("other", "/herdr", "http://127.0.0.1:7682"));
 
@@ -158,7 +160,8 @@ public final class RouteEditorViewModelTest {
 
     assertContains("match path", errors.toString());
     assertEquals(Optional.empty(), fixture.routes.findByName("other"));
-    assertEquals("http://127.0.0.1:7681", fixture.routes.findByName("herdr").orElseThrow().upstream());
+    assertEquals(
+        "http://127.0.0.1:7681", fixture.routes.findByName("herdr").orElseThrow().upstream());
   }
 
   private static void editMissingRouteFailsClosed(Path databaseFile) {

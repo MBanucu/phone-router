@@ -15,8 +15,7 @@ public final class RouteUiWiringTest {
   }
 
   private static void mainActivityWiresTheRouteEditorAndClosesItsDatabase() throws IOException {
-    String source =
-        Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/MainActivity.java"));
+    String source = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/MainActivity.java"));
 
     assertContains(source, "new RegistryDatabase(this)");
     assertContains(source, "new RouteEditorViewModel(registryDatabase.routes())");
@@ -31,8 +30,7 @@ public final class RouteUiWiringTest {
 
   private static void routeEditorPanelFillsFormsSavesAndConfirmsDeletes() throws IOException {
     String source =
-        Files.readString(
-            Path.of("app/src/dev/mbanucu/phonerouter/RouteEditorPanel.java"));
+        Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/RouteEditorPanel.java"));
 
     assertContains(source, "RouteTemplates.all()");
     assertContains(source, "viewModel.applyTemplate(template)");
@@ -50,8 +48,7 @@ public final class RouteUiWiringTest {
   private static void noDefaultRoutesAreSeededOnInstall() throws IOException {
     String schema =
         Files.readString(
-            Path.of(
-                "app/src/dev/mbanucu/phonerouter/core/registry/RegistrySchema.java"));
+            Path.of("app/src/dev/mbanucu/phonerouter/core/registry/RegistrySchema.java"));
     String routerService =
         Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/RouterService.java"));
 

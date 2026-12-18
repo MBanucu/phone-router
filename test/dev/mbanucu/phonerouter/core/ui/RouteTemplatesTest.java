@@ -37,14 +37,14 @@ public final class RouteTemplatesTest {
   private static void presetsCoverTheFiveDesignTemplates() {
     List<RouteTemplate> templates = RouteTemplates.all();
 
-    assertPreset(templates, "herdr", Provider.NIXOS, Protocol.WEBSITE,
-        TunnelProvider.CLOUDFLARE_QUICK);
+    assertPreset(
+        templates, "herdr", Provider.NIXOS, Protocol.WEBSITE, TunnelProvider.CLOUDFLARE_QUICK);
     assertPreset(templates, "nixos-ssh", Provider.NIXOS, Protocol.SSH, TunnelProvider.BORE);
     assertPreset(templates, "termux-ssh", Provider.TERMUX, Protocol.SSH, TunnelProvider.PINGGY);
-    assertPreset(templates, "website", Provider.NIXOS, Protocol.WEBSITE,
-        TunnelProvider.CLOUDFLARE_QUICK);
-    assertPreset(templates, "phone-app", Provider.PHONE_APPS, Protocol.HTTP_API,
-        TunnelProvider.AUTO);
+    assertPreset(
+        templates, "website", Provider.NIXOS, Protocol.WEBSITE, TunnelProvider.CLOUDFLARE_QUICK);
+    assertPreset(
+        templates, "phone-app", Provider.PHONE_APPS, Protocol.HTTP_API, TunnelProvider.AUTO);
     assertContains("ttyd", templates.get(0).title());
     assertContains("NixOS", templates.get(1).title());
     assertContains("bore", templates.get(1).title());
