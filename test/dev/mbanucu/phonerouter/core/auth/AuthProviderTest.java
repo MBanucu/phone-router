@@ -2,9 +2,7 @@ package dev.mbanucu.phonerouter.core.auth;
 
 import dev.mbanucu.phonerouter.core.agent.GadgetLookup;
 import dev.mbanucu.phonerouter.core.http.Request;
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -45,14 +43,11 @@ public final class AuthProviderTest {
     assertEquals(
         Optional.of(registry.require(AuthProviderKind.BEARER)),
         registry.find(AuthProviderKind.BEARER));
-    assertEquals(
-        Optional.empty(), new AuthProviderRegistry().find(AuthProviderKind.BEARER));
+    assertEquals(Optional.empty(), new AuthProviderRegistry().find(AuthProviderKind.BEARER));
     assertEquals(false, registry.require(AuthProviderKind.MTLS).capabilities().available());
     assertEquals(true, registry.require(AuthProviderKind.BEARER).capabilities().available());
     assertContains(
-        assertThrows(
-                IllegalArgumentException.class, () -> registry.require(null))
-            .getMessage(),
+        assertThrows(IllegalArgumentException.class, () -> registry.require(null)).getMessage(),
         "provider kind");
 
     String expected =
@@ -86,30 +81,28 @@ public final class AuthProviderTest {
         () -> registry.register(new FakeProvider((AuthProviderKind) null, true)));
     assertThrows(
         IllegalArgumentException.class,
-        () -> registry.register(new FakeProvider(AuthProviderKind.BASIC, (AuthProviderCapabilities) null)));
+        () ->
+            registry.register(
+                new FakeProvider(AuthProviderKind.BASIC, (AuthProviderCapabilities) null)));
+    AuthProviderRegistry single = new AuthProviderRegistry();
+    single.register(new FakeProvider(AuthProviderKind.BASIC, true));
     assertThrows(
         IllegalArgumentException.class,
-        () -> new AuthProviderRegistry().register(new FakeProvider(AuthProviderKind.BASIC, true)));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> registry.register(new FakeProvider(AuthProviderKind.BASIC, true)));
+        () -> single.register(new FakeProvider(AuthProviderKind.BASIC, true)));
   }
 
   private static void selectionConfigDefaultsPerSurfaceAndRoundTripsJson() {
     AuthSelectionConfig defaults = AuthSelectionConfig.defaults();
 
     assertEquals(
-        List.of(AuthProviderKind.BEARER),
-        defaults.strategyFor(AuthSurface.ADMIN).providers());
+        List.of(AuthProviderKind.BEARER), defaults.strategyFor(AuthSurface.ADMIN).providers());
     assertEquals(
         List.of(AuthProviderKind.DIRECTORY_LOGIN),
         defaults.strategyFor(AuthSurface.DIRECTORY).providers());
     assertEquals(
-        List.of(AuthProviderKind.BEARER),
-        defaults.strategyFor(AuthSurface.AGENT).providers());
+        List.of(AuthProviderKind.BEARER), defaults.strategyFor(AuthSurface.AGENT).providers());
     assertEquals(
-        List.of(AuthProviderKind.BEARER),
-        defaults.strategyFor(AuthSurface.EVENTS).providers());
+        List.of(AuthProviderKind.BEARER), defaults.strategyFor(AuthSurface.EVENTS).providers());
     assertEquals(
         List.of(AuthProviderKind.BEARER, AuthProviderKind.DIRECTORY_LOGIN),
         defaults.strategyFor(AuthSurface.RESOLVE).providers());
@@ -128,8 +121,7 @@ public final class AuthProviderTest {
         List.of(AuthProviderKind.MTLS, AuthProviderKind.BEARER),
         configured.strategyFor(AuthSurface.ADMIN).providers());
     assertEquals(
-        List.of(AuthProviderKind.BEARER),
-        defaults.strategyFor(AuthSurface.ADMIN).providers());
+        List.of(AuthProviderKind.BEARER), defaults.strategyFor(AuthSurface.ADMIN).providers());
     assertEquals(
         List.of(AuthProviderKind.MTLS, AuthProviderKind.BEARER),
         AuthStrategy.fromWireValues(List.of("mtls", "bearer")).providers());
@@ -149,14 +141,11 @@ public final class AuthProviderTest {
     IllegalArgumentException duplicate =
         assertThrows(
             IllegalArgumentException.class,
-            () ->
-                new AuthStrategy(
-                    List.of(AuthProviderKind.BEARER, AuthProviderKind.BEARER)));
+            () -> new AuthStrategy(List.of(AuthProviderKind.BEARER, AuthProviderKind.BEARER)));
     assertContains(duplicate.getMessage(), "duplicate");
     assertThrows(IllegalArgumentException.class, () -> AuthStrategy.fromWireValues(null));
     assertThrows(IllegalArgumentException.class, () -> AuthProviderKind.fromWire(null));
-    assertThrows(
-        IllegalArgumentException.class, () -> AuthProviderKind.fromWire("kerberos"));
+    assertThrows(IllegalArgumentException.class, () -> AuthProviderKind.fromWire("kerberos"));
     assertThrows(IllegalArgumentException.class, () -> AuthSurface.fromWire(null));
     assertThrows(IllegalArgumentException.class, () -> AuthSurface.fromWire("unknown"));
 
@@ -208,15 +197,12 @@ public final class AuthProviderTest {
             new AuthRequest(AuthSurface.RESOLVE, request("GET", "/_resolve/herdr", Map.of())),
             Set.of(AuthProviderKind.DIRECTORY_LOGIN));
     assertEquals(
-        Optional.of(AuthProviderKind.DIRECTORY_LOGIN),
-        limited.chosen().map(AuthProvider::kind));
-    assertEquals(
-        "selected directory-login; skipped bearer (unavailable)", limited.reason());
+        Optional.of(AuthProviderKind.DIRECTORY_LOGIN), limited.chosen().map(AuthProvider::kind));
+    assertEquals("selected directory-login; skipped bearer (unavailable)", limited.reason());
 
     AuthSelection none =
         selector.select(
-            new AuthStrategy(
-                List.of(AuthProviderKind.MTLS, AuthProviderKind.TAILSCALE_IDENTITY)),
+            new AuthStrategy(List.of(AuthProviderKind.MTLS, AuthProviderKind.TAILSCALE_IDENTITY)),
             new AuthRequest(AuthSurface.AGENT, request("GET", "/_agent", Map.of())));
     assertTrue(none.chosen().isEmpty(), "unavailable stubs must fail closed");
     assertEquals(
@@ -272,10 +258,7 @@ public final class AuthProviderTest {
     AuthRequest bearer =
         new AuthRequest(
             AuthSurface.ADMIN,
-            request(
-                "GET",
-                "/_admin/routes",
-                Map.of("Authorization", "Bearer " + DIRECTORY_TOKEN)));
+            request("GET", "/_admin/routes", Map.of("Authorization", "Bearer " + DIRECTORY_TOKEN)));
     assertEquals(
         Optional.of(AuthIdentity.directory()),
         selector.authenticate(
@@ -286,9 +269,7 @@ public final class AuthProviderTest {
     assertEquals(
         Optional.empty(),
         selector.authenticate(new AuthStrategy(List.of(AuthProviderKind.BASIC)), bearer));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> selector.authenticate(null, bearer));
+    assertThrows(IllegalArgumentException.class, () -> selector.authenticate(null, bearer));
     assertThrows(
         IllegalArgumentException.class,
         () -> selector.authenticate(new AuthStrategy(List.of(AuthProviderKind.BEARER)), null));
@@ -312,9 +293,7 @@ public final class AuthProviderTest {
             new AuthRequest(
                 AuthSurface.ADMIN,
                 request(
-                    "GET",
-                    "/_admin/routes",
-                    Map.of("Authorization", "Bearer " + OWNER_TOKEN)))));
+                    "GET", "/_admin/routes", Map.of("Authorization", "Bearer " + OWNER_TOKEN)))));
     assertEquals(
         Optional.empty(),
         bearer.authenticate(
@@ -333,28 +312,20 @@ public final class AuthProviderTest {
         bearer.authenticate(
             new AuthRequest(
                 AuthSurface.AGENT,
-                request(
-                    "GET",
-                    "/_agent",
-                    Map.of("Authorization", "Bearer " + OWNER_TOKEN)))));
+                request("GET", "/_agent", Map.of("Authorization", "Bearer " + OWNER_TOKEN)))));
     assertEquals(
         Optional.empty(),
         bearer.authenticate(
             new AuthRequest(
                 AuthSurface.EVENTS,
-                request(
-                    "GET",
-                    "/_events",
-                    Map.of("Authorization", "Bearer " + DIRECTORY_TOKEN)))));
+                request("GET", "/_events", Map.of("Authorization", "Bearer " + DIRECTORY_TOKEN)))));
     assertEquals(
         Optional.of(AuthIdentity.gadget(OWNER_GADGET)),
         bearer.authenticate(
             new AuthRequest(
                 AuthSurface.RESOLVE,
                 request(
-                    "GET",
-                    "/_resolve/herdr",
-                    Map.of("Authorization", "Bearer " + OWNER_TOKEN)))));
+                    "GET", "/_resolve/herdr", Map.of("Authorization", "Bearer " + OWNER_TOKEN)))));
     assertEquals(
         Optional.of(AuthIdentity.directory()),
         bearer.authenticate(
@@ -369,23 +340,20 @@ public final class AuthProviderTest {
         bearer.authenticate(
             new AuthRequest(
                 AuthSurface.DIRECTORY,
-                request(
-                    "GET",
-                    "/secret",
-                    Map.of("Authorization", "Bearer " + DIRECTORY_TOKEN)))));
+                request("GET", "/secret", Map.of("Authorization", "Bearer " + DIRECTORY_TOKEN)))));
     assertEquals(
         Optional.empty(),
         bearer.authenticate(
             new AuthRequest(AuthSurface.ADMIN, request("GET", "/_admin/routes", Map.of()))));
     assertThrows(
-        IllegalArgumentException.class, () -> new BearerAuthProvider(null, token -> Optional.empty()));
+        IllegalArgumentException.class,
+        () -> new BearerAuthProvider(null, token -> Optional.empty()));
     assertThrows(IllegalArgumentException.class, () -> new BearerAuthProvider(token -> true, null));
   }
 
   private static void directoryLoginProviderAuthenticatesOnlyValidSession() {
     SessionStore sessions = new SessionStore();
-    AuthProvider login =
-        new DirectoryLoginAuthProvider(sessions);
+    AuthProvider login = new DirectoryLoginAuthProvider(sessions);
     String session = sessions.create();
 
     assertEquals(
@@ -393,10 +361,7 @@ public final class AuthProviderTest {
         login.authenticate(
             new AuthRequest(
                 AuthSurface.DIRECTORY,
-                request(
-                    "GET",
-                    "/secret",
-                    Map.of("Cookie", SessionCookie.NAME + "=" + session)))));
+                request("GET", "/secret", Map.of("Cookie", SessionCookie.NAME + "=" + session)))));
     assertEquals(
         Optional.of(AuthIdentity.session()),
         login.authenticate(
@@ -411,10 +376,7 @@ public final class AuthProviderTest {
         login.authenticate(
             new AuthRequest(
                 AuthSurface.DIRECTORY,
-                request(
-                    "GET",
-                    "/secret",
-                    Map.of("Cookie", SessionCookie.NAME + "=missing")))));
+                request("GET", "/secret", Map.of("Cookie", SessionCookie.NAME + "=missing")))));
     assertEquals(
         Optional.empty(),
         login.authenticate(
@@ -425,9 +387,7 @@ public final class AuthProviderTest {
   private static void unavailableStubsRejectEveryCredential() {
     List<AuthProvider> stubs =
         List.of(
-            new MtlsAuthProvider(),
-            new TailscaleIdentityAuthProvider(),
-            new BasicAuthProvider());
+            new MtlsAuthProvider(), new TailscaleIdentityAuthProvider(), new BasicAuthProvider());
     List<AuthRequest> attempts =
         List.of(
             new AuthRequest(
@@ -464,28 +424,22 @@ public final class AuthProviderTest {
     AuthProviderSelector selector = new AuthProviderSelector(registry());
     for (AuthProvider stub : stubs) {
       AuthRequest attempt = attempts.get(0);
-      AuthSelection selection =
-          selector.select(new AuthStrategy(List.of(stub.kind())), attempt);
+      AuthSelection selection = selector.select(new AuthStrategy(List.of(stub.kind())), attempt);
       assertTrue(selection.chosen().isEmpty(), stub.kind().wireValue() + " must fail closed");
       assertEquals(
-          Optional.empty(),
-          selector.authenticate(new AuthStrategy(List.of(stub.kind())), attempt));
+          Optional.empty(), selector.authenticate(new AuthStrategy(List.of(stub.kind())), attempt));
     }
   }
 
   private static void recordsRejectInvalidInput() {
     assertThrows(
-        IllegalArgumentException.class,
-        () -> new AuthProviderCapabilities(false, false, " "));
+        IllegalArgumentException.class, () -> new AuthProviderCapabilities(false, false, " "));
     assertThrows(
         IllegalArgumentException.class, () -> new AuthRequest(null, request("GET", "/", Map.of())));
     assertThrows(IllegalArgumentException.class, () -> new AuthRequest(AuthSurface.ADMIN, null));
+    assertThrows(IllegalArgumentException.class, () -> new AuthIdentity(null, "subject"));
     assertThrows(
-        IllegalArgumentException.class,
-        () -> new AuthIdentity(null, "subject"));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new AuthIdentity(AuthProviderKind.BEARER, " "));
+        IllegalArgumentException.class, () -> new AuthIdentity(AuthProviderKind.BEARER, " "));
     assertThrows(IllegalArgumentException.class, () -> new AuthSelection(List.of(), " "));
     assertThrows(IllegalArgumentException.class, () -> new AuthSelection(null, "reason"));
     assertThrows(

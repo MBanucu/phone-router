@@ -8,14 +8,16 @@ import dev.mbanucu.phonerouter.core.rate.RateLimitResponse;
 import dev.mbanucu.phonerouter.core.rate.TokenBucketRateLimiter;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Bearer-token middleware for directory admin paths. */
 public final class TokenAuth implements HttpServer.Handler {
   private static final List<String> PROTECTED_PREFIXES = List.of("/_admin");
 
   private final HttpServer.Handler delegate;
-  private final TokenVerifier verifier;
   private final FailedAuthThrottle failedAuth;
+  private final AuthProviderSelector selector;
+  private final AuthStrategy strategy;
 
   public TokenAuth(HttpServer.Handler delegate, TokenVerifier verifier) {
     this(delegate, verifier, new FailedAuthThrottle());
@@ -23,9 +25,25 @@ public final class TokenAuth implements HttpServer.Handler {
 
   public TokenAuth(
       HttpServer.Handler delegate, TokenVerifier verifier, FailedAuthThrottle failedAuth) {
+    this(delegate, failedAuth, defaultProviders(verifier), AuthSelectionConfig.defaults());
+  }
+
+  public TokenAuth(
+      HttpServer.Handler delegate,
+      FailedAuthThrottle failedAuth,
+      AuthProviderRegistry providers,
+      AuthSelectionConfig selection) {
     this.delegate = Objects.requireNonNull(delegate, "delegate");
-    this.verifier = Objects.requireNonNull(verifier, "verifier");
     this.failedAuth = Objects.requireNonNull(failedAuth, "failedAuth");
+    Objects.requireNonNull(providers, "providers");
+    Objects.requireNonNull(selection, "selection");
+    this.selector = new AuthProviderSelector(providers);
+    this.strategy = selection.strategyFor(AuthSurface.ADMIN);
+  }
+
+  private static AuthProviderRegistry defaultProviders(TokenVerifier verifier) {
+    Objects.requireNonNull(verifier, "verifier");
+    return BuiltInAuthProviders.registry(verifier, token -> Optional.empty(), new SessionStore());
   }
 
   @Override
@@ -37,7 +55,7 @@ public final class TokenAuth implements HttpServer.Handler {
   }
 
   private boolean hasValidToken(Request request) {
-    return BearerToken.from(request).map(verifier::verify).orElse(false);
+    return selector.authenticate(strategy, new AuthRequest(AuthSurface.ADMIN, request)).isPresent();
   }
 
   private Response reject(Request request) {

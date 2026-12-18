@@ -37,7 +37,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Wiring test: RouterService installs the built-in AuthProvider registry and per-surface policy. */
+/**
+ * Wiring test: RouterService installs the built-in AuthProvider registry and per-surface policy.
+ */
 public final class AuthProviderWiringTest {
   private static final String DIRECTORY_TOKEN = "directory-secret";
 
@@ -45,8 +47,7 @@ public final class AuthProviderWiringTest {
     Path directory = Files.createTempDirectory("phone-router-auth-provider-wiring-test");
     try {
       routerServiceWiresBuiltInAuthProviders();
-      routerHandlerExposesBuiltInsAndSurfaceSelection(
-          directory.resolve("wiring.db"));
+      routerHandlerExposesBuiltInsAndSurfaceSelection(directory.resolve("wiring.db"));
       defaultMiddlewareAuthenticatesUnchanged(directory.resolve("middleware.db"));
       unavailableStubSelectionRejectsCredentials(directory.resolve("stubs.db"));
     } finally {
@@ -114,8 +115,7 @@ public final class AuthProviderWiringTest {
         "wired registry renders built-in auth capabilities");
   }
 
-  private static void defaultMiddlewareAuthenticatesUnchanged(Path databaseFile)
-      throws Exception {
+  private static void defaultMiddlewareAuthenticatesUnchanged(Path databaseFile) throws Exception {
     SqliteCliDatabase database = database(databaseFile);
     SessionStore sessions = new SessionStore();
     AuthProviderRegistry providers =
@@ -126,15 +126,10 @@ public final class AuthProviderWiringTest {
         request -> Response.text(200, "text/plain; charset=utf-8", "handled " + request.path());
     FailedAuthThrottle failedAuth = new FailedAuthThrottle();
     HttpServer.Handler browser =
-        new BrowserAuth(
-            ok,
-            path -> Optional.of(AuthMode.GATEWAY_LOGIN),
-            providers,
-            config);
+        new BrowserAuth(ok, path -> Optional.of(AuthMode.GATEWAY_LOGIN), providers, config);
     HttpServer.Handler login =
         new LoginPage(browser, DIRECTORY_TOKEN::equals, sessions, failedAuth);
-    HttpServer.Handler admin =
-        new TokenAuth(login, failedAuth, providers, config);
+    HttpServer.Handler admin = new TokenAuth(login, failedAuth, providers, config);
 
     Response anonymous = admin.handle(request("GET", "/_admin/routes", Map.of()));
     assertEquals(401, anonymous.status());
@@ -142,10 +137,7 @@ public final class AuthProviderWiringTest {
 
     Response bearer =
         admin.handle(
-            request(
-                "GET",
-                "/_admin/routes",
-                Map.of("Authorization", "Bearer " + DIRECTORY_TOKEN)));
+            request("GET", "/_admin/routes", Map.of("Authorization", "Bearer " + DIRECTORY_TOKEN)));
     assertEquals(200, bearer.status());
     assertEquals("handled /_admin/routes", bodyText(bearer));
 
@@ -158,16 +150,12 @@ public final class AuthProviderWiringTest {
                 "POST",
                 "/_login",
                 Map.of("Content-Type", "application/x-www-form-urlencoded"),
-                ("token=" + DIRECTORY_TOKEN + "&next=%2Fsecret")
-                    .getBytes(StandardCharsets.UTF_8)));
+                ("token=" + DIRECTORY_TOKEN + "&next=%2Fsecret").getBytes(StandardCharsets.UTF_8)));
     assertEquals(303, loginResponse.status());
     String session = sessionValue(loginResponse.headers().get("Set-Cookie"));
     Response browserResponse =
         admin.handle(
-            request(
-                "GET",
-                "/secret",
-                Map.of("Cookie", SessionCookie.NAME + "=" + session)));
+            request("GET", "/secret", Map.of("Cookie", SessionCookie.NAME + "=" + session)));
     assertEquals(200, browserResponse.status());
     assertEquals("handled /secret", bodyText(browserResponse));
   }
@@ -181,13 +169,16 @@ public final class AuthProviderWiringTest {
             DIRECTORY_TOKEN::equals, new TokenGadgetLookup(database), sessions);
     AuthSelectionConfig lockedDown =
         AuthSelectionConfig.defaults()
-            .withStrategy(
-                AuthSurface.ADMIN, new AuthStrategy(List.of(AuthProviderKind.MTLS)))
+            .withStrategy(AuthSurface.ADMIN, new AuthStrategy(List.of(AuthProviderKind.MTLS)))
             .withStrategy(
                 AuthSurface.DIRECTORY,
                 new AuthStrategy(
-                    List.of(
-                        AuthProviderKind.TAILSCALE_IDENTITY, AuthProviderKind.BASIC)));
+                    List.of(AuthProviderKind.TAILSCALE_IDENTITY, AuthProviderKind.BASIC)))
+            .withStrategy(AuthSurface.AGENT, new AuthStrategy(List.of(AuthProviderKind.MTLS)))
+            .withStrategy(
+                AuthSurface.EVENTS,
+                new AuthStrategy(
+                    List.of(AuthProviderKind.TAILSCALE_IDENTITY, AuthProviderKind.BASIC)));
     AtomicBoolean reached = new AtomicBoolean();
     HttpServer.Handler ok =
         request -> {
@@ -195,8 +186,7 @@ public final class AuthProviderWiringTest {
           return Response.text(200, "text/plain; charset=utf-8", "must not be reached");
         };
     FailedAuthThrottle failedAuth = new FailedAuthThrottle();
-    HttpServer.Handler admin =
-        new TokenAuth(ok, failedAuth, providers, lockedDown);
+    HttpServer.Handler admin = new TokenAuth(ok, failedAuth, providers, lockedDown);
 
     Response bearer =
         admin.handle(
@@ -204,18 +194,16 @@ public final class AuthProviderWiringTest {
                 "GET",
                 "/_admin/routes",
                 Map.of(
-                    "Authorization", "Bearer " + DIRECTORY_TOKEN,
-                    "X-SSL-Client-Verify", "SUCCESS")));
+                    "Authorization",
+                    "Bearer " + DIRECTORY_TOKEN,
+                    "X-SSL-Client-Verify",
+                    "SUCCESS")));
     assertEquals(401, bearer.status());
     assertTrue(!reached.get(), "unavailable admin provider must reject before delegate");
 
     String session = sessions.create();
     HttpServer.Handler browser =
-        new BrowserAuth(
-            ok,
-            path -> Optional.of(AuthMode.GATEWAY_LOGIN),
-            providers,
-            lockedDown);
+        new BrowserAuth(ok, path -> Optional.of(AuthMode.GATEWAY_LOGIN), providers, lockedDown);
     Response sessionResponse =
         browser.handle(
             request(
@@ -227,10 +215,24 @@ public final class AuthProviderWiringTest {
                     "Authorization", "Basic dXNlcjpwYXNz")));
     assertEquals(404, sessionResponse.status());
     assertTrue(!reached.get(), "unavailable directory providers must reject before delegate");
+    RouterHandler router =
+        new RouterHandler(
+            database,
+            DIRECTORY_TOKEN::equals,
+            new TunnelProviderRegistry(),
+            sessions,
+            BuiltInEventTransports.registry(),
+            BuiltInControlPlaneTransports.registry(),
+            providers,
+            lockedDown);
+    Map<String, String> bearerHeaders = Map.of("Authorization", "Bearer " + DIRECTORY_TOKEN);
+    assertEquals(401, router.handle(request("GET", "/_agent", bearerHeaders)).status());
+    assertEquals(401, router.handle(request("GET", "/_events", bearerHeaders)).status());
+    assertEquals(
+        401, router.handle(request("GET", "/_events/sse?ticket=x", bearerHeaders)).status());
     assertTrue(new MtlsAuthProvider().capabilities().available() == false, "mtls stub");
     assertTrue(
-        new TailscaleIdentityAuthProvider().capabilities().available() == false,
-        "tailscale stub");
+        new TailscaleIdentityAuthProvider().capabilities().available() == false, "tailscale stub");
     assertTrue(new BasicAuthProvider().capabilities().available() == false, "basic stub");
   }
 

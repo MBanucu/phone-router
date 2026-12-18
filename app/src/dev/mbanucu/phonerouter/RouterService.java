@@ -16,7 +16,11 @@ import android.util.Log;
 import dev.mbanucu.phonerouter.core.RouterHandler;
 import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.ServiceState;
+import dev.mbanucu.phonerouter.core.agent.TokenGadgetLookup;
+import dev.mbanucu.phonerouter.core.auth.AuthProviderRegistry;
+import dev.mbanucu.phonerouter.core.auth.AuthSelectionConfig;
 import dev.mbanucu.phonerouter.core.auth.BrowserAuth;
+import dev.mbanucu.phonerouter.core.auth.BuiltInAuthProviders;
 import dev.mbanucu.phonerouter.core.auth.DirectoryTokenProvisioner;
 import dev.mbanucu.phonerouter.core.auth.GadgetToken;
 import dev.mbanucu.phonerouter.core.auth.LoginPage;
@@ -250,6 +254,9 @@ public final class RouterService extends Service {
     SqliteRouteDao routes = new SqliteRouteDao(database);
     EventTransportRegistry eventTransports = BuiltInEventTransports.registry();
     ControlPlaneTransportRegistry controlPlaneTransports = controlPlaneTransports();
+    AuthProviderRegistry authProviders =
+        BuiltInAuthProviders.registry(directoryVerifier, new TokenGadgetLookup(database), sessions);
+    AuthSelectionConfig authConfig = AuthSelectionConfig.defaults();
     RouterHandler routing =
         new RouterHandler(
             database,
@@ -257,7 +264,9 @@ public final class RouterService extends Service {
             tunnelProviders(),
             sessions,
             eventTransports,
-            controlPlaneTransports);
+            controlPlaneTransports,
+            authProviders,
+            authConfig);
     routerHandler = routing;
     routing.tunnels().startMonitoring(FAILOVER_MONITOR_INTERVAL);
     candidatePublication =
@@ -266,11 +275,14 @@ public final class RouterService extends Service {
     mdnsAdvertisements = createMdnsAdvertisements(routing, directoryPort);
     HttpServer.Handler browserGuard =
         new BrowserAuth(
-            routing, path -> routes.findByPublicPath(path).map(route -> route.auth()), sessions);
+            routing,
+            path -> routes.findByPublicPath(path).map(route -> route.auth()),
+            authProviders,
+            authConfig);
     FailedAuthThrottle failedAuth = new FailedAuthThrottle();
     HttpServer.Handler loginPage =
         new LoginPage(browserGuard, directoryVerifier, sessions, failedAuth);
-    return new TokenAuth(loginPage, directoryVerifier, failedAuth);
+    return new TokenAuth(loginPage, failedAuth, authProviders, authConfig);
   }
 
   private MdnsAdvertisementLoop createMdnsAdvertisements(RouterHandler routing, int directoryPort) {
