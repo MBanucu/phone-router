@@ -595,11 +595,13 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   (never `auto`), rejects duplicates and renders a markdown capability table
   (`CapabilityTable`) from the descriptors; runners #60-#63 implement the SPI.
 - Through-tunnel health check (T3.2.2): `core.tunnel.TunnelHealthProbe` /
-  `HttpTunnelHealthProbe` verifies a started tunnel endpoint end-to-end with
-  an HTTP GET (< 500 healthy, 5 s timeout, 5 attempts, 2 s delay) before
-  `TunnelSupervisor` flips it into the directory; unhealthy endpoints stop
+  `HealthProbeTunnelProbe` verifies a started tunnel endpoint end-to-end
+  before `TunnelSupervisor` flips it into the directory; production selects
+  the `HealthProbe` SPI strategy by endpoint scheme (http/https status < 500,
+  tcp connect; 5 s timeout, 5 attempts, 2 s delay). Unhealthy endpoints stop
   the plugin and throw `TunnelUnhealthyException` without replacing the
-  existing primary. `RouterHandler` accepts an injected probe; decision 0068.
+  existing primary. `RouterHandler` accepts an injected probe for tests and
+  defaults to the SPI probe; decisions 0068, 0095.
 - Phone-managed services and supervisor (T3.1.6): `core.tunnel.ManagedService`
   `{service, localPort, strategy}` persists via `SqliteManagedServiceDao`
   (`managed_services` table, `RegistryDatabase` v7). `core.admin.AdminServices`
@@ -749,9 +751,11 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   records and `ProbeResult`. `HealthProbeStrategy {probes, mode}` plus
   `HealthProbeEvaluator` evaluate first-success or all-must-pass per
   service; built-in probes use a 2 s default timeout. Decision 0068;
-  details in [health](health.md). The SPI is not yet wired into production:
-  `RouterHandler`/`TunnelSupervisor` still use the separate
-  `TunnelHealthProbe`/`HttpTunnelHealthProbe` port (#67).
+  details in [health](health.md). Production tunnel checks are wired through
+  `HealthProbeTunnelProbe` + `BuiltInHealthProbes.tunnelRegistry` +
+  `TunnelHealthStrategies` (http/https -> http status < 500, tcp -> connect)
+  in `TunnelSupervisor`/`RouterHandler` defaults, decision 0095; the legacy
+  `HttpTunnelHealthProbe` remains tested compatibility code only.
 - Private address visibility (#85, decision 0083): `core.registry.AddressPrivacy`
   classifies loopback/RFC1918/CGNAT/link-local/ULA/multicast/unspecified,
   IPv4-mapped private, localhost/`.local`/single-label hosts and malformed

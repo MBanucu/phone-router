@@ -29,6 +29,33 @@
   failed outcome. Result is `HealthEvaluation {health, outcomes, reason}`
   with `healthy`/`unhealthy` and `unhealthy: http (HTTP 503), ...` reasons.
   Decision 0068.
-- Not wired into production yet: `RouterHandler`/`TunnelSupervisor` still use
-  the separate `TunnelHealthProbe`/`HttpTunnelHealthProbe` port (#67,
-  decisions 0068) rather than this registry/evaluator.
+
+## Production tunnel wiring (#254, decision 0095)
+- `BuiltInHealthProbes` registers production built-ins: `registry()` (all
+  six at 2 s, `HttpStatusProbe` 200-only), `registry(timeout)` (all six at
+  one timeout) and `tunnelRegistry(timeout)` (all six at one timeout with
+  `HttpStatusProbe.nonServerError(timeout)` accepting every status below 500
+  plus `TcpConnectProbe`). `HttpStatusProbe.nonServerError(Duration)` is the
+  tunnel reachability factory; the default `HttpStatusProbe` stays 200-only.
+- `TunnelHealthStrategies` selects a `HealthProbeStrategy` per endpoint
+  scheme: `http`/`https` -> `[http]`, `tcp` -> `[tcp]`, `first-success`;
+  lookups are case-insensitive optional, blank/unknown schemes map to empty.
+- `HealthProbeTunnelProbe` implements `TunnelHealthProbe` over the
+  `HealthProbeRegistry` + `HealthProbeEvaluator`. `production()` uses a 5 s
+  probe timeout, 5 attempts and a 2 s retry delay. Each address parses to a
+  `UrlTarget` (http/https) or `HostPortTarget` (tcp host/port), then runs the
+  scheme's strategy; malformed/unsupported addresses, missing ports,
+  unregistered probes and target mismatches are unhealthy. Null/blank
+  addresses throw; an interrupted retry restores the interrupt flag and
+  returns false. `isHealthy(service, address)` uses the real service name
+  (default one-argument form labels it `tunnel`).
+- `TunnelSupervisor` default constructors and every default `RouterHandler`
+  constructor install `HealthProbeTunnelProbe.production()`; `requireHealthy`
+  passes the service name and `TunnelSupervisor.healthProbe()` exposes the
+  installed probe. Injected `TunnelHealthProbe` constructors remain for
+  tests. `HttpTunnelHealthProbe` remains tested for compatibility but has no
+  production callers; HTTP (below 500 healthy) and TCP (`tcp://host:port`
+  connect) behavior is identical to decisions 0068/0078.
+- Tests: `BuiltInHealthProbesTest`, `HealthProbeTunnelProbeTest`,
+  `HealthProbeWiringTest`; existing `HttpTunnelHealthProbeTest` and
+  `TunnelSupervisorTest` stay green.
