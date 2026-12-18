@@ -94,7 +94,8 @@ public final class SqliteCliDatabase implements SqlDatabase {
         continue;
       }
       if (nextArgument >= arguments.size()) {
-        throw new IllegalArgumentException("missing argument for placeholder " + (nextArgument + 1));
+        throw new IllegalArgumentException(
+            "missing argument for placeholder " + (nextArgument + 1));
       }
       out.append(quote(arguments.get(nextArgument++)));
     }

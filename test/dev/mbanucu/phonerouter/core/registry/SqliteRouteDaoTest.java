@@ -118,8 +118,7 @@ public final class SqliteRouteDaoTest {
     SqliteRouteDao dao = new SqliteRouteDao(database);
     dao.create(herdrRoute());
 
-    SqlRow row =
-        database.query("SELECT provider, handover_mode FROM routes", List.of()).get(0);
+    SqlRow row = database.query("SELECT provider, handover_mode FROM routes", List.of()).get(0);
 
     assertEquals("nixos", row.text("provider"));
     assertEquals("ack-barrier", row.text("handover_mode"));
@@ -199,8 +198,7 @@ public final class SqliteRouteDaoTest {
     }
   }
 
-  private static <T extends RuntimeException> T assertThrows(
-      Class<T> type, Runnable action) {
+  private static <T extends RuntimeException> T assertThrows(Class<T> type, Runnable action) {
     try {
       action.run();
     } catch (RuntimeException error) {
