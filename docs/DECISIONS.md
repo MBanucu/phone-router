@@ -106,6 +106,16 @@ recorded here so any of them can be flipped deliberately later.
   Start sends `ACTION_START` via `startForegroundService`, Stop sends
   `ACTION_STOP` via `startService`. A no-action-bar theme plus system-bar
   insets keep the controls above system UI under targetSdk 35 edge-to-edge.
+- **HTTP server in service — T1.2.4 (2026-12-18)**: `RouterService` starts an
+  `HttpServer` bound to loopback on the port from SharedPreferences
+  (`settings` / `server_port`, default 8787; invalid stored values fall back
+  to 8787 via `core.ServerSettings`). The server starts and stops with the
+  service, is idempotent on repeated starts, and uses `core.RouterHandler`,
+  which returns 404 text for unknown paths until routes and `/_health` land.
+  The manifest declares `INTERNET` because Android blocks even loopback
+  sockets without it (`EPERM`). The bind address is explicit IPv4
+  `127.0.0.1` because Android's `getLoopbackAddress()` returns IPv6 `::1`,
+  which `adb forward` does not reach.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).
