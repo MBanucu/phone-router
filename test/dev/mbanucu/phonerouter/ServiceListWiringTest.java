@@ -5,11 +5,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 
-/** Wiring test: RouterService publishes the service list snapshot and MainActivity polls it. */
+/** Wiring test: RouterService publishes the catalog snapshot and Routes renders it live. */
 public final class ServiceListWiringTest {
   public static void main(String[] args) throws IOException {
     routerServicePublishesCatalogOnTickAndClearsOnStop();
-    mainActivityPollsRouterServiceSnapshotWithoutTokens();
+    mainActivityRefreshesRoutesFromSharedSnapshotWithoutTokens();
     System.out.println("PASS ServiceListWiringTest");
   }
 
@@ -25,17 +25,19 @@ public final class ServiceListWiringTest {
     assertContains(rotationLoop, "refreshServiceList();");
   }
 
-  private static void mainActivityPollsRouterServiceSnapshotWithoutTokens() throws IOException {
+  private static void mainActivityRefreshesRoutesFromSharedSnapshotWithoutTokens()
+      throws IOException {
     String source = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/MainActivity.java"));
 
-    assertContains(source, "ServiceListViewModel");
-    assertContains(source, "serviceListViewModel.replace(snapshot.services());");
-    assertContains(source, "servicesView.setText(");
+    assertContains(source, "RoutesPanel");
+    assertContains(source, "routesPanel.refresh(snapshot, now)");
     assertContains(source, "REFRESH_INTERVAL_MS = 1000L");
     assertContains(source, "postDelayed(refreshTask");
+    String panelSource =
+        Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/RoutesPanel.java"));
+    assertNotContains(panelSource.toLowerCase(Locale.ROOT), "token");
     String viewModelSource =
-        Files.readString(
-            Path.of("app/src/dev/mbanucu/phonerouter/core/ui/ServiceListViewModel.java"));
+        Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/core/ui/RoutesViewModel.java"));
     assertNotContains(viewModelSource.toLowerCase(Locale.ROOT), "token");
   }
 
@@ -47,7 +49,7 @@ public final class ServiceListWiringTest {
 
   private static void assertNotContains(String actual, String forbidden) {
     if (actual != null && actual.contains(forbidden)) {
-      throw new AssertionError("expected source not to contain <" + forbidden + ">");
+      throw new AssertionError("expected <" + actual + "> not to contain <" + forbidden + ">");
     }
   }
 }

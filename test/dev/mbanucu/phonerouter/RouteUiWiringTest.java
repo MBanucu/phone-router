@@ -5,7 +5,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 
-/** Wiring test: MainActivity hosts the DAO-backed route editor with presets and confirm delete. */
+/**
+ * Wiring test: MainActivity hosts the DAO-backed Routes screens with presets and confirm delete.
+ */
 public final class RouteUiWiringTest {
   public static void main(String[] args) throws IOException {
     mainActivityWiresTheRouteEditorAndClosesItsDatabase();
@@ -19,10 +21,8 @@ public final class RouteUiWiringTest {
 
     assertContains(source, "new RegistryDatabase(this)");
     assertContains(source, "new RouteEditorViewModel(registryDatabase.routes())");
-    assertContains(source, "new RouteEditorPanel(this, routeEditorViewModel)");
+    assertContains(source, "new RoutesPanel(");
     assertContains(source, "registryDatabase.close()");
-    assertContains(source, "routeEditorViewModel.refresh()");
-    assertContains(source, "routeEditorPanel.refresh()");
     assertNotContains(source, "routes.create(");
     assertNotContains(source, "RouteTemplates.all()");
   }
@@ -35,12 +35,10 @@ public final class RouteUiWiringTest {
     assertContains(source, "viewModel.applyTemplate(template)");
     assertContains(source, "viewModel.save(");
     assertContains(source, "viewModel.delete(");
-    assertContains(source, "viewModel.beginEdit(");
     assertContains(source, "selectWire(");
     assertContains(source, "AlertDialog.Builder");
     assertContains(source, "setPositiveButton(");
     assertContains(source, "setNegativeButton(");
-    assertContains(source, "refresh()");
     assertNotContains(source, "routes.create(");
     assertNotContains(source.toLowerCase(Locale.ROOT), "bearer");
   }

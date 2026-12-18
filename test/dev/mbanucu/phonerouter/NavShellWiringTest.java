@@ -89,8 +89,8 @@ public final class NavShellWiringTest {
     String audit = methodBody(activity, "private View buildAuditScreen()");
     String settings = methodBody(activity, "private View buildSettingsScreen()");
 
-    assertContains(routes, "servicesView");
-    assertContains(routes, "routeEditorPanel");
+    assertContains(routes, "routesPanel");
+    assertNotContains(routes, "servicesView");
     assertContains(gadgets, "tokensView");
     assertContains(gadgets, "gadgetNameInput");
     assertContains(gadgets, "providerSpinner");
