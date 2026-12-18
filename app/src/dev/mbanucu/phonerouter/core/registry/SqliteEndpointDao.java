@@ -1,0 +1,128 @@
+package dev.mbanucu.phonerouter.core.registry;
+
+import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
+import dev.mbanucu.phonerouter.core.sql.SqlRow;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/** SQLite-backed endpoint persistence; flip advances the service generation atomically. */
+public final class SqliteEndpointDao {
+  private static final String COLUMNS =
+      "service, gadget, provider, tunnel_owner, endpoint, generation, issued_at, "
+          + "expires_at, health, lease_expires_at, fallback, candidates";
+  private static final String INSERT =
+      "INSERT INTO "
+          + RegistrySchema.ENDPOINTS_TABLE
+          + " ("
+          + COLUMNS
+          + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+  private static final String SELECT =
+      "SELECT " + COLUMNS + " FROM " + RegistrySchema.ENDPOINTS_TABLE;
+  private static final String UPDATE =
+      "UPDATE "
+          + RegistrySchema.ENDPOINTS_TABLE
+          + " SET gadget = ?, provider = ?, tunnel_owner = ?, endpoint = ?, generation = ?, "
+          + "issued_at = ?, expires_at = ?, health = ?, lease_expires_at = ?, fallback = ?, "
+          + "candidates = ? WHERE service = ?";
+  private static final String ABSENT_FALLBACK = "";
+
+  private final SqlDatabase database;
+
+  public SqliteEndpointDao(SqlDatabase database) {
+    this.database = Objects.requireNonNull(database, "database");
+  }
+
+  public Optional<Endpoint> findByService(String service) {
+    List<SqlRow> rows =
+        database.query(SELECT + " WHERE service = ?", List.of(requireService(service)));
+    return rows.isEmpty() ? Optional.empty() : Optional.of(endpointFrom(rows.get(0)));
+  }
+
+  /**
+   * Makes the endpoint current for its service and advances the service generation by one in the
+   * same transaction. The proposal's generation is not used; the store assigns the next one.
+   */
+  public Endpoint flip(Endpoint proposal) {
+    Objects.requireNonNull(proposal, "proposal");
+    return database.transaction(() -> flipInTransaction(proposal));
+  }
+
+  private Endpoint flipInTransaction(Endpoint proposal) {
+    Optional<Endpoint> current = findByService(proposal.service());
+    long nextGeneration = current.map(endpoint -> endpoint.generation() + 1).orElse(1L);
+    Endpoint stored = withGeneration(proposal, nextGeneration);
+    if (current.isPresent()) {
+      database.execute(UPDATE, updateArguments(stored));
+    } else {
+      database.execute(INSERT, insertArguments(stored));
+    }
+    return stored;
+  }
+
+  private static String requireService(String service) {
+    return RegistryValidation.requireText(service, "service");
+  }
+
+  private static Endpoint withGeneration(Endpoint endpoint, long generation) {
+    return new Endpoint(
+        endpoint.service(),
+        endpoint.gadget(),
+        endpoint.provider(),
+        endpoint.tunnelOwner(),
+        endpoint.endpoint(),
+        generation,
+        endpoint.issuedAt(),
+        endpoint.expiresAt(),
+        endpoint.health(),
+        endpoint.leaseExpiresAt(),
+        endpoint.fallback(),
+        endpoint.candidates());
+  }
+
+  private static List<String> insertArguments(Endpoint endpoint) {
+    List<String> arguments = new ArrayList<>();
+    arguments.add(endpoint.service());
+    arguments.addAll(fieldValues(endpoint));
+    return List.copyOf(arguments);
+  }
+
+  private static List<String> updateArguments(Endpoint endpoint) {
+    List<String> arguments = new ArrayList<>(fieldValues(endpoint));
+    arguments.add(endpoint.service());
+    return List.copyOf(arguments);
+  }
+
+  private static List<String> fieldValues(Endpoint endpoint) {
+    return List.of(
+        endpoint.gadget(),
+        endpoint.provider().wireValue(),
+        endpoint.tunnelOwner().wireValue(),
+        endpoint.endpoint(),
+        Long.toString(endpoint.generation()),
+        Long.toString(endpoint.issuedAt()),
+        Long.toString(endpoint.expiresAt()),
+        endpoint.health().wireValue(),
+        Long.toString(endpoint.leaseExpiresAt()),
+        endpoint.fallback().orElse(ABSENT_FALLBACK),
+        Candidate.listToJson(endpoint.candidates()));
+  }
+
+  private static Endpoint endpointFrom(SqlRow row) {
+    String fallback = row.text("fallback");
+    return new Endpoint(
+        row.text("service"),
+        row.text("gadget"),
+        TunnelProvider.fromWire(row.text("provider")),
+        TunnelOwner.fromWire(row.text("tunnel_owner")),
+        row.text("endpoint"),
+        Long.parseLong(row.text("generation")),
+        Long.parseLong(row.text("issued_at")),
+        Long.parseLong(row.text("expires_at")),
+        EndpointHealth.fromWire(row.text("health")),
+        Long.parseLong(row.text("lease_expires_at")),
+        fallback.isEmpty() ? Optional.empty() : Optional.of(fallback),
+        Candidate.listFromJson(row.text("candidates")));
+  }
+}

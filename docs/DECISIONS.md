@@ -156,6 +156,20 @@ recorded here so any of them can be flipped deliberately later.
   JVM tests use a test-only `SqliteCliDatabase` over the `sqlite3` CLI
   (present on the phone and CI) so CRUD tests hit real SQLite without a Java
   dependency.
+- **Endpoint DAO + generation flipping — T1.3.3 (2026-12-18)**:
+  `core.sql.SqlDatabase` gains `transaction(Supplier<T>)` (Android adapter
+  uses `beginTransaction`/`setTransactionSuccessful`/`endTransaction`;
+  the JVM test adapter keeps one sqlite3 CLI process alive for the
+  transaction). `RegistrySchema` adds the `endpoints` table, one row per
+  service (`service` primary key), storing `generation` and millisecond
+  timestamps as INTEGER, enum wire values as text, `fallback` as text
+  with `''` for absent, and `candidates` as a zero-dependency JSON array
+  column. `SqliteEndpointDao` exposes `findByService` and
+  `flip(Endpoint)`: `flip` runs in one transaction, assigns the next
+  generation for the service (current + 1, or 1 for a new service; the
+  proposal's generation is ignored) and inserts or updates the row.
+  `RegistryDatabase` goes to version 2; `onUpgrade` re-runs the idempotent
+  `IF NOT EXISTS` schema, and the adapter exposes `endpoints()`.
 - **Gadget agent language — DECIDED 2026-12-18**: **Go** (single binary for
   NixOS laptop / Muse machine / Termux; `coder/websocket` allowed as the one
   dependency, pinned in go.mod).

@@ -2,7 +2,9 @@ package dev.mbanucu.phonerouter.core.registry;
 
 import dev.mbanucu.phonerouter.core.json.Json;
 import dev.mbanucu.phonerouter.core.json.JsonObject;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** One ranked network path a client can probe for a service. */
@@ -29,6 +31,19 @@ public record Candidate(CandidateKind kind, String address, long ttl, long expir
         object.requireString("address"),
         object.requireLong("ttl"),
         object.requireLong("expiresAt"));
+  }
+
+  static String listToJson(List<Candidate> candidates) {
+    return Json.stringify(candidates.stream().map(Candidate::toFields).toList());
+  }
+
+  static List<Candidate> listFromJson(String json) {
+    List<Candidate> candidates = new ArrayList<>();
+    for (JsonObject item :
+        JsonObject.parse("{\"candidates\":" + json + "}").requireObjectList("candidates")) {
+      candidates.add(fromObject(item));
+    }
+    return List.copyOf(candidates);
   }
 
   Map<String, Object> toFields() {

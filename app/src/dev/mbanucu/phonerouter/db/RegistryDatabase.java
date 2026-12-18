@@ -4,12 +4,13 @@ import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
+import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 
 /** Android SQLite owner for the registry database. */
 public final class RegistryDatabase extends SQLiteOpenHelper {
   private static final String DATABASE_NAME = "registry.db";
-  private static final int DATABASE_VERSION = 1;
+  private static final int DATABASE_VERSION = 2;
 
   public RegistryDatabase(Context context) {
     super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -24,11 +25,15 @@ public final class RegistryDatabase extends SQLiteOpenHelper {
 
   @Override
   public void onUpgrade(SQLiteDatabase database, int oldVersion, int newVersion) {
-    throw new IllegalStateException(
-        "no migration from registry schema version " + oldVersion + " to " + newVersion);
+    // Every schema statement is IF NOT EXISTS, so additive upgrades re-run the schema.
+    onCreate(database);
   }
 
   public SqliteRouteDao routes() {
     return new SqliteRouteDao(new AndroidSqlDatabase(getWritableDatabase()));
+  }
+
+  public SqliteEndpointDao endpoints() {
+    return new SqliteEndpointDao(new AndroidSqlDatabase(getWritableDatabase()));
   }
 }

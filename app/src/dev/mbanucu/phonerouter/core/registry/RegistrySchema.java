@@ -5,6 +5,7 @@ import java.util.List;
 /** SQLite schema for the registry tables. */
 public final class RegistrySchema {
   public static final String ROUTES_TABLE = "routes";
+  public static final String ENDPOINTS_TABLE = "endpoints";
 
   public static final List<String> CREATE_STATEMENTS =
       List.of(
@@ -22,7 +23,20 @@ public final class RegistrySchema {
               + "update_mode TEXT NOT NULL, "
               + "handover_mode TEXT NOT NULL, "
               + "shortcut_mode TEXT NOT NULL, "
-              + "notes TEXT NOT NULL)");
+              + "notes TEXT NOT NULL)",
+          "CREATE TABLE IF NOT EXISTS endpoints ("
+              + "service TEXT PRIMARY KEY NOT NULL, "
+              + "gadget TEXT NOT NULL, "
+              + "provider TEXT NOT NULL, "
+              + "tunnel_owner TEXT NOT NULL, "
+              + "endpoint TEXT NOT NULL, "
+              + "generation INTEGER NOT NULL, "
+              + "issued_at INTEGER NOT NULL, "
+              + "expires_at INTEGER NOT NULL, "
+              + "health TEXT NOT NULL, "
+              + "lease_expires_at INTEGER NOT NULL, "
+              + "fallback TEXT NOT NULL, "
+              + "candidates TEXT NOT NULL)");
 
   private RegistrySchema() {}
 }
