@@ -38,7 +38,8 @@ Updated: 2026-12-18. Update at every milestone boundary.
   #45 endpoint.changed push merged; #47 snapshot fallback beyond the replay
   window merged; #48 SSE variant with short-lived ticket merged.
 - M2.3 Commands + ACK handover (#49): #51 handover state machine merged;
-  #53 per-service handoverMode merged; #50 command channel merged.
+  #53 per-service handoverMode merged; #50 command channel merged; #52
+  handover wiring to events + registry flip/retire merged.
 - M2.4 Webhooks (#54): #55 HMAC-signed event POST + timestamp merged;
   #56 retry cap + backoff + SSRF guard merged.
 - M3.1 Provider runners (Epic 3): #166 tunnel provider plugin SPI,
@@ -48,7 +49,7 @@ Updated: 2026-12-18. Update at every milestone boundary.
 
 ## Next
 - M2.2: close milestone #42 after #48 merged.
-- M2.3 next: #52 wire handover to events and registry flip/retire.
+- M2.3: close milestone #49 after #52 merged.
 
 ## Blockers / open
 - Embedded ngrok termination is a spike (Epic 3); external ngrok agent in

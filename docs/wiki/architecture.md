@@ -318,7 +318,30 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `HandoverMode` selects the policy: `ACK_BARRIER` as above;
   `OVERLAP_TIMER` dual-serves until `ackDeadline` and retires then
   regardless of ACKs; `IMMEDIATE` retires at `startedAt`. Time is passed to
-  every call; events and registry wiring follow in #52.
+  every call.
+- Handover wiring (T2.3.3): `core.handover.HandoverCoordinator` starts a
+  handover from a `HandoverRequest` (service, replacement endpoint, reason,
+  mode, ackDeadline, drainGraceMillis): it snapshots the service's
+  connected subscribers from `EventHub` (`subscribersFor`, with each
+  subscription's id and kind), flips the registry to the replacement at
+  generation + 1 with the old endpoint as `fallback`, and publishes the
+  committed `endpoint.changed` event with `handoverId`, `reason`,
+  `ackRequired` (true only when retirement waits for the ACK barrier) and
+  `ackDeadline` (`EndpointEvent` carries an optional `HandoverNotice`;
+  replay keeps the endpoint change only). `EventsEndpoint` registers its
+  socket as `ACK_CAPABLE` in the hub, accepts `endpoint.ack`
+  `{handoverId, service, activeSessionsOnOld}` text frames after subscribe
+  (`EndpointAck`), and routes them to `HandoverCoordinator.acknowledge` with
+  the subscription id; SSE streams register `PULL_ONLY` and never block.
+  Retirement clears the old endpoint `fallback` on the fenced new
+  generation (`SqliteEndpointDao.clearFallback`) and publishes
+  `endpoint.retired` for the old generation with `missingSubscribers` when
+  any. `acknowledge` retires when the machine is ready; `sweep(now)` retires
+  handovers whose drain grace or deadline arrived. `RouterHandler` owns the
+  coordinator, shares it with `EventsEndpoint`, and exposes `handovers()`
+  for the rotation loop; decision 0062.
+  `scripts/verify-handover.sh` drives two subscribers ACKing and a
+  missing-ACKer deadline against a fixture server.
 - Tunnel provider SPI (T3.1.0): `core.tunnel.TunnelProviderPlugin` is the
   plugin SPI (`id`, `capabilities`, `start(int localPort) -> TunnelEndpoint`,
   `health`, `stop`). `TunnelEndpoint` carries provider, address and optional
