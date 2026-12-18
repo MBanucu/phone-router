@@ -4,7 +4,8 @@ package dev.mbanucu.phonerouter.core.audit;
 public enum AuditAction {
   RESOLVE("resolve"),
   REDIRECT("redirect"),
-  REGISTER("register");
+  REGISTER("register"),
+  SELECT_PROVIDER("select-provider");
 
   private final String wireValue;
 

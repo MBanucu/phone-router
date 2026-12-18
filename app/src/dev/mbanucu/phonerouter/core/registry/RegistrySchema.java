@@ -51,7 +51,8 @@ public final class RegistrySchema {
               + "action TEXT NOT NULL, "
               + "service TEXT NOT NULL, "
               + "actor TEXT NOT NULL, "
-              + "generation INTEGER NOT NULL)",
+              + "generation INTEGER NOT NULL, "
+              + "reason TEXT NOT NULL DEFAULT '')",
           "CREATE TABLE IF NOT EXISTS event_log ("
               + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
               + "occurred_at INTEGER NOT NULL, "

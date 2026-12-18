@@ -4,9 +4,22 @@ import dev.mbanucu.phonerouter.core.json.Json;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** One audit log row: who did which action to a service, when, and at which generation. */
+/**
+ * One audit log row: who did which action to a service, when, at which generation, and why when the
+ * action records a decision.
+ */
 public record AuditEntry(
-    long occurredAt, AuditAction action, String service, String actor, long generation) {
+    long occurredAt,
+    AuditAction action,
+    String service,
+    String actor,
+    long generation,
+    String reason) {
+
+  public AuditEntry(
+      long occurredAt, AuditAction action, String service, String actor, long generation) {
+    this(occurredAt, action, service, actor, generation, "");
+  }
 
   public AuditEntry {
     if (occurredAt < 0) {
@@ -20,6 +33,10 @@ public record AuditEntry(
     if (generation < 0) {
       throw new IllegalArgumentException("generation must not be negative: " + generation);
     }
+    if (reason == null) {
+      throw new IllegalArgumentException("reason must not be null");
+    }
+    reason = reason.strip();
   }
 
   public String toJson() {
@@ -29,6 +46,9 @@ public record AuditEntry(
     fields.put("service", service);
     fields.put("actor", actor);
     fields.put("generation", generation);
+    if (!reason.isEmpty()) {
+      fields.put("reason", reason);
+    }
     return Json.stringify(fields);
   }
 

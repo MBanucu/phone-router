@@ -11,9 +11,10 @@ public final class SqliteAuditDao {
   private static final String INSERT =
       "INSERT INTO "
           + RegistrySchema.AUDIT_TABLE
-          + " (occurred_at, action, service, actor, generation) VALUES (?, ?, ?, ?, ?)";
+          + " (occurred_at, action, service, actor, generation, reason)"
+          + " VALUES (?, ?, ?, ?, ?, ?)";
   private static final String SELECT =
-      "SELECT occurred_at, action, service, actor, generation FROM "
+      "SELECT occurred_at, action, service, actor, generation, reason FROM "
           + RegistrySchema.AUDIT_TABLE
           + " ORDER BY id";
 
@@ -32,7 +33,8 @@ public final class SqliteAuditDao {
             entry.action().wireValue(),
             entry.service(),
             entry.actor(),
-            Long.toString(entry.generation())));
+            Long.toString(entry.generation()),
+            entry.reason()));
     return entry;
   }
 
@@ -46,6 +48,7 @@ public final class SqliteAuditDao {
         AuditAction.fromWire(row.text("action")),
         row.text("service"),
         row.text("actor"),
-        Long.parseLong(row.text("generation")));
+        Long.parseLong(row.text("generation")),
+        row.text("reason"));
   }
 }

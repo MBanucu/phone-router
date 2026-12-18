@@ -12,7 +12,7 @@ import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 /** Android SQLite owner for the registry database. */
 public final class RegistryDatabase extends SQLiteOpenHelper {
   private static final String DATABASE_NAME = "registry.db";
-  private static final int DATABASE_VERSION = 5;
+  private static final int DATABASE_VERSION = 6;
 
   public RegistryDatabase(Context context) {
     super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -29,6 +29,9 @@ public final class RegistryDatabase extends SQLiteOpenHelper {
   public void onUpgrade(SQLiteDatabase database, int oldVersion, int newVersion) {
     // Every schema statement is IF NOT EXISTS, so additive upgrades re-run the schema.
     onCreate(database);
+    if (oldVersion < 6) {
+      database.execSQL("ALTER TABLE audit_log ADD COLUMN reason TEXT NOT NULL DEFAULT ''");
+    }
   }
 
   public SqlDatabase database() {
