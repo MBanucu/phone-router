@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.handover;
 
+import dev.mbanucu.phonerouter.core.registry.HandoverMode;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -11,6 +12,7 @@ public record HandoverStart(
     long oldGeneration,
     long newGeneration,
     HandoverReason reason,
+    HandoverMode mode,
     long startedAt,
     long ackDeadline,
     long drainGraceMillis,
@@ -27,6 +29,7 @@ public record HandoverStart(
           "newGeneration must be after oldGeneration: " + newGeneration);
     }
     HandoverValidation.requirePresent(reason, "reason");
+    HandoverValidation.requirePresent(mode, "mode");
     HandoverValidation.requireNotNegative(startedAt, "startedAt");
     if (ackDeadline <= startedAt) {
       throw new IllegalArgumentException("ackDeadline must be after startedAt: " + ackDeadline);

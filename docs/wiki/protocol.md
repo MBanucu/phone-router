@@ -61,8 +61,11 @@
   without joining the required set. ACKs report applied +
   `activeSessionsOnOld`; the pure `core.handover` state machine moves
   `AWAITING_ACKS` -> `DRAINING` -> `RETIRED` at `min(last ACK + drain
-  grace, ackDeadline)`, and retirement lists missing ACKers. Leak/revoke
-  skips the barrier and retires immediately.
+  grace, ackDeadline)`, and retirement lists missing ACKers. Per-service
+  `handoverMode`: `ack-barrier` waits for required ACKs; `overlap-timer`
+  dual-serves and retires at `ackDeadline` regardless of ACKs (ACKs still
+  recorded); `immediate` retires at start. Leak/revoke skips the barrier
+  in every mode.
 - Ownership: exactly one owner per generation; generation is the fencing
   token; stale registrations rejected; lease expiry withdraws endpoint.
   Tunnel owner per service: supervised (default) / service / phone.
