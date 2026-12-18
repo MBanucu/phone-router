@@ -144,6 +144,7 @@ public final class StatusViewModelTest {
         new TokenManagementView("", Optional.empty(), Optional.empty()),
         List.of(),
         List.of(),
+        List.of(),
         Map.of(),
         0);
   }

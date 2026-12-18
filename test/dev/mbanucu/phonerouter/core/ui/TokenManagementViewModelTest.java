@@ -9,6 +9,7 @@ import dev.mbanucu.phonerouter.core.events.EventHub;
 import dev.mbanucu.phonerouter.core.handover.SubscriberKind;
 import dev.mbanucu.phonerouter.core.rate.TokenBucketRateLimiter;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
+import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
 import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
 import dev.mbanucu.phonerouter.core.registry.SqliteGadgetDao;
@@ -38,6 +39,7 @@ public final class TokenManagementViewModelTest {
       rotateDirectoryTokenReplacesHashAndShowsNewToken(directory.resolve("rotate.db"));
       revokeClearsGadgetAndShowsRevokedState(directory.resolve("revoke.db"));
       revokeThroughProductionHandlerClosesLiveSubscription(directory.resolve("live.db"));
+      summaryShowsMaskedTokenIdAndCreationOrigin(directory.resolve("origin.db"));
       plaintextSecretsNeverReachStandardStreams(directory.resolve("logs.db"));
     } finally {
       deleteRecursively(directory);
@@ -217,6 +219,44 @@ public final class TokenManagementViewModelTest {
     assertEquals(true, subscription.isClosed());
   }
 
+  private static void summaryShowsMaskedTokenIdAndCreationOrigin(Path databaseFile) {
+    Fixture fixture = Fixture.open(databaseFile);
+    long now = 1_700_000_000_000L;
+    assertThrows(IllegalArgumentException.class, () -> GadgetToken.displayId(" "));
+    TokenManagementViewModel viewModel =
+        new TokenManagementViewModel(
+            fixture.tokens, new MemoryStore(), name -> Optional.empty(), () -> now);
+
+    IssuedGadgetToken issued =
+        viewModel.createGadgetToken("laptop-agent", Provider.NIXOS, ChangeActor.ADB);
+    GadgetSummary summary = viewModel.gadgets().get(0);
+
+    assertEquals(
+        "pr_gad_..." + GadgetToken.hash(issued.token()).substring(60),
+        summary.tokenId().orElseThrow());
+    assertNotContains(summary.tokenId().orElseThrow(), GadgetToken.hash(issued.token()));
+    assertEquals(Optional.of(now), summary.createdAt());
+    assertEquals("adb", summary.createdBy());
+
+    viewModel.dismissRevealedGadgetToken();
+    viewModel.revokeGadget("laptop-agent", ChangeActor.UI);
+    GadgetSummary revoked = viewModel.gadgets().get(0);
+    assertEquals(Optional.empty(), revoked.tokenId());
+    assertEquals(Optional.of(now), revoked.createdAt());
+
+    GadgetTokens originTokens = fixture.tokens;
+    TokenManagementViewModel reloaded =
+        new TokenManagementViewModel(
+            originTokens,
+            new MemoryStore(),
+            name -> Optional.of(new GadgetTokenOrigin(now - 500L, "ui")),
+            () -> now);
+    assertEquals(true, reloaded.refresh());
+    GadgetSummary restored = reloaded.gadgets().get(0);
+    assertEquals(Optional.of(now - 500L), restored.createdAt());
+    assertEquals("ui", restored.createdBy());
+  }
+
   private static void plaintextSecretsNeverReachStandardStreams(Path databaseFile) {
     Fixture fixture = Fixture.open(databaseFile);
     MemoryStore store = new MemoryStore();
@@ -287,6 +327,18 @@ public final class TokenManagementViewModelTest {
     public void writeTokenHash(String tokenHash) {
       this.hash = tokenHash;
     }
+  }
+
+  private static <T extends RuntimeException> void assertThrows(Class<T> type, Runnable action) {
+    try {
+      action.run();
+    } catch (RuntimeException error) {
+      if (type.isInstance(error)) {
+        return;
+      }
+      throw new AssertionError("expected " + type.getSimpleName() + " but was " + error, error);
+    }
+    throw new AssertionError("expected " + type.getSimpleName() + " but nothing was thrown");
   }
 
   private static void deleteRecursively(Path directory) throws IOException {

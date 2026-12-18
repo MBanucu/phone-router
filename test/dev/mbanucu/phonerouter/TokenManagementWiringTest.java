@@ -41,14 +41,20 @@ public final class TokenManagementWiringTest {
     assertContains(source, "RouterService.createGadgetToken(ChangeActor.UI, name, provider)");
     assertContains(source, "RouterService.revokeGadgetToken(ChangeActor.UI, name)");
     assertContains(source, "RouterService.rotateDirectoryToken(ChangeActor.UI)");
-    assertContains(source, "tokensView.setText(");
+    assertContains(source, "new GadgetsPanel(");
     assertContains(source, "new AlertDialog.Builder(this)");
     assertContains(source, "setPositiveButton(");
     assertContains(source, "ClipboardManager");
     assertContains(source, "setPrimaryClip(");
-    assertContains(source, "copyGadgetTokenButton");
     assertContains(source, "copyDirectoryTokenButton");
+    assertContains(source, "rotateDirectoryTokenButton");
+    String panel = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/GadgetsPanel.java"));
+    assertContains(panel, "\"Copy token id\"");
+    assertContains(panel, "\"Revoke gadget...\"");
+    assertContains(panel, "AlertDialog.Builder");
+    assertContains(panel, "setPositiveButton(");
     assertNoLoggedTokenLine(source);
+    assertNoLoggedTokenLine(panel);
   }
 
   private static void assertNoLoggedTokenLine(String source) {

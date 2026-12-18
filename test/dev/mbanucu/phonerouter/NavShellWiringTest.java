@@ -93,13 +93,12 @@ public final class NavShellWiringTest {
 
     assertContains(routes, "routesPanel");
     assertNotContains(routes, "servicesView");
-    assertContains(gadgets, "tokensView");
-    assertContains(gadgets, "gadgetNameInput");
-    assertContains(gadgets, "providerSpinner");
-    assertContains(gadgets, "createTokenButton");
-    assertContains(gadgets, "revokeTokenButton");
-    assertContains(gadgets, "copyGadgetTokenButton");
-    assertContains(gadgets, "dismissTokenButton");
+    assertContains(gadgets, "gadgetsPanel");
+    assertNotContains(gadgets, "tokensView");
+    assertNotContains(gadgets, "gadgetNameInput");
+    assertNotContains(gadgets, "providerSpinner");
+    assertNotContains(gadgets, "createTokenButton");
+    assertNotContains(gadgets, "revokeTokenButton");
     assertContains(providers, "quotaView");
     assertContains(audit, "auditLogPanel");
     assertContains(settings, "batteryStatusView");
