@@ -26,3 +26,4 @@
 - 2026-12-18 #26 revoke gadget token: gadgets table + SqliteGadgetDao, GadgetRevocation clears token hash and withdraws endpoints in one transaction, POST /_admin/gadgets/<name>/revoke.
 - 2026-12-18 #30 resolve endpoint: GET /_resolve/<service> JSON minus internals; authorized gets all candidates, unauthorized gets only non-local (tunnel/proxy-fallback); 404 unknown, 405 non-GET.
 - 2026-12-18 wiki audit: state refreshed to parallel-merge reality; bore.pub marked dead in tunnels.
+- 2026-12-18 icm-architect skill vendored (.agents/skills/icm-architect, MIT, RinDig); ICM audit proposed.

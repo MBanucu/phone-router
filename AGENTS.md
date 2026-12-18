@@ -60,6 +60,9 @@ Full rules in docs/CLEAN_CODE.md. The short version:
   `docs/wiki/state.md` is the current checkpoint.
 - Every PR updates the wiki page(s) it touches and appends one line to
   `docs/wiki/log.md`. Decisions still go to `docs/DECISIONS.md`.
+- Workspace structure follows ICM (folder structure as agent architecture);
+  load the `icm-architect` skill (.agents/skills/icm-architect/SKILL.md)
+  before restructuring folders/docs or auditing context layout.
 
 ## Stack (decided, see docs/DECISIONS.md)
 - App: plain Java 17, **zero external dependencies**, no Gradle, no Kotlin.
