@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core;
 
+import dev.mbanucu.phonerouter.core.admin.AdminGadgets;
 import dev.mbanucu.phonerouter.core.admin.AdminRoutes;
 import dev.mbanucu.phonerouter.core.admin.RegistryTransfer;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
@@ -22,6 +23,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private static final double DEFAULT_REFILL_PER_SECOND = 1.0;
 
   private final AdminRoutes adminRoutes;
+  private final AdminGadgets adminGadgets;
   private final RegistryTransfer registryTransfer;
   private final TokenBucketRateLimiter rateLimiter;
 
@@ -34,6 +36,7 @@ public final class RouterHandler implements HttpServer.Handler {
   public RouterHandler(SqlDatabase database, TokenBucketRateLimiter rateLimiter) {
     SqlDatabase required = Objects.requireNonNull(database, "database");
     this.adminRoutes = new AdminRoutes(new SqliteRouteDao(required));
+    this.adminGadgets = new AdminGadgets(required);
     this.registryTransfer = new RegistryTransfer(required);
     this.rateLimiter = Objects.requireNonNull(rateLimiter, "rateLimiter");
   }
@@ -52,6 +55,9 @@ public final class RouterHandler implements HttpServer.Handler {
     if (RegistryTransfer.EXPORT_PATH.equals(request.path())
         || RegistryTransfer.IMPORT_PATH.equals(request.path())) {
       return registryTransfer.handle(request);
+    }
+    if (AdminGadgets.matchesPath(request.path())) {
+      return adminGadgets.handle(request);
     }
     return adminRoutes.handle(request);
   }

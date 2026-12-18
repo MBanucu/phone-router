@@ -47,11 +47,11 @@ public final class GadgetRevocationTest {
       throws Exception {
     Registry registry = registry(databaseFile);
     GadgetToken token = GadgetToken.generate();
-    registry.gadgets.create(new Gadget("laptop-agent", Provider.NIXOS, Optional.of(token.tokenHash())));
+    registry.gadgets.create(
+        new Gadget("laptop-agent", Provider.NIXOS, Optional.of(token.tokenHash())));
     registry.endpoints.flip(endpoint("herdr", "laptop-agent", "https://one.example"));
 
-    Response response =
-        send(registry.handler, "POST", "/_admin/gadgets/laptop-agent/revoke", "");
+    Response response = send(registry.handler, "POST", "/_admin/gadgets/laptop-agent/revoke", "");
 
     assertEquals(200, response.status());
     assertEquals(JSON_TYPE, response.headers().get("Content-Type"));
@@ -66,12 +66,12 @@ public final class GadgetRevocationTest {
   private static void revokeWithdrawsAllEndpointsOfGadget(Path databaseFile) throws Exception {
     Registry registry = registry(databaseFile);
     registry.gadgets.create(
-        new Gadget("laptop-agent", Provider.NIXOS, Optional.of(GadgetToken.generate().tokenHash())));
+        new Gadget(
+            "laptop-agent", Provider.NIXOS, Optional.of(GadgetToken.generate().tokenHash())));
     registry.endpoints.flip(endpoint("herdr", "laptop-agent", "https://one.example"));
     registry.endpoints.flip(endpoint("notes", "laptop-agent", "https://notes.example"));
 
-    Response response =
-        send(registry.handler, "POST", "/_admin/gadgets/laptop-agent/revoke", "");
+    Response response = send(registry.handler, "POST", "/_admin/gadgets/laptop-agent/revoke", "");
 
     assertEquals(200, response.status());
     assertEquals(Optional.empty(), registry.endpoints.findByService("herdr"));
@@ -89,8 +89,7 @@ public final class GadgetRevocationTest {
     registry.endpoints.flip(endpoint("herdr", "laptop-agent", "https://one.example"));
     registry.endpoints.flip(endpoint("notes", "phone-agent", "https://notes.example"));
 
-    Response response =
-        send(registry.handler, "POST", "/_admin/gadgets/laptop-agent/revoke", "");
+    Response response = send(registry.handler, "POST", "/_admin/gadgets/laptop-agent/revoke", "");
 
     assertEquals(200, response.status());
     assertEquals(Optional.empty(), registry.endpoints.findByService("herdr"));
@@ -104,8 +103,7 @@ public final class GadgetRevocationTest {
   private static void revokeMissingGadgetReturnsNotFound(Path databaseFile) throws Exception {
     Registry registry = registry(databaseFile);
 
-    Response response =
-        send(registry.handler, "POST", "/_admin/gadgets/missing-agent/revoke", "");
+    Response response = send(registry.handler, "POST", "/_admin/gadgets/missing-agent/revoke", "");
 
     assertEquals(404, response.status());
   }
@@ -113,7 +111,8 @@ public final class GadgetRevocationTest {
   private static void revokeRejectsUnsupportedMethod(Path databaseFile) throws Exception {
     Registry registry = registry(databaseFile);
     registry.gadgets.create(
-        new Gadget("laptop-agent", Provider.NIXOS, Optional.of(GadgetToken.generate().tokenHash())));
+        new Gadget(
+            "laptop-agent", Provider.NIXOS, Optional.of(GadgetToken.generate().tokenHash())));
 
     Response response = send(registry.handler, "GET", "/_admin/gadgets/laptop-agent/revoke", "");
 
@@ -121,10 +120,12 @@ public final class GadgetRevocationTest {
     assertEquals("POST", response.headers().get("Allow"));
   }
 
-  private static void revokeRollsBackTokenHashWhenWithdrawFails(Path databaseFile) throws Exception {
+  private static void revokeRollsBackTokenHashWhenWithdrawFails(Path databaseFile)
+      throws Exception {
     Registry registry = registry(databaseFile);
     GadgetToken token = GadgetToken.generate();
-    registry.gadgets.create(new Gadget("laptop-agent", Provider.NIXOS, Optional.of(token.tokenHash())));
+    registry.gadgets.create(
+        new Gadget("laptop-agent", Provider.NIXOS, Optional.of(token.tokenHash())));
     registry.endpoints.flip(endpoint("herdr", "laptop-agent", "https://one.example"));
     rejectEndpointDeletes(registry.database, "laptop-agent");
     GadgetRevocation revocation = new GadgetRevocation(registry.database);

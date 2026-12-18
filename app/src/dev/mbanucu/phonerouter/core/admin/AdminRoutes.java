@@ -5,18 +5,14 @@ import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
 import dev.mbanucu.phonerouter.core.registry.Route;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
-import java.nio.charset.StandardCharsets;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
 /** HTTP CRUD API for routes under /_admin/routes. */
 public final class AdminRoutes implements HttpServer.Handler {
   public static final String BASE_PATH = "/_admin/routes";
-  private static final String JSON_TYPE = "application/json; charset=utf-8";
 
   private final SqliteRouteDao routes;
 
@@ -74,7 +70,7 @@ public final class AdminRoutes implements HttpServer.Handler {
 
   private Response listRoutes() {
     List<String> items = routes.findAll().stream().map(Route::toJson).toList();
-    return json(200, "[" + String.join(",", items) + "]");
+    return AdminResponses.json(200, "[" + String.join(",", items) + "]");
   }
 
   private Response createRoute(String body) {
@@ -84,7 +80,7 @@ public final class AdminRoutes implements HttpServer.Handler {
       return conflict.get();
     }
     routes.create(route);
-    return json(201, route.toJson());
+    return AdminResponses.json(201, route.toJson());
   }
 
   private Response getRoute(String name) {
@@ -92,7 +88,7 @@ public final class AdminRoutes implements HttpServer.Handler {
     if (route.isEmpty()) {
       return Response.text(404, "Not Found");
     }
-    return json(200, route.get().toJson());
+    return AdminResponses.json(200, route.get().toJson());
   }
 
   private Response updateRoute(String name, String body) {
@@ -107,7 +103,7 @@ public final class AdminRoutes implements HttpServer.Handler {
     if (!routes.update(route)) {
       return Response.text(404, "Not Found");
     }
-    return json(200, route.toJson());
+    return AdminResponses.json(200, route.toJson());
   }
 
   private Response deleteRoute(String name) {
@@ -133,13 +129,6 @@ public final class AdminRoutes implements HttpServer.Handler {
   }
 
   private static Response methodNotAllowed() {
-    Map<String, String> headers = new LinkedHashMap<>();
-    headers.put("Content-Type", "text/plain; charset=utf-8");
-    headers.put("Allow", "GET, POST, PUT, DELETE");
-    return new Response(405, headers, "Method Not Allowed".getBytes(StandardCharsets.UTF_8));
-  }
-
-  private static Response json(int status, String body) {
-    return Response.text(status, JSON_TYPE, body);
+    return AdminResponses.methodNotAllowed("GET, POST, PUT, DELETE");
   }
 }

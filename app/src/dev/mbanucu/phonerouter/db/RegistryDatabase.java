@@ -11,7 +11,7 @@ import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 /** Android SQLite owner for the registry database. */
 public final class RegistryDatabase extends SQLiteOpenHelper {
   private static final String DATABASE_NAME = "registry.db";
-  private static final int DATABASE_VERSION = 2;
+  private static final int DATABASE_VERSION = 3;
 
   public RegistryDatabase(Context context) {
     super(context, DATABASE_NAME, null, DATABASE_VERSION);

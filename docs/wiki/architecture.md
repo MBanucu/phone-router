@@ -55,7 +55,7 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `SqliteEndpointDao` also lists all endpoints by service and restores an
   endpoint with its stored generation for import. `SqliteRouteDao` also
   looks up routes by unique `public_path` for admin conflict checks. Android adapters
-  (`db.RegistryDatabase` version 2, `db.AndroidSqlDatabase`; additive
+  (`db.RegistryDatabase` version 3, `db.AndroidSqlDatabase`; additive
   `IF NOT EXISTS` upgrade) bind the port to Android SQLite. JVM tests drive
   the same SQL through the `sqlite3` CLI against real SQLite.
 - Gadget tokens (T1.4.1): `core.auth.GadgetToken` generates a random
@@ -68,7 +68,16 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   delegate call. `/_health` and unprotected paths stay public. `TokenAuth`
   takes a `TokenVerifier` port; `RouterService` verifies via
   `GadgetToken.verify` against the SHA-256 hash in `settings` prefs key
-  `auth_token_hash` (missing/blank hash fails closed).
+  `auth_token_hash` (missing/blank hash fails closed). `SqliteGadgetDao`
+  persists gadgets in the `gadgets` table (`name`, `provider`, `token_hash`;
+  empty string when absent); `RegistryDatabase` is version 3.
+- Gadget revocation (T1.4.3): `core.auth.GadgetRevocation` clears a gadget's
+  token hash and withdraws every endpoint owned by that gadget in one
+  transaction (`SqliteEndpointDao.withdrawByGadget` deletes its endpoint
+  rows). Admin endpoint `POST /_admin/gadgets/<name>/revoke` returns the
+  revoked gadget JSON (tokenHash omitted); unknown gadget 404, other methods
+  405 (`Allow: POST`). Withdrawing deletes the row, so a re-registration starts
+  again at generation 1 (safe while the revoked token cannot authenticate).
 - Resolution overlap (T1.5.2): `core.resolution.OverlapResponse` builds the
   `{primary, fallback, retireAfter}` answer from two endpoint generations of
   one service: newer generation is primary, older is fallback, and the older

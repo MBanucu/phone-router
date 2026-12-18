@@ -6,6 +6,7 @@ import java.util.List;
 public final class RegistrySchema {
   public static final String ROUTES_TABLE = "routes";
   public static final String ENDPOINTS_TABLE = "endpoints";
+  public static final String GADGETS_TABLE = "gadgets";
 
   public static final List<String> CREATE_STATEMENTS =
       List.of(
@@ -36,7 +37,11 @@ public final class RegistrySchema {
               + "health TEXT NOT NULL, "
               + "lease_expires_at INTEGER NOT NULL, "
               + "fallback TEXT NOT NULL, "
-              + "candidates TEXT NOT NULL)");
+              + "candidates TEXT NOT NULL)",
+          "CREATE TABLE IF NOT EXISTS gadgets ("
+              + "name TEXT PRIMARY KEY NOT NULL, "
+              + "provider TEXT NOT NULL, "
+              + "token_hash TEXT NOT NULL)");
 
   private RegistrySchema() {}
 }
