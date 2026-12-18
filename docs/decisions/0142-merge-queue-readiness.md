@@ -88,6 +88,16 @@ needs the repository setting:
   `merge_group`, renamed verify job, missing dependency/skip/always/gate,
   broken test-presence condition and removed conventional notice).
 
+Measured timings: merge queue was never active, so a merge-queue before/after
+cannot be quoted. On PR #310 (run `50412353979`/`50412353983`, 2026-12-19)
+the gated verify jobs reported `verify-classes` 15s, `verify (local)` 50s,
+`verify (coverage)` 45s, `verify (coverage-trend)` 14s and
+`verify (rotation)` 20s (longest shard 50s), with `test` 1m6s, `build` 41s,
+`format` 12s, `architecture` 4s, `test-presence` 6s, `wiki` 5s, `gates` 17s
+and `agent` 20s; Epic 9 baseline (#279) measured the serial `verify` job at
+5m14s-6m42s, `test` ~1m50s and `build` ~30s. The verify shards are now
+required, so failures block merge rather than only being visible.
+
 Alternatives rejected: deleting `strict` without a queue (weakens required
 up-to-date checks), creating an inert `merge_group`-only ruleset without
 merge queue (does not change reruns), removing verify shards from gating
