@@ -1,67 +1,164 @@
 package dev.mbanucu.phonerouter.core.ui;
 
+import dev.mbanucu.phonerouter.core.ngrok.NgrokAccountUsage;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
+import java.time.Instant;
 
 /** JVM tests for the Android-free Status ngrok quota meter. */
 public final class NgrokQuotaViewModelTest {
+  private static final long FETCHED_AT = Instant.parse("2026-12-18T19:42:00Z").toEpochMilli();
+
   public static void main(String[] args) {
-    rendersZeroUsageWithinQuotaAndEmptyMeters();
-    rendersPartialUsageAndMeterFractions();
-    showsLimitReachedAndClampsMeters();
-    formatsByteUnits();
-    rejectsNullSnapshot();
+    rendersZeroLocalUsageWithinQuotaAndEmptyMeters();
+    rendersLocalPartialUsageAndMeterFractions();
+    showsLocalLimitReachedAndClampsMeters();
+    formatsLocalByteUnits();
+    rendersAccountUsageLimitsTcpAndFetchedTimestamp();
+    rendersCachedAccountUsageWithTimestamp();
+    rendersAccountExhaustionAndMetersAgainstAccountLimits();
+    labelsLocalOfflineFallback();
+    rejectsNullMeter();
     System.out.println("PASS NgrokQuotaViewModelTest");
   }
 
-  private static void rendersZeroUsageWithinQuotaAndEmptyMeters() {
+  private static void rendersZeroLocalUsageWithinQuotaAndEmptyMeters() {
     NgrokQuotaViewModel viewModel = new NgrokQuotaViewModel();
-
-    assertEquals(
-        String.join("\n", "Requests: 0 / 20,000", "Bytes: 0 B / 1 GB", "Status: within quota"),
-        viewModel.view());
-    assertEquals(0, viewModel.requestPermille());
-    assertEquals(0, viewModel.bytePermille());
-  }
-
-  private static void rendersPartialUsageAndMeterFractions() {
-    NgrokQuotaViewModel viewModel = new NgrokQuotaViewModel();
-    viewModel.replace(new NgrokQuotaSnapshot(1_000L, 500_000_000L));
 
     assertEquals(
         String.join(
-            "\n", "Requests: 1,000 / 20,000", "Bytes: 500.0 MB / 1 GB", "Status: within quota"),
+            "\n",
+            "Source: local count (no token)",
+            "Requests: 0 / 20,000",
+            "Bytes: 0 B / 1 GB",
+            "Status: within quota"),
+        viewModel.view());
+    assertEquals(0, viewModel.requestPermille());
+    assertEquals(0, viewModel.bytePermille());
+    assertEquals(0, viewModel.tcpPermille());
+  }
+
+  private static void rendersLocalPartialUsageAndMeterFractions() {
+    NgrokQuotaViewModel viewModel = new NgrokQuotaViewModel();
+    viewModel.replace(
+        NgrokQuotaMeter.local(
+            new NgrokQuotaSnapshot(1_000L, 500_000_000L),
+            NgrokQuotaMeter.Source.LOCAL_NO_TOKEN));
+
+    assertEquals(
+        String.join(
+            "\n",
+            "Source: local count (no token)",
+            "Requests: 1,000 / 20,000",
+            "Bytes: 500.0 MB / 1 GB",
+            "Status: within quota"),
         viewModel.view());
     assertEquals(500, viewModel.requestPermille());
     assertEquals(5_000, viewModel.bytePermille());
+    assertEquals(0, viewModel.tcpPermille());
   }
 
-  private static void showsLimitReachedAndClampsMeters() {
+  private static void showsLocalLimitReachedAndClampsMeters() {
     NgrokQuotaViewModel viewModel = new NgrokQuotaViewModel();
-    viewModel.replace(new NgrokQuotaSnapshot(20_000L, 0L));
+    viewModel.replace(
+        NgrokQuotaMeter.local(
+            new NgrokQuotaSnapshot(20_000L, 0L), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN));
     assertEquals("Status: limit reached (requests)", lastLine(viewModel.view()));
     assertEquals(10_000, viewModel.requestPermille());
 
-    viewModel.replace(new NgrokQuotaSnapshot(0L, 1_000_000_000L));
+    viewModel.replace(
+        NgrokQuotaMeter.local(
+            new NgrokQuotaSnapshot(0L, 1_000_000_000L), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN));
     assertEquals("Status: limit reached (bytes)", lastLine(viewModel.view()));
     assertEquals(10_000, viewModel.bytePermille());
 
-    viewModel.replace(new NgrokQuotaSnapshot(30_000L, 2_000_000_000L));
+    viewModel.replace(
+        NgrokQuotaMeter.local(
+            new NgrokQuotaSnapshot(30_000L, 2_000_000_000L),
+            NgrokQuotaMeter.Source.LOCAL_NO_TOKEN));
     assertEquals("Status: limit reached (requests, bytes)", lastLine(viewModel.view()));
     assertEquals(10_000, viewModel.requestPermille());
     assertEquals(10_000, viewModel.bytePermille());
   }
 
-  private static void formatsByteUnits() {
+  private static void formatsLocalByteUnits() {
     NgrokQuotaViewModel viewModel = new NgrokQuotaViewModel();
-    viewModel.replace(new NgrokQuotaSnapshot(0L, 999L));
+    viewModel.replace(
+        NgrokQuotaMeter.local(
+            new NgrokQuotaSnapshot(0L, 999L), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN));
     assertContains("Bytes: 999 B / 1 GB", viewModel.view());
-    viewModel.replace(new NgrokQuotaSnapshot(0L, 1_500L));
+    viewModel.replace(
+        NgrokQuotaMeter.local(
+            new NgrokQuotaSnapshot(0L, 1_500L), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN));
     assertContains("Bytes: 1.5 KB / 1 GB", viewModel.view());
-    viewModel.replace(new NgrokQuotaSnapshot(0L, 2_500_000_000L));
+    viewModel.replace(
+        NgrokQuotaMeter.local(
+            new NgrokQuotaSnapshot(0L, 2_500_000_000L), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN));
     assertContains("Bytes: 2.5 GB / 1 GB", viewModel.view());
   }
 
-  private static void rejectsNullSnapshot() {
+  private static void rendersAccountUsageLimitsTcpAndFetchedTimestamp() {
+    NgrokQuotaViewModel viewModel = new NgrokQuotaViewModel();
+    NgrokAccountUsage usage =
+        new NgrokAccountUsage(
+            283L, 20_000L, 16_537_067L, 1_073_741_824L, 0L, 5_000L);
+    viewModel.replace(NgrokQuotaMeter.account(usage, FETCHED_AT, NgrokQuotaMeter.Source.ACCOUNT));
+
+    assertEquals(
+        String.join(
+            "\n",
+            "Source: ngrok account \u00b7 fetched 2026-12-18 19:42 UTC",
+            "Requests: 283 / 20,000",
+            "Bytes: 15.77 MiB / 1 GiB",
+            "TCP: 0 / 5,000",
+            "Status: within quota"),
+        viewModel.view());
+  }
+
+  private static void rendersCachedAccountUsageWithTimestamp() {
+    NgrokQuotaViewModel viewModel = new NgrokQuotaViewModel();
+    NgrokAccountUsage usage =
+        new NgrokAccountUsage(
+            283L, 20_000L, 16_537_067L, 1_073_741_824L, 0L, 5_000L);
+    viewModel.replace(
+        NgrokQuotaMeter.account(usage, FETCHED_AT, NgrokQuotaMeter.Source.CACHED_ACCOUNT));
+
+    assertContains(
+        "Source: cached ngrok account \u00b7 fetched 2026-12-18 19:42 UTC", viewModel.view());
+    assertContains("Requests: 283 / 20,000", viewModel.view());
+  }
+
+  private static void rendersAccountExhaustionAndMetersAgainstAccountLimits() {
+    NgrokQuotaViewModel viewModel = new NgrokQuotaViewModel();
+    NgrokAccountUsage partial =
+        new NgrokAccountUsage(500L, 100_000L, 5L, 1_000_000_000L, 250L, 5_000L);
+    viewModel.replace(
+        NgrokQuotaMeter.account(partial, FETCHED_AT, NgrokQuotaMeter.Source.ACCOUNT));
+    assertContains("Requests: 500 / 100,000", viewModel.view());
+    assertEquals(50, viewModel.requestPermille());
+    assertEquals(5_000, viewModel.tcpPermille());
+
+    NgrokAccountUsage exhausted =
+        new NgrokAccountUsage(
+            20_000L, 20_000L, 1_073_741_824L, 1_073_741_824L, 5_000L, 5_000L);
+    viewModel.replace(
+        NgrokQuotaMeter.account(exhausted, FETCHED_AT, NgrokQuotaMeter.Source.ACCOUNT));
+    assertEquals("Status: limit reached (requests, bytes, tcp)", lastLine(viewModel.view()));
+    assertEquals(10_000, viewModel.requestPermille());
+    assertEquals(10_000, viewModel.bytePermille());
+    assertEquals(10_000, viewModel.tcpPermille());
+  }
+
+  private static void labelsLocalOfflineFallback() {
+    NgrokQuotaViewModel viewModel = new NgrokQuotaViewModel();
+    viewModel.replace(
+        NgrokQuotaMeter.local(
+            new NgrokQuotaSnapshot(7L, 70L), NgrokQuotaMeter.Source.LOCAL_OFFLINE));
+    assertContains("Source: local count (offline)", viewModel.view());
+    assertContains("Requests: 7 / 20,000", viewModel.view());
+  }
+
+  private static void rejectsNullMeter() {
     NgrokQuotaViewModel viewModel = new NgrokQuotaViewModel();
     try {
       viewModel.replace(null);

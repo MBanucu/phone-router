@@ -19,7 +19,8 @@ public final class AuditExportTest {
                 + "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef "
                 + "10.1.2.3 172.16.0.4 192.168.0.5 169.254.1.2 100.64.1.2 127.0.0.1 "
                 + "[::1] fe80::1 fd00::1 localhost desk.local printer.lan "
-                + "https://one.trycloudflare.com/public laptop-agent 192.0.2.10");
+                + "https://one.trycloudflare.com/public laptop-agent 192.0.2.10 "
+                + "ngrok_pat_fake_redaction_only");
 
     assertNotContains(redacted, "top.secret-token-123");
     assertNotContains(redacted, "hunter2");
@@ -43,6 +44,7 @@ public final class AuditExportTest {
     assertContains("https://one.trycloudflare.com/public", redacted);
     assertContains("laptop-agent", redacted);
     assertContains("192.0.2.10", redacted);
+    assertNotContains(redacted, "ngrok_pat_fake_redaction_only");
   }
 
   private static void formatsJsonLinesForEachEntry() {

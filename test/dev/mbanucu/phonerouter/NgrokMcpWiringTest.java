@@ -1,0 +1,144 @@
+package dev.mbanucu.phonerouter;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/** Wiring test: ngrok MCP quota fetch, cache, token storage/import and Settings/Status UI. */
+public final class NgrokMcpWiringTest {
+  public static void main(String[] args) throws IOException {
+    routerServiceWiresAsyncMonitorFetcherCacheAndState();
+    mainActivityStoresImportsAndConfiguresToken();
+    statusShowsTcpMeter();
+    stringsDocumentExactAdbPushPath();
+    adaptersAndClientDoNotPrintOrLogTokens();
+    System.out.println("PASS NgrokMcpWiringTest");
+  }
+
+  private static void routerServiceWiresAsyncMonitorFetcherCacheAndState() throws IOException {
+    String service = read("app/src/dev/mbanucu/phonerouter/RouterService.java");
+    String rotationLoop = methodBody(service, "private void startRotationLoop()");
+
+    assertContains(service, "new NgrokTokenStore(this)");
+    assertContains(service, "new NgrokQuotaMonitor(");
+    assertContains(service, "new NgrokMcpClient(new HttpsNgrokMcpTransport())");
+    assertContains(service, "new NgrokQuotaCacheStore(this)");
+    assertContains(service, "STORE::updateNgrokQuota");
+    assertContains(service, "monitor.updateLocal(tracker.flush())");
+    assertContains(service, "monitor.refreshRemote()");
+    assertContains(service, "Executors.newSingleThreadExecutor");
+    assertContains(service, "private void scheduleNgrokAccountRefresh(long now)");
+    assertContains(service, "ngrokTokenUpdated(ChangeActor actor)");
+    assertContains(rotationLoop, "refreshNgrokQuota();");
+  }
+
+  private static void mainActivityStoresImportsAndConfiguresToken() throws IOException {
+    String activity = read("app/src/dev/mbanucu/phonerouter/MainActivity.java");
+    String settings = methodBody(activity, "private View buildSettingsScreen()");
+    String saveToken = methodBody(activity, "private void saveNgrokToken()");
+    String clearToken = methodBody(activity, "private void clearNgrokToken()");
+    String onCreate = methodBody(activity, "protected void onCreate(Bundle state)");
+    String onResume = methodBody(activity, "protected void onResume()");
+
+    assertContains(onCreate, "importNgrokTokenFile();");
+    assertContains(onResume, "importNgrokTokenFile();");
+    assertContains(activity, "ngrokTokenStore.importPending()");
+    assertContains(activity, "NgrokTokenImporter.Outcome");
+    assertContains(settings, "ngrokTokenInput");
+    assertContains(settings, "saveNgrokTokenButton");
+    assertContains(settings, "clearNgrokTokenButton");
+    assertContains(settings, "ngrokTokenStatusView");
+    assertContains(settings, "R.string.settings_ngrok_import_hint");
+    assertContains(saveToken, "ngrokTokenStore.save(raw)");
+    assertContains(saveToken, "new NgrokQuotaCacheStore(this).clear()");
+    assertContains(saveToken, "RouterService.ngrokTokenUpdated(ChangeActor.UI)");
+    assertContains(clearToken, "ngrokTokenStore.clear()");
+    assertContains(clearToken, "new NgrokQuotaCacheStore(this).clear()");
+    assertContains(activity, "ngrokTokenInput.setText(\"\")");
+  }
+
+  private static void statusShowsTcpMeter() throws IOException {
+    String activity = read("app/src/dev/mbanucu/phonerouter/MainActivity.java");
+    String status = methodBody(activity, "private View buildStatusScreen()");
+    String refresh = methodBody(activity, "private void refreshUi(AppStateSnapshot snapshot)");
+
+    assertContains(status, "tcpMeter = createUsageMeter()");
+    assertContains(status, "quotaCard.addView(tcpMeter)");
+    assertContains(refresh, "tcpMeter.setProgress(ngrokQuotaViewModel.tcpPermille())");
+  }
+
+  private static void stringsDocumentExactAdbPushPath() throws IOException {
+    String strings = read("app/res/values/strings.xml");
+
+    assertContains(
+        strings,
+        "adb push ngrok-token /sdcard/Android/data/dev.mbanucu.phonerouter/files/ngrok-token");
+    assertContains(strings, "Android/data/dev.mbanucu.phonerouter/files/ngrok-token");
+    assertContains(strings, "app-private storage");
+    assertContains(strings, "ngrok:usage:read");
+    assertContains(strings, "ngrok:limits:read");
+  }
+
+  private static void adaptersAndClientDoNotPrintOrLogTokens() throws IOException {
+    String tokenStore = read("app/src/dev/mbanucu/phonerouter/NgrokTokenStore.java");
+    String cacheStore = read("app/src/dev/mbanucu/phonerouter/NgrokQuotaCacheStore.java");
+    String client = read("app/src/dev/mbanucu/phonerouter/core/ngrok/NgrokMcpClient.java");
+    String transport =
+        read("app/src/dev/mbanucu/phonerouter/core/ngrok/HttpsNgrokMcpTransport.java");
+
+    assertContains(tokenStore, "MODE_PRIVATE");
+    assertContains(tokenStore, "getExternalFilesDir(null)");
+    assertContains(tokenStore, "NgrokTokenImporter.importIfPresent");
+    assertContains(cacheStore, "NgrokQuotaMonitor.CacheStore");
+    assertContains(cacheStore, "ServerSettings.NGROK_CACHE_FETCHED_AT_KEY");
+    assertContains(client, "https://mcp.ngrok.com/mcp");
+    assertContains(client, "application/json, text/event-stream");
+    assertContains(transport, "setRequestProperty(\"Authorization\"");
+    assertContains(transport, "setRequestProperty(\"Accept\", request.accept())");
+    assertNotContains(tokenStore, "Log.");
+    assertNotContains(tokenStore, "System.out");
+    assertNotContains(cacheStore, "Log.");
+    assertNotContains(client, "System.out");
+    assertNotContains(transport, "System.out");
+  }
+
+  private static String methodBody(String source, String signature) {
+    int start = source.indexOf(signature);
+    if (start < 0) {
+      throw new AssertionError("missing method: " + signature);
+    }
+    int open = source.indexOf('{', start);
+    if (open < 0) {
+      throw new AssertionError("missing method body: " + signature);
+    }
+    int depth = 0;
+    for (int index = open; index < source.length(); index++) {
+      char current = source.charAt(index);
+      if (current == '{') {
+        depth++;
+      } else if (current == '}') {
+        depth--;
+        if (depth == 0) {
+          return source.substring(start, index + 1);
+        }
+      }
+    }
+    throw new AssertionError("unterminated method: " + signature);
+  }
+
+  private static String read(String path) throws IOException {
+    return Files.readString(Path.of(path));
+  }
+
+  private static void assertContains(String actual, String expectedPart) {
+    if (actual == null || !actual.contains(expectedPart)) {
+      throw new AssertionError("expected <" + actual + "> to contain <" + expectedPart + ">");
+    }
+  }
+
+  private static void assertNotContains(String actual, String forbidden) {
+    if (actual != null && actual.contains(forbidden)) {
+      throw new AssertionError("expected <" + actual + "> not to contain <" + forbidden + ">");
+    }
+  }
+}
