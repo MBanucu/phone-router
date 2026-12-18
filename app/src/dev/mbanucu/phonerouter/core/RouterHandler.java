@@ -11,9 +11,17 @@ import dev.mbanucu.phonerouter.core.agent.CommandType;
 import dev.mbanucu.phonerouter.core.agent.ManifestAdmission;
 import dev.mbanucu.phonerouter.core.agent.TokenGadgetLookup;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
+import dev.mbanucu.phonerouter.core.auth.AuthProviderRegistry;
+import dev.mbanucu.phonerouter.core.auth.AuthProviderSelector;
+import dev.mbanucu.phonerouter.core.auth.AuthRequest;
+import dev.mbanucu.phonerouter.core.auth.AuthSelectionConfig;
+import dev.mbanucu.phonerouter.core.auth.AuthStrategy;
+import dev.mbanucu.phonerouter.core.auth.AuthSurface;
+import dev.mbanucu.phonerouter.core.auth.BuiltInAuthProviders;
 import dev.mbanucu.phonerouter.core.auth.SessionStore;
 import dev.mbanucu.phonerouter.core.auth.TokenEndpointAuthorizer;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
+import dev.mbanucu.phonerouter.core.auth.UnauthorizedResponse;
 import dev.mbanucu.phonerouter.core.controlplane.BuiltInControlPlaneTransports;
 import dev.mbanucu.phonerouter.core.controlplane.ControlPlaneStatusEndpoint;
 import dev.mbanucu.phonerouter.core.controlplane.ControlPlaneTransportRegistry;
@@ -111,6 +119,11 @@ public final class RouterHandler implements HttpServer.Handler {
   private final ControlPlaneTransportRegistry controlPlaneTransports;
   private final ControlPlaneTransportStrategy controlPlaneStrategy;
   private final ControlPlaneStatusEndpoint controlPlaneStatus;
+  private final AuthProviderRegistry authProviders;
+  private final AuthSelectionConfig authSelectionConfig;
+  private final AuthProviderSelector authSelector;
+  private final AuthStrategy agentAuthStrategy;
+  private final AuthStrategy eventsAuthStrategy;
 
   public RouterHandler(SqlDatabase database) {
     this(
@@ -255,6 +268,33 @@ public final class RouterHandler implements HttpServer.Handler {
 
   public RouterHandler(
       SqlDatabase database,
+      TokenVerifier verifier,
+      TunnelProviderRegistry tunnelProviders,
+      SessionStore sessions,
+      EventTransportRegistry eventTransports,
+      ControlPlaneTransportRegistry controlPlaneTransports,
+      AuthProviderRegistry authProviders,
+      AuthSelectionConfig authSelectionConfig) {
+    this(
+        database,
+        defaultRateLimiter(),
+        verifier,
+        new EventHub(),
+        tunnelProviders,
+        new HttpTunnelHealthProbe(),
+        new WebhookDelivery(),
+        System::currentTimeMillis,
+        ManifestAdmission.DEFAULT_LEASE_MILLIS,
+        Objects.requireNonNull(sessions, "sessions"),
+        Objects.requireNonNull(eventTransports, "eventTransports"),
+        Objects.requireNonNull(controlPlaneTransports, "controlPlaneTransports"),
+        ControlPlaneTransportStrategy.defaults(),
+        authProviders,
+        authSelectionConfig);
+  }
+
+  public RouterHandler(
+      SqlDatabase database,
       TokenBucketRateLimiter rateLimiter,
       TokenVerifier verifier,
       TunnelProviderRegistry tunnelProviders,
@@ -383,8 +423,50 @@ public final class RouterHandler implements HttpServer.Handler {
       EventTransportRegistry eventTransports,
       ControlPlaneTransportRegistry controlPlaneTransports,
       ControlPlaneTransportStrategy controlPlaneStrategy) {
+    this(
+        database,
+        rateLimiter,
+        verifier,
+        eventHub,
+        tunnelProviders,
+        tunnelHealthProbe,
+        webhookDelivery,
+        clock,
+        leaseMillis,
+        sessions,
+        eventTransports,
+        controlPlaneTransports,
+        controlPlaneStrategy,
+        defaultAuthProviders(database, verifier, sessions),
+        AuthSelectionConfig.defaults());
+  }
+
+  private static AuthProviderRegistry defaultAuthProviders(
+      SqlDatabase database, TokenVerifier verifier, SessionStore sessions) {
+    Objects.requireNonNull(database, "database");
+    Objects.requireNonNull(verifier, "verifier");
+    Objects.requireNonNull(sessions, "sessions");
+    return BuiltInAuthProviders.registry(verifier, new TokenGadgetLookup(database), sessions);
+  }
+
+  private RouterHandler(
+      SqlDatabase database,
+      TokenBucketRateLimiter rateLimiter,
+      TokenVerifier verifier,
+      EventHub eventHub,
+      TunnelProviderRegistry tunnelProviders,
+      TunnelHealthProbe tunnelHealthProbe,
+      WebhookDelivery webhookDelivery,
+      LongSupplier clock,
+      long leaseMillis,
+      SessionStore sessions,
+      EventTransportRegistry eventTransports,
+      ControlPlaneTransportRegistry controlPlaneTransports,
+      ControlPlaneTransportStrategy controlPlaneStrategy,
+      AuthProviderRegistry authProviders,
+      AuthSelectionConfig authSelectionConfig) {
     SqlDatabase required = Objects.requireNonNull(database, "database");
-    TokenVerifier requiredVerifier = Objects.requireNonNull(verifier, "verifier");
+    Objects.requireNonNull(verifier, "verifier");
     EventHub requiredHub = Objects.requireNonNull(eventHub, "eventHub");
     TunnelProviderRegistry requiredProviders =
         Objects.requireNonNull(tunnelProviders, "tunnelProviders");
@@ -400,6 +482,11 @@ public final class RouterHandler implements HttpServer.Handler {
         Objects.requireNonNull(controlPlaneStrategy, "controlPlaneStrategy");
     this.controlPlaneStatus =
         new ControlPlaneStatusEndpoint(this.controlPlaneTransports, this.controlPlaneStrategy);
+    this.authProviders = Objects.requireNonNull(authProviders, "authProviders");
+    this.authSelectionConfig = Objects.requireNonNull(authSelectionConfig, "authSelectionConfig");
+    this.authSelector = new AuthProviderSelector(this.authProviders);
+    this.agentAuthStrategy = this.authSelectionConfig.strategyFor(AuthSurface.AGENT);
+    this.eventsAuthStrategy = this.authSelectionConfig.strategyFor(AuthSurface.EVENTS);
     SqliteAuditDao auditLog = new SqliteAuditDao(required);
     this.webhookNotifier = new WebhookNotifier(Objects.requireNonNull(webhookDelivery, "delivery"));
     EndpointEventPublisher publisher =
@@ -413,10 +500,7 @@ public final class RouterHandler implements HttpServer.Handler {
     this.routeDao = routeDao;
     this.rateLimiter = Objects.requireNonNull(rateLimiter, "rateLimiter");
     TokenEndpointAuthorizer authorizer =
-        new TokenEndpointAuthorizer(
-            requiredVerifier,
-            new TokenGadgetLookup(required),
-            Objects.requireNonNull(sessions, "sessions"));
+        new TokenEndpointAuthorizer(this.authProviders, this.authSelectionConfig);
     this.resolutionRoutes = new ResolutionRoutes(endpoints, authorizer, routeDao, auditLog);
     this.redirectRoutes = new RedirectRoutes(endpoints, routeDao, auditLog, authorizer);
     this.adminAudit = new AdminAudit(auditLog);
@@ -523,6 +607,26 @@ public final class RouterHandler implements HttpServer.Handler {
   /** Control-plane fallback strategy used for directory reachability status reporting. */
   public ControlPlaneTransportStrategy controlPlaneStrategy() {
     return controlPlaneStrategy;
+  }
+
+  /** Auth provider registry wired into the directory auth middleware and resolve authorizer. */
+  public AuthProviderRegistry authProviders() {
+    return authProviders;
+  }
+
+  /** Per-surface ordered auth provider selection used by the production auth chain. */
+  public AuthSelectionConfig authSelectionConfig() {
+    return authSelectionConfig;
+  }
+
+  private boolean authSurfaceViable(AuthSurface surface, AuthStrategy strategy, Request request) {
+    return authSelector.select(strategy, new AuthRequest(surface, request)).chosen().isPresent();
+  }
+
+  private static boolean isEventsPath(String path) {
+    return EventsEndpoint.PATH.equals(path)
+        || SseEndpoint.PATH.equals(path)
+        || SseTicketEndpoint.PATH.equals(path);
   }
 
   /** Agent protocol services wired into the directory. */
@@ -640,6 +744,14 @@ public final class RouterHandler implements HttpServer.Handler {
     }
     if (ControlPlaneStatusEndpoint.PATH.equals(request.path())) {
       return controlPlaneStatus.handle(request);
+    }
+    if (AgentEndpoint.PATH.equals(request.path())
+        && !authSurfaceViable(AuthSurface.AGENT, agentAuthStrategy, request)) {
+      return UnauthorizedResponse.create();
+    }
+    if (isEventsPath(request.path())
+        && !authSurfaceViable(AuthSurface.EVENTS, eventsAuthStrategy, request)) {
+      return UnauthorizedResponse.create();
     }
     if (AgentEndpoint.PATH.equals(request.path())) {
       return agentEndpoint.handle(request);

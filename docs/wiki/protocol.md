@@ -236,6 +236,29 @@
   clears its token hash, withdraws its endpoints in one transaction and
   closes its live event SSE/WebSocket sockets (`POST
   /_admin/gadgets/<name>/revoke`).
+- Auth provider SPI (#198, decision 0091): `core.auth.AuthProvider` exposes
+  `kind()` (`basic`, `bearer`, `directory-login`, `mtls`, `tailscale-identity`),
+  `capabilities {available, interactive, description}`, `authenticate(AuthRequest
+  {surface, request})` returning `AuthIdentity {provider, subject}` or empty, and
+  `rejection`; unavailable providers always reject. `AuthProviderRegistry` lists
+  all built-ins by wire value and renders a capability table;
+  `BuiltInAuthProviders.registry(directoryTokens, gadgets, sessions)` wraps
+  existing bearer checks (directory verifier on admin, gadget lookup on
+  agent/events, gadget-then-directory on resolve) and session-cookie directory
+  login as available built-ins, while mTLS, Tailscale identity headers and basic
+  auth are capability-declared unavailable stubs whose `authenticate` stays empty
+  and `rejection` returns `unavailable` regardless of spoofed headers.
+  `AuthSelectionConfig` maps surfaces `admin`, `directory`, `agent`, `events`,
+  `resolve` to ordered `AuthStrategy` chains (defaults: admin/agent/events
+  `bearer`, directory `directory-login`, resolve `bearer -> directory-login`),
+  JSON `{"admin":["bearer"],...}`, missing surfaces fail fast.
+  `AuthProviderSelector` walks the chain, skips unavailable/unregistered/throwing
+  providers, falls back in order and fails closed when none authenticates.
+  `RouterService`/`RouterHandler` wire the shared registry/config through
+  `TokenAuth` (admin), `BrowserAuth` (directory), `TokenEndpointAuthorizer`
+  (resolve) and as a viability gate for `/_agent` and `/_events*`; throttling
+  (global+identity 429), opaque 401/404 privacy behavior and per-gadget ACLs are
+  unchanged.
 - HTTP boundaries (#220): requests have a 5 s per-read socket timeout and an
   absolute 5 s read deadline (slowloris), 16 active connections per client
   identity (plus the global 64-worker cap), and the parser rejects

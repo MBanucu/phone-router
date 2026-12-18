@@ -58,7 +58,7 @@ Updated: 2026-12-18. Update at every milestone boundary.
   reconnect snapshot reconcile + stale-cache age warning + pull fallback
   polling in review (decision 0088); #97 SSH ProxyCommand subcommand (`ssh-proxy`,
   TCP candidates only, Go pipe, fail closed exit 4) + pinned host key docs,
-  example `ssh_config` and `verify-ssh-proxy.sh` in review (decision 0090).
+  example `ssh_config` and `verify-ssh-proxy.sh` in review (decision 0091).
   restart on tunnel death, process-group tree kill on shutdown/revoke/teardown.
   polling in review (decision 0088).
   #91 Go heartbeat/rotation/orders in review (decision 0088): heartbeats at
@@ -160,6 +160,13 @@ Updated: 2026-12-18. Update at every milestone boundary.
   successes; thin Android `NsdManager` adapter wired into the 1 s `RouterService`
   tick; decision 0082, `scripts/verify-mdns.sh` notes
   `avahi-browse -rt _phone-router._tcp`.
+- AuthProvider SPI (#198, decision 0091): `core.auth.AuthProvider` with
+  `AuthProviderRegistry`, per-surface `AuthSelectionConfig`/`AuthStrategy` and
+  fail-closed `AuthProviderSelector`; built-in bearer and directory-login wrap
+  existing checks without changing throttling/privacy/ACL, mTLS/Tailscale/basic
+  are capability-declared unavailable stubs that reject, and `RouterService`/
+  `RouterHandler` wire shared registry/config through admin, browser, resolve,
+  agent and events surfaces.
 - Control-plane transport SPI (#197, decision 0089):
   `core.controlplane.ControlPlaneTransport` with four built-ins (`ngrok`,
   `cloudflare-quick`, `tailscale-serve`, `direct-lan`) wrapping existing
