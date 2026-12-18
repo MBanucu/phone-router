@@ -34,8 +34,10 @@ public final class StatusViewModelTest {
     zeroServicesShowsZeroHealthyRoutes();
     routesToneAndCtaReflectHealth();
     attentionItemsCarrySinceCauseAndRouteTarget();
+    degradedProviderGetsOwnAttentionTile();
     syncedLabelNamesLastChangeActorAndLocalTime();
     rejectsBlankListenAddressAndNegativeClock();
+    rejectsInvalidAttentionItemTargets();
     System.out.println("PASS StatusViewModelTest");
   }
 
@@ -204,6 +206,36 @@ public final class StatusViewModelTest {
     assertContains("since 20:06 (5m ago)", view.attentionText());
     assertContains("laptop-agent", view.attentionText());
     assertEquals(Optional.of("files"), view.attentionItems().get(0).routeName());
+    assertEquals(Optional.empty(), view.attentionItems().get(0).providerName());
+    assertEquals("files (unhealthy)", view.attentionItems().get(0).title());
+    assertContains("since 20:08 (3m ago)", view.attentionItems().get(0).detail());
+    assertContains("likely cause: agent disconnected", view.attentionItems().get(0).detail());
+    assertEquals(true, view.attentionItems().get(0).targetsRoute());
+    assertEquals(false, view.attentionItems().get(0).targetsProvider());
+  }
+
+  private static void degradedProviderGetsOwnAttentionTile() {
+    StatusViewModel viewModel = new StatusViewModel();
+    viewModel.setDirectory("router.example.test", "127.0.0.1:8787");
+    ProviderQuotaSnapshot quota =
+        new ProviderQuotaSnapshot(
+            List.of(
+                new ProviderQuotaEntry(
+                    "cloudflare-quick", 2, Optional.empty(), EndpointHealth.UNHEALTHY)));
+    AppStateSnapshot snapshot = snapshot(true, false, List.of(), List.of(), quota);
+
+    StatusView view = viewModel.view(snapshot, NOW, ZoneOffset.UTC);
+
+    assertEquals(1, view.attentionItems().size());
+    StatusAttentionItem item = view.attentionItems().get(0);
+    assertEquals(Optional.empty(), item.routeName());
+    assertEquals(Optional.of("cloudflare-quick"), item.providerName());
+    assertEquals("cloudflare-quick (provider unhealthy)", item.title());
+    assertContains("likely cause: provider reports unhealthy", item.detail());
+    assertEquals(true, item.targetsProvider());
+    assertEquals(false, item.targetsRoute());
+    assertEquals(Optional.empty(), view.primaryAttentionRoute());
+    assertContains("cloudflare-quick (provider unhealthy)", view.attentionText());
   }
 
   private static void syncedLabelNamesLastChangeActorAndLocalTime() {
@@ -248,6 +280,31 @@ public final class StatusViewModelTest {
     assertThrows(NullPointerException.class, () -> viewModel.view(null, NOW));
   }
 
+  private static void rejectsInvalidAttentionItemTargets() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new StatusAttentionItem(Optional.of(" "), Optional.empty(), "title", "detail"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new StatusAttentionItem(Optional.empty(), Optional.of(" "), "title", "detail"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new StatusAttentionItem(
+                Optional.of("route"), Optional.of("provider"), "title", "detail"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new StatusAttentionItem(Optional.empty(), Optional.empty(), " ", "detail"));
+    assertThrows(
+        NullPointerException.class,
+        () -> new StatusAttentionItem(Optional.empty(), Optional.empty(), "title", null));
+    StatusAttentionItem plain =
+        new StatusAttentionItem(Optional.empty(), Optional.empty(), "Stopped", "");
+    assertEquals("Stopped", plain.text());
+    assertEquals(false, plain.targetsRoute());
+    assertEquals(false, plain.targetsProvider());
+  }
+
   private static AppStateSnapshot snapshot(
       boolean running, boolean killSwitchEngaged, List<ServiceListEntry> entries) {
     return snapshot(running, killSwitchEngaged, entries, List.of());
@@ -258,12 +315,21 @@ public final class StatusViewModelTest {
       boolean killSwitchEngaged,
       List<ServiceListEntry> entries,
       List<GadgetPresence> presence) {
+    return snapshot(running, killSwitchEngaged, entries, presence, ProviderQuotaSnapshot.empty());
+  }
+
+  private static AppStateSnapshot snapshot(
+      boolean running,
+      boolean killSwitchEngaged,
+      List<ServiceListEntry> entries,
+      List<GadgetPresence> presence,
+      ProviderQuotaSnapshot quota) {
     return new AppStateSnapshot(
         running,
         killSwitchEngaged,
         false,
         new ServiceListSnapshot(entries),
-        ProviderQuotaSnapshot.empty(),
+        quota,
         NgrokQuotaMeter.local(NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN),
         new TokenManagementView("", Optional.empty(), Optional.empty()),
         List.of(),

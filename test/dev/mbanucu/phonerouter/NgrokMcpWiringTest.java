@@ -9,7 +9,7 @@ public final class NgrokMcpWiringTest {
   public static void main(String[] args) throws IOException {
     routerServiceWiresAsyncMonitorFetcherCacheAndState();
     mainActivityStoresImportsAndConfiguresToken();
-    statusShowsTcpMeter();
+    statusShowsTcpAndPeriodMetersInline();
     stringsDocumentExactAdbPushPath();
     adaptersAndClientDoNotPrintOrLogTokens();
     System.out.println("PASS NgrokMcpWiringTest");
@@ -70,14 +70,18 @@ public final class NgrokMcpWiringTest {
     assertContains(clearToken, "new NgrokQuotaCacheStore(this).clear()");
   }
 
-  private static void statusShowsTcpMeter() throws IOException {
+  private static void statusShowsTcpAndPeriodMetersInline() throws IOException {
     String activity = read("app/src/dev/mbanucu/phonerouter/MainActivity.java");
-    String status = methodBody(activity, "private View buildStatusScreen()");
     String refresh = methodBody(activity, "private void refreshUi(AppStateSnapshot snapshot)");
+    String render = methodBody(activity, "private void renderQuotaMetrics(long now)");
+    String row = methodBody(activity, "private View createMetricRow(NgrokQuotaMetric metric)");
 
-    assertContains(status, "tcpMeter = createUsageMeter()");
-    assertContains(status, "quotaCard.addView(tcpMeter)");
-    assertContains(refresh, "tcpMeter.setProgress(ngrokQuotaViewModel.tcpPermille())");
+    assertContains(refresh, "renderQuotaMetrics(now);");
+    assertContains(render, "ngrokQuotaViewModel.metrics(now)");
+    assertContains(render, "createMetricRow(metric)");
+    assertContains(row, "metric.text()");
+    assertContains(row, "createUsageMeter()");
+    assertContains(row, "meter.setProgress(metric.permille())");
   }
 
   private static void stringsDocumentExactAdbPushPath() throws IOException {
