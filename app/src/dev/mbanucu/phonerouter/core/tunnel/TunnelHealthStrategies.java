@@ -28,7 +28,7 @@ public final class TunnelHealthStrategies {
         throw new IllegalArgumentException("strategy must not be null for scheme: " + scheme);
       }
       String normalizedScheme = scheme.toLowerCase(Locale.ROOT);
-      if (normalized.contains(normalizedScheme)) {
+      if (normalized.containsKey(normalizedScheme)) {
         throw new IllegalArgumentException("duplicate scheme: " + normalizedScheme);
       }
       normalized.put(normalizedScheme, entry.getValue());
