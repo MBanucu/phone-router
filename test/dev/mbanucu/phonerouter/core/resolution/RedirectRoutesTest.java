@@ -34,7 +34,9 @@ public final class RedirectRoutesTest {
       redirectPreservesQueryString(directory);
       redirectUnknownServiceReturnsNotFound(directory);
       redirectRejectsUnsupportedMethod(directory);
-      redirectLeavesDeepPathsUnmapped(directory);
+      redirectDeepPathAppendsPathToEndpoint(directory);
+      redirectDeepPathPreservesQueryString(directory);
+      redirectUnknownDeepPathReturnsNotFound(directory);
     } finally {
       deleteRecursively(directory);
     }
@@ -93,10 +95,28 @@ public final class RedirectRoutesTest {
     assertEquals("GET", response.headers().get("Allow"));
   }
 
-  private static void redirectLeavesDeepPathsUnmapped(Path directory) throws Exception {
+  private static void redirectDeepPathAppendsPathToEndpoint(Path directory) throws Exception {
     RouterHandler handler = handlerWithEndpoint(directory.resolve("deep.db"));
 
-    Response response = send(handler, "GET", "/herdr/docs");
+    Response response = send(handler, "GET", "/herdr/docs/guide");
+
+    assertEquals(302, response.status());
+    assertEquals("https://one.example/docs/guide", response.headers().get("Location"));
+  }
+
+  private static void redirectDeepPathPreservesQueryString(Path directory) throws Exception {
+    RouterHandler handler = handlerWithEndpoint(directory.resolve("deep-query.db"));
+
+    Response response = send(handler, "GET", "/herdr/docs?tab=api");
+
+    assertEquals(302, response.status());
+    assertEquals("https://one.example/docs?tab=api", response.headers().get("Location"));
+  }
+
+  private static void redirectUnknownDeepPathReturnsNotFound(Path directory) throws Exception {
+    RouterHandler handler = handler(directory.resolve("deep-missing.db"));
+
+    Response response = send(handler, "GET", "/missing/docs");
 
     assertEquals(404, response.status());
   }

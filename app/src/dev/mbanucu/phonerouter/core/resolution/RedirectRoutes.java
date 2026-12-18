@@ -25,12 +25,19 @@ public final class RedirectRoutes implements HttpServer.Handler {
     this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
   }
 
-  /** True for one top-level path segment that is not an internal /_ name. */
+  /** True for a service path that is not an internal /_ name. */
   public static boolean handles(String path) {
-    return path.startsWith("/")
-        && path.length() > 1
-        && !path.startsWith("/_")
-        && path.indexOf('/', 1) < 0;
+    return serviceOf(path).isPresent();
+  }
+
+  /** The service name in the first path segment. */
+  private static Optional<String> serviceOf(String path) {
+    if (!path.startsWith("/") || path.startsWith("/_")) {
+      return Optional.empty();
+    }
+    int slash = path.indexOf('/', 1);
+    int end = slash < 0 ? path.length() : slash;
+    return end > 1 ? Optional.of(path.substring(1, end)) : Optional.empty();
   }
 
   @Override
@@ -38,13 +45,19 @@ public final class RedirectRoutes implements HttpServer.Handler {
     if (!"GET".equals(request.method())) {
       return Response.methodNotAllowed("GET");
     }
-    Optional<Endpoint> found = endpoints.findByService(request.path().substring(1));
+    String path = request.path();
+    Optional<String> service = serviceOf(path);
+    if (service.isEmpty()) {
+      return Response.text(404, NOT_FOUND);
+    }
+    Optional<Endpoint> found = endpoints.findByService(service.get());
     if (found.isEmpty()) {
       return Response.text(404, NOT_FOUND);
     }
     Endpoint endpoint = found.get();
+    String pathTail = path.substring(1 + service.get().length());
     recordRedirect(request, endpoint);
-    return redirect(location(endpoint.endpoint(), request.target()));
+    return redirect(location(endpoint.endpoint(), pathTail, request.target()));
   }
 
   private void recordRedirect(Request request, Endpoint endpoint) {
@@ -57,9 +70,10 @@ public final class RedirectRoutes implements HttpServer.Handler {
             endpoint.generation()));
   }
 
-  private static String location(String endpoint, String target) {
+  private static String location(String endpoint, String pathTail, String target) {
     int queryStart = target.indexOf('?');
-    return queryStart < 0 ? endpoint : endpoint + target.substring(queryStart);
+    String query = queryStart < 0 ? "" : target.substring(queryStart);
+    return endpoint + pathTail + query;
   }
 
   private static Response redirect(String location) {
