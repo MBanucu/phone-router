@@ -52,8 +52,10 @@ Surface behavior:
   the full export. `Gadget.toJson()` still omits `tokenHash`; login pages and
   ordinary error/404 bodies never include endpoint, candidate or fallback
   addresses. Agent foreign-owner errors name only the service, not private paths.
-- On main there is no mDNS TXT advertisement surface; mDNS hostnames enter only as
-  LAN candidates via `MdnsCandidateSource` and pass through the same filtering.
+- mDNS advertisement (#82, decision 0082) keeps TXT attributes to `role` and
+  `service` only: no addresses, candidates, upstreams or tokens are published.
+  mDNS hostnames enter resolution only as LAN candidates via `MdnsCandidateSource`
+  and pass through the same address/kind filtering.
 
 Wiring/tests: `ResolutionRoutes` and `RedirectRoutes` take the shared
 `EndpointAuthorizer`; `EndpointEvent` + `WebhookNotifier` use the public payload

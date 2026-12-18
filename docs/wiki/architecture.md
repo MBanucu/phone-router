@@ -595,8 +595,9 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   (anonymous/directory/other gadgets refused before data); webhook payloads use
   `EndpointEvent.publicJson()` and skip private-endpoint events; admin APIs
   stay directory-bearer only with full export. Login/error/gadget JSON bodies
-  carry no private addresses or token hashes. Main has no mDNS TXT publisher;
-  mDNS hostnames flow as LAN candidates through the same filter.
+  carry no private addresses or token hashes. mDNS TXT (`ServiceAdvertisement`)
+  carries only `role`/`service` attributes (no addresses, tokens or upstreams),
+  and mDNS hostnames flow as LAN candidates through the same filter.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).
