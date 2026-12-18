@@ -57,8 +57,14 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
 - Gadget tokens (T1.4.1): `core.auth.GadgetToken` generates a random
   device token and returns its SHA-256 hash for storage (`Gadget.tokenHash`);
   the raw token is never stored. `verify(token, storedHash)` recomputes the
-  digest and compares in constant time. Token auth middleware over HTTP
-  paths comes in T1.4.2 (#23).
+  digest and compares in constant time. Token auth middleware (T1.4.2) guards
+  `/_admin`, `/_resolve`, `/_agent`, `/_events` (exact prefix or `/<rest>`,
+  query ignored) and requires `Authorization: Bearer <token>`; missing,
+  malformed, or unknown tokens get 401 with `WWW-Authenticate: Bearer` and no
+  delegate call. `/_health` and unprotected paths stay public. `TokenAuth`
+  takes a `TokenVerifier` port; `RouterService` verifies via
+  `GadgetToken.verify` against the SHA-256 hash in `settings` prefs key
+  `auth_token_hash` (missing/blank hash fails closed).
 - Resolution overlap (T1.5.2): `core.resolution.OverlapResponse` builds the
   `{primary, fallback, retireAfter}` answer from two endpoint generations of
   one service: newer generation is primary, older is fallback, and the older
