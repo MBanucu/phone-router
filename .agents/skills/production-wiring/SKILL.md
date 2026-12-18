@@ -1,9 +1,13 @@
 ---
 name: production-wiring
-description: Ship phone-router features wired into production, fail-closed, and adversarially tested. Load before implementing any issue, alongside clean-code-tdd. Encodes the failure patterns found in the 2026-12-18 full-code review.
+description: For DeepSeek V4.1 implementer sessions only (freebuff/opencode DeepSeek). Ship phone-router features wired into production, fail-closed, adversarially tested. Load before implementing any issue, alongside clean-code-tdd. Encodes DeepSeek failure patterns from the 2026-12-18 full-code review. Other models: skip unless the prompt names it.
 ---
 
 # Production wiring + hardening for phone-router
+
+Scope: written for DeepSeek V4.1 implementer sessions, whose observed
+failure patterns this encodes. Other agents need not load it unless
+their prompt says so.
 
 A tested class nobody calls is not a feature. Green CI is not done.
 

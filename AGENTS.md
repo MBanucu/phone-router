@@ -11,8 +11,9 @@ at a time; `main` is PR-only, Muse reviews and merges.
 ## Start here
 - Read [docs/wiki/index.md](docs/wiki/index.md) first, then
   [docs/wiki/state.md](docs/wiki/state.md) and the topic pages you need.
-- Load the `clean-code-tdd`, `production-wiring`, and `llm-wiki` skills
-  (`.agents/skills/*/SKILL.md`) before implementing any issue.
+- Load the `clean-code-tdd` and `llm-wiki` skills before implementing
+  any issue. DeepSeek V4.1 sessions also load `production-wiring`
+  (`.agents/skills/production-wiring/SKILL.md`).
 
 ## Where everything lives
 - [docs/wiki/](docs/wiki/index.md) — compiled project knowledge (topic
@@ -28,7 +29,7 @@ at a time; `main` is PR-only, Muse reviews and merges.
 ## Where to go for task X
 | Task | Go to |
 |------|-------|
-| Implement an issue | `clean-code-tdd` + `production-wiring` + `llm-wiki` skills, wiki `index.md`, `state.md`, `workflow.md` |
+| Implement an issue | `clean-code-tdd` + `llm-wiki` skills (+ `production-wiring` for DeepSeek V4.1), wiki `index.md`, `state.md`, `workflow.md` |
 | Open a PR, update wiki | `llm-wiki` skill, wiki `workflow.md`, `docs/wiki/log/` shelf |
 | Build, install, stack rules | wiki `architecture.md`; `./build.sh`, `./install.sh` |
 | Write or review code | `docs/CLEAN_CODE.md`; `./format.sh`; wiki `workflow.md` |
