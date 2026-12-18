@@ -66,9 +66,8 @@
   Transient failures (429, 5xx, network errors) retry up to 4 total
   attempts with exponential backoff 1 s, 2 s, 4 s capped at 30 s; other
   statuses stop at once.
-- Handover: dual-serve; acquire replacement ~5 min before expiry (or
-  80-90% lifetime), health-check, notify, retire old after required ACKs
-  or ~1 min before hard expiry. Required set = connected ACK-capable
+- Handover: dual-serve; acquire replacement at max(T-5 min, 85% of T),
+  health-check, notify, retire old after required ACKs or at ~T-1 min. Required set = connected ACK-capable
   subscribers snapshotted at start; offline and pull-only/browser
   subscribers never block, and mid-handover joiners get the new snapshot
   without joining the required set. ACKs report applied +
