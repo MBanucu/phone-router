@@ -23,3 +23,6 @@ task list archived in `docs/_archive/`).
 - Decisions go to docs/decisions/NNNN-slug.md (catalog: DECISIONS.md); the wiki page summarizes and links.
 - Do not restate code; record behavior, rationale, and current state.
 - Keep pages small enough to read in one context slice.
+- CI runs `python3 scripts/wiki_lint.py` and the wiki log-index check. At epic
+  boundaries run the `llm-wiki` lint checklist and record the report in the PR
+  log entry; file ICM audit findings as issues.

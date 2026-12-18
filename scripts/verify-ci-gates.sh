@@ -126,6 +126,159 @@ check_wiki_log_index() {
     rm "$repo/docs/wiki/log/bad-name.md"
 }
 
+check_wiki_lint() {
+    lint=scripts/wiki_lint.py
+    good=$work/wiki-lint-good
+    case_dir=$work/wiki-lint-case
+    mkdir -p "$good/docs/wiki/log" "$good/docs/decisions"
+    cat > "$good/docs/wiki/index.md" <<'EOF'
+# Wiki
+
+- [state](state.md)
+- [topic](topic.md)
+- [log](log.md)
+EOF
+    cat > "$good/docs/wiki/state.md" <<'EOF'
+# State checkpoint
+
+Updated: 2026-12-18.
+
+## Done
+- Epic 1 done.
+
+## In flight
+- Nothing.
+
+## Next
+- Epic 2.
+
+## Blockers / open
+- None.
+EOF
+    cat > "$good/docs/wiki/topic.md" <<'EOF'
+# Topic
+
+See decision 0001 and [state](state.md).
+EOF
+    printf '# Wiki log\n' > "$good/docs/wiki/log.md"
+    printf '# Log contract\n' > "$good/docs/wiki/log/CONTEXT.md"
+    printf -- '- 2026-12-18 seed entry\n' > "$good/docs/wiki/log/2026-12-18-1.md"
+    printf '# Decisions shelf\n' > "$good/docs/decisions/CONTEXT.md"
+    cat > "$good/docs/decisions/0001-test.md" <<'EOF'
+---
+title: Test decision
+description: "A test decision."
+status: accepted
+date: 2026-12-18
+tags: [test]
+type: decision
+---
+
+# Test decision
+EOF
+    printf -- '- [Test decision](0001-test.md) - A test decision. (accepted)\n' \
+        > "$good/docs/decisions/_index.md"
+
+    reset_case() {
+        rm -rf "$case_dir"
+        cp -R "$good" "$case_dir"
+    }
+
+    reset_case
+    expect_ok "wiki lint good fixture" python3 "$lint" "$case_dir"
+
+    reset_case
+    rm -rf "$case_dir/docs/wiki"
+    expect_fail_contains "wiki lint missing wiki" "missing docs/wiki" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    : > "$case_dir/docs/wiki/index.md"
+    expect_fail_contains "wiki lint empty index" "empty docs/wiki/index.md" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    printf '# Orphan\n\nNot linked.\n' > "$case_dir/docs/wiki/orphan.md"
+    expect_fail_contains "wiki lint orphan page" "not linked from index.md" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    printf '\n[missing](missing.md)\n' >> "$case_dir/docs/wiki/topic.md"
+    expect_fail_contains "wiki lint broken link" "broken link missing.md" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    printf '# Bad topic\n' > "$case_dir/docs/wiki/broken-link.md"
+    printf '[bad](missing.md)\n' >> "$case_dir/docs/wiki/broken-link.md"
+    sed -i '/\[log\]/a - [broken](broken-link.md)' "$case_dir/docs/wiki/index.md"
+    expect_fail_contains "wiki lint nested page broken link" "broken link missing.md" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    sed -i '/## Next/,$d' "$case_dir/docs/wiki/state.md"
+    expect_fail_contains "wiki lint state missing section" "missing section ## Next" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    sed -i '/## In flight/i - Old work in review.' "$case_dir/docs/wiki/state.md"
+    expect_fail_contains "wiki lint state stale done claim" "Done section" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    sed -i 's/2026-12-18\./2026-02-30./' "$case_dir/docs/wiki/state.md"
+    expect_fail_contains "wiki lint state invalid date" "invalid calendar date" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    rm "$case_dir/docs/wiki/log/2026-12-18-1.md"
+    expect_fail_contains "wiki lint empty log shelf" "no entries" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    sed -i 's/decision 0001/decision 0099/' "$case_dir/docs/wiki/topic.md"
+    expect_fail_contains "wiki lint missing decision ref" "missing decision record 0099" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    rm -rf "$case_dir/docs/decisions"
+    expect_fail_contains "wiki lint missing decisions shelf" "missing docs/decisions" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    cp "$case_dir/docs/decisions/0001-test.md" "$case_dir/docs/decisions/0002-orphan.md"
+    expect_fail_contains "wiki lint unindexed decision" "not linked from docs/decisions/_index.md" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    sed -i 's/status: accepted/status: maybe/' "$case_dir/docs/decisions/0001-test.md"
+    expect_fail_contains "wiki lint invalid decision status" "status must be" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    sed -i 's/date: 2026-12-18/date: 2026-02-30/' "$case_dir/docs/decisions/0001-test.md"
+    expect_fail_contains "wiki lint invalid decision date" "invalid calendar date" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    printf '# No frontmatter\n' > "$case_dir/docs/decisions/0002-bad.md"
+    printf -- '- [Bad](0002-bad.md)\n' >> "$case_dir/docs/decisions/_index.md"
+    expect_fail_contains "wiki lint missing decision frontmatter" "missing YAML frontmatter" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    printf -- '- [Gone](0099-gone.md)\n' >> "$case_dir/docs/decisions/_index.md"
+    expect_fail_contains "wiki lint stale decision index link" "broken link 0099-gone.md" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    printf '\377\376' > "$case_dir/docs/wiki/topic.md"
+    if python3 "$lint" "$case_dir" >"$work/out" 2>&1; then
+        bad "wiki lint invalid UTF-8 unexpectedly succeeded"
+    elif grep -q 'Traceback' "$work/out"; then
+        bad "wiki lint invalid UTF-8 crashed with traceback"
+    fi
+}
+
 check_coverage_history() {
     history=scripts/coverage_history.py
     cat > "$work/jacoco.csv" <<'CSV'
@@ -390,10 +543,12 @@ check_ci_wiring() {
     expect_ok "ci wiring check" python3 scripts/ci_wiring_check.py
 
     repo=$work/wiring-repo
-    mkdir -p "$repo/.github" "$repo/scripts"
+    mkdir -p "$repo/.github" "$repo/scripts" "$repo/docs"
     cp -R .github/workflows "$repo/.github/workflows"
+    cp -R docs/wiki "$repo/docs/wiki"
     cp -R test "$repo/test"
     cp scripts/verify-*.sh "$repo/scripts/"
+    cp scripts/wiki_lint.py "$repo/scripts/"
     expect_ok "ci wiring check temp root" python3 scripts/ci_wiring_check.py "$repo"
 
     sed 's|actions/checkout@[0-9a-f]\{40\}|actions/checkout@v7|' \
@@ -401,6 +556,13 @@ check_ci_wiring() {
     mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
     expect_fail_contains "ci wiring tag-pinned action" "SHA" \
         python3 scripts/ci_wiring_check.py "$repo"
+
+    sed 's|python3 scripts/wiki_lint.py|true|' \
+        "$repo/.github/workflows/quality.yml" > "$repo/.github/workflows/quality.yml.tmp"
+    mv "$repo/.github/workflows/quality.yml.tmp" "$repo/.github/workflows/quality.yml"
+    expect_fail_contains "ci wiring unwired wiki lint" "wiki_lint" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/quality.yml "$repo/.github/workflows/quality.yml"
 
     printf 'final class UnwiredVerify {}\n' > "$repo/test/dev/mbanucu/phonerouter/core/UnwiredVerify.java"
     cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
@@ -410,6 +572,7 @@ check_ci_wiring() {
 
 check_coverage_gate
 check_wiki_log_index
+check_wiki_lint
 check_coverage_history
 check_architecture_gate
 check_format_script

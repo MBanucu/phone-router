@@ -77,12 +77,13 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
   before sending.
 - The owner ACKs when it accepts the order; an ignored order or an offline
   agent escalates at the deadline by withdrawing the service endpoint, reusing
-  T2.3.1. The stub agent-side `SupervisedExecutor.execute(command, launcher)`
-  walks the provider order, checks the injected clock against the deadline
-  before each launch, fails over on a launch exception, returns the started
-  provider, and throws `SupervisedOrderException` when the deadline passes or
-  every provider fails. Epic 5 Go agent adopts the same wire contract later.
-  Decision 0070; verify with `scripts/verify-supervised-mode.sh`.
+  T2.3.1. The stub `SupervisedExecutor.execute(command, launcher)` walks the
+  provider order, checks the injected clock against the deadline before each
+  launch, fails over on a launch exception, returns the started provider, and
+  throws `SupervisedOrderException` when the deadline passes or every provider
+  fails. The Epic 5 Go agent implements the same wire contract (`supervise`
+  in `agent/client`, #91, decision 0088). Decision 0070; verify with
+  `scripts/verify-supervised-mode.sh`.
 
 ## Provider lifetimes and rotation timing (T3.2.1)
 - `core.tunnel.ProviderLifetimeTable` holds the fixed free-tier lifetimes: Pinggy 60 min
@@ -429,17 +430,21 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
   0089.
 
 ## Providers
-- HTTP: Cloudflare Quick primary; Pinggy/localhost.run/Serveo/zrok failover.
-- SSH: bore.pub DNS verified dead 2026-12-18 (REFUSED) — not usable;
-  Pinggy TCP works (60-min expiry); Tailscale serve also works for
-  phone sshd. Re-decide SSH data plane in Epic 3. Keys only, pinned host key.
+- HTTP: Cloudflare Quick primary; Pinggy/localhost.run/Serveo/zrok failover
+  (all wired through `BuiltInTunnelProviders`, #218/decision 0078).
+- SSH: bore.pub DNS verified dead 2026-12-18 (REFUSED) — not usable; #61 was
+  repurposed to the Tailscale serve runner and zrok evaluation. Pinggy TCP
+  (60-min expiry) and Tailscale serve remain available runners, and
+  `phone-router-agent ssh-proxy` (#97, decision 0090) proxies SSH over
+  resolved direct TCP candidates with pinned host keys; keys only. No single
+  remote SSH provider replacement is chosen.
 - One tunnel per service; rotation for expiry/failover only; respect free
   provider terms, no quota evasion.
 - Ngrok dev domain = stable name + control plane only, base URL is config
   so an own domain can replace it. Embedded ngrok-java 1.2.1 loads on the
   phone JVM (spike #72, decision 0071) but live behavior is unverified;
-  external ngrok agent in Termux forwarding to the directory port (#73) is
-  the current control-plane path/fallback. Never move the domain or start
-  ngrok without Michael's explicit go-ahead (Epic 7).
+  external ngrok agent in Termux forwarding to the directory port (#73,
+  decision 0072) is the current control-plane path/fallback. Never move the
+  domain or start ngrok without Michael's explicit go-ahead (Epic 7).
 - Provider limits/interstitials were Dec 2026 research; re-check before
-  building supervisors (Epic 3). SSE flushing through ngrok unverified.
+  changing provider choices. SSE flushing through ngrok unverified.
