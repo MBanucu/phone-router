@@ -25,7 +25,7 @@ import java.util.concurrent.Future;
 public final class NgrokOAuthTest {
   private static final String RESOURCE = "https://mcp.ngrok.com/mcp";
   private static final String CLIENT_ID =
-      "https://raw.githubusercontent.com/MBanucu/phone-router/main/config/ngrok-oauth-client.json";
+      "https://cdn.jsdelivr.net/gh/MBanucu/phone-router@main/config/ngrok-oauth-client.json";
   private static final String METADATA_URL =
       "https://mcp.ngrok.com/.well-known/oauth-protected-resource/mcp";
   private static final String ISSUER = "https://login.ngrok.com";
@@ -144,7 +144,22 @@ public final class NgrokOAuthTest {
             Map.of("WWW-Authenticate", "Bearer resource_metadata=\"" + METADATA_URL + "\"")));
     missingPkce.gets.put(METADATA_URL, resourceMetadata());
     missingPkce.gets.put(
-        ISSUER + "/.well-known/oauth-authorization-server", authorizationServerMetadata(false));
+        ISSUER + "/.well-known/oauth-authorization-server",
+        json(
+            200,
+            Map.of(
+                "issuer",
+                ISSUER,
+                "authorization_endpoint",
+                AUTHORIZATION_ENDPOINT,
+                "token_endpoint",
+                TOKEN_ENDPOINT,
+                "response_types_supported",
+                List.of("code"),
+                "grant_types_supported",
+                List.of("authorization_code", "refresh_token"),
+                "token_endpoint_auth_methods_supported",
+                List.of("none"))));
     expectIoContains(
         () -> client(missingPkce, "http://127.0.0.1:18787/oauth/callback").beginAuthorization(),
         "S256");

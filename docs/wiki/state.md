@@ -66,6 +66,26 @@ Updated: 2026-12-19. Update at every milestone boundary.
   and heavy-step gating for `verify-classes`/`verify`, `test-presence`
   merge-group base/head fallback and conventional-commits merge-group
   success notice; `ci_wiring_check.py` + `verify-ci-gates.sh` cover it.
+- #297 ngrok MCP OAuth QuotaSource flow (decision 0141, this branch):
+  `NgrokOAuthDiscovery` (RFC 9728 protected-resource metadata + RFC 8414/OIDC
+  authorization-server metadata, resource/scope/issuer/https/PKCE S256/public
+  client validation), `NgrokOAuthClient` (public PKCE S256 client using hosted
+  Client ID Metadata Document `config/ngrok-oauth-client.json`, state/resource
+  indicator, authorization-code exchange, rotating refresh tokens, optional
+  remote revoke), `HttpsNgrokOAuthTransport` (bounded, no redirects/cookies),
+  `NgrokOAuthCallbackServer` (loopback-only bounded one-shot callback),
+  `NgrokOAuthFlow` (callback + exchange + app-private token save with
+  credential-change fencing), `OAuthTokens`/`OAuthTokenStore`/Android
+  `NgrokOAuthTokenStore`, and `OAuthQuotaSource` (expiry/401 refresh once,
+  reject/clear invalid_grant, no resurrection after clear) wired first in
+  `RouterService` AUTO chain before PAT/local with credential generation
+  immediate refresh; `SettingsPanel` ngrok subpage adds OAuth status, Connect
+  ngrok OAuth and Revoke / clear OAuth buttons wired through `MainActivity`,
+  clearing quota cache and auditing redacted token update, never sending
+  dashboard session cookies; Status keeps labeled `OAUTH`/`CACHED_OAUTH`
+  sources; tests `NgrokOAuthTest`, `NgrokOAuthServerTest`, `QuotaSourceTest`,
+  updated `NgrokMcpWiringTest`, `ServerSettingsTest`,
+  `SettingsScreenWiringTest`, plus existing MCP/quota tests.
 - #306 Status tiles, quota rows and nav centering (decision 0140, this
   branch): Needs attention is a section label plus one tappable problem tile
   per route/provider/settings issue with since/cause; degraded providers open
@@ -169,7 +189,7 @@ Updated: 2026-12-19. Update at every milestone boundary.
   `ShellControlTest`, `AppStateStoreTest`, `AuditActionTest`,
   `AdbControlWiringTest`.
 - #294 ngrok account quota via MCP (decision 0133, this branch): QuotaSource
-  SPI (`OAuthQuotaSource` fail-closed stub #297, `PatQuotaSource`,
+  SPI (`OAuthQuotaSource` interactive OAuth #297, `PatQuotaSource`,
   `LocalQuotaSource`) with Settings selection and AUTO fallback OAuth -> scoped
   PAT -> local counting; Status meter fetches real current-cycle
   usage/limits (`platform_get_usage` + `platform_get_limits`) from

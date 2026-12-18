@@ -7,6 +7,7 @@ final class NgrokFailure {
   private static final int MAX_LENGTH = 240;
   private static final Pattern BEARER = Pattern.compile("(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+");
   private static final Pattern NGROK_TOKEN = Pattern.compile("\\bngrok_[A-Za-z0-9_]{8,}\\b");
+  private static final Pattern LONG_TOKEN = Pattern.compile("\\b[A-Za-z0-9_-]{32,}\\b");
   private static final Pattern CONTROL = Pattern.compile("[\\p{Cntrl}]+");
 
   private NgrokFailure() {}
@@ -31,6 +32,7 @@ final class NgrokFailure {
     String cleaned = raw == null ? "" : raw;
     cleaned = BEARER.matcher(cleaned).replaceAll("[redacted]");
     cleaned = NGROK_TOKEN.matcher(cleaned).replaceAll("[redacted]");
+    cleaned = LONG_TOKEN.matcher(cleaned).replaceAll("[redacted]");
     cleaned = CONTROL.matcher(cleaned).replaceAll(" ").strip();
     if (cleaned.length() > MAX_LENGTH) {
       cleaned = cleaned.substring(0, MAX_LENGTH - 3).stripTrailing() + "...";

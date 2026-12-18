@@ -15,6 +15,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -31,7 +32,11 @@ import dev.mbanucu.phonerouter.core.RouteRotation;
 import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.audit.AuditEntry;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
+import dev.mbanucu.phonerouter.core.ngrok.HttpsNgrokOAuthTransport;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokOAuthClient;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokOAuthFlow;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokTokenImporter;
+import dev.mbanucu.phonerouter.core.ngrok.OAuthTokens;
 import dev.mbanucu.phonerouter.core.ngrok.QuotaSourceSelection;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.Provider;
@@ -54,14 +59,22 @@ import dev.mbanucu.phonerouter.core.ui.StatusViewModel;
 import dev.mbanucu.phonerouter.core.ui.TokenManagementView;
 import dev.mbanucu.phonerouter.db.RegistryDatabase;
 import java.io.IOException;
+import java.net.URI;
+import java.time.Duration;
 import java.time.ZoneId;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Bottom-navigation shell hosting Status, Routes, Gadgets, Providers, Audit and Settings. */
 public final class MainActivity extends Activity {
+  private static final String TAG = "MainActivity";
   private static final int NOTIFICATION_PERMISSION_REQUEST = 1;
   private static final int LAYOUT_PADDING_DP = 16;
   private static final long REFRESH_INITIAL_DELAY_MS = 200L;
@@ -111,6 +124,11 @@ public final class MainActivity extends Activity {
   private Button killSwitchButton;
   private Button reenableButton;
   private NgrokTokenStore ngrokTokenStore;
+  private NgrokOAuthTokenStore ngrokOAuthTokenStore;
+  private NgrokOAuthClient ngrokOAuthClient;
+  private volatile NgrokOAuthFlow activeNgrokOAuthFlow;
+  private ExecutorService oauthExecutor;
+  private volatile boolean oauthFlowInProgress;
   private TokenManagementView tokenManagementView =
       new TokenManagementView("", Optional.empty(), Optional.empty());
   private long lastAnnouncedChangeSequence;
@@ -120,6 +138,8 @@ public final class MainActivity extends Activity {
     super.onCreate(state);
     registryDatabase = new RegistryDatabase(this);
     ngrokTokenStore = new NgrokTokenStore(this);
+    ngrokOAuthTokenStore = new NgrokOAuthTokenStore(this);
+    ngrokOAuthClient = new NgrokOAuthClient(new HttpsNgrokOAuthTransport());
     killSwitchStore = new KillSwitchStore(this);
     RouterService.syncKillSwitch(killSwitchStore.isEngaged());
     routeEditorViewModel = new RouteEditorViewModel(registryDatabase.routes());
@@ -532,6 +552,26 @@ public final class MainActivity extends Activity {
       }
 
       @Override
+      public boolean ngrokOAuthConnected() {
+        return ngrokOAuthTokenStore != null && ngrokOAuthTokenStore.hasTokens();
+      }
+
+      @Override
+      public boolean ngrokOAuthInProgress() {
+        return oauthFlowInProgress;
+      }
+
+      @Override
+      public void connectNgrokOAuth() {
+        MainActivity.this.connectNgrokOAuth();
+      }
+
+      @Override
+      public void revokeNgrokOAuth() {
+        MainActivity.this.revokeNgrokOAuth();
+      }
+
+      @Override
       public QuotaSourceSelection configuredQuotaSource() {
         return configuredQuotaSourceSelection();
       }
@@ -707,6 +747,129 @@ public final class MainActivity extends Activity {
     showMessage(R.string.message_ngrok_token_cleared);
     refreshUi();
     return true;
+  }
+
+  private void connectNgrokOAuth() {
+    if (oauthFlowInProgress) {
+      showMessage(R.string.message_ngrok_oauth_in_progress);
+      return;
+    }
+    oauthFlowInProgress = true;
+    refreshUi();
+    oauthExecutor()
+        .execute(() -> {
+          NgrokOAuthFlow ngrokOAuthFlow = null;
+          try {
+            ngrokOAuthFlow =
+                new NgrokOAuthFlow(
+                    ngrokOAuthClient, ngrokOAuthTokenStore, NgrokOAuthClient.REDIRECT_PORT);
+            activeNgrokOAuthFlow = ngrokOAuthFlow;
+            NgrokOAuthFlow.Pending pending = ngrokOAuthFlow.start();
+            openOAuthBrowser(pending.authorizationUri());
+            pending.await(Duration.ofMinutes(5));
+            runOnUiThread(() -> {
+              new NgrokQuotaCacheStore(this).clear();
+              RouterService.ngrokTokenUpdated(ChangeActor.UI);
+              showMessage(R.string.message_ngrok_oauth_connected);
+              refreshUi();
+            });
+          } catch (IOException | RuntimeException error) {
+            runOnUiThread(() -> {
+              showMessage(R.string.message_ngrok_oauth_failed);
+              refreshUi();
+            });
+          } finally {
+            if (ngrokOAuthFlow != null) {
+              ngrokOAuthFlow.close();
+            }
+            activeNgrokOAuthFlow = null;
+            oauthFlowInProgress = false;
+            runOnUiThread(() -> {
+              if (!isFinishing() && !isDestroyed()) {
+                refreshUi();
+              }
+            });
+          }
+        });
+  }
+
+  private void openOAuthBrowser(URI authorizationUri) throws IOException {
+    CountDownLatch opened = new CountDownLatch(1);
+    AtomicReference<RuntimeException> failure = new AtomicReference<>();
+    runOnUiThread(() -> {
+      try {
+        if (isFinishing() || isDestroyed()) {
+          throw new IllegalStateException("activity is not available");
+        }
+        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(authorizationUri.toString())));
+      } catch (RuntimeException error) {
+        failure.set(error);
+      } finally {
+        opened.countDown();
+      }
+    });
+    try {
+      if (!opened.await(5, TimeUnit.SECONDS)) {
+        throw new IOException("timed out opening browser");
+      }
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      throw new IOException("interrupted opening browser", interrupted);
+    }
+    if (failure.get() != null) {
+      throw new IOException("failed to open browser", failure.get());
+    }
+  }
+
+  private void revokeNgrokOAuth() {
+    NgrokOAuthFlow active = activeNgrokOAuthFlow;
+    if (active != null) {
+      active.close();
+    }
+    oauthExecutor()
+        .execute(() -> {
+          try {
+            Optional<OAuthTokens> tokens = ngrokOAuthTokenStore.read();
+            if (tokens.isPresent()) {
+              try {
+                ngrokOAuthClient.revoke(tokens.get());
+              } catch (IOException | RuntimeException error) {
+                Log.w(TAG, "ngrok OAuth revocation request failed");
+              }
+            }
+            ngrokOAuthTokenStore.clear();
+            new NgrokQuotaCacheStore(this).clear();
+          } catch (IllegalStateException failed) {
+            runOnUiThread(() -> {
+              showMessage(R.string.message_ngrok_token_save_failed);
+              refreshUi();
+            });
+            return;
+          }
+          runOnUiThread(() -> {
+            RouterService.ngrokTokenUpdated(ChangeActor.UI);
+            showMessage(R.string.message_ngrok_oauth_cleared);
+            refreshUi();
+          });
+        });
+  }
+
+  private ExecutorService oauthExecutor() {
+    ExecutorService current = oauthExecutor;
+    if (current != null) {
+      return current;
+    }
+    synchronized (this) {
+      if (oauthExecutor == null) {
+        oauthExecutor =
+            Executors.newSingleThreadExecutor(runnable -> {
+              Thread thread = new Thread(runnable, "ngrok-oauth");
+              thread.setDaemon(true);
+              return thread;
+            });
+      }
+      return oauthExecutor;
+    }
   }
 
   private void selectScreen(AppScreen screen) {
@@ -1108,6 +1271,19 @@ public final class MainActivity extends Activity {
 
   @Override
   protected void onDestroy() {
+    NgrokOAuthFlow active = activeNgrokOAuthFlow;
+    activeNgrokOAuthFlow = null;
+    if (active != null) {
+      active.close();
+    }
+    ExecutorService executor;
+    synchronized (this) {
+      executor = oauthExecutor;
+      oauthExecutor = null;
+    }
+    if (executor != null) {
+      executor.shutdownNow();
+    }
     if (registryDatabase != null) {
       registryDatabase.close();
       registryDatabase = null;

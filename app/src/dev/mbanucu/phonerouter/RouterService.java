@@ -47,8 +47,11 @@ import dev.mbanucu.phonerouter.core.events.BuiltInEventTransports;
 import dev.mbanucu.phonerouter.core.events.EventTransportRegistry;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.ngrok.HttpsNgrokMcpTransport;
+import dev.mbanucu.phonerouter.core.ngrok.HttpsNgrokOAuthTransport;
 import dev.mbanucu.phonerouter.core.ngrok.LocalQuotaSource;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokMcpClient;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokOAuthClient;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokOAuthTransport;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMonitor;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaTracker;
@@ -101,6 +104,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Foreground service hosting the phone-router directory. */
 public final class RouterService extends Service {
@@ -114,6 +118,7 @@ public final class RouterService extends Service {
   private static final ServiceState STATE = new ServiceState();
   private static final AppStateStore STORE =
       new AppStateStore(RouterService::recordAuditEntry, System::currentTimeMillis);
+  private static final AtomicLong NGROK_CREDENTIAL_GENERATION = new AtomicLong();
   private static volatile SqliteAuditDao publishedAuditLog;
   private static volatile RouterHandler publishedHandler;
 
@@ -132,6 +137,8 @@ public final class RouterService extends Service {
   private AndroidAlertNotifier alertNotifier;
   private NgrokQuotaTracker ngrokQuotaTracker;
   private NgrokTokenStore ngrokTokenStore;
+  private NgrokOAuthTokenStore ngrokOAuthTokenStore;
+  private NgrokOAuthClient ngrokOAuthClient;
   private NgrokQuotaMonitor ngrokQuotaMonitor;
   private List<QuotaSource> quotaSources;
   private QuotaSourceSelection quotaSourceSelection;
@@ -179,6 +186,7 @@ public final class RouterService extends Service {
   }
 
   public static void ngrokTokenUpdated(ChangeActor actor) {
+    NGROK_CREDENTIAL_GENERATION.incrementAndGet();
     STORE.ngrokTokenUpdated(actor);
   }
 
@@ -265,11 +273,18 @@ public final class RouterService extends Service {
     super.onCreate();
     STORE.setKillSwitchEngaged(new KillSwitchStore(this).isEngaged());
     ngrokTokenStore = new NgrokTokenStore(this);
+    ngrokOAuthTokenStore = new NgrokOAuthTokenStore(this);
     ngrokQuotaTracker = new NgrokQuotaTracker(new NgrokUsageStore(this), System::currentTimeMillis);
     NgrokMcpClient mcpClient = new NgrokMcpClient(new HttpsNgrokMcpTransport());
+    NgrokOAuthTransport oauthTransport = new HttpsNgrokOAuthTransport();
+    ngrokOAuthClient = new NgrokOAuthClient(oauthTransport);
     quotaSources =
         List.of(
-            new OAuthQuotaSource(),
+            new OAuthQuotaSource(
+                ngrokOAuthTokenStore,
+                ngrokOAuthClient::refresh,
+                mcpClient::fetch,
+                System::currentTimeMillis),
             new PatQuotaSource(ngrokTokenStore::read, mcpClient::fetch),
             new LocalQuotaSource(ngrokQuotaTracker::snapshot));
     quotaSourceSelection = configuredQuotaSourceSelection();
@@ -600,7 +615,8 @@ public final class RouterService extends Service {
   private void scheduleNgrokAccountRefresh(long now) {
     NgrokQuotaMonitor monitor = ngrokQuotaMonitor;
     NgrokTokenStore tokens = ngrokTokenStore;
-    if (monitor == null || tokens == null) {
+    NgrokOAuthTokenStore oauthTokens = ngrokOAuthTokenStore;
+    if (monitor == null || tokens == null || oauthTokens == null) {
       return;
     }
     QuotaSourceSelection selection = configuredQuotaSourceSelection();
@@ -616,7 +632,15 @@ public final class RouterService extends Service {
       return;
     }
     String token = tokens.read().orElse("");
-    String key = quotaSourceSelection.wireValue() + ":" + token;
+    String oauth = oauthTokens.hasTokens() ? "oauth" : "";
+    String key =
+        quotaSourceSelection.wireValue()
+            + ":"
+            + NGROK_CREDENTIAL_GENERATION.get()
+            + ":"
+            + oauth
+            + ":"
+            + token;
     boolean changed = !key.equals(scheduledQuotaKey);
     if (!changed && now < nextNgrokQuotaFetchAt) {
       return;

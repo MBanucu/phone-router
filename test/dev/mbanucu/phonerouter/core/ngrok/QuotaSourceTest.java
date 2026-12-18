@@ -78,7 +78,7 @@ public final class QuotaSourceTest {
   }
 
   private static void oauthSourceReadsWithValidAccessTokenAndLabelsOAuth() throws Exception {
-    MutableOAuthStore store = new MutableOAuthStore(validOAuthTokens());
+    MutableOAuthStore store = new MutableOAuthStore(Optional.of(validOAuthTokens()));
     FakeRefresher refresher = new FakeRefresher();
     FakeOAuthFetcher fetcher = new FakeOAuthFetcher();
     fetcher.usage = USAGE;
@@ -119,7 +119,7 @@ public final class QuotaSourceTest {
   }
 
   private static void oauthSourceRefreshesOnceOnUnauthorizedFetch() throws Exception {
-    MutableOAuthStore store = new MutableOAuthStore(validOAuthTokens());
+    MutableOAuthStore store = new MutableOAuthStore(Optional.of(validOAuthTokens()));
     FakeRefresher refresher = new FakeRefresher();
     refresher.refreshed = refreshedOAuthTokens();
     FakeOAuthFetcher fetcher = new FakeOAuthFetcher();
@@ -177,7 +177,7 @@ public final class QuotaSourceTest {
   }
 
   private static void oauthSourceRejectsCredentialsChangedDuringFetch() {
-    MutableOAuthStore store = new MutableOAuthStore(validOAuthTokens());
+    MutableOAuthStore store = new MutableOAuthStore(Optional.of(validOAuthTokens()));
     FakeRefresher refresher = new FakeRefresher();
     FakeOAuthFetcher fetcher = new FakeOAuthFetcher();
     fetcher.usage = USAGE;
@@ -193,7 +193,7 @@ public final class QuotaSourceTest {
   }
 
   private static void autoChainPrefersOAuthAndFallsBackToPat() throws Exception {
-    MutableOAuthStore store = new MutableOAuthStore(validOAuthTokens());
+    MutableOAuthStore store = new MutableOAuthStore(Optional.of(validOAuthTokens()));
     FakeRefresher refresher = new FakeRefresher();
     FakeOAuthFetcher oauthFetcher = new FakeOAuthFetcher();
     oauthFetcher.usage = USAGE;

@@ -20,6 +20,12 @@ live outside the repo in `$HOME/.config/phone-router/` or `~/.ssh/`.
   and `DIRECTORY_PORT` defaults to 8787. The ngrok authtoken belongs in
   ngrok's own config or `NGROK_AUTHTOKEN`, never this file; extra env
   overrides are `PHONE_ROUTER_BASE_URL`/`PHONE_ROUTER_DIRECTORY_PORT`.
+- `ngrok-oauth-client.json`: public OAuth Client ID Metadata Document served
+  as `application/json` by jsDelivr from GitHub `main`; `client_id` must equal
+  its jsDelivr URL and
+  `redirect_uris` must match `NgrokOAuthClient.REDIRECT_URI`
+  (`http://127.0.0.1:18787/oauth/callback`). Contains no secrets (public
+  PKCE client, `token_endpoint_auth_method: none`).
 - `ssh_config.example`: copy/adapt one `Host` block per service; resolves via
   `phone-router-agent ssh-proxy`, pins the sshd host key under `HostKeyAlias`
   with `StrictHostKeyChecking yes` and a dedicated known_hosts, and keeps

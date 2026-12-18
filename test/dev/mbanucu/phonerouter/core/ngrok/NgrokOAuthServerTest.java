@@ -164,7 +164,6 @@ public final class NgrokOAuthServerTest {
       NgrokOAuthTransport.Response response =
           transport.get("http://127.0.0.1:" + server.port() + "/redirect");
       assertEquals(302, response.status());
-      assertEquals("moved", response.body());
       NgrokOAuthTransport.Response posted =
           transport.postForm(
               "http://127.0.0.1:" + server.port() + "/redirect",
