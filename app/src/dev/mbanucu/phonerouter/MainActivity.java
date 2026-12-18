@@ -24,6 +24,7 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 import dev.mbanucu.phonerouter.core.BatteryExemptionStatus;
+import dev.mbanucu.phonerouter.core.ChangeHub;
 import dev.mbanucu.phonerouter.core.LeakRotation;
 import dev.mbanucu.phonerouter.core.ServiceState;
 import dev.mbanucu.phonerouter.core.registry.Provider;
@@ -45,6 +46,7 @@ public final class MainActivity extends Activity {
 
   private final ServiceListViewModel serviceListViewModel = new ServiceListViewModel();
   private final ProviderQuotaViewModel quotaViewModel = new ProviderQuotaViewModel();
+  private ChangeHub.Subscription changeSubscription;
   private RegistryDatabase registryDatabase;
   private KillSwitchStore killSwitchStore;
   private RouteEditorViewModel routeEditorViewModel;
@@ -307,12 +309,12 @@ public final class MainActivity extends Activity {
     if (killSwitchStore != null && killSwitchStore.isEngaged()) {
       return;
     }
-    startForegroundService(serviceIntent(ServiceState.ACTION_START));
+    RouterService.start(this);
     scheduleRefresh(REFRESH_INITIAL_DELAY_MS);
   }
 
   private void stopRouter() {
-    startService(serviceIntent(ServiceState.ACTION_STOP));
+    RouterService.stop(this);
     scheduleRefresh(REFRESH_INITIAL_DELAY_MS);
   }
 
@@ -350,12 +352,12 @@ public final class MainActivity extends Activity {
   }
 
   private void engageKillSwitch() {
-    startService(serviceIntent(ServiceState.ACTION_KILL));
+    RouterService.kill(this);
     scheduleRefresh(REFRESH_INITIAL_DELAY_MS);
   }
 
   private void reenableRouter() {
-    startForegroundService(serviceIntent(ServiceState.ACTION_REENABLE));
+    RouterService.reenable(this);
     scheduleRefresh(REFRESH_INITIAL_DELAY_MS);
   }
 
@@ -374,8 +376,11 @@ public final class MainActivity extends Activity {
     }
   }
 
-  private Intent serviceIntent(String action) {
-    return new Intent(this, RouterService.class).setAction(action);
+  private void closeChangeSubscription() {
+    if (changeSubscription != null) {
+      changeSubscription.close();
+      changeSubscription = null;
+    }
   }
 
   private void scheduleRefresh(long delayMillis) {
@@ -516,6 +521,14 @@ public final class MainActivity extends Activity {
   protected void onResume() {
     super.onResume();
     resumed = true;
+    closeChangeSubscription();
+    changeSubscription =
+        RouterService.observeChanges(change ->
+            runOnUiThread(() -> {
+              if (resumed) {
+                refreshUi();
+              }
+            }));
     routeEditorViewModel.refresh();
     routeEditorPanel.refresh();
     auditLogViewModel.refresh();
@@ -527,6 +540,7 @@ public final class MainActivity extends Activity {
   @Override
   protected void onPause() {
     resumed = false;
+    closeChangeSubscription();
     statusView.removeCallbacks(refreshTask);
     super.onPause();
   }

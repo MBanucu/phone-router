@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.ui;
 
+import dev.mbanucu.phonerouter.core.ChangeHub;
 import dev.mbanucu.phonerouter.core.RouterHandler;
 import dev.mbanucu.phonerouter.core.auth.DirectoryTokenProvisioner;
 import dev.mbanucu.phonerouter.core.auth.GadgetToken;
@@ -19,6 +20,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -31,6 +33,7 @@ public final class TokenManagementViewModelTest {
     Path directory = Files.createTempDirectory("phone-router-token-ui-test");
     try {
       emptyStateAndListHideHashes(directory.resolve("list.db"));
+      adbIssueNotifiesUiAndAppearsInSharedGadgetList(directory.resolve("adb-ui.db"));
       createShowsPlaintextOnceAndDismissClearsIt(directory.resolve("create.db"));
       directoryTokenShownOnceOnFirstStartThenHidden(directory.resolve("directory.db"));
       rotateDirectoryTokenReplacesHashAndShowsNewToken(directory.resolve("rotate.db"));
@@ -62,6 +65,43 @@ public final class TokenManagementViewModelTest {
     assertNotContains(populated.text(), GadgetToken.hash(issued.token()));
     assertNotContains(populated.text(), issued.token());
     assertEquals(Optional.empty(), populated.revealedGadgetToken());
+  }
+
+  private static void adbIssueNotifiesUiAndAppearsInSharedGadgetList(Path databaseFile) {
+    Fixture fixture = Fixture.open(databaseFile);
+    TokenManagementViewModel viewModel = fixture.viewModel(new MemoryStore());
+    List<Integer> notifications = new ArrayList<>();
+    ChangeHub.Subscription subscription = viewModel.observe(notifications::add);
+
+    IssuedGadgetToken issued = viewModel.issueGadgetToken("laptop-agent", Provider.NIXOS);
+
+    assertTrue(notifications.size() > 0, "adb token issue must notify observers");
+    TokenManagementView view = viewModel.view();
+    assertContains("laptop-agent (nixos) token: active", view.text());
+    assertNotContains(view.text(), issued.token());
+    assertEquals(Optional.empty(), view.revealedGadgetToken());
+    assertEquals(1, viewModel.gadgets().size());
+    assertEquals("laptop-agent", viewModel.gadgets().get(0).name());
+    assertEquals(true, viewModel.gadgets().get(0).tokenActive());
+
+    int afterCreate = notifications.size();
+    viewModel.revokeGadget("laptop-agent");
+    assertTrue(notifications.size() > afterCreate, "adb revoke must notify observers");
+    assertContains("laptop-agent (nixos) token: revoked", viewModel.view().text());
+
+    IssuedGadgetToken uiShown = viewModel.createGadgetToken("laptop-agent", Provider.NIXOS);
+    assertEquals(Optional.of(uiShown.token()), viewModel.view().revealedGadgetToken());
+    IssuedGadgetToken adbReissue = viewModel.issueGadgetToken("laptop-agent", Provider.TERMUX);
+    TokenManagementView reissued = viewModel.view();
+    assertEquals(Optional.empty(), reissued.revealedGadgetToken());
+    assertNotContains(reissued.text(), uiShown.token());
+    assertContains("laptop-agent (termux) token: active", reissued.text());
+    assertNotContains(reissued.text(), adbReissue.token());
+
+    subscription.close();
+    int afterClose = notifications.size();
+    viewModel.issueGadgetToken("other-agent", Provider.TERMUX);
+    assertEquals(afterClose, notifications.size());
   }
 
   private static void createShowsPlaintextOnceAndDismissClearsIt(Path databaseFile) {

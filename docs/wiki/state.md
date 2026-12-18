@@ -54,6 +54,20 @@ Updated: 2026-12-18. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #266 shell-only adb control surface (decision 0124, this branch): exported
+  `ShellControlProvider` guarded by `android.permission.DUMP` and
+  `Binder.getCallingUid()` shell/root check dispatches `status`, `list`,
+  `create-gadget`, `revoke-gadget`, `rotate-directory-token`, `start`, `stop`,
+  `leak-rotate` and `kill-switch-on/off` through Android-free
+  `core.control.ShellControl` reusing `RouterService` shared state; plaintext
+  tokens only in adb result extras; `RouterService` exported with DUMP
+  permission for shell `am start-foreground-service` cold start/re-enable
+  (Android 12+ blocks background FGS starts from the app); `ChangeHub`
+  observable state plus `MainActivity` resume refresh/observation sync open
+  or later UI; exact `adb shell content call`/`am` commands in
+  `docs/wiki/adb-control.md`; tests `ShellControlTest`,
+  `TokenManagementViewModelTest` adb-create UI sync and
+  `AdbControlWiringTest`.
 - #107 Epic 7 step 1 loopback smoke verifier (decision 0123, this branch):
   `scripts/verify-smoke.sh` + `scripts/verify-smoke.py` + Java `SmokeVerify`
   fixture run the real Go agent/fake tunnel, Go subscriber daemon and loopback

@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
@@ -14,6 +15,7 @@ import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
 import dev.mbanucu.phonerouter.core.BootRestart;
+import dev.mbanucu.phonerouter.core.ChangeHub;
 import dev.mbanucu.phonerouter.core.ControlRecorder;
 import dev.mbanucu.phonerouter.core.KillSwitch;
 import dev.mbanucu.phonerouter.core.LeakRotation;
@@ -69,6 +71,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /** Foreground service hosting the phone-router directory. */
@@ -78,6 +81,7 @@ public final class RouterService extends Service {
   private static final long COMMAND_DEADLINE_MILLIS = 15_000L;
   private static final Duration FAILOVER_MONITOR_INTERVAL = Duration.ofSeconds(1);
   private static final ServiceState STATE = new ServiceState();
+  private static final ChangeHub CHANGES = new ChangeHub();
   private static volatile ServiceListSnapshot publishedServiceList = ServiceListSnapshot.empty();
   private static volatile TokenManagementViewModel publishedTokenManagement;
   private static volatile ProviderQuotaSnapshot publishedProviderQuota =
@@ -104,6 +108,14 @@ public final class RouterService extends Service {
     return STATE.isRunning();
   }
 
+  public static ChangeHub.Subscription observeChanges(ChangeHub.Observer observer) {
+    return CHANGES.observe(observer);
+  }
+
+  private static void notifyChanged() {
+    CHANGES.notifyChanged();
+  }
+
   public static ServiceListSnapshot serviceListSnapshot() {
     return publishedServiceList;
   }
@@ -117,6 +129,34 @@ public final class RouterService extends Service {
     return tokens == null
         ? Optional.empty()
         : Optional.of(tokens.createGadgetToken(name, provider));
+  }
+
+  /** Issues a gadget token for a shell caller without revealing it in shared UI state. */
+  public static Optional<IssuedGadgetToken> issueGadgetToken(String name, Provider provider) {
+    TokenManagementViewModel tokens = publishedTokenManagement;
+    return tokens == null ? Optional.empty() : Optional.of(tokens.issueGadgetToken(name, provider));
+  }
+
+  public static void start(Context context) {
+    Objects.requireNonNull(context, "context")
+        .startForegroundService(
+            new Intent(context, RouterService.class).setAction(ServiceState.ACTION_START));
+  }
+
+  public static void stop(Context context) {
+    Objects.requireNonNull(context, "context")
+        .startService(new Intent(context, RouterService.class).setAction(ServiceState.ACTION_STOP));
+  }
+
+  public static void kill(Context context) {
+    Objects.requireNonNull(context, "context")
+        .startService(new Intent(context, RouterService.class).setAction(ServiceState.ACTION_KILL));
+  }
+
+  public static void reenable(Context context) {
+    Objects.requireNonNull(context, "context")
+        .startForegroundService(
+            new Intent(context, RouterService.class).setAction(ServiceState.ACTION_REENABLE));
   }
 
   public static Optional<Gadget> revokeGadgetToken(String name) {
@@ -194,6 +234,7 @@ public final class RouterService extends Service {
       killSwitch.reenable();
     }
     persistServiceRunning(true);
+    notifyChanged();
     return START_STICKY;
   }
 
@@ -242,6 +283,7 @@ public final class RouterService extends Service {
       STATE.stop();
       stopForeground(STOP_FOREGROUND_REMOVE);
       stopSelf();
+      notifyChanged();
     }
   }
 
@@ -250,6 +292,7 @@ public final class RouterService extends Service {
     enterForeground(buildNotification());
     stopForeground(STOP_FOREGROUND_REMOVE);
     stopSelf();
+    notifyChanged();
   }
 
   private void persistServiceRunning(boolean running) {
@@ -387,9 +430,16 @@ public final class RouterService extends Service {
       return;
     }
     try {
+      ServiceListSnapshot previous = publishedServiceList;
       publishedServiceList = catalog.snapshot();
+      if (!previous.equals(publishedServiceList)) {
+        notifyChanged();
+      }
     } catch (RuntimeException error) {
-      publishedServiceList = ServiceListSnapshot.empty();
+      if (!publishedServiceList.entries().isEmpty()) {
+        publishedServiceList = ServiceListSnapshot.empty();
+        notifyChanged();
+      }
       Log.w(TAG, "service list refresh failed", error);
     }
   }
@@ -412,9 +462,16 @@ public final class RouterService extends Service {
       return;
     }
     try {
+      ProviderQuotaSnapshot previous = publishedProviderQuota;
       publishedProviderQuota = catalog.snapshot();
+      if (!previous.equals(publishedProviderQuota)) {
+        notifyChanged();
+      }
     } catch (RuntimeException error) {
-      publishedProviderQuota = ProviderQuotaSnapshot.empty();
+      if (!publishedProviderQuota.entries().isEmpty()) {
+        publishedProviderQuota = ProviderQuotaSnapshot.empty();
+        notifyChanged();
+      }
       Log.w(TAG, "provider quota refresh failed", error);
     }
   }
@@ -440,6 +497,7 @@ public final class RouterService extends Service {
     tokens.provisionDirectoryTokenIfMissing();
     tokenViewModel = tokens;
     publishedTokenManagement = tokens;
+    tokens.observe(change -> notifyChanged());
   }
 
   private DirectoryTokenProvisioner.TokenHashStore directoryTokenStore() {
@@ -688,6 +746,7 @@ public final class RouterService extends Service {
     STATE.stop();
     stopForeground(STOP_FOREGROUND_REMOVE);
     stopSelf();
+    notifyChanged();
   }
 
   private Notification buildNotification() {
@@ -726,6 +785,7 @@ public final class RouterService extends Service {
   public void onDestroy() {
     stopHttpServer();
     STATE.stop();
+    notifyChanged();
     super.onDestroy();
   }
 

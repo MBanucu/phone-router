@@ -1,0 +1,375 @@
+package dev.mbanucu.phonerouter.core.control;
+
+import dev.mbanucu.phonerouter.core.LeakRotation;
+import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
+import dev.mbanucu.phonerouter.core.json.Json;
+import dev.mbanucu.phonerouter.core.registry.Gadget;
+import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
+import dev.mbanucu.phonerouter.core.registry.Provider;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/** JVM tests for the Android-free shell control authorization and operation dispatcher. */
+public final class ShellControlTest {
+  public static void main(String[] args) {
+    onlyShellAndRootCallersAreAllowed();
+    statusReportsRunningAndKillSwitch();
+    listReturnsSortedServicesAndGadgetsWithoutHashes();
+    createGadgetValidatesInputAndReturnsPlaintextOnce();
+    revokeGadgetRequiresRunningAndReportsUnknown();
+    rotateDirectoryTokenReturnsPlaintextOnlyWhenRunning();
+    startRejectsKillSwitchAndStopCallsOperation();
+    leakRotateReturnsRotatedServiceLists();
+    killSwitchOnAndOffInvokeOperations();
+    unknownMethodFailsWithoutSideEffects();
+    plaintextTokensNeverReachStreamsOrFailureReplies();
+    System.out.println("PASS ShellControlTest");
+  }
+
+  private static void onlyShellAndRootCallersAreAllowed() {
+    assertEquals(true, ShellCaller.isShellOrRoot(ShellCaller.SHELL_UID));
+    assertEquals(true, ShellCaller.isShellOrRoot(ShellCaller.ROOT_UID));
+    assertEquals(false, ShellCaller.isShellOrRoot(1000L));
+    assertEquals(false, ShellCaller.isShellOrRoot(10123L));
+    assertEquals(false, ShellCaller.isShellOrRoot(-1L));
+
+    ShellCaller.requireShellOrRoot(2000L);
+    ShellCaller.requireShellOrRoot(0L);
+    assertSecurityRejected(10123L);
+    assertSecurityRejected(1000L);
+  }
+
+  private static void statusReportsRunningAndKillSwitch() {
+    FakeOperations operations = new FakeOperations();
+    ShellControl control = new ShellControl(operations);
+
+    ControlReply running = control.execute(ShellControl.STATUS, null, Map.of());
+
+    assertEquals(true, running.ok());
+    assertEquals("true", running.field("running").orElseThrow());
+    assertEquals("false", running.field("killSwitch").orElseThrow());
+
+    operations.running = false;
+    operations.killed = true;
+    ControlReply stopped = control.execute(ShellControl.STATUS, null, Map.of());
+    assertEquals("false", stopped.field("running").orElseThrow());
+    assertEquals("true", stopped.field("killSwitch").orElseThrow());
+  }
+
+  private static void listReturnsSortedServicesAndGadgetsWithoutHashes() {
+    FakeOperations operations = new FakeOperations();
+    operations.serviceNames = List.of("zeta", "alpha");
+    operations.gadgets =
+        List.of(
+            new GadgetSummary("zeta-agent", Provider.NIXOS, true),
+            new GadgetSummary("alpha-agent", Provider.TERMUX, false));
+    ShellControl control = new ShellControl(operations);
+
+    ControlReply reply = control.execute(ShellControl.LIST, null, Map.of());
+
+    assertEquals(true, reply.ok());
+    assertEquals(List.of("alpha", "zeta"), parseArray(reply.field("services").orElseThrow()));
+    String gadgets = reply.field("gadgets").orElseThrow();
+    assertEquals(true, gadgets.contains("\"name\":\"alpha-agent\""));
+    assertEquals(true, gadgets.contains("\"provider\":\"termux\""));
+    assertEquals(true, gadgets.contains("\"tokenActive\":false"));
+    if (!(gadgets.indexOf("alpha-agent") < gadgets.indexOf("zeta-agent"))) {
+      throw new AssertionError("gadgets must be sorted");
+    }
+    assertEquals(false, gadgets.contains("hash"));
+  }
+
+  private static void createGadgetValidatesInputAndReturnsPlaintextOnce() {
+    FakeOperations operations = new FakeOperations();
+    ShellControl control = new ShellControl(operations);
+
+    ControlReply missingName = control.execute(ShellControl.CREATE_GADGET, "", Map.of());
+    assertEquals(false, missingName.ok());
+    assertEquals(false, missingName.field("error").orElseThrow().isBlank());
+
+    ControlReply missingProvider =
+        control.execute(ShellControl.CREATE_GADGET, "laptop-agent", Map.of());
+    assertEquals(false, missingProvider.ok());
+    assertEquals(0, operations.issueCalls);
+
+    ControlReply badProvider =
+        control.execute(
+            ShellControl.CREATE_GADGET, "laptop-agent", Map.of("provider", "unknown-provider"));
+    assertEquals(false, badProvider.ok());
+    assertEquals(0, operations.issueCalls);
+    assertEquals(false, badProvider.field("token").isPresent());
+
+    ControlReply created =
+        control.execute(ShellControl.CREATE_GADGET, " laptop-agent ", Map.of("provider", "nixos"));
+    assertEquals(true, created.ok());
+    assertEquals("laptop-agent", created.field("gadgetName").orElseThrow());
+    assertEquals("nixos", created.field("provider").orElseThrow());
+    assertEquals("tok-secret", created.field("token").orElseThrow());
+    assertEquals(1, operations.issueCalls);
+    assertEquals("laptop-agent", operations.lastIssuedName);
+    assertEquals(Provider.NIXOS, operations.lastIssuedProvider);
+  }
+
+  private static void revokeGadgetRequiresRunningAndReportsUnknown() {
+    FakeOperations operations = new FakeOperations();
+    ShellControl control = new ShellControl(operations);
+
+    ControlReply revoked = control.execute(ShellControl.REVOKE_GADGET, "laptop-agent", Map.of());
+    assertEquals(true, revoked.ok());
+    assertEquals("laptop-agent", revoked.field("gadgetName").orElseThrow());
+    assertEquals(1, operations.revokeCalls);
+
+    operations.revoked = Optional.empty();
+    ControlReply unknown = control.execute(ShellControl.REVOKE_GADGET, "missing-agent", Map.of());
+    assertEquals(false, unknown.ok());
+    assertEquals(true, unknown.field("error").orElseThrow().contains("unknown"));
+
+    operations.running = false;
+    int before = operations.revokeCalls;
+    ControlReply stopped = control.execute(ShellControl.REVOKE_GADGET, "laptop-agent", Map.of());
+    assertEquals(false, stopped.ok());
+    assertEquals(before, operations.revokeCalls);
+  }
+
+  private static void rotateDirectoryTokenReturnsPlaintextOnlyWhenRunning() {
+    FakeOperations operations = new FakeOperations();
+    ShellControl control = new ShellControl(operations);
+
+    ControlReply rotated = control.execute(ShellControl.ROTATE_DIRECTORY_TOKEN, null, Map.of());
+    assertEquals(true, rotated.ok());
+    assertEquals("dir-secret", rotated.field("token").orElseThrow());
+    assertEquals(1, operations.rotateCalls);
+
+    operations.running = false;
+    ControlReply stopped = control.execute(ShellControl.ROTATE_DIRECTORY_TOKEN, null, Map.of());
+    assertEquals(false, stopped.ok());
+    assertEquals(false, stopped.field("token").isPresent());
+    assertEquals(1, operations.rotateCalls);
+  }
+
+  private static void startRejectsKillSwitchAndStopCallsOperation() {
+    FakeOperations operations = new FakeOperations();
+    operations.killed = true;
+    ShellControl control = new ShellControl(operations);
+
+    ControlReply rejected = control.execute(ShellControl.START, null, Map.of());
+    assertEquals(false, rejected.ok());
+    assertEquals(true, rejected.field("error").orElseThrow().contains("kill switch"));
+    assertEquals(0, operations.startCalls);
+
+    operations.killed = false;
+    ControlReply started = control.execute(ShellControl.START, null, Map.of());
+    assertEquals(true, started.ok());
+    assertEquals(1, operations.startCalls);
+
+    ControlReply stopped = control.execute(ShellControl.STOP, null, Map.of());
+    assertEquals(true, stopped.ok());
+    assertEquals(1, operations.stopCalls);
+  }
+
+  private static void leakRotateReturnsRotatedServiceLists() {
+    FakeOperations operations = new FakeOperations();
+    ShellControl control = new ShellControl(operations);
+
+    ControlReply reply = control.execute(ShellControl.LEAK_ROTATE, null, Map.of());
+    assertEquals(true, reply.ok());
+    assertEquals(List.of("mail"), parseArray(reply.field("rotatedManaged").orElseThrow()));
+    assertEquals(List.of("herdr"), parseArray(reply.field("rotatedAgents").orElseThrow()));
+    assertEquals(1, operations.leakCalls);
+
+    operations.running = false;
+    ControlReply stopped = control.execute(ShellControl.LEAK_ROTATE, null, Map.of());
+    assertEquals(false, stopped.ok());
+    assertEquals(1, operations.leakCalls);
+  }
+
+  private static void killSwitchOnAndOffInvokeOperations() {
+    FakeOperations operations = new FakeOperations();
+    ShellControl control = new ShellControl(operations);
+
+    ControlReply on = control.execute(ShellControl.KILL_SWITCH_ON, null, Map.of());
+    assertEquals(true, on.ok());
+    assertEquals("true", on.field("killSwitch").orElseThrow());
+    assertEquals(1, operations.killCalls);
+
+    ControlReply off = control.execute(ShellControl.KILL_SWITCH_OFF, null, Map.of());
+    assertEquals(true, off.ok());
+    assertEquals("false", off.field("killSwitch").orElseThrow());
+    assertEquals(1, operations.reenableCalls);
+  }
+
+  private static void unknownMethodFailsWithoutSideEffects() {
+    FakeOperations operations = new FakeOperations();
+    ShellControl control = new ShellControl(operations);
+
+    ControlReply reply = control.execute("not-a-method", "ignored", Map.of());
+
+    assertEquals(false, reply.ok());
+    assertEquals(true, reply.field("error").orElseThrow().contains("unknown"));
+    assertEquals(List.of(), operations.calls);
+  }
+
+  private static void plaintextTokensNeverReachStreamsOrFailureReplies() {
+    FakeOperations operations = new FakeOperations();
+    ShellControl control = new ShellControl(operations);
+    PrintStream originalOut = System.out;
+    PrintStream originalErr = System.err;
+    ByteArrayOutputStream captured = new ByteArrayOutputStream();
+    try {
+      PrintStream capture = new PrintStream(captured, true, StandardCharsets.UTF_8);
+      System.setOut(capture);
+      System.setErr(capture);
+      ControlReply created =
+          control.execute(ShellControl.CREATE_GADGET, "laptop-agent", Map.of("provider", "nixos"));
+      ControlReply rotated = control.execute(ShellControl.ROTATE_DIRECTORY_TOKEN, null, Map.of());
+      ControlReply failed =
+          control.execute(ShellControl.CREATE_GADGET, "laptop-agent", Map.of("provider", "bad"));
+      assertEquals("tok-secret", created.field("token").orElseThrow());
+      assertEquals("dir-secret", rotated.field("token").orElseThrow());
+      assertEquals(false, failed.field("token").isPresent());
+      String output = captured.toString(StandardCharsets.UTF_8);
+      assertNotContains(output, "tok-secret");
+      assertNotContains(output, "dir-secret");
+    } finally {
+      System.setOut(originalOut);
+      System.setErr(originalErr);
+    }
+  }
+
+  private static void assertSecurityRejected(long uid) {
+    try {
+      ShellCaller.requireShellOrRoot(uid);
+      throw new AssertionError("expected SecurityException for uid " + uid);
+    } catch (SecurityException expected) {
+      // expected
+    }
+  }
+
+  @SuppressWarnings("unchecked")
+  private static List<String> parseArray(String json) {
+    Object parsed = Json.parse(json);
+    if (!(parsed instanceof List)) {
+      throw new AssertionError("expected JSON array but got " + json);
+    }
+    List<Object> raw = (List<Object>) parsed;
+    List<String> values = new ArrayList<>();
+    for (Object value : raw) {
+      values.add(String.valueOf(value));
+    }
+    return values;
+  }
+
+  private static final class FakeOperations implements ShellControl.Operations {
+    final List<String> calls = new ArrayList<>();
+    boolean running = true;
+    boolean killed;
+    List<String> serviceNames = List.of();
+    List<GadgetSummary> gadgets = List.of();
+    Optional<Gadget> revoked =
+        Optional.of(new Gadget("laptop-agent", Provider.NIXOS, Optional.empty()));
+    List<IssuedGadgetToken> issued = new ArrayList<>();
+    int issueCalls;
+    int revokeCalls;
+    int rotateCalls;
+    int startCalls;
+    int stopCalls;
+    int leakCalls;
+    int killCalls;
+    int reenableCalls;
+    String lastIssuedName;
+    Provider lastIssuedProvider;
+
+    @Override
+    public boolean isRunning() {
+      return running;
+    }
+
+    @Override
+    public boolean isKillSwitchEngaged() {
+      return killed;
+    }
+
+    @Override
+    public List<String> serviceNames() {
+      return serviceNames;
+    }
+
+    @Override
+    public List<GadgetSummary> gadgets() {
+      return gadgets;
+    }
+
+    @Override
+    public IssuedGadgetToken issueGadget(String name, Provider provider) {
+      calls.add("issue");
+      issueCalls++;
+      lastIssuedName = name;
+      lastIssuedProvider = provider;
+      IssuedGadgetToken token = new IssuedGadgetToken(name, provider, "tok-secret");
+      issued.add(token);
+      return token;
+    }
+
+    @Override
+    public Optional<Gadget> revokeGadget(String name) {
+      calls.add("revoke");
+      revokeCalls++;
+      return revoked;
+    }
+
+    @Override
+    public String rotateDirectoryToken() {
+      calls.add("rotate");
+      rotateCalls++;
+      return "dir-secret";
+    }
+
+    @Override
+    public void startDirectory() {
+      calls.add("start");
+      startCalls++;
+    }
+
+    @Override
+    public void stopDirectory() {
+      calls.add("stop");
+      stopCalls++;
+    }
+
+    @Override
+    public LeakRotation.Result leakRotate() {
+      calls.add("leak");
+      leakCalls++;
+      return new LeakRotation.Result(List.of("mail"), List.of("herdr"));
+    }
+
+    @Override
+    public void engageKillSwitch() {
+      calls.add("kill-on");
+      killCalls++;
+    }
+
+    @Override
+    public void reenableDirectory() {
+      calls.add("kill-off");
+      reenableCalls++;
+    }
+  }
+
+  private static void assertNotContains(String actual, String forbidden) {
+    if (actual != null && actual.contains(forbidden)) {
+      throw new AssertionError("expected output not to contain secret");
+    }
+  }
+
+  private static void assertEquals(Object expected, Object actual) {
+    if (expected == null ? actual != null : !expected.equals(actual)) {
+      throw new AssertionError("expected <" + expected + "> but was <" + actual + ">");
+    }
+  }
+}

@@ -1,0 +1,132 @@
+# adb control surface
+
+The app exposes a shell/root-only control surface over
+`content://dev.mbanucu.phonerouter.control` so directory operations work
+without touching the UI. It is a `ContentProvider` (`ShellControlProvider`)
+that delegates to the Android-free `core.control.ShellControl` dispatcher and
+existing `RouterService` operations.
+
+## Security
+
+- Manifest: the provider is `android:exported="true"`, requires
+  `android.permission.DUMP`, and disallows URI grants. `RouterService` is also
+  exported and requires `android.permission.DUMP` so shell can cold-start or
+  re-enable it through `am start-foreground-service`; its existing actions are
+  start, stop, kill and re-enable, so no extra operation is exposed.
+- In-process guard: every `call` re-checks `Binder.getCallingUid()` with
+  `ShellCaller.requireShellOrRoot` and allows only shell UID 2000 or root UID
+  0. Apps, isolated UIDs and system UID 1000 are rejected fail-closed with a
+  `SecurityException`; unsupported provider CRUD methods throw as well.
+- Results are returned as string result extras (`ok`, `error`, operation
+  fields). Plaintext gadget and directory tokens are returned only in the
+  `token` extra of the creating/rotating command and are never logged.
+- Shared state: token/service views and service lifecycle live in
+  `RouterService`; mutations notify `ChangeHub` observers, and `MainActivity`
+  both refreshes on resume and observes changes, so adb-driven token
+  create/revoke, start/stop, leak-rotate, kill switch and service changes show
+  up in an open or later-opened UI without restart or manual refresh.
+
+## Commands
+
+All examples use the exact provider authority and method names. `content call`
+takes the gadget name in `--arg` and the provider wire value in
+`--extra provider:s:<provider>`; provider values are `phone-apps`, `termux`,
+`nixos`, or `Muse`.
+
+Status (works while stopped; returns `running` and `killSwitch`):
+
+```sh
+adb shell content call --uri content://dev.mbanucu.phonerouter.control --method status
+```
+
+List services and gadgets (requires running service; returns JSON arrays in
+`services` and `gadgets` without token hashes):
+
+```sh
+adb shell content call --uri content://dev.mbanucu.phonerouter.control --method list
+```
+
+Create a gadget token (returns plaintext `token` once in the adb result only;
+`--arg` is the gadget name and `--extra provider:s:` is the provider):
+
+```sh
+adb shell content call --uri content://dev.mbanucu.phonerouter.control --method create-gadget --arg laptop-agent --extra provider:s:nixos
+```
+
+Revoke a gadget token (withdraws its endpoints and closes live sessions):
+
+```sh
+adb shell content call --uri content://dev.mbanucu.phonerouter.control --method revoke-gadget --arg laptop-agent
+```
+
+Rotate the directory token (returns plaintext `token` once in the adb result
+only):
+
+```sh
+adb shell content call --uri content://dev.mbanucu.phonerouter.control --method rotate-directory-token
+```
+
+Start or stop the directory foreground service. While the app is already
+running, `content call` start/stop works:
+
+```sh
+adb shell content call --uri content://dev.mbanucu.phonerouter.control --method start
+adb shell content call --uri content://dev.mbanucu.phonerouter.control --method stop
+```
+
+Android 12+ blocks background foreground-service starts from the app process.
+For a cold start (or after a force-stop) start the shell/root-guarded exported
+service directly; it requires `android.permission.DUMP`:
+
+```sh
+adb shell am start-foreground-service -n dev.mbanucu.phonerouter/.RouterService -a dev.mbanucu.phonerouter.action.START
+```
+
+Leak-rotate all managed tunnels and agent-owned services (returns JSON arrays
+`rotatedManaged` and `rotatedAgents`):
+
+```sh
+adb shell content call --uri content://dev.mbanucu.phonerouter.control --method leak-rotate
+```
+
+Engage or re-enable the persisted kill switch:
+
+```sh
+adb shell content call --uri content://dev.mbanucu.phonerouter.control --method kill-switch-on
+adb shell content call --uri content://dev.mbanucu.phonerouter.control --method kill-switch-off
+```
+
+After the kill switch has stopped the service and the app is cold, re-enable
+and start it through the same guarded exported service:
+
+```sh
+adb shell am start-foreground-service -n dev.mbanucu.phonerouter/.RouterService -a dev.mbanucu.phonerouter.action.REENABLE
+```
+
+`start` fails with `ok=false` while the kill switch is engaged; use
+`kill-switch-off` (or the `am start-foreground-service` re-enable command)
+to clear the flag and start the directory. From a cold process `start` and
+`kill-switch-off` return `ok=false` telling you to use
+`am start-foreground-service` rather than crashing. Operations that need the
+shared running directory (`list`, `create-gadget`, `revoke-gadget`,
+`rotate-directory-token`, `leak-rotate`) return an error when the service is
+stopped. Every reply contains `ok=true` or `ok=false` plus `error` on failure.
+
+## Results
+
+- `status`: `running=true|false`, `killSwitch=true|false`
+- `list`: `services` JSON array, `gadgets` JSON array of
+  `{"name","provider","tokenActive"}`
+- `create-gadget`: `gadgetName`, `provider`, `token` (plaintext once)
+- `revoke-gadget`: `gadgetName` (unknown gadget is `ok=false`)
+- `rotate-directory-token`: `token` (plaintext once)
+- `start` / `stop`: `started=true` / `stopped=true`
+- `leak-rotate`: `rotatedManaged` JSON array, `rotatedAgents` JSON array
+- `kill-switch-on` / `kill-switch-off`: `killSwitch=true` / `killSwitch=false`
+
+Tests: `ShellControlTest` covers shell/root authorization and every operation
+with a fake port plus no-secret output; `TokenManagementViewModelTest` covers
+observable shared gadget state for an adb create/revoke; `AdbControlWiringTest`
+checks the manifest provider guard, provider UID check before dispatch,
+RouterService/MainActivity shared state wiring and these quoted commands.
+Decision 0124.
