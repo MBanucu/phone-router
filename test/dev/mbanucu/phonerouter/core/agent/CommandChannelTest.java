@@ -45,6 +45,8 @@ public final class CommandChannelTest {
       closingConnectionRemovesAgentSink(directory.resolve("disconnect.db"));
       agentSocketReceivesCommandAndAckClearsDeadline(directory.resolve("socket-ack.db"));
       agentSocketWithoutAckEscalatesAtDeadline(directory.resolve("socket-escalate.db"));
+      crossGadgetAckIsRejected(directory.resolve("cross-gadget.db"));
+      lateAckIsRejected(directory.resolve("late-ack.db"));
     } finally {
       deleteRecursively(directory);
     }
@@ -61,7 +63,8 @@ public final class CommandChannelTest {
     assertEquals(1, sent.size());
     assertEquals(command, AgentCommand.fromJson(sent.get(0)));
     boolean acked =
-        fixture.channel.acknowledge(new CommandAck(command.commandId(), command.service()));
+        fixture.channel.acknowledge(
+            GADGET, new CommandAck(command.commandId(), command.service()), NOW);
     assertTrue(acked, "ACK should match the pending command");
     assertEquals(List.of(), fixture.channel.escalateOverdue(DEADLINE));
     assertTrue(fixture.endpoints.findByService("herdr").isPresent(), "ACKed endpoint must stay");
@@ -86,10 +89,10 @@ public final class CommandChannelTest {
     AgentCommand command = fixture.channel.order(GADGET, "herdr", CommandType.REVOKE, DEADLINE);
 
     assertTrue(
-        !fixture.channel.acknowledge(new CommandAck("other-command", "herdr")),
+        !fixture.channel.acknowledge(GADGET, new CommandAck("other-command", "herdr"), NOW),
         "unknown command id must not ack");
     assertTrue(
-        !fixture.channel.acknowledge(new CommandAck(command.commandId(), "notes")),
+        !fixture.channel.acknowledge(GADGET, new CommandAck(command.commandId(), "notes"), NOW),
         "wrong service must not ack");
     assertEquals(List.of(command), fixture.channel.escalateOverdue(DEADLINE));
     assertTrue(fixture.endpoints.findByService("herdr").isEmpty(), "escalation withdraws endpoint");
@@ -102,6 +105,37 @@ public final class CommandChannelTest {
 
     assertTrue(fixture.endpoints.findByService("herdr").isEmpty(), "offline owner escalates now");
     assertEquals(List.of(), fixture.channel.escalateOverdue(DEADLINE));
+  }
+
+  private static void crossGadgetAckIsRejected(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    fixture.channel.connect(GADGET, json -> {});
+    AgentCommand command = fixture.channel.order(GADGET, "herdr", CommandType.ROTATE_NOW, DEADLINE);
+
+    assertTrue(
+        !fixture.channel.acknowledge(
+            "other-agent", new CommandAck(command.commandId(), command.service()), NOW),
+        "ACK from another gadget must be rejected");
+    assertTrue(fixture.channel.isPending(command.commandId()), "pending command must stay");
+    assertTrue(
+        fixture.channel.acknowledge(
+            GADGET, new CommandAck(command.commandId(), command.service()), NOW),
+        "owner ACK must clear the pending command");
+    assertTrue(!fixture.channel.isPending(command.commandId()), "owner ACK clears pending");
+  }
+
+  private static void lateAckIsRejected(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    fixture.channel.connect(GADGET, json -> {});
+    AgentCommand command = fixture.channel.order(GADGET, "herdr", CommandType.TEARDOWN, DEADLINE);
+
+    assertTrue(
+        !fixture.channel.acknowledge(
+            GADGET, new CommandAck(command.commandId(), command.service()), DEADLINE),
+        "ACK at or after deadline must be rejected");
+    assertTrue(fixture.channel.isPending(command.commandId()), "late ACK must not clear pending");
+    assertEquals(List.of(command), fixture.channel.escalateOverdue(DEADLINE));
+    assertTrue(fixture.endpoints.findByService("herdr").isEmpty(), "late ACK still escalates");
   }
 
   private static void closingConnectionRemovesAgentSink(Path databaseFile) {
@@ -118,7 +152,7 @@ public final class CommandChannelTest {
       throws Exception {
     Fixture fixture = fixture(databaseFile);
     AgentEndpoint endpoint =
-        new AgentEndpoint(fixture.channel, new TokenGadgetLookup(fixture.database));
+        new AgentEndpoint(fixture.channel, new TokenGadgetLookup(fixture.database), () -> NOW);
     HttpServer server =
         new HttpServer(InetAddress.getLoopbackAddress(), 0, new TokenAuth(endpoint, TOKEN::equals));
     server.start();
@@ -153,7 +187,7 @@ public final class CommandChannelTest {
   private static void agentSocketWithoutAckEscalatesAtDeadline(Path databaseFile) throws Exception {
     Fixture fixture = fixture(databaseFile);
     AgentEndpoint endpoint =
-        new AgentEndpoint(fixture.channel, new TokenGadgetLookup(fixture.database));
+        new AgentEndpoint(fixture.channel, new TokenGadgetLookup(fixture.database), () -> NOW);
     HttpServer server =
         new HttpServer(InetAddress.getLoopbackAddress(), 0, new TokenAuth(endpoint, TOKEN::equals));
     server.start();

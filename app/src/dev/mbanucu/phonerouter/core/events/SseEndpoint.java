@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.events;
 
+import dev.mbanucu.phonerouter.core.auth.UnauthorizedResponse;
 import dev.mbanucu.phonerouter.core.handover.SubscriberKind;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
@@ -19,7 +20,6 @@ import java.util.Set;
 public final class SseEndpoint implements HttpServer.Handler {
   public static final String PATH = "/_events/sse";
   private static final long KEEP_ALIVE_MILLIS = 15_000L;
-  private static final String UNAUTHORIZED = "Unauthorized";
 
   private final ServiceAcl acl;
   private final SqliteEndpointDao endpoints;
@@ -53,7 +53,7 @@ public final class SseEndpoint implements HttpServer.Handler {
     }
     Optional<String> bearer = tickets.redeem(subscription.ticket());
     if (bearer.isEmpty()) {
-      return unauthorized();
+      return UnauthorizedResponse.create();
     }
     if (!isAllowed(subscription.subscribe(), bearer.get())) {
       return Response.text(403, "Forbidden");
@@ -136,12 +136,5 @@ public final class SseEndpoint implements HttpServer.Handler {
       Thread.currentThread().interrupt();
       return false;
     }
-  }
-
-  private static Response unauthorized() {
-    Map<String, String> headers = new LinkedHashMap<>();
-    headers.put("Content-Type", "text/plain; charset=utf-8");
-    headers.put("WWW-Authenticate", "Bearer");
-    return new Response(401, headers, UNAUTHORIZED.getBytes(StandardCharsets.UTF_8));
   }
 }

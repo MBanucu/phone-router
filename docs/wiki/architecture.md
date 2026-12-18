@@ -53,7 +53,8 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   stay at or below 64 and the over-cap request gets 503.
 - core.RouterHandler: routes GET /_health, delegates /_admin/export and
   /_admin/import to core.admin.RegistryTransfer, rate limits the
-  directory/redirect surface per client IP with
+  directory/redirect surface per client identity (`ClientIdentity.of`: first
+  `X-Forwarded-For` address from the loopback proxy, else socket peer) with
   `core.rate.TokenBucketRateLimiter` (default burst 10, refill 1 token/s;
   429 + `Retry-After` when empty; `/_health` and `/_admin*` exempt), and
   delegates the rest to core.admin.AdminRoutes. It takes the `SqlDatabase`
@@ -62,8 +63,8 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
 - Admin routes API (T1.3.5): `/_admin/routes` CRUD backed by
   `SqliteRouteDao` (`GET`/`POST` on the collection, `GET`/`PUT`/`DELETE`
   under `/<name>`; 201/200/204/400/404/405/409). `RouterService` owns the
-  `RegistryDatabase` and closes it with the HTTP server. No token auth yet;
-  T1.4.2 adds it (this task lands first).
+  `RegistryDatabase` and closes it with the HTTP server; directory
+  `TokenAuth` guards `/_admin`.
 - Registry export/import (T1.3.6): `GET /_admin/export` returns
   `{"routes":[...],"endpoints":[...]}` (routes by name, endpoints by
   service). `POST /_admin/import` accepts the same document and upserts
@@ -92,13 +93,21 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   device token and returns its SHA-256 hash for storage (`Gadget.tokenHash`);
   the raw token is never stored. `verify(token, storedHash)` recomputes the
   digest and compares in constant time. Token auth middleware (T1.4.2) guards
-  `/_admin`, `/_resolve`, `/_agent`, `/_events` (exact prefix or `/<rest>`,
-  query ignored) and requires `Authorization: Bearer <token>`; missing,
-  malformed, or unknown tokens get 401 with `WWW-Authenticate: Bearer` and no
-  delegate call. `/_health` and unprotected paths stay public. `TokenAuth`
-  takes a `TokenVerifier` port; `RouterService` verifies via
-  `GadgetToken.verify` against the SHA-256 hash in `settings` prefs key
-  `auth_token_hash` (missing/blank hash fails closed). `SqliteGadgetDao`
+  `/_admin` (exact prefix or `/_admin/<rest>`, query ignored) and requires
+  `Authorization: Bearer <token>`; missing, malformed, or unknown tokens get
+  401 with `WWW-Authenticate: Bearer` and no delegate call. `/_health` and the
+  other endpoint surfaces stay outside directory `TokenAuth`: `/_agent` and
+  `/_events` enforce per-gadget tokens themselves, and `/_resolve` follows the
+  wiki contract (unauthenticated filtered lookup, directory or gadget bearer
+  authorizes local candidates). Decision 0076. Failed directory admin auth
+  attempts are throttled by `core.rate.FailedAuthThrottle` (global plus
+  per-identity buckets, 429 + `Retry-After`; successful tokens never consume or
+  are blocked by failure budgets). `TokenAuth` takes a `TokenVerifier` port;
+  `RouterService` verifies via `GadgetToken.verify` against the SHA-256 hash in
+  `settings` prefs key `auth_token_hash` (missing/blank hash fails closed).
+  `core.auth.DirectoryTokenProvisioner` provisions that hash on first start
+  (32-byte SecureRandom token, hash only stored, plaintext logged once by
+  `RouterService`, never reissued while the hash exists). `SqliteGadgetDao`
   persists gadgets in the `gadgets` table (`name`, `provider`, `token_hash`;
   empty string when absent); `RegistryDatabase` is version 3.
 - Gadget revocation (T1.4.3): `core.auth.GadgetRevocation` clears a gadget's
@@ -115,7 +124,10 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `303 See Other` to `next` with `Set-Cookie: phone_router_session=...;
   Path=/; HttpOnly; SameSite=Lax; Max-Age=43200`; a wrong or missing token
   returns 401 with the form and no cookie; malformed body 400; other
-  methods 405 `Allow: GET, POST`). `core.auth.SessionStore` keeps random
+  methods 405 `Allow: GET, POST`). Failed token submissions consume the shared
+  `FailedAuthThrottle` and return 429 with `Retry-After` once the global or
+  per-identity bucket is empty; a valid token still logs in while failure
+  buckets are exhausted. `core.auth.SessionStore` keeps random
   32-byte URL-safe sessions in memory with a 12 h default lifetime (reset on
   service restart). `core.auth.BrowserAuth` looks up the route auth mode by
   the first path segment, so deep paths share the guard: `public` routes
@@ -131,11 +143,12 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   authorized callers; decision 0074.
 - Resolution lookup (T1.5.1): `core.resolution.ResolutionRoutes` serves
   `GET /_resolve/<service>` with the endpoint JSON minus internals (`gadget`,
-  `tunnelOwner`, `leaseExpiresAt`). Authorized callers (valid
-  `Authorization: Bearer` token via `TokenVerifier`) get all candidates;
-  unauthorized callers get only non-local candidates (`tunnel`,
-  `proxy-fallback`), local ones (`loopback`, `lan`, `hotspot`, `usb`,
-  `overlay`) are filtered out. Unknown service 404, non-GET 405.
+  `tunnelOwner`, `leaseExpiresAt`). It is not behind directory `TokenAuth`;
+  authorized callers (valid `Authorization: Bearer` directory or per-gadget
+  token via `TokenVerifier`) get all candidates, unauthorized callers get only
+  non-local candidates (`tunnel`, `proxy-fallback`), local ones (`loopback`,
+  `lan`, `hotspot`, `usb`, `overlay`) are filtered out. Unknown service 404,
+  non-GET 405.
 - Resolution overlap (T1.5.2): `core.resolution.OverlapResponse` builds the
   `{primary, fallback, retireAfter}` answer from two endpoint generations of
   one service: newer generation is primary, older is fallback, and the older
@@ -166,10 +179,12 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   masked client frames (max 1 MiB; violations close 1002/1009) and write
   unmasked server frames. `core.agent.AgentEndpoint` serves `GET /_agent`:
   non-upgrade or wrong-version requests get `426 Upgrade Required` with
-  `Sec-WebSocket-Version: 13`, a missing key gets 400, and an upgraded
-  connection echoes text/binary messages and answers ping with pong; close
-  replies close 1000. Token auth reuses `TokenAuth` on `/_agent` (401 before
-  the handshake). TLS terminates at ngrok; the phone side is plain `ws`.
+  `Sec-WebSocket-Version: 13`, a missing key gets 400, a missing bearer gets
+  401, and an unknown gadget bearer upgrades then closes 1008 without
+  connecting a command sink; a known gadget token registers the command
+  channel sink, echoes text/binary messages, and answers ping with pong;
+  close replies close 1000. TLS terminates at ngrok; the phone side is plain
+  `ws`.
 - Agent manifest admission (T2.1.2): `core.agent.AgentManifest` parses
   `{service, tunnelOwner, prefer[], constraints, upstream}` (omitted
   `tunnelOwner` defaults to `supervised`; `prefer`/`constraints` default
@@ -306,18 +321,20 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `WebhookRetryPolicyTest` and `WebhookRetryTest`; decision 0059.
 - Agent command channel (T2.3.1): `core.agent.AgentCommandChannel` tracks
   pending commands (`AgentCommand {commandId, service, type, deadline}`,
-  `CommandAck {commandId, service}`) per gadget socket: `connect` registers
-  a sink, `order` sends the command frame, `acknowledge` clears it only on
-  matching commandId and service before the deadline, and
-  `escalateOverdue(now)` fails closed by withdrawing the service endpoint
-  (`SqliteEndpointDao.withdrawByService`). An offline agent or failed send
-  escalates immediately. `AgentEndpoint /_agent` resolves the bearer token
-  through `TokenGadgetLookup` (`gadgets.token_hash`), registers the socket
-  as the gadget's command sink, and feeds `command.ack` text frames to the
-  channel without echoing; other messages keep echo/ping-pong. Core takes
-  time as an argument; callers sweep deadlines.
-  `scripts/verify-command-channel.sh` runs a fake agent that ACKs
-  `rotate-now` (endpoint kept) and ignores `teardown` (endpoint withdrawn).
+  `CommandAck {commandId, service}`) bound to their target gadget and socket:
+  `connect` registers a sink, `order` sends the command frame, `acknowledge`
+  clears it only on matching commandId, service, sending gadget and arrival
+  before the deadline (ACKs from another gadget or at/after the deadline are
+  ignored), and `escalateOverdue(now)` fails closed by withdrawing the service
+  endpoint (`SqliteEndpointDao.withdrawByService`). An offline agent or failed
+  send escalates immediately. `AgentEndpoint /_agent` resolves the bearer
+  token through `TokenGadgetLookup` (`gadgets.token_hash`), closes unknown
+  gadgets with 1008, registers the socket as the gadget's command sink, and
+  feeds `command.ack` text frames through the gadget-bound channel without
+  echoing; other messages keep echo/ping-pong. Core takes time as an argument;
+  callers sweep deadlines. `scripts/verify-command-channel.sh` runs a fake
+  agent that ACKs `rotate-now` (endpoint kept) and ignores `teardown` (endpoint
+  withdrawn).
 - Supervised mode (T3.2.5): `CommandType.SUPERVISE` sends an ordered concrete
   `providers` list plus `deadline` over /_agent; `SupervisedMode` sends the
   selector's viable order (audited `select-provider`), the stub

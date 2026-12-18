@@ -41,6 +41,7 @@ public final class AgentWebSocketTest {
     unsupportedVersionReturnsUpgradeRequired();
     missingKeyReturnsBadRequest();
     nonGetMethodIsNotAllowed();
+    unknownGadgetClosesWithPolicyViolation();
     System.out.println("PASS AgentWebSocketTest");
   }
 
@@ -174,6 +175,22 @@ public final class AgentWebSocketTest {
 
     assertEquals(405, response.status());
     assertEquals("GET", response.headers().get("Allow"));
+  }
+
+  private static void unknownGadgetClosesWithPolicyViolation() throws Exception {
+    Fixture fixture = new Fixture();
+    try (HttpServer server = fixture.server()) {
+      Socket socket = upgradedSocket(server, GadgetToken.generate().token());
+      try {
+        Frame close = readFrame(socket.getInputStream());
+
+        assertEquals(OPCODE_CLOSE, close.opcode());
+        assertEquals(1008, ((close.payload()[0] & 0xFF) << 8) | (close.payload()[1] & 0xFF));
+        assertEquals(-1, socket.getInputStream().read());
+      } finally {
+        socket.close();
+      }
+    }
   }
 
   private static Request upgradeRequest(String token, String version, String key, String path) {
@@ -323,7 +340,7 @@ public final class AgentWebSocketTest {
       TokenVerifier verifier = candidate -> GadgetToken.verify(candidate, gadgetToken.tokenHash());
       RouterHandler router =
           new RouterHandler(
-              unusedDatabase(),
+              singleGadgetDatabase(gadgetToken.tokenHash()),
               new TokenBucketRateLimiter(1000, 1000.0, System::nanoTime),
               verifier);
       this.handler = new TokenAuth(router, verifier);
@@ -343,7 +360,7 @@ public final class AgentWebSocketTest {
       return handler.handle(request);
     }
 
-    private static SqlDatabase unusedDatabase() {
+    private static SqlDatabase singleGadgetDatabase(String tokenHash) {
       return new SqlDatabase() {
         @Override
         public int execute(String sql, List<String> arguments) {
@@ -352,6 +369,16 @@ public final class AgentWebSocketTest {
 
         @Override
         public List<SqlRow> query(String sql, List<String> arguments) {
+          if (sql.contains("FROM gadgets")
+              && arguments.size() == 1
+              && tokenHash.equals(arguments.get(0))) {
+            return List.of(
+                new SqlRow(
+                    Map.of(
+                        "name", "laptop-agent",
+                        "provider", "nixos",
+                        "token_hash", tokenHash)));
+          }
           return List.of();
         }
 

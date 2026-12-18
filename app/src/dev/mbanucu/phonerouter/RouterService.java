@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.graphics.drawable.Icon;
 import android.os.Build;
@@ -14,13 +15,16 @@ import android.util.Log;
 import dev.mbanucu.phonerouter.core.RouterHandler;
 import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.ServiceState;
+import dev.mbanucu.phonerouter.core.agent.TokenGadgetLookup;
 import dev.mbanucu.phonerouter.core.auth.BrowserAuth;
+import dev.mbanucu.phonerouter.core.auth.DirectoryTokenProvisioner;
 import dev.mbanucu.phonerouter.core.auth.GadgetToken;
 import dev.mbanucu.phonerouter.core.auth.LoginPage;
 import dev.mbanucu.phonerouter.core.auth.SessionStore;
 import dev.mbanucu.phonerouter.core.auth.TokenAuth;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
+import dev.mbanucu.phonerouter.core.rate.FailedAuthThrottle;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.shortcut.InterfaceEnumerator;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
@@ -31,6 +35,7 @@ import dev.mbanucu.phonerouter.db.RegistryDatabase;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.time.Duration;
+import java.util.Optional;
 
 /** Foreground service hosting the phone-router directory. */
 public final class RouterService extends Service {
@@ -104,6 +109,7 @@ public final class RouterService extends Service {
     if (httpServer != null) {
       return;
     }
+    provisionDirectoryToken();
     int port = configuredPort();
     String address = configuredBindMode().address();
     try {
@@ -159,19 +165,49 @@ public final class RouterService extends Service {
     }
   }
 
+  private void provisionDirectoryToken() {
+    SharedPreferences preferences =
+        getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE);
+    DirectoryTokenProvisioner.TokenHashStore store =
+        new DirectoryTokenProvisioner.TokenHashStore() {
+          @Override
+          public Optional<String> readTokenHash() {
+            return Optional.ofNullable(
+                preferences.getString(ServerSettings.AUTH_TOKEN_HASH_KEY, ""));
+          }
+
+          @Override
+          public void writeTokenHash(String tokenHash) {
+            if (!preferences
+                .edit()
+                .putString(ServerSettings.AUTH_TOKEN_HASH_KEY, tokenHash)
+                .commit()) {
+              throw new IllegalStateException("failed to persist directory token hash");
+            }
+          }
+        };
+    DirectoryTokenProvisioner.provisionIfMissing(store)
+        .ifPresent(token -> Log.i(TAG, "Provisioned directory token (shown once): " + token));
+  }
+
   private HttpServer.Handler authenticatedRouterHandler() {
-    TokenVerifier verifier = this::isConfiguredToken;
+    TokenVerifier directoryVerifier = this::isConfiguredToken;
     SessionStore sessions = new SessionStore();
     SqlDatabase database = registryDatabase().database();
     SqliteRouteDao routes = new SqliteRouteDao(database);
-    RouterHandler routing = new RouterHandler(database, verifier, tunnelProviders());
+    TokenGadgetLookup gadgets = new TokenGadgetLookup(database);
+    TokenVerifier resolutionVerifier =
+        candidate -> isConfiguredToken(candidate) || gadgets.gadgetFor(candidate).isPresent();
+    RouterHandler routing = new RouterHandler(database, resolutionVerifier, tunnelProviders());
     routerHandler = routing;
     routing.tunnels().startMonitoring(FAILOVER_MONITOR_INTERVAL);
     HttpServer.Handler browserGuard =
         new BrowserAuth(
             routing, path -> routes.findByPublicPath(path).map(route -> route.auth()), sessions);
-    HttpServer.Handler loginPage = new LoginPage(browserGuard, verifier, sessions);
-    return new TokenAuth(loginPage, verifier);
+    FailedAuthThrottle failedAuth = new FailedAuthThrottle();
+    HttpServer.Handler loginPage =
+        new LoginPage(browserGuard, directoryVerifier, sessions, failedAuth);
+    return new TokenAuth(loginPage, directoryVerifier, failedAuth);
   }
 
   private static TunnelProviderRegistry tunnelProviders() {

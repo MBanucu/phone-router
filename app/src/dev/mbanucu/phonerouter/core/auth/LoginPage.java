@@ -3,6 +3,9 @@ package dev.mbanucu.phonerouter.core.auth;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
+import dev.mbanucu.phonerouter.core.rate.FailedAuthThrottle;
+import dev.mbanucu.phonerouter.core.rate.RateLimitResponse;
+import dev.mbanucu.phonerouter.core.rate.TokenBucketRateLimiter;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
@@ -19,11 +22,21 @@ public final class LoginPage implements HttpServer.Handler {
   private final HttpServer.Handler delegate;
   private final TokenVerifier verifier;
   private final SessionStore sessions;
+  private final FailedAuthThrottle failedAuth;
 
   public LoginPage(HttpServer.Handler delegate, TokenVerifier verifier, SessionStore sessions) {
+    this(delegate, verifier, sessions, new FailedAuthThrottle());
+  }
+
+  public LoginPage(
+      HttpServer.Handler delegate,
+      TokenVerifier verifier,
+      SessionStore sessions,
+      FailedAuthThrottle failedAuth) {
     this.delegate = Objects.requireNonNull(delegate, "delegate");
     this.verifier = Objects.requireNonNull(verifier, "verifier");
     this.sessions = Objects.requireNonNull(sessions, "sessions");
+    this.failedAuth = Objects.requireNonNull(failedAuth, "failedAuth");
   }
 
   @Override
@@ -35,7 +48,7 @@ public final class LoginPage implements HttpServer.Handler {
       case "GET":
         return showLogin(request);
       case "POST":
-        return submit(request.bodyText());
+        return submit(request, request.bodyText());
       default:
         return methodNotAllowed();
     }
@@ -50,7 +63,7 @@ public final class LoginPage implements HttpServer.Handler {
     }
   }
 
-  private Response submit(String body) {
+  private Response submit(Request request, String body) {
     Map<String, String> fields;
     try {
       fields = parseParameters(body);
@@ -60,6 +73,10 @@ public final class LoginPage implements HttpServer.Handler {
     String next = safeRedirectTarget(fields.get("next"));
     String token = fields.get("token");
     if (token == null || token.isBlank() || !verifier.verify(token)) {
+      TokenBucketRateLimiter.Decision decision = failedAuth.recordFailure(request);
+      if (!decision.allowed()) {
+        return RateLimitResponse.tooManyRequests(decision.retryAfterSeconds());
+      }
       return loginFormResponse(401, next, "Invalid token");
     }
     return loggedInResponse(next);

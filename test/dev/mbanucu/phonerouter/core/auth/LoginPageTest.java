@@ -3,9 +3,12 @@ package dev.mbanucu.phonerouter.core.auth;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
+import dev.mbanucu.phonerouter.core.rate.FailedAuthThrottle;
+import dev.mbanucu.phonerouter.core.rate.TokenBucketRateLimiter;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** JVM tests for the directory login page and session cookie issuing. */
 public final class LoginPageTest {
@@ -23,6 +26,8 @@ public final class LoginPageTest {
     unsafeNextFallsBackToRoot();
     otherLoginMethodReturnsMethodNotAllowed();
     unrelatedPathDelegates();
+    repeatedFailedLoginsAreThrottled();
+    validLoginStillSucceedsWhileThrottled();
     System.out.println("PASS LoginPageTest");
   }
 
@@ -138,6 +143,40 @@ public final class LoginPageTest {
     assertEquals("GET, POST", response.headers().get("Allow"));
   }
 
+  private static void repeatedFailedLoginsAreThrottled() throws Exception {
+    AtomicLong clock = new AtomicLong();
+    Fixture fixture = new Fixture(throttle(10, 2, clock));
+
+    Response first = fixture.send("POST", "/_login", "token=wrong-token");
+    Response second = fixture.send("POST", "/_login", "token=wrong-token");
+    Response third = fixture.send("POST", "/_login", "token=wrong-token");
+
+    assertEquals(401, first.status());
+    assertEquals(401, second.status());
+    assertEquals(429, third.status());
+    assertEquals("2", third.headers().get("Retry-After"));
+    assertEquals("Too Many Requests", bodyText(third));
+  }
+
+  private static void validLoginStillSucceedsWhileThrottled() throws Exception {
+    AtomicLong clock = new AtomicLong();
+    Fixture fixture = new Fixture(throttle(10, 1, clock));
+    assertEquals(401, fixture.send("POST", "/_login", "token=wrong-token").status());
+    assertEquals(429, fixture.send("POST", "/_login", "token=wrong-token").status());
+
+    Response response = fixture.send("POST", "/_login", "token=" + fixture.rawToken());
+
+    assertEquals(303, response.status());
+    assertTrue(response.headers().get("Set-Cookie") != null);
+  }
+
+  private static FailedAuthThrottle throttle(
+      long globalBurst, long identityBurst, AtomicLong clock) {
+    return new FailedAuthThrottle(
+        new TokenBucketRateLimiter((int) globalBurst, 1.0, clock::get),
+        new TokenBucketRateLimiter((int) identityBurst, 0.5, clock::get));
+  }
+
   private static void unrelatedPathDelegates() throws Exception {
     Fixture fixture = new Fixture();
 
@@ -156,12 +195,25 @@ public final class LoginPageTest {
   private static final class Fixture {
     private final GadgetToken gadgetToken = GadgetToken.generate();
     private final SessionStore sessions = new SessionStore();
+    private final LoginPage page;
 
-    LoginPage page() {
+    Fixture() {
+      this(new FailedAuthThrottle());
+    }
+
+    Fixture(FailedAuthThrottle throttle) {
       HttpServer.Handler delegate =
           request -> Response.text(200, "text/plain; charset=utf-8", "handled " + request.path());
-      return new LoginPage(
-          delegate, candidate -> GadgetToken.verify(candidate, gadgetToken.tokenHash()), sessions);
+      this.page =
+          new LoginPage(
+              delegate,
+              candidate -> GadgetToken.verify(candidate, gadgetToken.tokenHash()),
+              sessions,
+              throttle);
+    }
+
+    LoginPage page() {
+      return page;
     }
 
     String rawToken() {
@@ -177,8 +229,8 @@ public final class LoginPageTest {
           body.isEmpty()
               ? Collections.emptyMap()
               : Map.of("Content-Type", "application/x-www-form-urlencoded");
-      return page()
-          .handle(new Request(method, target, headers, body.getBytes(StandardCharsets.UTF_8)));
+      return page.handle(
+          new Request(method, target, headers, body.getBytes(StandardCharsets.UTF_8)));
     }
   }
 

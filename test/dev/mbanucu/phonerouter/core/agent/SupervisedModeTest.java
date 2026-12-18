@@ -78,7 +78,8 @@ public final class SupervisedModeTest {
         List.of(TunnelProvider.PINGGY, TunnelProvider.CLOUDFLARE_QUICK), received.providerOrder());
     assertEquals(DEADLINE, received.deadline());
     boolean acked =
-        fixture.channel.acknowledge(new CommandAck(command.commandId(), command.service()));
+        fixture.channel.acknowledge(
+            GADGET, new CommandAck(command.commandId(), command.service()), NOW);
     assertTrue(acked, "ACK should clear the supervised order");
     assertEquals(List.of(), fixture.channel.escalateOverdue(DEADLINE));
     assertTrue(fixture.endpoints.findByService(SERVICE).isPresent(), "ACKed endpoint must stay");

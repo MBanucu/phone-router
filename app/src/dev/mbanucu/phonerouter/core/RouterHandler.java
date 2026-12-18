@@ -19,9 +19,11 @@ import dev.mbanucu.phonerouter.core.events.SseEndpoint;
 import dev.mbanucu.phonerouter.core.events.SseTicketEndpoint;
 import dev.mbanucu.phonerouter.core.events.SseTicketStore;
 import dev.mbanucu.phonerouter.core.handover.HandoverCoordinator;
+import dev.mbanucu.phonerouter.core.http.ClientIdentity;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
+import dev.mbanucu.phonerouter.core.rate.RateLimitResponse;
 import dev.mbanucu.phonerouter.core.rate.TokenBucketRateLimiter;
 import dev.mbanucu.phonerouter.core.registry.HandoverMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
@@ -37,9 +39,6 @@ import dev.mbanucu.phonerouter.core.tunnel.TunnelHealthProbe;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelRotationLoop;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelSupervisor;
-import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Objects;
 
 /** Routes directory requests: health, resolution, admin API, registry transfer, and 404. */
@@ -205,9 +204,9 @@ public final class RouterHandler implements HttpServer.Handler {
       return Response.text(200, "application/json; charset=utf-8", HEALTH_JSON);
     }
     if (isDirectoryOrRedirect(request.target())) {
-      TokenBucketRateLimiter.Decision decision = rateLimiter.acquire(request.remoteAddress());
+      TokenBucketRateLimiter.Decision decision = rateLimiter.acquire(ClientIdentity.of(request));
       if (!decision.allowed()) {
-        return tooManyRequests(decision.retryAfterSeconds());
+        return RateLimitResponse.tooManyRequests(decision.retryAfterSeconds());
       }
     }
     if (RegistryTransfer.EXPORT_PATH.equals(request.path())
@@ -253,13 +252,6 @@ public final class RouterHandler implements HttpServer.Handler {
     return !HEALTH_PATH.equals(path)
         && !ADMIN_PATH.equals(path)
         && !path.startsWith(ADMIN_PATH + "/");
-  }
-
-  private static Response tooManyRequests(long retryAfterSeconds) {
-    Map<String, String> headers = new LinkedHashMap<>();
-    headers.put("Content-Type", "text/plain; charset=utf-8");
-    headers.put("Retry-After", Long.toString(retryAfterSeconds));
-    return new Response(429, headers, "Too Many Requests".getBytes(StandardCharsets.UTF_8));
   }
 
   private static String pathOf(String target) {
