@@ -8,6 +8,7 @@ public final class RegistrySchema {
   public static final String ENDPOINTS_TABLE = "endpoints";
   public static final String GADGETS_TABLE = "gadgets";
   public static final String AUDIT_TABLE = "audit_log";
+  public static final String EVENT_LOG_TABLE = "event_log";
 
   public static final List<String> CREATE_STATEMENTS =
       List.of(
@@ -49,7 +50,14 @@ public final class RegistrySchema {
               + "action TEXT NOT NULL, "
               + "service TEXT NOT NULL, "
               + "actor TEXT NOT NULL, "
-              + "generation INTEGER NOT NULL)");
+              + "generation INTEGER NOT NULL)",
+          "CREATE TABLE IF NOT EXISTS event_log ("
+              + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+              + "occurred_at INTEGER NOT NULL, "
+              + "event_type TEXT NOT NULL, "
+              + "service TEXT NOT NULL, "
+              + "generation INTEGER NOT NULL, "
+              + "payload TEXT NOT NULL)");
 
   private RegistrySchema() {}
 }

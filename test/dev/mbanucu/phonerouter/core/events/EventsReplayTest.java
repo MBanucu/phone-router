@@ -57,6 +57,7 @@ public final class EventsReplayTest {
         sendText(socket, "{\"services\":[\"herdr\"],\"since\":{\"herdr\":1}}");
         JsonObject ack = readJson(socket.getInputStream());
         assertEquals("subscribed", ack.requireString("type"));
+        assertSnapshot(readJson(socket.getInputStream()));
 
         Frame replayed = readFrame(socket.getInputStream());
         assertEquals(OPCODE_TEXT, replayed.opcode());
@@ -83,6 +84,7 @@ public final class EventsReplayTest {
         sendText(socket, "{\"services\":[\"herdr\"],\"since\":{\"herdr\":1}}");
         JsonObject ack = readJson(socket.getInputStream());
         assertEquals("subscribed", ack.requireString("type"));
+        assertSnapshot(readJson(socket.getInputStream()));
 
         sendClose(socket);
         Frame next = readFrame(socket.getInputStream());
@@ -112,6 +114,10 @@ public final class EventsReplayTest {
     }
   }
 
+  private static void assertSnapshot(JsonObject frame) {
+    assertEquals("snapshot", frame.requireString("type"));
+  }
+
   private static void disconnectAfterSubscribe(HttpServer server, String token, String subscribe)
       throws IOException {
     Socket socket = upgradedSocket(server, token);
@@ -119,6 +125,7 @@ public final class EventsReplayTest {
       sendText(socket, subscribe);
       JsonObject ack = readJson(socket.getInputStream());
       assertEquals("subscribed", ack.requireString("type"));
+      assertSnapshot(readJson(socket.getInputStream()));
       sendClose(socket);
       Frame close = readFrame(socket.getInputStream());
       assertEquals(OPCODE_CLOSE, close.opcode());

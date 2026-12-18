@@ -86,8 +86,7 @@ public final class EventReplayLogTest {
 
     List<EndpointEvent> herdrOnly =
         eventLog.replay(List.of("herdr"), Map.of("herdr", 0L, "notes", 0L));
-    List<EndpointEvent> withoutSince =
-        eventLog.replay(List.of("herdr"), Map.of("notes", 0L));
+    List<EndpointEvent> withoutSince = eventLog.replay(List.of("herdr"), Map.of("notes", 0L));
 
     assertEquals(1, herdrOnly.size());
     assertEquals("herdr", herdrOnly.get(0).service());
@@ -147,8 +146,7 @@ public final class EventReplayLogTest {
 
   private static void subscribeMessageParsesSince() {
     SubscribeMessage message =
-        SubscribeMessage.fromJson(
-            "{\"services\":[\"herdr\"],\"since\":{\"herdr\":1,\"notes\":0}}");
+        SubscribeMessage.fromJson("{\"services\":[\"herdr\"],\"since\":{\"herdr\":1,\"notes\":0}}");
     SubscribeMessage withoutSince = SubscribeMessage.fromJson("{\"services\":[\"herdr\"]}");
 
     assertEquals(List.of("herdr"), message.services());
@@ -156,7 +154,8 @@ public final class EventReplayLogTest {
     assertEquals(Map.of(), withoutSince.since());
     assertThrows(
         IllegalArgumentException.class,
-        () -> SubscribeMessage.fromJson("{\"services\":[\"herdr\"],\"since\":{\"herdr\":\"one\"}}"));
+        () ->
+            SubscribeMessage.fromJson("{\"services\":[\"herdr\"],\"since\":{\"herdr\":\"one\"}}"));
     assertThrows(
         IllegalArgumentException.class,
         () -> SubscribeMessage.fromJson("{\"services\":[\"herdr\"],\"since\":{\"herdr\":-1}}"));
@@ -216,8 +215,7 @@ public final class EventReplayLogTest {
       if (expected.isInstance(error)) {
         return;
       }
-      throw new AssertionError(
-          "expected " + expected.getSimpleName() + " but got " + error, error);
+      throw new AssertionError("expected " + expected.getSimpleName() + " but got " + error, error);
     }
     throw new AssertionError("expected " + expected.getSimpleName() + " but nothing was thrown");
   }
