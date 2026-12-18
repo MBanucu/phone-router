@@ -60,11 +60,15 @@ public final class KillSwitchWiringTest {
   private static void mainActivityOffersConfirmRotateAndKillAndReenable() throws IOException {
     String activity =
         Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/MainActivity.java"));
+    String panel = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/SettingsPanel.java"));
 
-    assertContains(activity, "rotateAllButton");
+    assertContains(panel, "rotateAllButton");
+    assertContains(panel, "killSwitchButton");
+    assertContains(panel, "reenableButton");
+    assertContains(panel, "confirmRotateAll()");
+    assertContains(panel, "confirmKillSwitch()");
     assertContains(activity, "killSwitchButton");
     assertContains(activity, "reenableButton");
-    assertContains(activity, "confirmRotateAll()");
     assertContains(activity, "confirmKillSwitch()");
     assertContains(activity, "RouterService.rotateAllOnLeak(ChangeActor.UI)");
     assertContains(activity, "RouterService.kill(this, ChangeActor.UI)");

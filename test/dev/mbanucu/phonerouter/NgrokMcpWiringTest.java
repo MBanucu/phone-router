@@ -41,9 +41,9 @@ public final class NgrokMcpWiringTest {
 
   private static void mainActivityStoresImportsAndConfiguresToken() throws IOException {
     String activity = read("app/src/dev/mbanucu/phonerouter/MainActivity.java");
-    String settings = methodBody(activity, "private View buildSettingsScreen()");
-    String saveToken = methodBody(activity, "private void saveNgrokToken()");
-    String clearToken = methodBody(activity, "private void clearNgrokToken()");
+    String panel = read("app/src/dev/mbanucu/phonerouter/SettingsPanel.java");
+    String saveToken = methodBody(activity, "private boolean saveNgrokToken(String raw)");
+    String clearToken = methodBody(activity, "private boolean clearNgrokToken()");
     String onCreate = methodBody(activity, "protected void onCreate(Bundle state)");
     String onResume = methodBody(activity, "protected void onResume()");
 
@@ -51,23 +51,23 @@ public final class NgrokMcpWiringTest {
     assertContains(onResume, "importNgrokTokenFile();");
     assertContains(activity, ".importPending()");
     assertContains(activity, "NgrokTokenImporter.Outcome");
-    assertContains(settings, "ngrokTokenInput");
-    assertContains(settings, "saveNgrokTokenButton");
-    assertContains(settings, "clearNgrokTokenButton");
-    assertContains(settings, "ngrokTokenStatusView");
-    assertContains(settings, "quotaSourceSpinner");
-    assertContains(settings, "saveQuotaSourceButton");
-    assertContains(settings, "R.string.settings_quota_source_hint");
-    assertContains(settings, "R.string.settings_ngrok_import_hint");
+    assertContains(panel, "ngrokTokenInput");
+    assertContains(panel, "saveNgrokTokenButton");
+    assertContains(panel, "clearNgrokTokenButton");
+    assertContains(panel, "ngrokTokenStatusView");
+    assertContains(panel, "quotaSourceSpinner");
+    assertContains(panel, "saveQuotaSourceButton");
+    assertContains(panel, "R.string.settings_quota_source_hint");
+    assertContains(panel, "R.string.settings_ngrok_import_hint");
+    assertContains(panel, "ngrokTokenInput.setText(\"\")");
     assertContains(activity, "QuotaSourceSelection");
     assertContains(activity, "ServerSettings.QUOTA_SOURCE_KEY");
-    assertContains(activity, "private void saveQuotaSource()");
+    assertContains(activity, "private boolean saveQuotaSource(QuotaSourceSelection selection)");
     assertContains(saveToken, "ngrokTokenStore.save(raw)");
     assertContains(saveToken, "new NgrokQuotaCacheStore(this).clear()");
     assertContains(saveToken, "RouterService.ngrokTokenUpdated(ChangeActor.UI)");
     assertContains(clearToken, "ngrokTokenStore.clear()");
     assertContains(clearToken, "new NgrokQuotaCacheStore(this).clear()");
-    assertContains(activity, "ngrokTokenInput.setText(\"\")");
   }
 
   private static void statusShowsTcpMeter() throws IOException {

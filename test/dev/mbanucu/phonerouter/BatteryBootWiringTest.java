@@ -35,7 +35,8 @@ public final class BatteryBootWiringTest {
 
     assertContains(receiver, "extends BroadcastReceiver");
     assertContains(receiver, "Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())");
-    assertContains(receiver, "new BootRestart(new BootRestartStore(context))");
+    assertContains(receiver, "new BootRestart(store)");
+    assertContains(receiver, "new BootRestartPreference(store)");
     assertContains(receiver, "if (!restart.shouldRestartOnBoot())");
     assertContains(receiver, "context.startForegroundService(");
     assertContains(receiver, "ServiceState.ACTION_START");
@@ -63,13 +64,14 @@ public final class BatteryBootWiringTest {
   private static void mainActivityShowsBatteryStatusAndRequestsExemption() throws IOException {
     String activity =
         Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/MainActivity.java"));
+    String panel = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/SettingsPanel.java"));
     String strings = Files.readString(Path.of("app/res/values/strings.xml"));
 
     assertContains(activity, "BatteryExemptionStatus");
     assertContains(activity, "PowerManager");
     assertContains(activity, "isIgnoringBatteryOptimizations(getPackageName())");
-    assertContains(activity, "batteryStatusView.setText(status.statusText())");
-    assertContains(activity, "requestBatteryExemptionButton.setEnabled(status.requiresRequest())");
+    assertContains(panel, "batteryStatusView.setText(view.batterySummary())");
+    assertContains(panel, "requestBatteryExemptionButton.setEnabled(view.batteryRequestVisible())");
     assertContains(activity, "Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS");
     assertContains(activity, "Uri.parse(\"package:\" + getPackageName())");
     assertContains(activity, "Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS");

@@ -161,6 +161,7 @@ public final class NavShellWiringTest {
     String providers = methodBody(activity, "private View buildProvidersScreen()");
     String audit = methodBody(activity, "private View buildAuditScreen()");
     String settings = methodBody(activity, "private View buildSettingsScreen()");
+    String settingsPanel = read("app/src/dev/mbanucu/phonerouter/SettingsPanel.java");
 
     assertContains(routes, "routesPanel");
     assertNotContains(routes, "servicesView");
@@ -172,15 +173,17 @@ public final class NavShellWiringTest {
     assertNotContains(gadgets, "revokeTokenButton");
     assertContains(providers, "providersPanel");
     assertContains(audit, "auditLogPanel");
-    assertContains(settings, "batteryStatusView");
-    assertContains(settings, "requestBatteryExemptionButton");
-    assertContains(settings, "startButton");
-    assertContains(settings, "stopButton");
-    assertContains(settings, "rotateAllButton");
-    assertContains(settings, "copyDirectoryTokenButton");
-    assertContains(settings, "rotateDirectoryTokenButton");
-    assertContains(settings, "domainInput");
-    assertContains(settings, "saveDomainButton");
+    assertContains(settings, "settingsPanel");
+    assertContains(settings, "return settingsPanel;");
+    assertContains(settingsPanel, "batteryStatusView");
+    assertContains(settingsPanel, "requestBatteryExemptionButton");
+    assertContains(settingsPanel, "startButton");
+    assertContains(settingsPanel, "stopButton");
+    assertContains(settingsPanel, "rotateAllButton");
+    assertContains(settingsPanel, "copyDirectoryTokenButton");
+    assertContains(settingsPanel, "rotateDirectoryTokenButton");
+    assertContains(settingsPanel, "domainInput");
+    assertContains(settingsPanel, "saveDomainButton");
     assertContains(activity, "ServerSettings.directoryDomainFromStoredValue");
     assertContains(activity, "ServerSettings.DOMAIN_KEY");
   }

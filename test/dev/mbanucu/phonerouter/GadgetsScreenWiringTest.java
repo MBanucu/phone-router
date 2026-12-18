@@ -167,10 +167,10 @@ public final class GadgetsScreenWiringTest {
 
   private static void settingsKeepsDirectoryTokenDangerZone() throws IOException {
     String activity = read("app/src/dev/mbanucu/phonerouter/MainActivity.java");
-    String settings = methodBody(activity, "private View buildSettingsScreen()");
+    String panel = read("app/src/dev/mbanucu/phonerouter/SettingsPanel.java");
 
-    assertContains(settings, "copyDirectoryTokenButton");
-    assertContains(settings, "rotateDirectoryTokenButton");
+    assertContains(panel, "copyDirectoryTokenButton");
+    assertContains(panel, "rotateDirectoryTokenButton");
     assertContains(activity, "RouterService.rotateDirectoryToken(ChangeActor.UI)");
   }
 

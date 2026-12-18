@@ -46,8 +46,10 @@ public final class TokenManagementWiringTest {
     assertContains(source, "setPositiveButton(");
     assertContains(source, "ClipboardManager");
     assertContains(source, "setPrimaryClip(");
-    assertContains(source, "copyDirectoryTokenButton");
-    assertContains(source, "rotateDirectoryTokenButton");
+    String settings =
+        Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/SettingsPanel.java"));
+    assertContains(settings, "copyDirectoryTokenButton");
+    assertContains(settings, "rotateDirectoryTokenButton");
     String panel = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/GadgetsPanel.java"));
     assertContains(panel, "\"Copy token id\"");
     assertContains(panel, "\"Revoke gadget...\"");
