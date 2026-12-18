@@ -130,13 +130,24 @@ check_wiki_lint() {
     lint=scripts/wiki_lint.py
     good=$work/wiki-lint-good
     case_dir=$work/wiki-lint-case
-    mkdir -p "$good/docs/wiki/log" "$good/docs/decisions"
+    mkdir -p "$good/docs/wiki/log" "$good/docs/decisions" \
+        "$good/app" "$good/agent" "$good/scripts" "$good/test" \
+        "$good/config" "$good/_tools"
+    printf '# Root contract\n' > "$good/CONTEXT.md"
+    printf '# Docs contract\n' > "$good/docs/CONTEXT.md"
+    printf '# App contract\n' > "$good/app/CONTEXT.md"
+    printf '# Agent contract\n' > "$good/agent/CONTEXT.md"
+    printf '# Scripts contract\n' > "$good/scripts/CONTEXT.md"
+    printf '# Test contract\n' > "$good/test/CONTEXT.md"
+    printf '# Config contract\n' > "$good/config/CONTEXT.md"
+    printf '# Tools contract\n' > "$good/_tools/CONTEXT.md"
     cat > "$good/docs/wiki/index.md" <<'EOF'
 # Wiki
 
 - [state](state.md)
 - [topic](topic.md)
 - [log](log.md)
+- [context](CONTEXT.md)
 EOF
     cat > "$good/docs/wiki/state.md" <<'EOF'
 # State checkpoint
@@ -161,6 +172,7 @@ EOF
 See decision 0001 and [state](state.md).
 EOF
     printf '# Wiki log\n' > "$good/docs/wiki/log.md"
+    printf '# Wiki contract\n' > "$good/docs/wiki/CONTEXT.md"
     printf '# Log contract\n' > "$good/docs/wiki/log/CONTEXT.md"
     printf -- '- 2026-12-18 seed entry\n' > "$good/docs/wiki/log/2026-12-18-1.md"
     printf '# Decisions shelf\n' > "$good/docs/decisions/CONTEXT.md"
@@ -186,6 +198,46 @@ EOF
 
     reset_case
     expect_ok "wiki lint good fixture" python3 "$lint" "$case_dir"
+
+    reset_case
+    rm "$case_dir/CONTEXT.md"
+    expect_fail_contains "wiki lint missing root contract" "missing CONTEXT.md" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    rm "$case_dir/docs/wiki/CONTEXT.md"
+    expect_fail_contains "wiki lint missing wiki contract" "missing docs/wiki/CONTEXT.md" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    rm "$case_dir/scripts/CONTEXT.md"
+    expect_fail_contains "wiki lint missing scripts contract" "missing scripts/CONTEXT.md" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    : > "$case_dir/app/CONTEXT.md"
+    expect_fail_contains "wiki lint empty app contract" "empty app/CONTEXT.md" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    printf '# Config contract\n' > "$case_dir/config/CONTEXT.md"
+    i=0
+    while [ "$i" -lt 61 ]; do
+        printf '# pad\n' >> "$case_dir/config/CONTEXT.md"
+        i=$((i + 1))
+    done
+    expect_fail_contains "wiki lint oversized config contract" "contract exceeds 60 lines" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    printf '# App contract\n\n[missing](../missing.md)\n' > "$case_dir/app/CONTEXT.md"
+    expect_fail_contains "wiki lint broken contract link" "broken link ../missing.md" \
+        python3 "$lint" "$case_dir"
+
+    reset_case
+    printf 'not a heading\n' > "$case_dir/test/CONTEXT.md"
+    expect_fail_contains "wiki lint contract missing H1" "missing H1 heading" \
+        python3 "$lint" "$case_dir"
 
     reset_case
     rm -rf "$case_dir/docs/wiki"

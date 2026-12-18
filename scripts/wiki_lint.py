@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Fail closed on broken wiki links, orphans, state drift and decisions shelf gaps.
+"""Fail closed on broken wiki links, orphans, state drift, decisions and contracts.
 
 Checks:
+- working folders state their contract in CONTEXT.md (present, non-empty, H1,
+  at most 60 lines, relative links resolve).
 - docs/wiki has index.md, state.md, log.md and log/CONTEXT.md, all non-empty.
 - every top-level wiki page has an H1 and is linked from index.md.
 - every relative link in docs/wiki resolves; decision references exist.
@@ -28,6 +30,20 @@ UPDATED = re.compile(r"^Updated:\s+(\d{4}-\d{2}-\d{2})", re.MULTILINE)
 H1 = re.compile(r"^#\s+\S", re.MULTILINE)
 STATE_SECTIONS = ("Done", "In flight", "Next", "Blockers / open")
 REQUIRED_DECISION_FIELDS = ("title", "description", "status", "date", "tags", "type")
+CONTRACTS = (
+    "CONTEXT.md",
+    "docs/CONTEXT.md",
+    "docs/wiki/CONTEXT.md",
+    "docs/wiki/log/CONTEXT.md",
+    "docs/decisions/CONTEXT.md",
+    "app/CONTEXT.md",
+    "agent/CONTEXT.md",
+    "scripts/CONTEXT.md",
+    "test/CONTEXT.md",
+    "config/CONTEXT.md",
+    "_tools/CONTEXT.md",
+)
+CONTRACT_MAX_LINES = 60
 
 
 def read_text(path, errors):
@@ -68,12 +84,35 @@ def check_links(root, page, text, errors):
             errors.append(f"{page.relative_to(root)}: broken link {match.group(1)}")
 
 
+def check_contracts(root, errors):
+    for rel in CONTRACTS:
+        path = root / rel
+        if not path.is_file():
+            errors.append(f"missing {rel}")
+            continue
+        text = read_text(path, errors)
+        if text is None:
+            continue
+        if not text.strip():
+            errors.append(f"empty {rel}")
+            continue
+        line_count = len(text.splitlines())
+        if line_count > CONTRACT_MAX_LINES:
+            errors.append(
+                f"{rel}: contract exceeds {CONTRACT_MAX_LINES} lines ({line_count})"
+            )
+        if not H1.search(text):
+            errors.append(f"{rel}: missing H1 heading")
+        if not rel.startswith("docs/wiki/"):
+            check_links(root, path, text, errors)
+
+
 def check_wiki(root, errors):
     wiki = root / "docs" / "wiki"
     if not wiki.is_dir():
         errors.append("missing docs/wiki directory")
         return {}, 0
-    for rel in ("index.md", "state.md", "log.md", "log/CONTEXT.md"):
+    for rel in ("index.md", "state.md", "log.md"):
         path = wiki / rel
         if not path.is_file():
             errors.append(f"missing docs/wiki/{rel}")
@@ -177,7 +216,7 @@ def check_decisions(root, errors):
     if not decisions.is_dir():
         errors.append("missing docs/decisions directory")
         return set(), 0
-    for rel in ("CONTEXT.md", "_index.md"):
+    for rel in ("_index.md",):
         path = decisions / rel
         if not path.is_file():
             errors.append(f"missing docs/decisions/{rel}")
@@ -267,6 +306,7 @@ def main():
         return 2
     root = Path(sys.argv[1]).resolve() if len(sys.argv) == 2 else ROOT
     errors = []
+    check_contracts(root, errors)
     texts, page_count = check_wiki(root, errors)
     check_state(root, errors)
     numbers, decision_count = check_decisions(root, errors)

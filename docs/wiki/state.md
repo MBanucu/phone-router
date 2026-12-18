@@ -74,6 +74,11 @@ Updated: 2026-12-18. Update at every milestone boundary.
   `EmergencyControlsWiringTest`, `KillSwitchWiringTest`.
 - #173 wiki lint pass: script/CI wiring, skill checklist, state/wiki stale
   claim fixes and ICM audit follow-up issues (this branch).
+- #251 ICM folder contracts (this branch): root, `docs/`, `docs/wiki/` and
+  code shelf `app/`, `agent/`, `scripts/`, `test/`, `config/`, `_tools/`
+  `CONTEXT.md` contracts added; `scripts/wiki_lint.py` fails closed on
+  missing, empty, oversized, H1-less or broken-link contracts with bad
+  fixtures in `scripts/verify-ci-gates.sh`; no files moved.
 - M5.1 Agent (#87): #88 Go agent skeleton merged (#237); #89 Go WSS client
   in review (decision 0085) — connects `/_agent` with the gadget bearer,
   declares supervised per-service manifests, strictly parses
@@ -244,8 +249,8 @@ Updated: 2026-12-18. Update at every milestone boundary.
   (PR #253, decision 0093) are merged; #102 quota meter + audit viewer/export
   is on this branch (decision 0097).
 - #173 wiki lint follow-ups: #252 duplicate decision numbers renumbered
-  (0098-0118 with history notes) and gated by `wiki_lint.py` on this branch;
-  #251 missing folder contracts open.
+  (0098-0118 with history notes) and gated by `wiki_lint.py`; #251 folder
+  contracts in flight (this branch).
 
 ## Next
 - Epic 6 (#98) remaining: #104 network-change reconnect.
@@ -270,8 +275,8 @@ Updated: 2026-12-18. Update at every milestone boundary.
   Tailscale serve + zrok; `ssh-proxy` (#97, decision 0090) covers direct TCP
   candidates with pinned host keys; no single remote SSH provider replacement
   is chosen yet.
-- ICM structural finding #251: missing `CONTEXT.md` contracts for working
-  folders beyond the decisions/log shelves. Duplicate decision record numbers
-  (#252) are renumbered and gated by `wiki_lint.py`.
+- ICM structural findings from #173 are closed: duplicate decision record
+  numbers (#252) are renumbered and gated by `wiki_lint.py`; missing folder
+  `CONTEXT.md` contracts (#251) are added and lint-gated on this branch.
 - Parallel driving: up to 3 freebuff sessions, one worktree per issue; check
   open PRs before allocating the next decision number to avoid collisions.
