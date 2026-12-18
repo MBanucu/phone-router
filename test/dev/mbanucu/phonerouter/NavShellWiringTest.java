@@ -92,7 +92,7 @@ public final class NavShellWiringTest {
   }
 
   private static void statusPolishPutsAttentionFirstAndMakesItTappable(
-      String activity, String status, String settings, String refresh) {
+      String activity, String status, String settings, String refresh) throws IOException {
     assertTrue(
         status.indexOf("attentionCard =") < status.indexOf("LinearLayout directoryCard"),
         "Needs attention card must be the first Status card");
@@ -102,8 +102,10 @@ public final class NavShellWiringTest {
     assertContains(activity, "openRouteDetail(");
     assertContains(activity, "routesPanel.showDetail(");
     assertContains(refresh, "attentionView.setText(status.attentionText())");
-    assertContains(settings, "listeningView");
-    assertContains(refresh, "listeningView.setText(status.listenLine())");
+    String settingsPanel = read("app/src/dev/mbanucu/phonerouter/SettingsPanel.java");
+    assertContains(settingsPanel, "listeningView");
+    assertContains(settingsPanel, "actions.configuredListenAddress()");
+    assertContains(settingsPanel, "\"Listening: \"");
     assertNotContains(status, "listenLine");
     assertNotContains(status, "Listening:");
   }

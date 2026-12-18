@@ -344,8 +344,9 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `ACTION_KILL` and `ACTION_REENABLE`, refuses starts while killed, and
   `KillSwitchStore` persists `kill_switch_engaged` in settings preferences
   with synchronous fail-closed commit; `BootReceiver` honors it.
-  `MainActivity` adds confirmed rotate-all and kill-switch buttons plus
-  re-enable, disabling Start while killed. Covered by `LeakRotationTest`,
+  `Status` keeps the confirmed kill switch plus re-enable and `SettingsPanel`
+  (#274) adds the separated danger zone with confirmed rotate-all/leak-rotate,
+  kill switch and re-enable, disabling Start while killed. Covered by `LeakRotationTest`,
   `KillSwitchTest`, `EmergencyAgentOrdersTest`, `TunnelRotationLoopTest`,
   `AuditActionTest`, `EmergencyControlsWiringTest` and `KillSwitchWiringTest`.
 - Service boot restart and battery exemption (#103, decision 0096):
@@ -354,16 +355,19 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   stopped on explicit Stop or startup failure (not in `onDestroy`, so system
   kills still restart), and `BootReceiver` listens only for
   `BOOT_COMPLETED` and starts the foreground service with `ACTION_START`
-  only when the flag is true. `BootRestartStore` is the SharedPreferences
-  adapter using a synchronous fail-closed commit. `core.BatteryExemptionStatus`
-  maps `isIgnoringBatteryOptimizations` to `EXEMPT`/`OPTIMIZED` status text
-  and whether the UI still needs a request; `MainActivity` shows that status,
-  disables the request button when exempt and launches
+  only when the flag is true and the `BootRestartPreference` switch
+  (`boot_restart_enabled`, default enabled) is on. `BootRestartStore` is the
+  SharedPreferences adapter implementing both stores with synchronous
+  fail-closed commits. `core.BatteryExemptionStatus` maps
+  `isIgnoringBatteryOptimizations` to `EXEMPT`/`OPTIMIZED` status text and
+  whether the UI still needs a request; `SettingsPanel` (#274) shows that
+  status, hides/disables the request button when exempt and launches
   `Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` for the app package
   with a general battery-settings fallback. Manifest adds only
   `RECEIVE_BOOT_COMPLETED` and `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`;
   `BootReceiver` is `exported="false"`. Covered by `BootRestartTest`,
-  `BatteryExemptionStatusTest` and `BatteryBootWiringTest`.
+  `BootRestartPreferenceTest`, `BatteryExemptionStatusTest`,
+  `BatteryBootWiringTest` and `SettingsScreenWiringTest`.
 - Admin UI token management (#101, decision 0095): `core.auth.GadgetTokens`
   is the shared gadget token service for HTTP admin revocation and the UI:
   lists hash-free `GadgetSummary` entries, issues a `GadgetToken` whose

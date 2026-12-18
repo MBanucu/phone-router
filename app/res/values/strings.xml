@@ -16,6 +16,7 @@
     <string name="routes_services_title">Services</string>
     <string name="providers_screen_title">Provider pool &amp; quota</string>
     <string name="settings_reliability_title">Reliability</string>
+    <string name="settings_adb_section_title">ADB control surface &#183; #266</string>
     <string name="settings_lifecycle_title">Directory lifecycle</string>
     <string name="settings_danger_title">Danger zone</string>
     <string name="settings_domain_title">Ngrok domain</string>
@@ -29,8 +30,9 @@
     <string name="message_domain_save_failed">Failed to save domain</string>
     <string name="action_stop">Stop</string>
     <string name="action_rotate_all">Rotate all tunnels</string>
-    <string name="confirm_rotate_all_title">Rotate all tunnels</string>
-    <string name="confirm_rotate_all_message">Leak suspected? Rotate every tunnel now. Old endpoints will be retired immediately.</string>
+    <string name="action_leak_rotate">Leak-rotate...</string>
+    <string name="confirm_rotate_all_title">Leak-rotate all tunnels</string>
+    <string name="confirm_rotate_all_message">Leak suspected? Rotate every tunnel now: managed tunnels rotate immediately, agents receive rotate-now, and old endpoints retire immediately.</string>
     <string name="action_kill_switch">Kill switch</string>
     <string name="confirm_kill_title">Engage kill switch</string>
     <string name="confirm_kill_message">Stop all tunnels, signal agents to tear down, and stop the directory? It will not restart on boot until you re-enable it.</string>
@@ -42,7 +44,15 @@
     <string name="action_revoke_token">Revoke gadget</string>
     <string name="action_copy_token">Copy token</string>
     <string name="action_copy_directory_token">Copy directory token</string>
-    <string name="action_rotate_directory_token">Rotate directory token</string>
+    <string name="action_rotate_directory_token">Rotate...</string>
+    <string name="confirm_rotate_directory_token_title">Rotate directory token</string>
+    <string name="confirm_rotate_directory_token_message">Rotate the directory token? Every resolve client and browser session is invalidated until they re-enroll with the new token.</string>
+    <string name="message_directory_token_rotated">Directory token rotated — copy it now</string>
+    <string name="action_copy_commands">Copy commands</string>
+    <string name="message_commands_copied">Commands copied</string>
+    <string name="message_boot_restart_enabled">Restart on boot enabled</string>
+    <string name="message_boot_restart_disabled">Restart on boot disabled</string>
+    <string name="message_boot_restart_save_failed">Failed to save restart on boot</string>
     <string name="action_dismiss_token">Dismiss new token</string>
     <string name="confirm_revoke_title">Revoke gadget token</string>
     <string name="confirm_revoke_message">Revoke the token for %1$s? Its endpoints and live sessions will be terminated.</string>

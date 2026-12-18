@@ -46,10 +46,10 @@ public final class SettingsScreenWiringTest {
 
     assertContains(panel, "new SettingsNavigation()");
     assertContains(list, "view.listTiles()");
-    assertContains(list, "tile.setOnClickListener(");
+    assertContains(list, "setOnClickListener(");
     assertContains(list, "scroll.scrollTo(0, 0)");
     assertContains(list, "navigation.open(");
-    assertContains(list, "tile.page().label()");
+    assertContains(list, "page().label()");
     assertNotContains(list, "AppTheme.button(");
     assertNotContains(list, "AlertDialog");
     assertNotContains(list, "new Switch(");
@@ -180,9 +180,12 @@ public final class SettingsScreenWiringTest {
     assertContains(panel, "saveDomainButton");
     assertContains(panel, "startButton");
     assertContains(panel, "stopButton");
+    assertContains(panel, "listeningView");
+    assertContains(panel, "actions.configuredListenAddress()");
     assertContains(panel, "actions.saveDomain(");
     assertContains(panel, "actions.startDirectory()");
     assertContains(panel, "actions.stopDirectory()");
+    assertContains(activity, "configuredListenAddress()");
     assertContains(activity, "ServerSettings.directoryDomainFromStoredValue");
     assertContains(activity, "ServerSettings.DOMAIN_KEY");
     assertContains(activity, "RouterService.start(this, ChangeActor.UI)");

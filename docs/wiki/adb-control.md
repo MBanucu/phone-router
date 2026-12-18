@@ -47,7 +47,9 @@ existing `RouterService` operations.
 
 ## Commands
 
-All examples use the exact provider authority and method names. `content call`
+The Settings ADB control surface card explains the shell-uid guard and copies
+these exact commands (#274). All examples use the exact provider authority and
+method names. `content call`
 takes the gadget name in `--arg` and the provider wire value in
 `--extra provider:s:<provider>`; provider values are `phone-apps`, `termux`,
 `nixos`, or `Muse`.

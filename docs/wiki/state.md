@@ -72,6 +72,23 @@ Updated: 2026-12-18. Update at every milestone boundary.
   `ProvidersScreenWiringTest`, updated `AuditLogViewModelTest`,
   `ProviderQuotaCatalogTest`, `ShellControlTest`, `AuditUiWiringTest`,
   `NavShellWiringTest`, `AdbControlWiringTest`.
+- #274 Settings screen (decision 0138, this branch): `SettingsPanel` renders
+  clickable section tiles only driven by `core.ui.SettingsNavigation`,
+  `SettingsListTile` and `SettingsViewModel`/`SettingsView` — Reliability,
+  ADB control surface, Ngrok account usage, Ngrok domain, Directory lifecycle
+  and Danger zone — each opening a focused subpage with controls, back link
+  and scroll reset. Reliability preserves battery exemption status/request,
+  adds persisted `BootRestartPreference` boot restart switch gating
+  `BootReceiver` and required disabled foreground-notification switch; ADB
+  subpage shows copyable exact `content call` examples from
+  `SettingsViewModel.adbCommands()`; ngrok token/quota source + domain +
+  lifecycle controls are preserved; danger zone confirms directory-token
+  copy/rotate, leak-rotate and kill switch/re-enable with blast radius.
+  `SettingsPanel.refresh(snapshot)` redraws list summaries and updates open
+  subpage controls in place so adb actions sync live without dropping typed
+  input. Tests `SettingsNavigationTest`, `SettingsViewModelTest`,
+  `BootRestartPreferenceTest`, `SettingsScreenWiringTest` plus updated wiring
+  tests.
 - #299 ngrok MCP quota fetch fix (decision 0135, this branch): Streamable HTTP
   initialize/session + protocol/method/tool headers, current-UTC billing-cycle
   `platform_get_usage` args (`start_time`/`end_time`/context), official

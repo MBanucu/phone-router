@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.util.Log;
 import dev.mbanucu.phonerouter.core.BootRestart;
+import dev.mbanucu.phonerouter.core.BootRestartPreference;
 import dev.mbanucu.phonerouter.core.KillSwitch;
 import dev.mbanucu.phonerouter.core.ServiceState;
 
@@ -18,8 +19,13 @@ public final class BootReceiver extends BroadcastReceiver {
       return;
     }
     try {
-      BootRestart restart = new BootRestart(new BootRestartStore(context));
+      BootRestartStore store = new BootRestartStore(context);
+      BootRestart restart = new BootRestart(store);
       if (!restart.shouldRestartOnBoot()) {
+        return;
+      }
+      BootRestartPreference preference = new BootRestartPreference(store);
+      if (!preference.isEnabled()) {
         return;
       }
       KillSwitch.Store killSwitchStore = new KillSwitchStore(context);
