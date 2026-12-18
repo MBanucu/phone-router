@@ -45,6 +45,20 @@
   or malformed message types get an `{"type":"error","code":"bad_request",
   "reason":...}` frame and close 1002; binary messages close 1003; ping/pong
   and close 1000 still work.
+- Agent client (#89): the Go agent (`agent/client`) dials `<directoryUrl>/_agent`
+  over `wss` (plain `ws` only for loopback/private/local hosts per config)
+  with the per-gadget bearer token, sends one `manifest` per configured
+  service (`tunnelOwner: supervised`, `prefer:[provider]`, `constraints:{}`,
+  `upstream: http://127.0.0.1:<localPort>`) and strictly parses the
+  `admitted`/`lease` reply (`leaseId`, `generation`, `rotateBy`) or refusal
+  reason. Error frames, malformed/non-text frames, refusals, close 1002/1003/
+  1007/1008/1009/1010/4xxx and HTTP 4xx handshakes (except 408/429) are
+  terminal fail-closed errors with no retry; transport drops reconnect with
+  exponential backoff 1 s→30 s and jitter, answering server pings and sending
+  periodic client pings. Context cancellation stops the client promptly.
+  Tunnel spawn (#90) and heartbeat/rotation/ACK (#91) are not wired yet;
+  decision 0084, verified against the real Java fixture by
+  `scripts/verify-agent-client.sh`.
 - Events (T2.2.1): `GET /_events` upgrades with the bearer token; the first
   text frame `{services:[...]}` is authorized per service (a gadget token
   may watch only services its current endpoint owns). Any unauthorized

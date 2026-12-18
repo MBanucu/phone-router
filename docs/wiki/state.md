@@ -39,6 +39,14 @@ Updated: 2026-12-18. Update at every milestone boundary.
   public-only webhook payloads skipping private endpoints; decision 0083.
 
 ## In flight
+- M5.1 Agent (#87): #88 Go agent skeleton merged (#237); #89 Go WSS client
+  in review (decision 0084) — connects `/_agent` with the gadget bearer,
+  declares supervised per-service manifests, strictly parses
+  admission/lease, fails closed on error/malformed frames, 1008/protocol
+  closes and 4xx handshakes, reconnects transport drops with 1 s→30 s
+  backoff+jitter, handles ping/pong and context cancellation, and runs by
+  default in the CLI; tunnel spawn (#90) and heartbeat/rotation/ACK (#91)
+  next; real Java fixture verifier `scripts/verify-agent-client.sh`.
 - M2.1 Agent WSS (#36): #37 WSS upgrade/echo, #38 manifest admission/lease,
   #39 register endpoint, #40 heartbeat/lease expiry, and #41 reconnect
   reconciliation merged (M2.1 done).
