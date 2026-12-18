@@ -153,6 +153,14 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   lease window is 15 minutes. Decision JSON is
   `{"admitted":true,"lease":{...}}` or `{"admitted":false,"reason":"..."}`.
   Transport-free core; WSS wiring follows with T2.1.1.
+- Agent endpoint registration (T2.1.3): `core.agent.RegisterEndpointMessage`
+  parses `{service, provider, endpoint, expiresAt, candidates[]}`.
+  `core.agent.AdmittedAgent` groups the admitted gadget, tunnel owner, and
+  lease. `core.agent.EndpointRegistrar` builds the endpoint proposal from the
+  message and lease (generation = lease generation, `leaseExpiresAt` =
+  `rotateBy`, health `unknown`) and calls `SqliteEndpointDao.flip`, so
+  `/_resolve/<service>` returns the registered endpoint and a stale lease
+  is rejected with `StaleGenerationException`.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).

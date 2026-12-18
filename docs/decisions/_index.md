@@ -50,3 +50,4 @@
 - [Manifest admission and tunnel lease (T2.1.2)](0046-manifest-admission-lease.md) - Agent manifest admission: phone-managed remote upstream refused; lease {leaseId, generation, rotateBy} or refusal reply. (accepted)
 - [Agent WSS upgrade + echo (T2.1.1)](0047-agent-wss-upgrade.md) - GET /_agent upgrades to RFC 6455 behind the bearer token, echoes text/binary messages and answers ping with pong. (accepted)
 - [Bounded HTTP connection threads](0047-bounded-http-threads.md) - HttpServer runs a fixed pool capped at 64 workers; over-cap connections get 503 Service Unavailable. (accepted)
+- [Register endpoint message flips the registry (T2.1.3)](0047-register-endpoint.md) - Admitted gadget registers {service, provider, endpoint, expiresAt, candidates[]}; registrar builds the endpoint from the lease and flips the registry so /_resolve returns it. (accepted)
