@@ -5,6 +5,8 @@ docs/DECISIONS.md (adopted decisions), docs/TASKS.md (epic/milestone/task
 split), docs/CLEAN_CODE.md (clean code rules).
 
 ## Workflow
+- Load the `clean-code-tdd` skill (.agents/skills/clean-code-tdd) before
+  implementing any issue; it is the step-by-step procedure.
 - One GitHub issue at a time, in order. Mark it `status:in-progress`.
 - `main` is protected: **PRs only**, no direct pushes, no force-push.
   Branch `task/<issue#>-<slug>`, push branch, open PR, stop; Muse reviews
