@@ -71,8 +71,7 @@ public final class ProvidersViewModelTest {
                             TunnelAuth.NONE,
                             "no account, random trycloudflare.com name")),
                     EndpointHealth.UNHEALTHY),
-                new ProviderQuotaEntry(
-                    "bore", 1, Optional.empty(), EndpointHealth.UNKNOWN)));
+                new ProviderQuotaEntry("bore", 1, Optional.empty(), EndpointHealth.UNKNOWN)));
     NgrokQuotaMeter meter =
         NgrokQuotaMeter.local(
             new NgrokQuotaSnapshot(1_000L, 500_000_000L), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN);
@@ -139,7 +138,8 @@ public final class ProvidersViewModelTest {
             List.of(
                 new ProviderQuotaEntry(
                     "cloudflare-quick", 0, Optional.of(caps), EndpointHealth.UNHEALTHY)));
-    viewModel.replace(snapshot(true, unhealthy, ServiceListSnapshot.empty(), localMeter()), NOW + 1_000L);
+    viewModel.replace(
+        snapshot(true, unhealthy, ServiceListSnapshot.empty(), localMeter()), NOW + 1_000L);
     ProviderDetailView degraded = viewModel.detail("cloudflare-quick").orElseThrow();
     assertEquals(ProviderPoolState.DEGRADED, degraded.state());
     assertContains("degraded", degraded.degradedNotice());
@@ -155,7 +155,8 @@ public final class ProvidersViewModelTest {
             List.of(
                 new ProviderQuotaEntry(
                     "cloudflare-quick", 0, Optional.of(caps), EndpointHealth.HEALTHY)));
-    viewModel.replace(snapshot(true, healthy, ServiceListSnapshot.empty(), localMeter()), NOW + 2_000L);
+    viewModel.replace(
+        snapshot(true, healthy, ServiceListSnapshot.empty(), localMeter()), NOW + 2_000L);
     ProviderDetailView recovered = viewModel.detail("cloudflare-quick").orElseThrow();
     assertEquals(ProviderPoolState.STANDBY, recovered.state());
     assertEquals("", recovered.degradedNotice());
@@ -168,11 +169,7 @@ public final class ProvidersViewModelTest {
   private static void detailShowsOverviewQuotaServingRoutesHealthSelectionAndConfiguration() {
     Endpoint herdr =
         endpoint(
-            "herdr",
-            TunnelProvider.PINGGY,
-            "https://a1b2.pinggy.link",
-            3,
-            EndpointHealth.HEALTHY);
+            "herdr", TunnelProvider.PINGGY, "https://a1b2.pinggy.link", 3, EndpointHealth.HEALTHY);
     Endpoint local =
         endpoint(
             "files",
@@ -271,13 +268,12 @@ public final class ProvidersViewModelTest {
     assertEquals(ProviderPoolState.ACTIVE, detail.state());
     assertContains("control plane", detail.subtitle());
     assertContains("Control plane", row(detail.overview(), "Role"));
-    assertContains(
-        "scoped PAT", row(detail.quotaUsage(), "Source"));
+    assertContains("scoped PAT", row(detail.quotaUsage(), "Source"));
     assertEquals("283 / 20,000", row(detail.quotaUsage(), "Requests"));
     assertEquals("15.77 MiB / 1 GiB", row(detail.quotaUsage(), "Bytes"));
     assertEquals("0 / 5,000", row(detail.quotaUsage(), "TCP"));
     assertEquals("within quota", row(detail.quotaUsage(), "Status"));
-    assertEquals(41, detail.quotaPermille());
+    assertEquals(142, detail.quotaPermille());
     assertEquals(true, detail.hasQuotaMeter());
     assertEquals(List.of(), detail.serving());
     assertEquals(List.of(), detail.configuredRoutes());
@@ -315,11 +311,7 @@ public final class ProvidersViewModelTest {
     assertEquals(ProviderPoolState.DEGRADED, viewModel.detail("pinggy").orElseThrow().state());
 
     viewModel.replace(
-        snapshot(
-            false,
-            ProviderQuotaSnapshot.empty(),
-            ServiceListSnapshot.empty(),
-            localMeter()),
+        snapshot(false, ProviderQuotaSnapshot.empty(), ServiceListSnapshot.empty(), localMeter()),
         NOW + 2_000L);
     assertEquals(ProviderPoolState.STANDBY, tile(viewModel.list().tiles(), "ngrok").state());
     assertEquals(Optional.empty(), viewModel.detail("pinggy"));

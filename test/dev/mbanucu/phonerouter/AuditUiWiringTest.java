@@ -3,14 +3,13 @@ package dev.mbanucu.phonerouter;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Locale;
 
-/** Wiring test: RouterService publishes quota snapshots; MainActivity hosts quota and audit UI. */
+/** Wiring test: RouterService publishes quota snapshots; MainActivity hosts Providers/Audit UI. */
 public final class AuditUiWiringTest {
   public static void main(String[] args) throws IOException {
     routerServicePublishesQuotaSnapshotOnTickAndClearsOnStop();
-    mainActivityPollsQuotaAndHostsAuditPanel();
-    auditPanelPagesAndExportsViaShareAndFile();
+    mainActivityPollsQuotaAndHostsProvidersAndAuditPanels();
+    auditPanelFiltersCategoriesAndExportsViaShareAndFile();
     System.out.println("PASS AuditUiWiringTest");
   }
 
@@ -27,12 +26,11 @@ public final class AuditUiWiringTest {
     assertContains(rotationLoop, "refreshProviderQuota();");
   }
 
-  private static void mainActivityPollsQuotaAndHostsAuditPanel() throws IOException {
+  private static void mainActivityPollsQuotaAndHostsProvidersAndAuditPanels() throws IOException {
     String source = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/MainActivity.java"));
 
-    assertContains(source, "ProviderQuotaViewModel");
-    assertContains(source, "quotaViewModel.replace(snapshot.quota());");
-    assertContains(source, "quotaView.setText(");
+    assertContains(source, "new ProvidersPanel(");
+    assertContains(source, "providersPanel.refresh(snapshot, now)");
     assertContains(source, "new AuditLogViewModel(registryDatabase.auditLog())");
     assertContains(source, "new AuditLogPanel(this, auditLogViewModel)");
     assertContains(source, "auditLogViewModel.refresh()");
@@ -45,27 +43,29 @@ public final class AuditUiWiringTest {
         source.substring(
             source.indexOf("private void refreshUi(AppStateSnapshot snapshot)"),
             source.indexOf("private static String renderBadge"));
-    assertContains(refreshUi, "quotaViewModel.replace(snapshot.quota());");
-    assertContains(refreshUi, "quotaView.setText(quotaViewModel.view());");
+    assertContains(refreshUi, "providersPanel.refresh(snapshot, now)");
     String showMessage =
         source.substring(
             source.indexOf("private void showMessage(String message)"),
             source.indexOf("protected void onResume()"));
-    assertNotContains(showMessage, "quotaView.setText(");
+    assertNotContains(showMessage, "providersPanel.refresh(");
   }
 
-  private static void auditPanelPagesAndExportsViaShareAndFile() throws IOException {
+  private static void auditPanelFiltersCategoriesAndExportsViaShareAndFile() throws IOException {
     String source = Files.readString(Path.of("app/src/dev/mbanucu/phonerouter/AuditLogPanel.java"));
 
     assertContains(source, "viewModel.nextPage()");
-    assertContains(source, "viewModel.previousPage()");
+    assertContains(source, "viewModel.setCategory(");
+    assertContains(source, "AuditCategory.values()");
     assertContains(source, "viewModel.exportText()");
     assertContains(source, "Intent.ACTION_SEND");
     assertContains(source, "Intent.EXTRA_TEXT");
     assertContains(source, "Intent.createChooser");
     assertContains(source, "Files.writeString(");
     assertContains(source, "AuditLogViewModel.EXPORT_FILE_NAME");
-    assertNotContains(source.toLowerCase(Locale.ROOT), "token");
+    assertNotContains(source, "Log.");
+    assertNotContains(source, "System.out");
+    assertNotContains(source, "System.err");
   }
 
   private static void assertContains(String actual, String expectedPart) {

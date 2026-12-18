@@ -14,11 +14,13 @@ import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
 import dev.mbanucu.phonerouter.core.control.ControlReply;
 import dev.mbanucu.phonerouter.core.control.ShellCaller;
 import dev.mbanucu.phonerouter.core.control.ShellControl;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
 import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.registry.Route;
 import dev.mbanucu.phonerouter.core.state.ChangeActor;
+import dev.mbanucu.phonerouter.core.ui.ProviderQuotaEntry;
 import dev.mbanucu.phonerouter.core.ui.ServiceListEntry;
 import dev.mbanucu.phonerouter.core.ui.ServiceListSnapshot;
 import java.util.LinkedHashMap;
@@ -152,6 +154,16 @@ public final class ShellControlProvider extends ContentProvider {
           .map(ServiceListEntry::route)
           .flatMap(Optional::stream)
           .toList();
+    }
+
+    @Override
+    public List<ProviderQuotaEntry> providers() {
+      return RouterService.appState().quota().entries();
+    }
+
+    @Override
+    public NgrokQuotaMeter ngrokQuota() {
+      return RouterService.appState().ngrokQuota();
     }
 
     @Override

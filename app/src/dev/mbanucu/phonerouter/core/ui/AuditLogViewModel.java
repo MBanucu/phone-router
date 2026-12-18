@@ -3,10 +3,12 @@ package dev.mbanucu.phonerouter.core.ui;
 import dev.mbanucu.phonerouter.core.audit.AuditEntry;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
-/** Android-free paginated audit log viewer with a redacted full-log export. */
+/** Android-free filterable audit log viewer with newest-first paging and redacted export. */
 public final class AuditLogViewModel {
   public static final String EXPORT_FILE_NAME = "phone-router-audit-export.jsonl";
   private static final int DEFAULT_PAGE_SIZE = 50;
@@ -14,8 +16,10 @@ public final class AuditLogViewModel {
 
   private final SqliteAuditDao auditLog;
   private final int pageSize;
+  private AuditCategory category = AuditCategory.ALL;
   private int offset;
   private List<AuditEntry> entries = List.of();
+  private List<AuditEntry> matching = List.of();
   private boolean hasNext;
 
   public AuditLogViewModel(SqliteAuditDao auditLog) {
@@ -28,6 +32,17 @@ public final class AuditLogViewModel {
     }
     this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
     this.pageSize = pageSize;
+    load();
+  }
+
+  public AuditCategory category() {
+    return category;
+  }
+
+  /** Selects one filter chip and returns to the newest page of that category. */
+  public void setCategory(AuditCategory category) {
+    this.category = Objects.requireNonNull(category, "category");
+    offset = 0;
     load();
   }
 
@@ -91,14 +106,28 @@ public final class AuditLogViewModel {
     return text.toString();
   }
 
+  /** Redacted export of every retained entry matching the active category, across pages. */
   public String exportText() {
-    return AuditExport.format(auditLog.findAll());
+    return AuditExport.format(matching);
   }
 
   private void load() {
-    List<AuditEntry> fetched = auditLog.findPage(pageSize + 1, offset);
-    hasNext = fetched.size() > pageSize;
-    entries = List.copyOf(fetched.subList(0, Math.min(fetched.size(), pageSize)));
+    List<AuditEntry> all = new ArrayList<>(auditLog.findAll());
+    Collections.reverse(all);
+    List<AuditEntry> filtered = new ArrayList<>();
+    for (AuditEntry entry : all) {
+      if (category.includes(entry.action())) {
+        filtered.add(entry);
+      }
+    }
+    matching = List.copyOf(filtered);
+    if (offset > 0 && offset >= matching.size()) {
+      offset = matching.isEmpty() ? 0 : ((matching.size() - 1) / pageSize) * pageSize;
+    }
+    int start = Math.min(offset, matching.size());
+    int end = Math.min(matching.size(), start + pageSize);
+    hasNext = end < matching.size();
+    entries = List.copyOf(matching.subList(start, end));
   }
 
   private static void appendEntry(StringBuilder text, AuditEntry entry) {

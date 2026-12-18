@@ -8,6 +8,7 @@ import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
 import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
 import dev.mbanucu.phonerouter.core.sql.SqliteCliDatabase;
 import dev.mbanucu.phonerouter.core.tunnel.BuiltInTunnelProviders;
+import dev.mbanucu.phonerouter.core.tunnel.TunnelProtocol;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -54,13 +55,17 @@ public final class ProviderQuotaCatalogTest {
     assertEquals(0, zrok.activeServices());
     assertEquals(EndpointHealth.UNKNOWN, zrok.health());
     assertEquals(true, zrok.capabilities().isPresent());
+    ProviderQuotaEntry pinggy = entry(snapshot, "pinggy");
+    assertEquals(true, pinggy.capabilities().orElseThrow().supportsProtocol(TunnelProtocol.HTTP));
+    assertEquals(true, pinggy.capabilities().orElseThrow().supportsProtocol(TunnelProtocol.TCP));
     assertContains(
         "zrok", snapshot.entries().stream().map(ProviderQuotaEntry::provider).toList().toString());
   }
 
   private static void marksProviderHealthFromEndpoints(Path databaseFile) {
     Fixture fixture = Fixture.open(databaseFile);
-    fixture.endpoints.flip(endpoint("herdr", TunnelProvider.CLOUDFLARE_QUICK, EndpointHealth.UNHEALTHY));
+    fixture.endpoints.flip(
+        endpoint("herdr", TunnelProvider.CLOUDFLARE_QUICK, EndpointHealth.UNHEALTHY));
 
     ProviderQuotaEntry cloudflare = entry(fixture.catalog.snapshot(), "cloudflare-quick");
 
@@ -91,8 +96,7 @@ public final class ProviderQuotaCatalogTest {
     return endpoint(service, provider, EndpointHealth.HEALTHY);
   }
 
-  private static Endpoint endpoint(
-      String service, TunnelProvider provider, EndpointHealth health) {
+  private static Endpoint endpoint(String service, TunnelProvider provider, EndpointHealth health) {
     return new Endpoint(
         service,
         "laptop-agent",

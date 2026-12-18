@@ -43,8 +43,7 @@ public final class ProviderAuditEntriesTest {
         IllegalArgumentException.class,
         () -> ProviderAuditEntries.filter(List.of(), " ", List.of()));
     assertThrows(
-        NullPointerException.class,
-        () -> ProviderAuditEntries.filter(List.of(), "pinggy", null));
+        NullPointerException.class, () -> ProviderAuditEntries.filter(List.of(), "pinggy", null));
     assertThrows(NullPointerException.class, () -> ProviderAuditEntries.render(null));
   }
 

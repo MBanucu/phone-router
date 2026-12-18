@@ -48,7 +48,7 @@ import dev.mbanucu.phonerouter.core.ui.AuditLogViewModel;
 import dev.mbanucu.phonerouter.core.ui.GadgetAuditEntries;
 import dev.mbanucu.phonerouter.core.ui.NavigationViewModel;
 import dev.mbanucu.phonerouter.core.ui.NgrokQuotaViewModel;
-import dev.mbanucu.phonerouter.core.ui.ProviderQuotaViewModel;
+import dev.mbanucu.phonerouter.core.ui.ProviderAuditEntries;
 import dev.mbanucu.phonerouter.core.ui.RouteEditorViewModel;
 import dev.mbanucu.phonerouter.core.ui.StatusView;
 import dev.mbanucu.phonerouter.core.ui.StatusViewModel;
@@ -69,7 +69,6 @@ public final class MainActivity extends Activity {
   private static final long REFRESH_INTERVAL_MS = 1000L;
   private static final String EXTRA_SCREEN = "dev.mbanucu.phonerouter.extra.SCREEN";
 
-  private final ProviderQuotaViewModel quotaViewModel = new ProviderQuotaViewModel();
   private final NgrokQuotaViewModel ngrokQuotaViewModel = new NgrokQuotaViewModel();
   private final StatusViewModel statusViewModel = new StatusViewModel();
   private final NavigationViewModel navigationViewModel = new NavigationViewModel();
@@ -80,6 +79,7 @@ public final class MainActivity extends Activity {
   private RouteEditorViewModel routeEditorViewModel;
   private RoutesPanel routesPanel;
   private GadgetsPanel gadgetsPanel;
+  private ProvidersPanel providersPanel;
   private AuditLogViewModel auditLogViewModel;
   private AuditLogPanel auditLogPanel;
   private BottomNavigationBar navigationBar;
@@ -108,7 +108,6 @@ public final class MainActivity extends Activity {
   private TextView changeBadgeView;
   private TextView recentEventsView;
   private TextView batteryStatusView;
-  private TextView quotaView;
   private EditText domainInput;
   private Button saveDomainButton;
   private Button startButton;
@@ -390,14 +389,28 @@ public final class MainActivity extends Activity {
   }
 
   private View buildProvidersScreen() {
-    LinearLayout content = createScreenContent();
-    LinearLayout quotaCard = AppTheme.card(this);
-    quotaCard.addView(AppTheme.headline(this, getString(R.string.providers_screen_title)));
-    quotaView = AppTheme.body(this, "No tunnel providers");
-    quotaView.setTextIsSelectable(true);
-    quotaCard.addView(quotaView);
-    content.addView(quotaCard);
-    return createScreen(content);
+    providersPanel = new ProvidersPanel(this, providerActions());
+    return providersPanel;
+  }
+
+  private ProvidersPanel.Actions providerActions() {
+    return new ProvidersPanel.Actions() {
+      @Override
+      public void copyText(String label, String text) {
+        copyToClipboard(label, text);
+      }
+
+      @Override
+      public List<AuditEntry> auditEntries(String provider, List<String> relatedServices) {
+        return ProviderAuditEntries.filter(
+            registryDatabase.auditLog().findAll(), provider, relatedServices);
+      }
+
+      @Override
+      public void openRoutes() {
+        selectScreen(AppScreen.ROUTES);
+      }
+    };
   }
 
   private View buildAuditScreen() {
@@ -804,9 +817,8 @@ public final class MainActivity extends Activity {
     refreshBatteryExemption();
     routesPanel.refresh(snapshot, now);
     gadgetsPanel.refresh(snapshot, now);
+    providersPanel.refresh(snapshot, now);
     refreshTokenUi(snapshot);
-    quotaViewModel.replace(snapshot.quota());
-    quotaView.setText(quotaViewModel.view());
     ngrokQuotaViewModel.replace(snapshot.ngrokQuota());
     statusQuotaView.setText(ngrokQuotaViewModel.view());
     requestMeter.setProgress(ngrokQuotaViewModel.requestPermille());

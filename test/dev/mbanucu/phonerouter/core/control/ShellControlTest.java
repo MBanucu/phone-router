@@ -363,8 +363,7 @@ public final class ShellControlTest {
     List<Route> routes = List.of();
     List<ProviderQuotaEntry> providers = List.of();
     NgrokQuotaMeter ngrokQuota =
-        NgrokQuotaMeter.local(
-            NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN);
+        NgrokQuotaMeter.local(NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN);
     Optional<Gadget> revoked =
         Optional.of(new Gadget("laptop-agent", Provider.NIXOS, Optional.empty()));
     List<IssuedGadgetToken> issued = new ArrayList<>();

@@ -31,10 +31,64 @@ public final class NgrokQuotaViewModel {
   }
 
   public String view() {
+    StringBuilder text =
+        new StringBuilder("Source: ")
+            .append(sourceLabel())
+            .append("\nRequests: ")
+            .append(requestText())
+            .append("\nBytes: ")
+            .append(byteText());
     if (meter.accountUsage().isPresent()) {
-      return accountView(meter.accountUsage().get());
+      text.append("\nTCP: ").append(tcpText());
     }
-    return localView(meter.localCount());
+    return text.append("\nStatus: ").append(statusText()).toString();
+  }
+
+  public String sourceLabel() {
+    if (meter.accountUsage().isPresent()) {
+      String timestamp =
+          FETCHED_FORMAT.format(Instant.ofEpochMilli(meter.fetchedAtMillis().orElseThrow()));
+      return accountSourceLabel(meter.source()) + " \u00b7 fetched " + timestamp;
+    }
+    return localSourceLabel(meter.source());
+  }
+
+  public String requestText() {
+    if (meter.accountUsage().isPresent()) {
+      NgrokAccountUsage usage = meter.accountUsage().get();
+      return formatCount(usage.httpRequests()) + " / " + formatCount(usage.httpRequestLimit());
+    }
+    NgrokQuotaSnapshot local = meter.localCount();
+    return formatCount(local.requests())
+        + " / "
+        + formatCount(NgrokQuotaSnapshot.MONTHLY_REQUEST_LIMIT);
+  }
+
+  public String byteText() {
+    if (meter.accountUsage().isPresent()) {
+      NgrokAccountUsage usage = meter.accountUsage().get();
+      return formatAccountBytes(usage.bytesOut()) + " / " + formatAccountBytes(usage.byteLimit());
+    }
+    return formatBytes(meter.localCount().bytes()) + " / 1 GB";
+  }
+
+  public String tcpText() {
+    if (meter.accountUsage().isEmpty()) {
+      return "not tracked";
+    }
+    NgrokAccountUsage usage = meter.accountUsage().get();
+    return formatCount(usage.tcpConnections()) + " / " + formatCount(usage.tcpConnectionLimit());
+  }
+
+  public String statusText() {
+    if (meter.accountUsage().isPresent()) {
+      return accountStatus(meter.accountUsage().get());
+    }
+    return localStatus(meter.localCount());
+  }
+
+  public String compactUsage() {
+    return "Requests " + requestText() + " \u00b7 Bytes " + byteText();
   }
 
   public int requestPermille() {
@@ -61,56 +115,21 @@ public final class NgrokQuotaViewModel {
     return permille(usage.tcpConnections(), usage.tcpConnectionLimit());
   }
 
-  private String accountView(NgrokAccountUsage usage) {
-    String timestamp =
-        FETCHED_FORMAT.format(Instant.ofEpochMilli(meter.fetchedAtMillis().orElseThrow()));
-    return accountSourceLabel(meter.source())
-        + " \u00b7 fetched "
-        + timestamp
-        + "\nRequests: "
-        + formatCount(usage.httpRequests())
-        + " / "
-        + formatCount(usage.httpRequestLimit())
-        + "\nBytes: "
-        + formatAccountBytes(usage.bytesOut())
-        + " / "
-        + formatAccountBytes(usage.byteLimit())
-        + "\nTCP: "
-        + formatCount(usage.tcpConnections())
-        + " / "
-        + formatCount(usage.tcpConnectionLimit())
-        + "\nStatus: "
-        + accountStatus(usage);
-  }
-
-  private String localView(NgrokQuotaSnapshot local) {
-    return localSourceLabel(meter.source())
-        + "\nRequests: "
-        + formatCount(local.requests())
-        + " / "
-        + formatCount(NgrokQuotaSnapshot.MONTHLY_REQUEST_LIMIT)
-        + "\nBytes: "
-        + formatBytes(local.bytes())
-        + " / 1 GB"
-        + "\nStatus: "
-        + localStatus(local);
-  }
-
   private static String accountSourceLabel(NgrokQuotaMeter.Source source) {
     return switch (source) {
-      case OAUTH -> "Source: ngrok account (OAuth)";
-      case CACHED_OAUTH -> "Source: cached ngrok account (OAuth)";
-      case SCOPED_PAT -> "Source: ngrok account (scoped PAT)";
-      case CACHED_SCOPED_PAT -> "Source: cached ngrok account (scoped PAT)";
+      case OAUTH -> "ngrok account (OAuth)";
+      case CACHED_OAUTH -> "cached ngrok account (OAuth)";
+      case SCOPED_PAT -> "ngrok account (scoped PAT)";
+      case CACHED_SCOPED_PAT -> "cached ngrok account (scoped PAT)";
       default -> throw new IllegalArgumentException("not an account source: " + source);
     };
   }
 
   private static String localSourceLabel(NgrokQuotaMeter.Source source) {
     return switch (source) {
-      case LOCAL_SELECTED -> "Source: local count (selected)";
-      case LOCAL_NO_TOKEN -> "Source: local count (no token)";
-      case LOCAL_OFFLINE -> "Source: local count (offline)";
+      case LOCAL_SELECTED -> "local count (selected)";
+      case LOCAL_NO_TOKEN -> "local count (no token)";
+      case LOCAL_OFFLINE -> "local count (offline)";
       default -> throw new IllegalArgumentException("not a local source: " + source);
     };
   }

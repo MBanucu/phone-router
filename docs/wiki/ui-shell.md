@@ -3,8 +3,9 @@
 Epic 8 (#268) replaced the single overloaded `MainActivity` page with a
 bottom navigation shell and six destinations. #270 built the shell and the
 Status screen, #271 the Routes list/detail/editor screens, #272 the Gadgets
-list/detail/create screens and #273-#274 refine the other screens. Shared
-state comes from [app-state](app-state.md) (decision 0127).
+list/detail/create screens, #273 the Providers list/detail and filterable
+Audit screens, and #274 refines Settings. Shared state comes from
+[app-state](app-state.md) (decision 0127).
 
 ## Shell
 
@@ -136,27 +137,89 @@ Tests: `GadgetsViewModelTest`, `GadgetsNavigationTest`,
 `TokenManagementWiringTest`/`NavShellWiringTest`. Decision 0134; supersedes
 the flat Gadgets screen from #270 while keeping #269/#266 adb parity.
 
-## Destinations before #271-#274
+## Providers screen
 
-| Destination | Hosted existing section in #270 |
+`ProvidersPanel` hosts list and detail pages driven by
+`core.ui.ProvidersNavigation` and `core.ui.ProvidersViewModel` from the shared
+`AppStateSnapshot` quota/services/ngrok meter state:
+
+- List: clickable provider tiles only (no buttons), count/helper copy and a
+  navigation-only footnote. Each tile shows state dot/pill
+  (`active`/`degraded`/`standby`/`not configured`), title, capability summary
+  (lifetime, protocols, account) and usage (`Active endpoints N · quota:
+  unknown`). The ngrok control-plane tile carries the labeled
+  `NgrokQuotaMeter` requests/bytes compact usage plus a meter bar. A provider
+  whose registry or active-endpoint health is `unhealthy` renders `degraded`
+  with new routes paused.
+- Detail (tap tile): back to Providers, state dot/header/pill, optional
+  Degraded notice, and cards Overview (role, protocols, endpoint lifetime,
+  account, last observed hostname), Quota & usage (ngrok source/requests/
+  bytes/TCP/status rows or per-provider active endpoints + `unknown` quota +
+  capability notes), Serving now (current endpoints with generation, health,
+  expiry and local-only public-endpoint hiding) plus Routes using this
+  provider (configured route details), Health history & selection (current
+  health, auto-selection, failure mode, observed-session health transitions
+  or honest empty state) and Configuration (default routes, retry, quota
+  source). Actions live only on detail: `Copy last hostname` (disabled when
+  none observed), `View routes` (jumps to Routes) and `Audit entries` dialog
+  filtered to related services/provider decisions.
+- Live sync: `MainActivity` refreshes `providersPanel` on observe/resume/1 s
+  poll from the shared snapshot; `RouterService` keeps quota/health and
+  ngrok state fresh on its 1 s tick and clears quota on stop. adb
+  `status` returns `providers` (sorted JSON with provider/active/health/
+  lifetime/quota/quotaNotes) and `ngrokQuota` (labeled source/requests/bytes/
+  limits/status) from `RouterService.appState()` for shell parity.
+
+Tests: `ProvidersViewModelTest`, `ProvidersNavigationTest`,
+`ProviderAuditEntriesTest`, `ProvidersScreenWiringTest`, updated
+`ProviderQuotaCatalogTest` and `ShellControlTest`. Decision 0135; supersedes
+the flat provider quota view from #270/0097.
+
+## Audit screen
+
+`AuditLogPanel` renders from `core.ui.AuditLogViewModel`:
+
+- Header `Export` action opens share (`Intent.ACTION_SEND` text/plain
+  chooser) or app-specific file save (`Files.writeString` to
+  `AuditLogViewModel.EXPORT_FILE_NAME`), both using redacted `exportText()`
+  of all retained entries matching the active category.
+- One-tap category chips `All / Routes / Tokens / Auth / System`
+  (`core.ui.AuditCategory`): Routes covers register/select-provider/withdraw/
+  rotate-route/import, Tokens covers create-gadget/revoke/
+  rotate-directory-token/set-ngrok-token, Auth covers resolve/redirect,
+  System covers rotate-all/kill-switch/reenable/start/stop. Changing category
+  resets to the newest page.
+- Entries render newest-first as cards with action wire value, ISO UTC time,
+  service/generation, an explicit `actor: <actor>` tag (`ui`, `adb`, gadget/
+  agent identities) and optional reason; `Load older entries` pages older rows
+  until `hasNext` is false. Background adb actions write actor-tagged audit
+  rows and refresh the open panel via the shared store observer.
+
+Tests: `AuditLogViewModelTest`, `AuditExportTest`, `AuditUiWiringTest`,
+`ProvidersScreenWiringTest`. Decision 0135; supersedes the old ascending page
+from 0097.
+
+## Destinations
+
+| Destination | Current screen |
 | --- | --- |
 | Status | Directory health, ngrok-only quota meter, kill switch, recent events |
-| Routes | Service list (`servicesView`) + `RouteEditorPanel` (replaced by `RoutesPanel` in #271) |
-| Gadgets | Token list/view, gadget create/revoke/copy/dismiss controls (replaced by `GadgetsPanel` in #272) |
-| Providers | Provider quota view (`quotaView`) |
-| Audit | `AuditLogPanel` (paginated view, share/file export) |
-| Settings | Domain config, quota source selector + ngrok MCP PAT field/clear + token-file import hint, battery exemption, Start/Stop lifecycle, Rotate all, copy/rotate directory token |
+| Routes | `RoutesPanel` list/detail/editor (#271) |
+| Gadgets | `GadgetsPanel` list/detail/create/reveal (#272) |
+| Providers | `ProvidersPanel` list/detail with per-provider quota/health (#273) |
+| Audit | `AuditLogPanel` category filters, actor tags, redacted export (#273) |
+| Settings | Domain config, quota source selector + ngrok MCP PAT field/clear + token-file import hint, battery exemption, Start/Stop lifecycle, Rotate all, copy/rotate directory token (#274 may refine) |
 
-Tests: `StatusViewModelTest`, `NavigationViewModelTest`,
-`NgrokQuotaViewModelTest`, `NgrokQuotaTest`, `NavShellWiringTest`,
 Tests: `StatusViewModelTest`, `NavigationViewModelTest`,
 `NgrokQuotaViewModelTest`, `NgrokQuotaTest`, `NavShellWiringTest`,
 `RoutesViewModelTest`, `RoutesNavigationTest`, `RoutesScreenWiringTest`,
 `GadgetsViewModelTest`, `GadgetsNavigationTest`, `GadgetsScreenWiringTest`,
-with existing `AdbControlWiringTest`/`KillSwitchWiringTest`/
-`AuditUiWiringTest`/`TokenManagementWiringTest`/`ServiceListWiringTest`/
-`RouteUiWiringTest`/`BatteryBootWiringTest` still green. Decisions 0134,
-0133, 0132, 0130, 0131, 0127, 0124, 0097.
+`ProvidersViewModelTest`, `ProvidersNavigationTest`,
+`ProviderAuditEntriesTest`, `ProvidersScreenWiringTest`, with existing
+`AdbControlWiringTest`/`KillSwitchWiringTest`/`AuditUiWiringTest`/
+`TokenManagementWiringTest`/`ServiceListWiringTest`/`RouteUiWiringTest`/
+`BatteryBootWiringTest` still green. Decisions 0135, 0134, 0133, 0132,
+0130, 0131, 0127, 0124, 0097.
 
 ## Quota accounting
 

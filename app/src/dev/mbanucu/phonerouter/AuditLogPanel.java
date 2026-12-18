@@ -1,44 +1,36 @@
 package dev.mbanucu.phonerouter;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Environment;
-import android.view.View;
+import android.view.Gravity;
+import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import dev.mbanucu.phonerouter.core.audit.AuditEntry;
+import dev.mbanucu.phonerouter.core.ui.AuditCategory;
 import dev.mbanucu.phonerouter.core.ui.AuditLogViewModel;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.time.Instant;
 
-/** Android view adapter for paginated audit browsing and redacted share/file export. */
+/**
+ * Android view adapter for filterable actor-tagged audit browsing and redacted share/file export.
+ */
 final class AuditLogPanel extends LinearLayout {
   private final AuditLogViewModel viewModel;
-  private final TextView entriesView;
-  private final TextView pageView;
-  private final TextView statusView;
-  private final Button previousButton;
-  private final Button nextButton;
+  private TextView statusView;
 
   AuditLogPanel(Context context, AuditLogViewModel viewModel) {
     super(context);
     this.viewModel = viewModel;
     setOrientation(VERTICAL);
-
-    addLabel("Audit log");
-    entriesView = new TextView(context);
-    addView(entriesView);
-    pageView = new TextView(context);
-    addView(pageView);
-    previousButton = addButton("Previous page", view -> previousPage());
-    nextButton = addButton("Next page", view -> nextPage());
-    addButton("Refresh audit", view -> refreshFromStorage());
-    addButton("Share audit export", view -> shareExport());
-    addButton("Save audit export file", view -> saveExportFile());
-    statusView = new TextView(context);
-    addView(statusView);
+    setBackgroundColor(AppTheme.BACKGROUND);
     render();
   }
 
@@ -46,26 +38,134 @@ final class AuditLogPanel extends LinearLayout {
     render();
   }
 
-  private void refreshFromStorage() {
-    viewModel.refresh();
-    render();
-  }
-
-  private void previousPage() {
-    viewModel.previousPage();
-    render();
-  }
-
-  private void nextPage() {
-    viewModel.nextPage();
-    render();
-  }
-
   private void render() {
-    entriesView.setText(viewModel.view());
-    pageView.setText("Page " + viewModel.pageNumber());
-    previousButton.setEnabled(viewModel.hasPrevious());
-    nextButton.setEnabled(viewModel.hasNext());
+    removeAllViews();
+    addView(buildHeader());
+    addView(buildFilterChips());
+    if (viewModel.entries().isEmpty()) {
+      TextView empty = AppTheme.body(getContext(), "No audit entries yet");
+      empty.setPadding(0, AppTheme.dp(getContext(), 12), 0, 0);
+      addView(empty);
+    } else {
+      for (AuditEntry entry : viewModel.entries()) {
+        addView(buildEntryCard(entry));
+      }
+    }
+    if (viewModel.hasNext()) {
+      Button older =
+          AppTheme.button(
+              getContext(),
+              "Load older entries",
+              AppTheme.BUTTON,
+              clicked -> {
+                viewModel.nextPage();
+                render();
+              });
+      LinearLayout.LayoutParams params =
+          new LinearLayout.LayoutParams(
+              ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      params.topMargin = AppTheme.dp(getContext(), 4);
+      addView(older, params);
+    }
+    statusView = AppTheme.body(getContext(), "");
+    addView(statusView);
+  }
+
+  private LinearLayout buildHeader() {
+    LinearLayout header = new LinearLayout(getContext());
+    header.setOrientation(HORIZONTAL);
+    header.setGravity(Gravity.CENTER_VERTICAL);
+    LinearLayout titleColumn = new LinearLayout(getContext());
+    titleColumn.setOrientation(VERTICAL);
+    titleColumn.addView(AppTheme.headline(getContext(), "Audit log"));
+    titleColumn.addView(
+        AppTheme.body(
+            getContext(), "Every state change, whoever made it \u2014 UI, gadget, or adb."));
+    LinearLayout.LayoutParams titleParams =
+        new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    header.addView(titleColumn, titleParams);
+    Button export =
+        AppTheme.button(getContext(), "Export", AppTheme.BUTTON, clicked -> showExportChoices());
+    LinearLayout.LayoutParams exportParams =
+        new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    exportParams.leftMargin = AppTheme.dp(getContext(), 8);
+    header.addView(export, exportParams);
+    return header;
+  }
+
+  private HorizontalScrollView buildFilterChips() {
+    HorizontalScrollView scroll = new HorizontalScrollView(getContext());
+    scroll.setHorizontalScrollBarEnabled(false);
+    scroll.setLayoutParams(
+        new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    LinearLayout row = new LinearLayout(getContext());
+    row.setOrientation(HORIZONTAL);
+    row.setPadding(0, AppTheme.dp(getContext(), 10), 0, AppTheme.dp(getContext(), 4));
+    for (AuditCategory category : AuditCategory.values()) {
+      boolean selected = category == viewModel.category();
+      TextView chip =
+          AppTheme.pill(
+              getContext(), category.label(), selected ? AppTheme.ACCENT : AppTheme.TEXT_MUTED);
+      chip.setClickable(true);
+      chip.setFocusable(true);
+      LinearLayout.LayoutParams params =
+          new LinearLayout.LayoutParams(
+              ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      params.rightMargin = AppTheme.dp(getContext(), 8);
+      chip.setOnClickListener(clicked -> {
+        viewModel.setCategory(category);
+        render();
+      });
+      row.addView(chip, params);
+    }
+    scroll.addView(row);
+    return scroll;
+  }
+
+  private LinearLayout buildEntryCard(AuditEntry entry) {
+    LinearLayout card = AppTheme.card(getContext());
+    LinearLayout header = new LinearLayout(getContext());
+    header.setOrientation(HORIZONTAL);
+    header.setGravity(Gravity.CENTER_VERTICAL);
+    TextView action =
+        AppTheme.text(getContext(), entry.action().wireValue(), 15f, AppTheme.TEXT_PRIMARY, true);
+    header.addView(
+        action, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    header.addView(
+        AppTheme.text(
+            getContext(),
+            Instant.ofEpochMilli(entry.occurredAt()).toString(),
+            11f,
+            AppTheme.TEXT_MUTED,
+            false));
+    card.addView(header);
+    card.addView(
+        AppTheme.body(
+            getContext(),
+            "service: " + entry.service() + " \u00b7 generation: " + entry.generation()));
+    card.addView(
+        AppTheme.text(getContext(), "actor: " + entry.actor(), 12f, AppTheme.ACCENT, true));
+    if (!entry.reason().isEmpty()) {
+      card.addView(AppTheme.body(getContext(), entry.reason()));
+    }
+    return card;
+  }
+
+  private void showExportChoices() {
+    new AlertDialog.Builder(getContext())
+        .setTitle("Export audit")
+        .setItems(
+            new String[] {"Share audit export", "Save audit export file"},
+            (dialog, which) -> {
+              if (which == 0) {
+                shareExport();
+              } else {
+                saveExportFile();
+              }
+            })
+        .show();
   }
 
   private void shareExport() {
@@ -98,22 +198,9 @@ final class AuditLogPanel extends LinearLayout {
     return new File(directory, AuditLogViewModel.EXPORT_FILE_NAME);
   }
 
-  private void addLabel(String text) {
-    TextView label = new TextView(getContext());
-    label.setText(text);
-    addView(label);
-  }
-
-  private Button addButton(String label, View.OnClickListener listener) {
-    Button button = new Button(getContext());
-    button.setAllCaps(false);
-    button.setText(label);
-    button.setOnClickListener(listener);
-    addView(button);
-    return button;
-  }
-
   private void setStatus(String text) {
-    statusView.setText(text);
+    if (statusView != null) {
+      statusView.setText(text);
+    }
   }
 }
