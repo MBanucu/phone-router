@@ -18,7 +18,10 @@ lifecycle: [0078](../decisions/0078-tunnel-runtime-hardening.md).
   most recently created plugin instance for that variant so live process
   health is not hidden by an idle prototype. `ProviderQuota` remains a
   selector port (production currently supplies all-available until provider
-  quota tracking exists).
+  quota tracking exists). The admin quota meter (#102, decision 0097) shows
+  active endpoint counts per provider plus `TunnelCapabilities.lifetime` and
+  `quotaNotes`; numeric limit/remaining is honestly `unknown` because no
+  machine-readable quota data exists yet.
 - `TunnelCapabilities` describes transport protocols (http/tcp/udp), address
   shape (public-url or host-port), optional lifetime, expiry-known,
   interstitial, auth modes (none/ssh-key/account-token), runner requirement

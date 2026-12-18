@@ -55,6 +55,8 @@ import dev.mbanucu.phonerouter.core.shortcut.ShortcutCandidateSources;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.tunnel.BuiltInTunnelProviders;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
+import dev.mbanucu.phonerouter.core.ui.ProviderQuotaCatalog;
+import dev.mbanucu.phonerouter.core.ui.ProviderQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.ui.ServiceCatalog;
 import dev.mbanucu.phonerouter.core.ui.ServiceListSnapshot;
 import dev.mbanucu.phonerouter.core.ui.TokenManagementViewModel;
@@ -72,6 +74,8 @@ public final class RouterService extends Service {
   private static final ServiceState STATE = new ServiceState();
   private static volatile ServiceListSnapshot publishedServiceList = ServiceListSnapshot.empty();
   private static volatile TokenManagementViewModel publishedTokenManagement;
+  private static volatile ProviderQuotaSnapshot publishedProviderQuota =
+      ProviderQuotaSnapshot.empty();
 
   private final InterfaceEnumerator interfaceEnumerator = new InterfaceEnumerator();
   private BootRestart bootRestart;
@@ -80,6 +84,7 @@ public final class RouterService extends Service {
   private RouterHandler routerHandler;
   private ServiceCatalog serviceCatalog;
   private TokenManagementViewModel tokenViewModel;
+  private ProviderQuotaCatalog quotaCatalog;
   private CandidatePublicationLoop candidatePublication;
   private LanForwarder lanForwarder;
   private LanDirectoryServer lanDirectory;
@@ -121,6 +126,10 @@ public final class RouterService extends Service {
     if (tokens != null) {
       tokens.dismissRevealedGadgetToken();
     }
+  }
+
+  public static ProviderQuotaSnapshot providerQuotaSnapshot() {
+    return publishedProviderQuota;
   }
 
   @Override
@@ -233,6 +242,7 @@ public final class RouterService extends Service {
                 }
                 refreshServiceList();
                 refreshTokenManagement();
+                refreshProviderQuota();
                 CandidatePublicationLoop publication = candidatePublication;
                 if (publication != null) {
                   try {
@@ -304,6 +314,19 @@ public final class RouterService extends Service {
     }
   }
 
+  private void refreshProviderQuota() {
+    ProviderQuotaCatalog catalog = quotaCatalog;
+    if (catalog == null) {
+      return;
+    }
+    try {
+      publishedProviderQuota = catalog.snapshot();
+    } catch (RuntimeException error) {
+      publishedProviderQuota = ProviderQuotaSnapshot.empty();
+      Log.w(TAG, "provider quota refresh failed", error);
+    }
+  }
+
   private void stopRotationLoop() {
     Thread thread = rotationThread;
     rotationThread = null;
@@ -350,7 +373,10 @@ public final class RouterService extends Service {
     SessionStore sessions = new SessionStore();
     SqlDatabase database = registryDatabase().database();
     SqliteRouteDao routes = new SqliteRouteDao(database);
-    serviceCatalog = new ServiceCatalog(routes, new SqliteEndpointDao(database));
+    TunnelProviderRegistry providerRegistry = tunnelProviders();
+    SqliteEndpointDao endpoints = new SqliteEndpointDao(database);
+    serviceCatalog = new ServiceCatalog(routes, endpoints);
+    quotaCatalog = new ProviderQuotaCatalog(providerRegistry, endpoints);
     EventTransportRegistry eventTransports = BuiltInEventTransports.registry();
     ControlPlaneTransportRegistry controlPlaneTransports = controlPlaneTransports();
     AuthProviderRegistry authProviders =
@@ -361,7 +387,7 @@ public final class RouterService extends Service {
         new RouterHandler(
             database,
             directoryVerifier,
-            tunnelProviders(),
+            providerRegistry,
             sessions,
             eventTransports,
             controlPlaneTransports,
@@ -495,9 +521,11 @@ public final class RouterService extends Service {
       registryDatabase = null;
     }
     serviceCatalog = null;
+    quotaCatalog = null;
     publishedServiceList = ServiceListSnapshot.empty();
     tokenViewModel = null;
     publishedTokenManagement = null;
+    publishedProviderQuota = ProviderQuotaSnapshot.empty();
   }
 
   private void closeLanForwarder() {
