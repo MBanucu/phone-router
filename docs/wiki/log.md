@@ -29,3 +29,4 @@
 - 2026-12-18 icm-architect skill vendored (.agents/skills/icm-architect, MIT, RinDig); ICM audit proposed.
 - 2026-12-18 #34 audit log: audit_log table (RegistryDatabase v3), SqliteAuditDao, flip records register atomically, resolve records resolve, GET /_admin/audit JSON list.
 - 2026-12-18 #152 slim AGENTS.md to routing only (ICM invariant 2): stack/workflow/clean-code rules moved to wiki architecture/workflow/tunnels and CLEAN_CODE.md.
+- 2026-12-18 #155 archive task list: old task split moved to docs/_archive/; pointer left at the old path, referrers point at GitHub issues.

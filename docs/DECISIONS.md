@@ -302,6 +302,10 @@ recorded here so any of them can be flipped deliberately later.
   `127.0.0.1`; trusted `X-Forwarded-For` parsing is deferred until the
   external proxy path lands (Epic 3/7). Buckets idle longer than 10 minutes
   are pruned once 1024 addresses are tracked.
+- **Task list archive (2026-12-18)**: GitHub issues are the only task
+  tracker. The old task split moved to `docs/_archive/`; the old path is a
+  one-line pointer, and referrers (AGENTS.md, README, BRIEF, CLEAN_CODE,
+  skills, wiki index) point at GitHub issues/archive.
 
 - **Slim AGENTS.md — ICM invariant 2 (2026-12-18, #152)**: `AGENTS.md` is
   routing only (about 40 lines: where am I, where everything lives, where to

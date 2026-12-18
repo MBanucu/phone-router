@@ -27,8 +27,8 @@ started; this repo adopts the space's **recommended defaults** (see
 - [docs/BRIEF.md](docs/BRIEF.md) — implementation brief (architecture,
   protocols, rules, acceptance criteria)
 - [docs/DECISIONS.md](docs/DECISIONS.md) — adopted defaults + open questions
-- [docs/TASKS.md](docs/TASKS.md) — epic → milestone → task split; mirrored as
-  GitHub issues with sub-issues
+- GitHub issues — epic → milestone → task split (old list archived in
+  [docs/_archive/](docs/_archive/))
 
 Status: implementation starting 2026-12-18, driven by freebuff on the phone,
 reviewed by Muse.

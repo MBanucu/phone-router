@@ -2,8 +2,9 @@
 
 This wiki is the project's compiled knowledge for agents and humans.
 Read this index first, then only the pages you need. Raw sources:
-[BRIEF](../BRIEF.md), [DECISIONS](../DECISIONS.md), [TASKS](../TASKS.md),
-[CLEAN_CODE](../CLEAN_CODE.md), GitHub issues (epic > milestone > task).
+[BRIEF](../BRIEF.md), [DECISIONS](../DECISIONS.md),
+[CLEAN_CODE](../CLEAN_CODE.md), GitHub issues (epic > milestone > task; old
+task list archived in `docs/_archive/`).
 
 ## Pages
 - [state](state.md) — checkpoint: done / in-flight / next / blockers
