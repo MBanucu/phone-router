@@ -28,9 +28,11 @@
   the deadline) and ACKs, and an ignored order escalates at the deadline.
 - Agent socket (T2.1.1): `WSS /_agent` (TLS at ngrok; plain `ws` on loopback)
   upgrades with the per-gadget bearer token, resolves the gadget from the
-  token hash, registers the socket for phone commands, routes `command.ack`
-  frames to the command channel, echoes other text messages, and answers
-  ping with pong until manifest/admission/lease land.
+  token hash (missing bearer 401; unknown gadget closes 1008), registers the
+  socket for phone commands, routes `command.ack` frames to the command
+  channel only for pending commands targeting that gadget before their
+  deadline (cross-gadget and late ACKs are ignored), echoes other text
+  messages, and answers ping with pong until manifest/admission/lease land.
 - Events (T2.2.1): `GET /_events` upgrades with the bearer token; the first
   text frame `{services:[...]}` is authorized per service (a gadget token
   may watch only services its current endpoint owns). Any unauthorized
@@ -96,14 +98,25 @@
   token; stale registrations rejected; lease expiry withdraws endpoint.
   Tunnel owner per service: supervised (default) / service / phone.
 - Auth: per-gadget tokens (hashed at rest) + directory login + service's
-  own auth. Unauthenticated callers learn nothing, including existence,
-  except public routes. Browser redirects need a session cookie issued by
-  `GET /_login` (token form; 12 h in-memory session); protected and unknown
-  paths return the same 404. Revoking a gadget clears its token hash and
-  withdraws its endpoints in one transaction (`POST
+  own auth. Directory `TokenAuth` guards `/_admin`; `/_agent` and `/_events`
+  enforce per-gadget bearer tokens themselves (`/_agent` closes 1008 for an
+  unknown gadget, `/_events` refuses unauthorized services 1008 with 401
+  before upgrade when no bearer is present). `/_resolve` is reachable without
+  directory auth: unauthenticated callers get local candidates filtered, and
+  a directory or per-gadget bearer authorizes the full lookup. The directory
+  token is provisioned on first start (32 bytes SecureRandom; only its SHA-256
+  hash is stored and the plaintext surfaces once). Unauthenticated callers
+  learn nothing, including existence, except public routes. Browser redirects
+  need a session cookie issued by `GET /_login` (token form; 12 h in-memory
+  session); protected and unknown paths return the same 404. Revoking a gadget
+  clears its token hash and withdraws its endpoints in one transaction (`POST
   /_admin/gadgets/<name>/revoke`).
-- Rate limit: directory/redirect requests use a per-IP token bucket
-  (429 + Retry-After on empty bucket); /_health and /_admin are exempt.
+- Rate limit: directory/redirect requests use a per-client-identity token
+  bucket (first `X-Forwarded-For` address behind the loopback proxy, else the
+  socket peer; 429 + Retry-After on empty bucket); /_health and /_admin are
+  exempt. Failed auth attempts on /_admin bearer checks and POST /_login are
+  throttled by `FailedAuthThrottle` with global plus per-identity buckets; a
+  valid token/login still succeeds while failure buckets are exhausted.
 - Resolution: browsers get `GET /<service>` → 302 with `Location` set to the
   current tunnel endpoint; deep paths map (`/site/docs` → `<endpoint>/docs`),
   query string kept, `redirect` audited, unknown service 404. Programs get JSON

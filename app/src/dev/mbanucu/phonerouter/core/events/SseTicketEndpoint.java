@@ -1,6 +1,7 @@
 package dev.mbanucu.phonerouter.core.events;
 
 import dev.mbanucu.phonerouter.core.auth.BearerToken;
+import dev.mbanucu.phonerouter.core.auth.UnauthorizedResponse;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
@@ -27,7 +28,7 @@ public final class SseTicketEndpoint implements HttpServer.Handler {
     }
     String bearer = BearerToken.from(request).orElse("");
     if (bearer.isEmpty()) {
-      return unauthorized();
+      return UnauthorizedResponse.create();
     }
     SseTicketStore.IssuedTicket issued = tickets.issue(bearer);
     Map<String, Object> fields = new LinkedHashMap<>();
@@ -37,12 +38,5 @@ public final class SseTicketEndpoint implements HttpServer.Handler {
     headers.put("Content-Type", "application/json; charset=utf-8");
     headers.put("Cache-Control", "no-store");
     return new Response(200, headers, Json.stringify(fields).getBytes(StandardCharsets.UTF_8));
-  }
-
-  private static Response unauthorized() {
-    Map<String, String> headers = new LinkedHashMap<>();
-    headers.put("Content-Type", "text/plain; charset=utf-8");
-    headers.put("WWW-Authenticate", "Bearer");
-    return new Response(401, headers, "Unauthorized".getBytes(StandardCharsets.UTF_8));
   }
 }

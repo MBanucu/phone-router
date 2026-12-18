@@ -27,7 +27,7 @@ public final class AgentCommandChannel {
   private final SqliteEndpointDao endpoints;
   private final Supplier<String> commandIds;
   private final Map<String, CommandSink> sinksByGadget = new HashMap<>();
-  private final Map<String, AgentCommand> pending = new LinkedHashMap<>();
+  private final Map<String, PendingCommand> pending = new LinkedHashMap<>();
 
   public AgentCommandChannel(SqliteEndpointDao endpoints) {
     this(endpoints, () -> UUID.randomUUID().toString());
@@ -70,7 +70,7 @@ public final class AgentCommandChannel {
 
   private AgentCommand send(String gadget, AgentCommand command) {
     synchronized (pending) {
-      pending.put(command.commandId(), command);
+      pending.put(command.commandId(), new PendingCommand(gadget, command));
     }
     Optional<CommandSink> sink = sinkFor(gadget);
     if (sink.isEmpty()) {
@@ -86,12 +86,22 @@ public final class AgentCommandChannel {
     return command;
   }
 
-  /** Records an ACK before the deadline; false when it names no pending command or service. */
-  public boolean acknowledge(CommandAck ack) {
+  /**
+   * Records an ACK from the target gadget before the deadline; false when the command is unknown,
+   * names another service, comes from another gadget, or arrives at/after the deadline.
+   */
+  public boolean acknowledge(String gadget, CommandAck ack, long now) {
+    requireText(gadget, "gadget");
     Objects.requireNonNull(ack, "ack");
     synchronized (pending) {
-      AgentCommand command = pending.get(ack.commandId());
-      if (command == null || !command.service().equals(ack.service())) {
+      PendingCommand entry = pending.get(ack.commandId());
+      if (entry == null) {
+        return false;
+      }
+      AgentCommand command = entry.command();
+      if (!entry.gadget().equals(gadget)
+          || !command.service().equals(ack.service())
+          || now >= command.deadline()) {
         return false;
       }
       pending.remove(ack.commandId());
@@ -103,7 +113,8 @@ public final class AgentCommandChannel {
   public List<AgentCommand> escalateOverdue(long now) {
     List<AgentCommand> overdue = new ArrayList<>();
     synchronized (pending) {
-      for (AgentCommand command : pending.values()) {
+      for (PendingCommand entry : pending.values()) {
+        AgentCommand command = entry.command();
         if (command.deadline() <= now) {
           overdue.add(command);
         }
@@ -148,6 +159,8 @@ public final class AgentCommandChannel {
       throw new IllegalArgumentException(fieldName + " must not be blank");
     }
   }
+
+  private record PendingCommand(String gadget, AgentCommand command) {}
 
   /** One live agent socket registered for a gadget; closing it removes the sink. */
   public final class Connection implements AutoCloseable {

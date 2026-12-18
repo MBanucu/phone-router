@@ -73,7 +73,7 @@ Authorized clients only; per-service shortcutMode auto/never/local-only.
   publishes it after commit through the shared `EventHub`; reconnect snapshots
   carry the current candidate list.
 - Authorized `/_resolve` shows published local candidates; unauthorized callers
-  still get only tunnel/proxy-fallback candidates. Decision 0076;
+  still get only tunnel/proxy-fallback candidates. Decision 0077;
   `scripts/verify-candidates.sh` toggles a fake hotspot interface and shows
   resolve output plus `candidates.changed` events before and after.
 - Production wiring: `ShortcutCandidateSources.system(InterfaceEnumerator)`
