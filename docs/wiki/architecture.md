@@ -122,6 +122,13 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   pass, unknown paths reach the handler (404), and other routes without a
   valid session cookie get the same plain `404 Not Found`; query strings do
   not bypass the guard.
+- Agent shortcut candidates (#78): `core.shortcut.AgentCandidatePublisher`
+  publishes agent-registered LAN/overlay candidates (via `AgentCandidateSource`
+  + `CandidatePublisher`) into the current endpoint's candidate list with
+  `SqliteEndpointDao.updateCandidates` (one `candidates` column update, no
+  generation flip), preserving candidates from other sources; `withdraw`
+  removes the previous agent candidates. Resolution returns them to
+  authorized callers; decision 0074.
 - Resolution lookup (T1.5.1): `core.resolution.ResolutionRoutes` serves
   `GET /_resolve/<service>` with the endpoint JSON minus internals (`gadget`,
   `tunnelOwner`, `leaseExpiresAt`). Authorized callers (valid

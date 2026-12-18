@@ -49,11 +49,21 @@ public final class AgentCandidateSource implements CandidateSource {
     registered.remove(ShortcutValidation.requireService(service));
   }
 
+  /** Raw candidates currently registered for a service, including ones past their TTL. */
+  public synchronized List<Candidate> registered(String service) {
+    return registered.getOrDefault(ShortcutValidation.requireService(service), List.of());
+  }
+
   @Override
-  public synchronized List<SourceCandidate> collect(CandidateRequest request, long now) {
+  public List<SourceCandidate> collect(CandidateRequest request, long now) {
     ShortcutValidation.requireRequest(request);
+    return collectService(request.service(), now);
+  }
+
+  synchronized List<SourceCandidate> collectService(String service, long now) {
+    String serviceName = ShortcutValidation.requireService(service);
     ShortcutValidation.requireNonNegative(now, "now");
-    List<Candidate> candidates = registered.get(request.service());
+    List<Candidate> candidates = registered.get(serviceName);
     if (candidates == null) {
       return List.of();
     }
