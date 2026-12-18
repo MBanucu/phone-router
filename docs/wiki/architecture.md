@@ -253,6 +253,19 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   frames, and keeps `: keep-alive` comments every 15 s.
   `scripts/verify-events-sse.sh` issues a ticket with curl, streams with
   `curl -N` and asserts snapshot plus `endpoint.changed`.
+- Handover state machine (T2.3.2): `core.handover.HandoverStateMachine` is a
+  pure, I/O-free state machine for one endpoint handover defined by
+  `HandoverStart` (handover id, service, old/new generation, reason,
+  startedAt, ackDeadline, drainGraceMillis, starting subscribers). The
+  required set is the start snapshot of connected ACK-capable subscribers;
+  offline and pull-only subscribers are excluded, and mid-handover
+  `subscriberJoined` joiners are never added. `acknowledge` records applied
+  ACKs with `activeSessionsOnOld` (`RECORDED`, `DUPLICATE`, `NOT_REQUIRED`,
+  `RETIRED`). States are `AWAITING_ACKS` -> `DRAINING` (all required ACKed)
+  -> `RETIRED` at `min(lastAck + drainGrace, ackDeadline)`, or directly at
+  `ackDeadline` with missing subscribers reported; `LEAK`/`REVOKE` starts
+  retired immediately. Time is passed to every call; events and registry
+  wiring follow in #52.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).
