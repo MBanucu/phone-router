@@ -86,7 +86,10 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   compile/artifact/env wiring, no direct `javac` in verify scripts,
   explicit classification of every `*Verify.java` class, and no fixed
   numeric sleeps in verify scripts/fixtures (condition waits with named poll
-  intervals instead; decision 0129); decision 0111.
+  intervals instead; decision 0129); `merge_group` triggers, stable
+  `verify (${{ matrix.shard }})` check names and docs-only skip/gate wiring
+  for the required verify jobs are enforced for future merge queue
+  availability (decision 0142); decision 0111.
 - CI caching (#281, decision 0126): `build.yml` `test`/`verify` cache the pinned
   JaCoCo jars and `quality.yml` `format` caches google-java-format via pinned
   `actions/cache` under `~/.cache/phone-router`, keyed by runner OS, version and

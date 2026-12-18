@@ -39,9 +39,17 @@
   launch, dumpsys, curl), quoted the same way. Docs/tooling tasks with no
   testable behavior say so in the PR and get the `no-test-required` label.
 - main protected: PR-only, no direct pushes, no force-push, squash merge;
-  strict required checks: conventional-commits, build, test, format,
-  architecture, test-presence, wiki (branch up to date with main). Push the
-  branch, open the PR, stop; Muse reviews and merges.
+  strict required checks (branch up to date with main): conventional-commits,
+  build, test, format, architecture, test-presence, wiki, gates, agent,
+  verify-classes and the four verify shards `verify (local)`,
+  `verify (coverage)`, `verify (coverage-trend)`, `verify (rotation)`
+  (decision 0142). Push the branch, open the PR, stop; Muse reviews and merges.
+  Merge queue is **not available** on this personal-account public repository:
+  the ruleset API rejects `merge_queue` with HTTP 422 `Invalid rule
+  'merge_queue': ` and classic protection has no queue setting, so `strict`
+  stays enabled; workflow `merge_group` triggers and skip/gate wiring are
+  ready if the repository moves to an organization (decision 0142, issue
+  #284).
 - Commits: `<type>(<scope>): <summary> (#<issue#>)` with type in
   feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert. PR title omits
   the issue number (GitHub appends the PR number on squash merge); body has
@@ -64,11 +72,17 @@
   gates with bad inputs (decision 0126).
 - Docs-only PRs (`docs/**` only) skip heavy CI work via a SHA-pinned
   `dorny/paths-filter` `changes` job with `predicate-quantifier:
-  some-with-excludes` and a `'**'`/`'!docs/**'` code filter; required `test`
-  and `build` jobs stay `always()` and run skip-with-success notice steps
-  (never pending), non-required `verify-classes`/`verify` are job-skipped,
-  and filter failure or any non-`docs/` path runs full CI fail-closed
-  (decision 0128). `scripts/ci_wiring_check.py` enforces the wiring and
+  some-with-excludes` and a `'**'`/`'!docs/**'` code filter; the decision
+  step emits `code=false` only for `pull_request` events, while `push`,
+  `merge_group` (if a queue is ever available) and filter failure all keep
+  `code=true` full CI fail-closed. Required `test`, `build`,
+  `verify-classes` and `verify` jobs stay `always()` and run skip-with-success
+  notice steps when `code == 'false'` (never pending); `verify` has the
+  stable name `verify (${{ matrix.shard }})`. `test-presence` runs for
+  `pull_request` and `merge_group` using the merge-group base/head SHAs;
+  `conventional-commits` reports success with a notice on `merge_group` after
+  the PR check validated title/commits (decision 0128, 0142).
+  `scripts/ci_wiring_check.py` enforces the wiring and
   `scripts/verify-ci-gates.sh` self-tests bad fixtures.
 - Deterministic verifiers run in CI `verify` matrix shards (`local`,
   `coverage`, `coverage-trend`, `rotation`) after the `verify-classes` job

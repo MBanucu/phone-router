@@ -2,6 +2,7 @@ name: conventional-commits
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
+  merge_group:
 permissions:
   contents: read
 jobs:
@@ -13,10 +14,15 @@ jobs:
           fetch-depth: 0
       - name: Check PR title and commits
         env:
+          EVENT_NAME: ${{ github.event_name }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          if [ "$EVENT_NAME" = "merge_group" ]; then
+            echo "merge_group event: PR title and commits were validated on pull_request"
+            exit 0
+          fi
           regex='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9][a-z0-9._/-]*\))?!?: .+'
           fail=0
           if ! printf '%s' "$PR_TITLE" | grep -Eq "$regex"; then
