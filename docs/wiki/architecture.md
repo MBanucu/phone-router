@@ -237,6 +237,22 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   snapshot entry `resync: true`, while in-window and other services
   replay normally. `RegistryDatabase` is version 5. `EventReplayLogTest`
   and `EventsReplayTest` cover the fallback.
+- Events SSE variant (T2.2.6): `POST /_events/ticket` behind the bearer
+  token issues a random single-use ticket bound to the token for 60 s
+  (`core.events.SseTicketStore`, in memory) as `{ticket, expiresAt}` with
+  `Cache-Control: no-store`. `GET /_events/sse` takes `ticket`, repeated
+  `service=<name>` and optional `since=<service>:<generation>` query
+  parameters; `TokenAuth` skips the bearer header only for that exact path,
+  and `SseEndpoint` redeems the ticket (401), validates the subscription
+  (400) and enforces the same per-service ACL (403). A successful request
+  returns `text/event-stream` written without `Content-Length` or
+  `Connection: close` through `core.http.StreamHandler` and
+  `Response.streaming`. The stream sends `event: snapshot` first (marked
+  `resync: true` when the replay cursor fell out of the window), subscribes
+  to the shared `EventHub`, replays missed events as `id`/`event`/`data`
+  frames, and keeps `: keep-alive` comments every 15 s.
+  `scripts/verify-events-sse.sh` issues a ticket with curl, streams with
+  `curl -N` and asserts snapshot plus `endpoint.changed`.
 - Agent protocol (Epic 2), tunnel pool (Epic 3), shortcuts (Epic 4),
   Go agent/resolver (Epic 5), admin UI/hardening (Epic 6),
   migration (Epic 7, Michael's go-ahead per step).

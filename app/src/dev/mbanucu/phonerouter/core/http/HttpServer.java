@@ -138,6 +138,9 @@ public final class HttpServer implements AutoCloseable {
         open.setSoTimeout(0);
         WebSocketConnection connection = new WebSocketConnection(open.getInputStream(), out);
         response.webSocketHandler().get().handle(connection);
+      } else if (response.streamHandler().isPresent()) {
+        open.setSoTimeout(0);
+        response.streamHandler().get().handle(out);
       }
     } catch (IOException ignored) {
       // Client disconnected or timed out.
@@ -146,6 +149,7 @@ public final class HttpServer implements AutoCloseable {
 
   private static void writeResponse(OutputStream out, Response response) throws IOException {
     boolean switchingProtocols = response.status() == 101;
+    boolean bodyless = switchingProtocols || response.streamHandler().isPresent();
     StringBuilder head = new StringBuilder();
     head.append("HTTP/1.1 ")
         .append(response.status())
@@ -153,14 +157,14 @@ public final class HttpServer implements AutoCloseable {
         .append(reasonPhrase(response.status()))
         .append("\r\n");
     for (Map.Entry<String, String> header : response.headers().entrySet()) {
-      if (!switchingProtocols
+      if (!bodyless
           && ("Content-Length".equalsIgnoreCase(header.getKey())
               || "Connection".equalsIgnoreCase(header.getKey()))) {
         continue;
       }
       head.append(header.getKey()).append(": ").append(header.getValue()).append("\r\n");
     }
-    if (switchingProtocols) {
+    if (bodyless) {
       head.append("\r\n");
       out.write(head.toString().getBytes(StandardCharsets.ISO_8859_1));
     } else {

@@ -8,9 +8,14 @@ import dev.mbanucu.phonerouter.core.agent.AgentEndpoint;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.TokenVerifier;
 import dev.mbanucu.phonerouter.core.events.EventHub;
+import dev.mbanucu.phonerouter.core.events.EventReplay;
 import dev.mbanucu.phonerouter.core.events.EventsEndpoint;
 import dev.mbanucu.phonerouter.core.events.GadgetServiceAcl;
+import dev.mbanucu.phonerouter.core.events.ServiceAcl;
 import dev.mbanucu.phonerouter.core.events.SqliteEventLog;
+import dev.mbanucu.phonerouter.core.events.SseEndpoint;
+import dev.mbanucu.phonerouter.core.events.SseTicketEndpoint;
+import dev.mbanucu.phonerouter.core.events.SseTicketStore;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
@@ -42,6 +47,8 @@ public final class RouterHandler implements HttpServer.Handler {
   private final AdminAudit adminAudit;
   private final AgentEndpoint agentEndpoint = new AgentEndpoint();
   private final EventsEndpoint eventsEndpoint;
+  private final SseEndpoint sseEndpoint;
+  private final SseTicketEndpoint sseTicketEndpoint;
 
   public RouterHandler(SqlDatabase database) {
     this(database, defaultRateLimiter(), candidateToken -> false);
@@ -77,9 +84,12 @@ public final class RouterHandler implements HttpServer.Handler {
     this.resolutionRoutes = new ResolutionRoutes(endpoints, requiredVerifier, auditLog);
     this.redirectRoutes = new RedirectRoutes(endpoints, auditLog);
     this.adminAudit = new AdminAudit(auditLog);
-    this.eventsEndpoint =
-        new EventsEndpoint(
-            new GadgetServiceAcl(required), endpoints, new SqliteEventLog(required), requiredHub);
+    EventReplay eventReplay = new SqliteEventLog(required);
+    ServiceAcl serviceAcl = new GadgetServiceAcl(required);
+    this.eventsEndpoint = new EventsEndpoint(serviceAcl, endpoints, eventReplay, requiredHub);
+    SseTicketStore sseTickets = new SseTicketStore();
+    this.sseEndpoint = new SseEndpoint(serviceAcl, endpoints, eventReplay, requiredHub, sseTickets);
+    this.sseTicketEndpoint = new SseTicketEndpoint(sseTickets);
   }
 
   @Override
@@ -108,6 +118,12 @@ public final class RouterHandler implements HttpServer.Handler {
     }
     if (EventsEndpoint.PATH.equals(request.path())) {
       return eventsEndpoint.handle(request);
+    }
+    if (SseEndpoint.PATH.equals(request.path())) {
+      return sseEndpoint.handle(request);
+    }
+    if (SseTicketEndpoint.PATH.equals(request.path())) {
+      return sseTicketEndpoint.handle(request);
     }
     if (ResolutionRoutes.handles(request.path())) {
       return resolutionRoutes.handle(request);
