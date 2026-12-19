@@ -54,8 +54,8 @@ to the directory name while existing HTTP/HTTPS/WebSocket/SSE streams drain on
 their old lease/generation, raw TCP/SSH stays on the legacy/`ssh-proxy` path
 until a TCP proxy exists, and the legacy route/token stays as rollback until
 verified drain then retires; live cutover requires Michael's go-ahead and
-never restarts sshd/herdr or moves ngrok (see use case 5 in
-[docs/use-cases](../use-cases/05-repackaging-stream-migration/README.md)).
+never restarts sshd/herdr or moves ngrok (see use case 6 in
+[docs/use-cases](../use-cases/06-repackaging-stream-migration/README.md)).
 
 ## Stack (decided from phone probe, 2026-12-18)
 - App: plain Java 17, **zero external dependencies**, no Gradle, no Kotlin.
@@ -310,6 +310,12 @@ never restarts sshd/herdr or moves ngrok (see use case 5 in
   when implemented the proxy terminates client TLS for the directory name and
   verifies the endpoint hostname upstream, while current raw passthrough
   stays unchanged until then.
+  Egress proxy (#354, decision 0163): opt-in `egressProxy` config or
+  `PHONE_ROUTER_EGRESS_PROXY` builds one shared `agent/egressproxy` HTTP
+  CONNECT dialer used by resolver lease probes (`resolve.NewProberWithDialer`)
+  and local-proxy probe plus forwarding; credentials are redacted and never
+  logged, `NO_PROXY` bypasses matching targets, and rejected/malformed proxy
+  responses fail closed.
   Resolver local DNS (#329, decision 0152): `phone-router-agent resolver`
   reads the optional `resolver` config block (`listen` loopback host:port,
   required `suffix`, required `upstream` host:port, `answer` IP default

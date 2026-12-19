@@ -80,6 +80,27 @@ lease:
   context bounds the probe/repeat sequence per connection. HTTPS probes honor
   the proxy's configured root pool.
 
+## Egress proxy for probe and forwarding
+
+On a proxy-only VM, directory lookup works through the proxy environment but
+the lease probe and local-proxy dialed the endpoint lease directly. Optional
+explicit opt-in `egressProxy` config (or `PHONE_ROUTER_EGRESS_PROXY`, which
+overrides it) selects one shared `agent/egressproxy` HTTP CONNECT dialer used
+by `Prober` endpoint probes in both resolver modes and by local-proxy
+forwarding (decision 0163, #354):
+
+- proxy URLs must be `http` or `https` origins; credentials come from URL
+  userinfo in the env or config file and are never logged, never included in
+  errors, and rendered as `[REDACTED]` by `--print-config`;
+- `NO_PROXY`/`no_proxy` bypasses matching names, suffixes, optional ports, IPs
+  and CIDRs; unset `egressProxy` keeps direct dialing unchanged;
+- malformed, rejected (`407`/non-`200`), oversized or unavailable proxy
+  responses fail closed: probes repeat/discard and fail with `ErrProbeFailed`
+  (SERVFAIL for DNS, closed connection for local-proxy), with no client bytes
+  forwarded;
+- non-directory upstream DNS is still direct UDP; DoH through the proxy for
+  public names is follow-up work.
+
 ## Lookup cache and fail-closed lifecycle
 
 Lookups use the existing `resolve` client
@@ -107,4 +128,4 @@ local DNS mode and `local-proxy`, and TLS naming is decided in #339
 DNS-01 wildcard certificates, local proxy termination when implemented).
 Per-service migration to this path (dual-run, drain old connections, raw
 TCP/SSH kept on legacy/`ssh-proxy`, rollback until verified drain) is designed
-in #340 (decision 0161), use case 5 in docs/use-cases.
+in #340 (decision 0161), use case 6 in docs/use-cases.

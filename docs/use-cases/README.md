@@ -34,6 +34,10 @@ in order by that folder's `README.md`.
   publisher, fenced by a generation. B controls admitted agent leases in
   memory (#331) and relays on-demand published-name leases without storing
   their URLs.
+- **Egress proxy**: optional explicit opt-in HTTP CONNECT proxy (`egressProxy`
+  config or `PHONE_ROUTER_EGRESS_PROXY`) used by the resolver lease probe and
+  local-proxy when direct egress is blocked; credentials are never logged and
+  `NO_PROXY` bypasses matching targets (decision 0163).
 
 ## Use cases
 
@@ -58,7 +62,11 @@ in order by that folder's `README.md`.
 5. [Use case 4 — Provider setup](04-provider-setup/README.md)
    — the setup loop for Pinggy, Cloudflare Quick, localhost.run, Serveo,
    Tailscale serve, zrok, and an external ngrok tunnel on device A.
-6. [Use case 5 — Repackaging and stream migration](05-repackaging-stream-migration/README.md)
+6. [Use case 5 — Egress proxy for resolver probe and local-proxy](05-egress-proxy/README.md)
+   — on a proxy-only VM, the resolver lease probe and local-proxy share one
+   opt-in HTTP CONNECT dialer through the egress proxy to the endpoint lease,
+   with credentials never logged and `NO_PROXY` respected (decision 0163).
+7. [Use case 6 — Repackaging and stream migration](06-repackaging-stream-migration/README.md)
    — repackage the existing app/binary/configs in place, dual-run publish
    and probe a directory name while legacy routes keep serving, switch only
    new connections while old streams drain, then retire with rollback kept
@@ -70,5 +78,5 @@ in order by that folder's `README.md`.
 step folders or READMEs, bad step embedding order, arrows that are not
 single-headed or do not start/end on rectangle boundaries, and overlapping or
 out-of-bounds text labels. CI's quality gates job runs it alongside
-`scripts/verify-ci-gates.sh`. Use case 5's repackaging/stream migration design
+`scripts/verify-ci-gates.sh`. Use case 6's repackaging/stream migration design
 is recorded in decision 0161 and changes no production behavior.

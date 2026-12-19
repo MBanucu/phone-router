@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" role="img" aria-labelledby="egress-proxy-use-case-title">
+  <title id="egress-proxy-use-case-title">Use case 5 egress proxy: opt-in HTTP CONNECT carries resolver lease probes and local-proxy forwarding to the Pinggy lease when direct egress is blocked</title>
+  <style>
+    .dev { fill: #ffffff; stroke: #c9d4de; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .agent { fill: #ffffff; stroke: #0b6e99; stroke-width: 2; }
+    .svc { fill: #f6f8fa; stroke: #c9d4de; stroke-width: 1.5; }
+    .dialer { fill: #e3edfd; stroke: #1d5fd6; stroke-width: 2; stroke-dasharray: 6 4; }
+    .connect { fill: #e3edfd; stroke: #1d5fd6; stroke-width: 2; stroke-dasharray: 6 4; }
+    .direct { fill: #fbe7e7; stroke: #c62f2f; stroke-width: 1.5; }
+    .phone-green { fill: #e2f2e8; stroke: #177245; stroke-width: 2; }
+    .arrow-blue { fill: none; stroke: #1d5fd6; stroke-width: 2.4; }
+    .arrow-dark { fill: none; stroke: #14202b; stroke-width: 2; }
+    .badge { fill: #1d5fd6; }
+    text { fill: #14202b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; }
+    .b { font-size: 15px; font-weight: 700; }
+    .s { font-size: 12px; }
+    .z { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+    .badgenum { fill: #ffffff; font-size: 11px; font-weight: 700; }
+  </style>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1d5fd6"/>
+    </marker>
+    <marker id="arrow-dark" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#14202b"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1200" height="700" fill="#f6f8fa"/>
+
+  <rect class="dev" x="20" y="56" width="360" height="584" rx="14"/>
+  <text class="z" x="40" y="74">DEVICE C · MUSE VM</text>
+
+  <rect class="svc" x="45" y="84" width="310" height="46" rx="10"/>
+  <text class="b" x="200" y="104" text-anchor="middle">Client app</text>
+  <text class="s" x="200" y="121" text-anchor="middle">asks for demo.dir on loopback</text>
+
+  <rect class="agent" x="45" y="150" width="310" height="456" rx="12"/>
+  <text class="z" x="60" y="170">RESOLVER AGENT</text>
+
+  <rect class="svc" x="65" y="184" width="270" height="48" rx="9"/>
+  <text class="b" x="200" y="204" text-anchor="middle">Local DNS</text>
+  <text class="s" x="200" y="221" text-anchor="middle">demo.dir answers the proxy IP</text>
+
+  <rect class="svc" x="65" y="244" width="270" height="48" rx="9"/>
+  <text class="b" x="200" y="264" text-anchor="middle">Local-proxy</text>
+  <text class="s" x="200" y="281" text-anchor="middle">forwards client traffic to the lease</text>
+
+  <rect class="svc" x="65" y="304" width="270" height="48" rx="9"/>
+  <text class="b" x="200" y="324" text-anchor="middle">Lease probe</text>
+  <text class="s" x="200" y="341" text-anchor="middle">checks the exact endpoint lease</text>
+
+  <rect class="dialer" x="65" y="388" width="270" height="64" rx="9"/>
+  <text class="b" x="200" y="412" text-anchor="middle">Shared CONNECT dialer</text>
+  <text class="s" x="200" y="431" text-anchor="middle">opt-in egressProxy · one dialer for both</text>
+
+  <text class="s" x="65" y="478">egressProxy / PHONE_ROUTER_EGRESS_PROXY</text>
+  <text class="s" x="65" y="500">credentials never logged</text>
+  <text class="s" x="65" y="522">NO_PROXY bypasses matching hosts</text>
+  <text class="s" x="65" y="544">missing or rejected CONNECT fails closed</text>
+  <text class="s" x="65" y="566">probe and forwarding share the tunnel path</text>
+
+  <rect class="dev" x="430" y="170" width="220" height="340" rx="14"/>
+  <rect class="phone-green" x="455" y="190" width="170" height="52" rx="9"/>
+  <text class="b" x="540" y="212" text-anchor="middle">HTTPS via env</text>
+  <text class="s" x="540" y="230" text-anchor="middle">directory lookup works today</text>
+
+  <text class="s" x="540" y="278" text-anchor="middle">direct TCP/TLS egress is blocked</text>
+  <text class="s" x="540" y="296" text-anchor="middle">HTTP CONNECT is allowed</text>
+
+  <rect class="connect" x="455" y="330" width="170" height="64" rx="9"/>
+  <text class="b" x="540" y="356" text-anchor="middle">HTTP CONNECT</text>
+  <text class="s" x="540" y="375" text-anchor="middle">tunnel to the lease</text>
+
+  <text class="z" x="540" y="474" text-anchor="middle">EGRESS PROXY</text>
+  <text class="s" x="540" y="492" text-anchor="middle">sandbox policy</text>
+
+  <text class="z" x="690" y="94">INTERNET ENDPOINTS</text>
+
+  <rect class="phone-green" x="690" y="104" width="170" height="54" rx="9"/>
+  <text class="b" x="775" y="127" text-anchor="middle">ngrok endpoint</text>
+  <text class="s" x="775" y="145" text-anchor="middle">directory lookup</text>
+
+  <rect class="svc" x="690" y="360" width="170" height="64" rx="9"/>
+  <text class="b" x="775" y="386" text-anchor="middle">Pinggy lease</text>
+  <text class="s" x="775" y="405" text-anchor="middle">endpoint, generation n</text>
+
+  <rect class="dev" x="900" y="56" width="280" height="584" rx="14"/>
+  <text class="s" x="918" y="88">Publisher registers demo.dir;</text>
+  <text class="s" x="918" y="106">the directory issues the lease.</text>
+
+  <rect class="phone-green" x="925" y="184" width="230" height="56" rx="9"/>
+  <text class="b" x="1040" y="207" text-anchor="middle">Directory app</text>
+  <text class="s" x="1040" y="227" text-anchor="middle">returns the Pinggy lease</text>
+
+  <rect class="svc" x="925" y="360" width="230" height="64" rx="9"/>
+  <text class="b" x="1040" y="387" text-anchor="middle">Publisher agent</text>
+  <text class="s" x="1040" y="406" text-anchor="middle">holds the lease open</text>
+
+  <rect class="svc" x="925" y="470" width="230" height="56" rx="9"/>
+  <text class="b" x="1040" y="493" text-anchor="middle">Origin service</text>
+  <text class="s" x="1040" y="513" text-anchor="middle">demo.dir · 127.0.0.1:18080</text>
+
+  <path class="arrow-dark" d="M200,130 L200,184" marker-end="url(#arrow-dark)"/>
+  <circle class="badge" cx="224" cy="158" r="11"/>
+  <text class="badgenum" x="224" y="162" text-anchor="middle">1</text>
+
+  <path class="arrow-dark" d="M335,208 L455,216" marker-end="url(#arrow-dark)"/>
+  <circle class="badge" cx="382" cy="200" r="11"/>
+  <text class="badgenum" x="382" y="204" text-anchor="middle">2</text>
+  <path class="arrow-dark" d="M625,216 L690,131" marker-end="url(#arrow-dark)"/>
+  <path class="arrow-dark" d="M860,131 L925,212" marker-end="url(#arrow-dark)"/>
+
+  <path class="arrow-blue" d="M335,268 L360,268 L360,420 L335,420" marker-end="url(#arrow-blue)"/>
+  <circle class="badge" cx="376" cy="350" r="11"/>
+  <text class="badgenum" x="376" y="354" text-anchor="middle">3</text>
+  <path class="arrow-blue" d="M335,328 L372,328 L372,404 L335,404" marker-end="url(#arrow-blue)"/>
+  <path class="arrow-blue" d="M335,440 L455,360" marker-end="url(#arrow-blue)"/>
+  <circle class="badge" cx="382" cy="440" r="11"/>
+  <text class="badgenum" x="382" y="444" text-anchor="middle">4</text>
+
+  <path class="arrow-blue" d="M625,362 L690,392" marker-end="url(#arrow-blue)"/>
+  <circle class="badge" cx="658" cy="352" r="11"/>
+  <text class="badgenum" x="658" y="356" text-anchor="middle">5</text>
+  <path class="arrow-dark" d="M860,392 L925,392" marker-end="url(#arrow-dark)"/>
+  <circle class="badge" cx="892" cy="370" r="11"/>
+  <text class="badgenum" x="892" y="374" text-anchor="middle">6</text>
+  <path class="arrow-dark" d="M1040,424 L1040,470" marker-end="url(#arrow-dark)"/>
+  <circle class="badge" cx="1064" cy="448" r="11"/>
+  <text class="badgenum" x="1064" y="452" text-anchor="middle">7</text>
+</svg>
