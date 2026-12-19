@@ -65,8 +65,9 @@
   changes require a substantive `*Test.java` change in the same package via
   `scripts/test_presence.py` (label `no-test-required` exempts docs/tooling
   PRs; an unrelated test or `*Verify.java` fixture does not satisfy it). Run
-  `./format.sh` before committing Java. Workflow actions are pinned to commit
-  SHAs; tool jars (JaCoCo, google-java-format) and Go module/build caches are
+  `./format.sh` before committing Java. Workflow actions are pinned to
+  audited Node24 commit SHAs (decision 0143); tool jars (JaCoCo,
+  google-java-format) and Go module/build caches are
   cached by pinned actions keyed by version+sha, enforced by
   `scripts/ci_wiring_check.py`, and `scripts/verify-ci-gates.sh` self-tests the
   gates with bad inputs (decision 0126).

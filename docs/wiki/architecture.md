@@ -55,7 +55,8 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   fixture without rerunning `./test.sh` (the real report and gate stay in
   `test` and `verify-coverage.sh`); decision 0064, timing 0129.
 - Fail-closed gates and deterministic verifiers (#221): all workflow actions
-  are pinned to 40-char commit SHAs. `scripts/architecture_check.py` rejects
+  are pinned to 40-char commit SHAs and audited against the Node24 action
+  table in `scripts/ci_wiring_check.py` (decision 0143). `scripts/architecture_check.py` rejects
   both `android.*` imports and fully-qualified `android.`/`androidx.`
   references in core/. `scripts/test_presence.py` requires a substantive
   (added non-comment line) `*Test.java` change in the package directory
@@ -81,7 +82,8 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   only fixture sources, so each script no longer recompiles all core Java
   (decision 0125). Live-network / external-binary verifiers are excluded
   explicitly and exit 77 when their binary is absent.
-  `scripts/ci_wiring_check.py` enforces action pins, exactly-once shard
+  `scripts/ci_wiring_check.py` enforces action SHA pins and audited Node24
+  action SHAs, exactly-once shard
   assignment, exclusion of every live script and explicit comment,
   compile/artifact/env wiring, no direct `javac` in verify scripts,
   explicit classification of every `*Verify.java` class, and no fixed
@@ -94,7 +96,13 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   JaCoCo jars and `quality.yml` `format` caches google-java-format via pinned
   `actions/cache` under `~/.cache/phone-router`, keyed by runner OS, version and
   full SHA-256 with no `restore-keys` (scripts still fail closed on checksum
-  mismatch). `setup-go` enables its module/build cache (`cache: true`,
+  mismatch). `setup-go` is pinned to v7.1.0 (`d8cbb804...`, Node24) after
+  the Node20 v5.6.0 deprecation warning (#311, decision 0143); all other
+  actions were audited to their latest Node24 releases and pinned SHAs
+  (`actions/checkout` v7.0.1, `actions/setup-java` v6.3.0, `actions/cache`
+  v6.1.0, `actions/upload-artifact` v7.0.2, `actions/download-artifact`
+  v8.0.2, `dorny/paths-filter` v4.0.3), and `ci_wiring_check.py` rejects
+  unknown actions or unaudited SHAs. `setup-go` enables its module/build cache (`cache: true`,
   `cache-dependency-path: agent/go.sum`) in both Go jobs. `setup-java` dependency caching is not applicable (no Maven/Gradle/SBT),
   and the Android SDK is not cached because the hosted image already ships
   android-35/build-tools 35.0.0. `scripts/ci_wiring_check.py` parses the
