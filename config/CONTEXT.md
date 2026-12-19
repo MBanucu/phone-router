@@ -24,17 +24,14 @@ live outside the repo in `$HOME/.config/phone-router/` or `~/.ssh/`.
 - `resolver.json.example`: copy to the resolver host (device C) config path;
   no `services` needed. `resolver.listen` is a loopback `host:port`,
   `resolver.suffix` is the required directory suffix (for example `dir` or a
-  domain you own), `resolver.upstream` is a single non-directory DNS field:
-  either UDP `host:port` or a DoH URL (`https` with a path; plain `http` only
-  on loopback; decision 0163), and `resolver.answer` defaults to `127.0.0.1`
-  for the local proxy.
-- `egress-proxy.json.example`: the single example for a proxy-only resolver
-  host (device C) with `egressProxyFile` (0600, no symlink), config-only
-  `noProxy`, per-service `upstreamHostMode` (`preserve` default, `endpoint`
-  for Pinggy HTTPS tunnel leases; the removed `rewriteHost` field is
-  rejected) and `resolver.upstream` DoH URL; proxy precedence is env > file >
-  inline and credentials stay in env or the referenced file (rules:
-  decisions 0163/0164).
+  domain you own), `resolver.upstream` is a single UDP `host:port` or DoH URL
+  field (decision 0163), and `resolver.answer` defaults to `127.0.0.1` for
+  the local proxy.
+- `egress-proxy.json.example`: the single example for the opt-in egress
+  proxy, `noProxy`, per-service `upstreamHostMode` (`preserve` default,
+  `endpoint` for Pinggy HTTPS tunnel leases; removed `rewriteHost` field
+  rejected) and DoH `resolver.upstream`; rules and precedence are in
+  decisions 0163/0164 (`../docs/decisions/`).
 - `ngrok-agent.conf.example`: copy to
   `~/.config/phone-router/ngrok-agent.conf`; `BASE_URL` is an https origin
   and `DIRECTORY_PORT` defaults to 8787. The ngrok authtoken belongs in

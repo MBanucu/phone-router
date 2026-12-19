@@ -152,35 +152,18 @@ When direct egress is blocked but HTTP CONNECT is allowed, opt in with
 "noProxy": "localhost, .internal.example"
 ```
 
-Prefer the environment or `egressProxyFile` set to mode 0600. Inline config
-credentials and group/world-readable proxy/config files print a
-credential-free warning, an env override of configured proxy fields warns,
-permission checks use the opened file descriptor, `egressProxyFile` rejects
-symlinks, and every CLI mode prints warnings. `--print-config` renders
-userinfo as `[REDACTED]` and never logs credentials. Only `http`/`https` proxy
-origins are accepted; proxy hostnames use dual-stack Happy Eyeballs and
-bracketed IPv6 literals work. Explicit config `noProxy` (no implicit
-`NO_PROXY`/`no_proxy` environment read) bypasses matching names, suffixes,
-ports, IPs and CIDRs; loopback targets bypass by default. The same dialer is
-used by the resolver lease probe, local-proxy forwarding and resolver DoH:
-`resolver.upstream` is one field accepting either a UDP `host:port` or a DoH
-URL (`https` with a path; loopback `http` only for tests), and DoH failure
-fails closed to SERVFAIL with no plaintext fallback, uncached forwarding and
-no query names in logs. CONNECT accepts capped `2xx`; `407` reports a
-sanitized auth challenge; malformed or rejected responses fail closed
-(SERVFAIL/closed connection). Endpoint probes are adaptive within a 5 s
-query/lookup budget (up to 3 attempts, each able to use the remaining time),
-and every lookup probes the accepted lease with no positive probe cache.
-Plain HTTP clients sent to an HTTPS lease keep the client `Host` by default
-for virtual-host origins; set per-service `"upstreamHostMode": "endpoint"`
-in config when a tunnel edge such as Pinggy needs the endpoint authority in
-`Host` (there is no global CLI flag). Local-proxy services accept `demo` or `demo.dir` and
-normalize the suffix (`dir`/`.dir` to `.dir`; canonical form is label `demo`
-with `resolver.suffix`). Unset keeps direct dialing unchanged. Example:
-`config/egress-proxy.json.example`. Opt-in live smoke: set
-`PHONE_ROUTER_LIVE_EGRESS_PROXY` (optional
-`PHONE_ROUTER_LIVE_EGRESS_PROXY_USER`/`_PASSWORD`) and run
-`go test ./egressproxy -run TestLiveEgressProxySmoke -v` from `agent/`.
+Prefer the environment or `egressProxyFile` set to mode 0600 (no symlink);
+warnings and errors never print credentials and `--print-config` renders
+userinfo as `[REDACTED]`. `noProxy` is config-only (no implicit
+`NO_PROXY`/`no_proxy` environment read) and loopback targets bypass by
+default. The same dialer serves resolver lease probes, local-proxy
+forwarding and resolver DoH (`resolver.upstream` is a UDP `host:port` or DoH
+URL). Per-service `upstreamHostMode: "endpoint"` sends the endpoint
+authority as `Host` for tunnel edges such as Pinggy; local-proxy services
+accept `demo` or `demo.dir`. Unset keeps direct dialing unchanged. Rules,
+field limits and the live smoke command are in decisions 0163/0164
+(`docs/decisions/`) and `docs/use-cases/06-egress-proxy/README.md`; example
+`config/egress-proxy.json.example`.
 
 ### Optional virtual registrar interception
 

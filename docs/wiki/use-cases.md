@@ -41,7 +41,7 @@ below and the full repeated-provider setup loop.
 | [03-switching-endpoint-leases](../use-cases/03-switching-endpoint-leases/README.md) | Repeat loop: publisher starts gen `n+1`, registers at B, B publishes to resolver, resolver probes through gen `n+1`; failure red chain resolver to ngrok to B to ngrok to publisher repeats step 1, success step 4 switches data and old gen `n` drains and retires. |
 | [04-provider-setup](../use-cases/04-provider-setup/README.md) | Setup loop for Pinggy, Cloudflare Quick, localhost.run, Serveo, Tailscale serve, zrok, and external ngrok on A. |
 | [05-repackaging-stream-migration](../use-cases/05-repackaging-stream-migration/README.md) | In-place repackaging of roles/configs/schema, dual-run publish and probe while legacy routes keep serving, switch new connections only while old streams drain, then retire with rollback kept until verification (decision 0161). |
-| [06-egress-proxy](../use-cases/06-egress-proxy/README.md) | Proxy-only VM: resolver lease probe, local-proxy forwarding and DoH share one opt-in HTTP CONNECT dialer; env > file > inline precedence, config-only `noProxy` plus loopback bypass, per-service `upstreamHostMode`, single UDP/DoH `upstream`, fail closed (decisions 0163/0164). |
+| [06-egress-proxy](../use-cases/06-egress-proxy/README.md) | Proxy-only VM: resolver lease probe, local-proxy forwarding and DoH share one opt-in HTTP CONNECT dialer, fail closed (decisions 0163/0164). |
 
 ## Implementation
 
@@ -98,24 +98,14 @@ dead lease), and fail closed when every probe fails; an unexpired cached
 generation keeps answering while a replacement probe fails. See
 [resolver](resolver.md).
 
-Egress proxy support is implemented in #354 (decision 0163): one shared
-`agent/egressproxy` HTTP CONNECT dialer serves resolver lease probes,
-local-proxy forwarding and resolver DoH, selected by
-`PHONE_ROUTER_EGRESS_PROXY` > `egressProxyFile` (0600, no symlink) > inline
-`egressProxy`; warnings are credential-free on every CLI mode, `--print-config`
-redacts userinfo, and only explicit config `noProxy` plus default loopback
-bypasses the proxy. CONNECT accepts capped `2xx`, reports a sanitized `407`
-challenge, supports buffered half-close and dual-stack Happy Eyeballs, and
-fails closed. Probes adapt within the 5 s budget (up to 3 attempts, each able
-to use remaining time) with no positive probe cache. `resolver.upstream` is a
-single field accepting either UDP `host:port` or a DoH URL; DoH uses the
-shared dialer and fails closed to SERVFAIL without plaintext fallback, is
-uncached, and logs no query names. Plain HTTP to `https` leases preserves
-`Host` by default; per-service `upstreamHostMode: "endpoint"` opts in to
-endpoint-authority `Host` (no global flag), and local-proxy accepts `demo`
-or `demo.dir` with
-suffix normalization (canonical: label `demo` + `resolver.suffix`). See
-decision 0164, use case 6 diagrams and `config/egress-proxy.json.example`.
+Egress proxy support is implemented in #354 (decisions 0163/0164): one
+shared opt-in `agent/egressproxy` HTTP CONNECT dialer serves resolver lease
+probes, local-proxy forwarding and resolver DoH. Config precedence, `noProxy`,
+adaptive probing, the single UDP/DoH `upstream`, per-service
+`upstreamHostMode` and `demo`/`demo.dir` identity are defined in the
+decisions; the flow is
+[use case 6](../use-cases/06-egress-proxy/README.md) and the single config
+example is `config/egress-proxy.json.example`.
 
 TLS naming is decided in #339 (decision 0158): one operator-owned public DNS
 domain `D` is the namespace for both local-DNS names, directory names

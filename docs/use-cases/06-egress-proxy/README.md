@@ -4,29 +4,26 @@ On a proxy-only VM (device C), direct TCP/TLS egress is blocked by sandbox
 policy while HTTP CONNECT through the egress proxy is allowed. Directory
 lookup already works through the HTTPS proxy environment, but resolver lease
 probes and local-proxy dial endpoint leases directly, so direct TLS fails.
-This use case adds one shared opt-in HTTP CONNECT dialer for those paths
-(decision 0163) and an opt-in per-service Host policy, `upstreamHostMode`
-(decision 0164). The
-single config example is `config/egress-proxy.json.example`.
+This use case adds one shared opt-in HTTP CONNECT dialer for those paths and
+an opt-in per-service Host policy. The rules and rationale live in
+[decision 0163](../../decisions/0163-egress-proxy-connect.md) (dialer, config
+precedence, `noProxy`, adaptive probes, DoH `upstream`) and
+[decision 0164](../../decisions/0164-local-proxy-endpoint-host.md)
+(`upstreamHostMode`, `demo`/`demo.dir` identity). The single config example is
+`config/egress-proxy.json.example`.
 
 ## Step 1 — Opt-in CONNECT dialer carries the lease probe
 
 ![Step 1: local DNS lease probe uses the shared opt-in HTTP CONNECT dialer through the egress proxy to reach the endpoint lease](step-01-opt-in-dialer-probe.svg)
 
-1. A local DNS query triggers a directory lease lookup. Directory lookup via
-   ngrok keeps its existing HTTPS proxy environment path; the directory
+1. A local DNS query triggers a directory lease lookup and the directory
    returns the current endpoint lease.
 2. The lease probe hands the endpoint target to the shared HTTP CONNECT
-   dialer. Proxy config precedence is environment `PHONE_ROUTER_EGRESS_PROXY`
-   first, then `egressProxyFile`, then inline `egressProxy`; an env override
-   warns, and unset config keeps direct dialing.
-3. Credentials live in the env or a `0600` `egressProxyFile`; inline
-   credentials or wide files warn without printing credentials.
-   `--print-config` redacts userinfo and errors never echo proxy credentials.
-4. Probing is adaptive within the 5 s DNS/local-proxy budget: up to 3
-   attempts, each able to use the remaining budget so a slow CONNECT is not
-   cut short. Every accepted lease is probed on every lookup; there is no
-   positive probe cache masking a dead lease.
+   dialer when proxy config is set; unset keeps direct dialing unchanged.
+3. Credentials come from the environment or a `0600` `egressProxyFile`;
+   warnings and `--print-config` never print them.
+4. Probes adapt within the 5 s budget with no positive probe cache
+   (decision 0163).
 
 ## Step 2 — Probe and forward share one tunnel
 
@@ -48,16 +45,15 @@ single config example is `config/egress-proxy.json.example`.
 
 ![Step 3: explicit noProxy and loopback targets bypass the proxy, proxy targets need a 2xx CONNECT, and failures fail closed](step-03-fail-closed-and-bypass.svg)
 
-1. `noProxy` from config (no implicit environment read) plus the default
-   loopback bypass controls direct targets; proxy hostnames use dual-stack
-   Happy Eyeballs and bracketed IPv6 literals work.
+1. Explicit config `noProxy` plus the default loopback bypass select direct
+   targets (decision 0163).
 2. Failed proxies fail closed: probes return `ErrProbeFailed`/SERVFAIL and
    local-proxy closes the connection before forwarding client bytes.
-3. `resolver.upstream` is either a UDP `host:port` or a DoH URL. A DoH URL
-   uses the same dialer, POSTs `application/dns-message`, requires HTTP 200
-   with a valid bounded response, is uncached, logs no query names, and fails
-   closed to SERVFAIL without a plaintext fallback (decision 0163).
-4. Opt-in live smoke runs only with `PHONE_ROUTER_LIVE_EGRESS_PROXY` set:
+3. `resolver.upstream` is either a UDP `host:port` or a DoH URL through the
+   same dialer; DoH is uncached and fails closed to SERVFAIL without a
+   plaintext fallback (decision 0163).
+4. Opt-in live smoke runs only with `PHONE_ROUTER_LIVE_EGRESS_PROXY` set
+   (decision 0163):
    `PHONE_ROUTER_LIVE_EGRESS_PROXY=... go test ./egressproxy -run TestLiveEgressProxySmoke -v`.
 
 ## Evaluation merge criteria

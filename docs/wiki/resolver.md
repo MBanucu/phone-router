@@ -150,33 +150,16 @@ lease:
 
 ## Egress proxy for probe and forwarding
 
-Optional explicit opt-in `PHONE_ROUTER_EGRESS_PROXY` > `egressProxyFile`
-(`0600`, no symlink) > inline `egressProxy` selects one shared
+Optional explicit opt-in proxy config (`PHONE_ROUTER_EGRESS_PROXY` >
+`egressProxyFile` > inline `egressProxy`) selects one shared
 `agent/egressproxy` HTTP CONNECT dialer for resolver lease probes,
-local-proxy forwarding and resolver DoH (decision 0163, #354; one example
-`config/egress-proxy.json.example`):
-
-- Env overrides configured fields with a credential-free warning; inline
-  credentials and wide permissions warn on every CLI mode; `--print-config`
-  redacts userinfo and errors never include credentials.
-- `noProxy` is explicit config only (no implicit `NO_PROXY`/`no_proxy` env
-  read) plus default loopback bypass; proxy hostnames use dual-stack Happy
-  Eyeballs and IPv6 literals are canonical.
-- CONNECT accepts bounded `2xx`; `407` reports a sanitized auth challenge;
-  malformed/oversized/non-`2xx` responses fail closed. The tunnel preserves
-  buffered bytes, clears deadlines and delegates half-close.
-- Endpoint probes adapt within the 5 s query/lookup budget (up to 3 attempts,
-  each able to use the remaining time) and every lookup probes the accepted
-  lease with no positive probe cache masking a dead lease.
-- Plain HTTP to an `https` lease preserves client `Host` by default;
-  per-service `upstreamHostMode: "endpoint"` opts in to endpoint-authority
-  `Host` rewriting (absolute-form and HTTP/1.0 edge cases handled; no global
-  CLI flag). Local-proxy services accept `demo` or `demo.dir` and normalize
-  the suffix (`dir`/`.dir` to `.dir`; canonical form is label `demo` with
-  `resolver.suffix`). See decision 0164.
-- Opt-in live smoke runs only with `PHONE_ROUTER_LIVE_EGRESS_PROXY` set
-  (optional `_USER`/`_PASSWORD`): `go test ./egressproxy -run
-  TestLiveEgressProxySmoke -v`.
+local-proxy forwarding and resolver DoH. Config precedence, credential
+handling, `noProxy`, adaptive probing, the single UDP/DoH `upstream`,
+per-service `upstreamHostMode` and `demo`/`demo.dir` identity are defined in
+decisions [0163](../decisions/0163-egress-proxy-connect.md) and
+[0164](../decisions/0164-local-proxy-endpoint-host.md). The flow is
+[use case 6](../use-cases/06-egress-proxy/README.md) and the single config
+example is `config/egress-proxy.json.example`.
 
 ## Lookup cache and fail-closed lifecycle
 

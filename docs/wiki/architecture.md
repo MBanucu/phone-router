@@ -318,18 +318,12 @@ never restarts sshd/herdr or moves ngrok (see use case 5 in
   when implemented the proxy terminates client TLS for the directory name and
   verifies the endpoint hostname upstream, while current raw passthrough
   stays unchanged until then.
-  Egress proxy (#354, decision 0163): `PHONE_ROUTER_EGRESS_PROXY` >
-  `egressProxyFile` (0600, no symlink) > inline `egressProxy` selects one
-  shared `agent/egressproxy` HTTP CONNECT dialer used by resolver lease probes
-  (`resolve.NewProberWithDialer`), local-proxy probe plus forwarding and
-  resolver DoH. Credentials are redacted and never logged; warnings on every
-  CLI mode are credential-free; explicit `noProxy` config only plus default
-  loopback bypass; proxy hostnames use dual-stack Happy Eyeballs and IPv6
-  literals are canonical; CONNECT accepts `2xx` with sanitized `407` auth
-  challenge; buffered half-close is delegated; probes adapt within the 5 s
-  query budget (up to 3 attempts, each able to use remaining time) with no
-  positive probe cache; rejected/malformed responses fail closed;
-  `config/egress-proxy.json.example` is the single example.
+  Egress proxy (#354, decisions 0163/0164): one shared opt-in
+  `agent/egressproxy` HTTP CONNECT dialer serves resolver lease probes,
+  local-proxy probe plus forwarding and resolver DoH. Rules and rationale are
+  in decisions 0163/0164, the flow is
+  [use case 6](../use-cases/06-egress-proxy/README.md), and the single example
+  is `config/egress-proxy.json.example`.
   Resolver local DNS (#329, decision 0152): `phone-router-agent resolver`
   reads the optional `resolver` config block (`listen` loopback host:port,
   required `suffix`, `upstream` UDP `host:port` or DoH URL, `answer` IP
