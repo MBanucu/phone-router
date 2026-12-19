@@ -54,6 +54,16 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #354 eval/egress-proxy (stacked split PRs; decisions 0163/0164): adds use
+  case 6 in `docs/use-cases/06-egress-proxy` (README + three per-step SVGs;
+  repackaging stays use case 5) and the shared opt-in `agent/egressproxy`
+  HTTP CONNECT dialer wired into resolver lease probes, local-proxy forwarding
+  and resolver DoH. Decisions 0163/0164 and use case 6 are the single source
+  of truth (config precedence, `noProxy`, adaptive probing,
+  `upstreamHostMode`, `demo`/`demo.dir` identity, DoH `upstream`), with one
+  example `config/egress-proxy.json.example`; #363 deduped the wiki/CONTEXT/
+  skill copies to links. Evaluation branch: do not merge to main without
+  Michael.
 - #340 repackaging and stream migration design (this branch, decision 0161):
   adds use case 5 in `docs/use-cases/05-repackaging-stream-migration` (four
   hand-written SVG steps) plus decision 0161: one Android app and one Go
@@ -123,7 +133,8 @@ Updated: 2026-12-19. Update at every milestone boundary.
   shared `resolve.LeaseResolver`/`ProbeEndpoint` validates lookups, probes the
   exact public endpoint lease (`HEAD` for http(s) without bearer or redirects,
   TCP connect for tcp/host:port), discards failed candidates and repeats the
-  directory lookup up to 3 attempts with 2 s probe timeout; wired into both
+  directory lookup up to 3 adaptive attempts within a 5 s budget (each may
+  use remaining time, no positive probe cache; #354); wired into both
   resolver local DNS mode (caches/answers only probed leases; unexpired old
   generation kept while a replacement probe fails; all-failed SERVFAIL;
   404/revocation still NXDOMAIN) and local-proxy (probe before any client

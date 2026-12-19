@@ -298,37 +298,46 @@ never restarts sshd/herdr or moves ngrok (see use case 5 in
   label (`demo`) or full directory name (`demo.dir`); `--suffix` normalizes
   `dir` and `.dir` to `.dir` and defaults to `resolver.suffix` when omitted. It rejects expired or mismatched lookups and
   non-`http(s)` origins, probes the accepted endpoint lease before forwarding
-  any client bytes (bounded 3-attempt failure repeat, failed candidates never
-  carry data; decision 0159, #338), and forwards bytes directly to the
+  any client bytes (up to 3 adaptive attempts within 5 s, failed candidates
+  never carry data; decision 0159, #338), and forwards bytes directly to the
   current endpoint lease (TLS->https raw passthrough; HTTP->http raw;
   HTTP->https verified TLS to the endpoint host; TLS->http rejected). Plain
   HTTP to an HTTPS lease preserves the client `Host` by default; per-service
   config `upstreamHostMode` (`preserve` default or `endpoint`) selects the
   upstream Host policy, and Pinggy HTTPS tunnel edges require `endpoint`
   because Pinggy closes connections with a foreign directory `Host` (#361).
+  Absolute-form targets become origin-form, HTTP/1.0 with Host works, no-Host
+  requests and TLS->http are rejected; decision 0164, #354).
   Malformed
   TLS/HTTP, missing/duplicate/mismatched Host, SNI-less TLS, CONNECT
   requests, unknown hosts and oversized heads close fail-closed; defaults are
-  5 s sniff/lookup/dial timeouts and 64 concurrent connections, cancellation
+  5 s sniff/dial timeouts, 5 s lookup timeout and 64 concurrent connections, cancellation
   closes the listener and active connections, and no token reaches endpoints or
   logs. Client-facing TLS names are decided in #339 (decision 0158): owned
   domain `<service>.<D>` / `registrar.<D>`, ACME DNS-01 `*.<D>` certificate;
   when implemented the proxy terminates client TLS for the directory name and
   verifies the endpoint hostname upstream, while current raw passthrough
   stays unchanged until then.
+  Egress proxy (#354, decisions 0163/0164): one shared opt-in
+  `agent/egressproxy` HTTP CONNECT dialer serves resolver lease probes,
+  local-proxy probe plus forwarding and resolver DoH. Rules and rationale are
+  in decisions 0163/0164, the flow is
+  [use case 6](../use-cases/06-egress-proxy/README.md), and the single example
+  is `config/egress-proxy.json.example`.
   Resolver local DNS (#329, decision 0152): `phone-router-agent resolver`
   reads the optional `resolver` config block (`listen` loopback host:port,
-  required `suffix`, required `upstream` host:port, `answer` IP default
-  `127.0.0.1`; resolver-only configs may omit `services`), answers
+  required `suffix`, `upstream` UDP `host:port` or DoH URL, `answer` IP
+  default `127.0.0.1`; resolver-only configs may omit `services`), answers
   `<service>.<suffix>` A/AAAA from
   `GET /_resolve/<directory-name>` with a generation/expiry-fenced cache
   (30 s TTL, singleflight, unexpired stale fallback on directory unreachable,
   404 removes, auth/malformed fail closed; decision 0162, #341), probes each
-  lease endpoint before caching it with bounded
-  directory failure repeat and keeps an unexpired generation while a
-  replacement probe fails (decision 0159, #338), forwards other names to
-  upstream UDP, and fails closed on
-  malformed packets and non-loopback binds; see [resolver](resolver.md).
+  lease endpoint before caching it with bounded adaptive directory failure
+  repeat and keeps an unexpired generation while a replacement probe fails
+  (decision 0159, #338), forwards other names to upstream UDP or DoH URL
+  through the shared egress dialer (DoH fails closed to SERVFAIL, uncached,
+  no query names logged), and fails closed on malformed packets and
+  non-loopback binds; see [resolver](resolver.md).
   Shared DNS wire codec (#335, decision 0154): `agent/dnswire` owns bounded
   question parsing, response/error encoding, upstream response validation and
   TCP framing for both `agent/resolver` and `agent/registrar`.

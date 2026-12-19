@@ -141,6 +141,30 @@ so the supervised run cannot pick a different file.
   1 MiB; identifier max 128 chars; `directoryUrl` max 2048 chars; token max
   4096 bytes printable ASCII without whitespace/control characters.
 
+### Optional egress proxy for resolver probe and local-proxy
+
+When direct egress is blocked but HTTP CONNECT is allowed, opt in with
+`egressProxy` in the config, `egressProxyFile`, or `PHONE_ROUTER_EGRESS_PROXY`
+(env wins, then file, then inline; inline and file together fail):
+
+```json
+"egressProxyFile": "egress-proxy.url",
+"noProxy": "localhost, .internal.example"
+```
+
+Prefer the environment or `egressProxyFile` set to mode 0600 (no symlink);
+warnings and errors never print credentials and `--print-config` renders
+userinfo as `[REDACTED]`. `noProxy` is config-only (no implicit
+`NO_PROXY`/`no_proxy` environment read) and loopback targets bypass by
+default. The same dialer serves resolver lease probes, local-proxy
+forwarding and resolver DoH (`resolver.upstream` is a UDP `host:port` or DoH
+URL). Per-service `upstreamHostMode: "endpoint"` sends the endpoint
+authority as `Host` for tunnel edges such as Pinggy; local-proxy services
+accept `demo` or `demo.dir`. Unset keeps direct dialing unchanged. Rules,
+field limits and the live smoke command are in decisions 0163/0164
+(`docs/decisions/`) and `docs/use-cases/06-egress-proxy/README.md`; example
+`config/egress-proxy.json.example`.
+
 ### Optional virtual registrar interception
 
 Add an optional `registrar` block to run the publisher's local DNS

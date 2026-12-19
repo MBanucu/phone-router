@@ -41,6 +41,7 @@ below and the full repeated-provider setup loop.
 | [03-switching-endpoint-leases](../use-cases/03-switching-endpoint-leases/README.md) | Repeat loop: publisher starts gen `n+1`, registers at B, B publishes to resolver, resolver probes through gen `n+1`; failure red chain resolver to ngrok to B to ngrok to publisher repeats step 1, success step 4 switches data and old gen `n` drains and retires. |
 | [04-provider-setup](../use-cases/04-provider-setup/README.md) | Setup loop for Pinggy, Cloudflare Quick, localhost.run, Serveo, Tailscale serve, zrok, and external ngrok on A. |
 | [05-repackaging-stream-migration](../use-cases/05-repackaging-stream-migration/README.md) | In-place repackaging of roles/configs/schema, dual-run publish and probe while legacy routes keep serving, switch new connections only while old streams drain, then retire with rollback kept until verification (decision 0161). |
+| [06-egress-proxy](../use-cases/06-egress-proxy/README.md) | Proxy-only VM: resolver lease probe, local-proxy forwarding and DoH share one opt-in HTTP CONNECT dialer, fail closed (decisions 0163/0164). |
 
 ## Implementation
 
@@ -90,10 +91,21 @@ Use case 3 step 3's resolver probe and failure repeat is implemented in #338
 (decision 0159): both the local DNS resolver and `local-proxy` accept a
 directory lookup only after probing its exact public endpoint lease
 (bearer-free/redirect-free HEAD for http(s), TCP connect for tcp/host:port),
-discard failed candidates, re-request the lookup up to a bounded 3 attempts
-with 2 s probes, and fail closed when every probe fails; an unexpired cached
+discard failed candidates, re-request the lookup up to a bounded 3 adaptive
+attempts within a 5 s query/lookup budget (each attempt may use the remaining
+budget), probe every accepted lease (no positive probe cache that could mask a
+dead lease), and fail closed when every probe fails; an unexpired cached
 generation keeps answering while a replacement probe fails. See
 [resolver](resolver.md).
+
+Egress proxy support is implemented in #354 (decisions 0163/0164): one
+shared opt-in `agent/egressproxy` HTTP CONNECT dialer serves resolver lease
+probes, local-proxy forwarding and resolver DoH. Config precedence, `noProxy`,
+adaptive probing, the single UDP/DoH `upstream`, per-service
+`upstreamHostMode` and `demo`/`demo.dir` identity are defined in the
+decisions; the flow is
+[use case 6](../use-cases/06-egress-proxy/README.md) and the single config
+example is `config/egress-proxy.json.example`.
 
 TLS naming is decided in #339 (decision 0158): one operator-owned public DNS
 domain `D` is the namespace for both local-DNS names, directory names

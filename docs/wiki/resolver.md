@@ -130,10 +130,13 @@ lease:
   `tcp://host:port`/`host:port` uses a TCP connect, and malformed/unsupported
   endpoints fail closed;
 - a failed probe discards that candidate and asks the directory
-  (`/_resolve/<directory-name>`) again, up to 3 attempts by default
-  (`LeaseAttempts`, `Attempts`), each probe bounded by 2 s
-  (`ProbeTimeout`) within the caller context; all failed attempts return
-  `ErrProbeFailed` with no lease;
+  (`/_resolve/<directory-name>`) again, up to 3 attempts in total by default
+  (`LeaseAttempts`, `Attempts`) within a 5 s probe budget. Each attempt may
+  use the remaining budget capped by `ProbeTimeout` (default 5 s), so a slow
+  CONNECT/TLS/HEAD attempt succeeds while fast failures still retry; all
+  failed attempts return `ErrProbeFailed` with no lease;
+- every lookup probes the accepted lease; there is no positive probe cache,
+  so a dead lease is detected immediately instead of being masked;
 - DNS caches and answers only a probed lease; while a replacement probe fails,
   an unexpired cached generation keeps answering with a warning until its
   `expiresAt`, then fails closed as SERVFAIL. Without an unexpired cache, all
@@ -144,6 +147,19 @@ lease:
   attempts close the connection fail-closed, and the existing 5 s lookup
   context bounds the probe/repeat sequence per connection. HTTPS probes honor
   the proxy's configured root pool.
+
+## Egress proxy for probe and forwarding
+
+Optional explicit opt-in proxy config (`PHONE_ROUTER_EGRESS_PROXY` >
+`egressProxyFile` > inline `egressProxy`) selects one shared
+`agent/egressproxy` HTTP CONNECT dialer for resolver lease probes,
+local-proxy forwarding and resolver DoH. Config precedence, credential
+handling, `noProxy`, adaptive probing, the single UDP/DoH `upstream`,
+per-service `upstreamHostMode` and `demo`/`demo.dir` identity are defined in
+decisions [0163](../decisions/0163-egress-proxy-connect.md) and
+[0164](../decisions/0164-local-proxy-endpoint-host.md). The flow is
+[use case 6](../use-cases/06-egress-proxy/README.md) and the single config
+example is `config/egress-proxy.json.example`.
 
 ## Lookup cache and fail-closed lifecycle
 
