@@ -84,8 +84,17 @@ Updated: 2026-12-19. Update at every milestone boundary.
   Tests `LeaseStateMachineTest`, `LeaseProviderCatalogTest`,
   `LeaseControllerTest`, `AgentLeaseWiringTest`, `LeaseControlRouterTest`,
   `LeaseControlServiceWiringTest`, `JsonObjectTest`, Go
-  `template_test.go`/`armed_lease_test.go`; resolver probe reporting/failure
-  repeat (#338) remains open; TLS naming is decided in #339 above.
+  `template_test.go`/`armed_lease_test.go`; TLS naming is decided in #339 above.
+- #338 resolver endpoint probe + failure repeat (this branch, decision 0159):
+  shared `resolve.LeaseResolver`/`ProbeEndpoint` validates lookups, probes the
+  exact public endpoint lease (`HEAD` for http(s) without bearer or redirects,
+  TCP connect for tcp/host:port), discards failed candidates and repeats the
+  directory lookup up to 3 attempts with 2 s probe timeout; wired into both
+  resolver local DNS mode (caches/answers only probed leases; unexpired old
+  generation kept while a replacement probe fails; all-failed SERVFAIL;
+  404/revocation still NXDOMAIN) and local-proxy (probe before any client
+  bytes, failed candidates never receive data, all-failed closes connection);
+  Go unit/CLI wiring tests.
 - #336 registrar API schema (this branch, decision 0155): froze the publisher
   registrar HTTP contract in `docs/registrar-api.openapi.json` plus guide
   `docs/registrar-api.md` (register/renew/delete requests, declarations,

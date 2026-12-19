@@ -32,16 +32,15 @@ resolves services, and supports SSH/daemon/local-DNS resolver helpers.
   local upstream probe, restart backoff, process-group tree kill.
 - `registrar/`: optional publisher local DNS interception and bearer-key
   register/renew/delete API to `/_publish`; contract `docs/registrar-api.*`.
-- `resolve/`: `/_resolve/<service>` lookup and `--probe` direct candidates
-  with 500 ms/2 s bounds and generation-keyed cache.
-- `localproxy/`: loopback TLS-SNI/HTTP-Host proxy to the current
+- `resolve/`: `/_resolve/<service>` lookup, `ProbeEndpoint` HEAD/TCP,
+  `LeaseResolver` probe/failure-repeat, and `--probe` candidates/cache.
+- `localproxy/`: loopback TLS-SNI/HTTP-Host proxy to a probed current
   `/_resolve/<service>` endpoint lease, bounded and fail-closed.
 - `dnswire/`: shared bounded DNS wire codec (query/response/error, upstream validation, TCP framing) for resolver/registrar.
-- `resolver/`: `resolver` local DNS UDP server answers `<service>.<suffix>`
-  A/AAAA to the configured answer IP, caches directory lookups by generation
-  and lease expiry (30 s TTL, unexpired stale fallback only when directory
-  unreachable, 404 removes), forwards other names upstream, and fails closed
-  on loopback listen, malformed packets, expiry/revocation and I/O errors.
+- `resolver/`: `resolver` local DNS UDP answers `<service>.<suffix>` A/AAAA
+  to the answer IP, probes lease endpoints before caching (bounded failure
+  repeat, unexpired old generation kept), caches by generation/expiry with
+  30 s TTL/stale fallback/404 removal, forwards upstream, fails closed.
 - `subscriber/`: `daemon` subscribes `/_events` with `since`, applies only
   generation-monotonic changes, writes atomic 0600 token-free cache and ACKs
   handovers after fsync, falls back to pull polling.

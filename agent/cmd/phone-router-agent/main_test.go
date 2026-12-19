@@ -1257,12 +1257,14 @@ func exchangeResolverQuery(t *testing.T, address string, packet []byte) []byte {
 
 func TestRunResolverModeAnswersDirectoryNameThroughDirectoryLookup(t *testing.T) {
 	now := time.Now()
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer endpoint.Close()
 	seen := make(chan seenRequest, 1)
 	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen <- seenRequest{method: r.Method, path: r.URL.Path, auth: r.Header.Get("Authorization")}
-		fmt.Fprint(w, lookupResponse(now, []string{
-			candidateJSON("tunnel", "https://tunnel.example.test", now.Add(10*time.Minute).UnixMilli()),
-		}))
+		fmt.Fprint(w, lookupResponseWithEndpoint(now, endpoint.URL))
 	}))
 	defer directory.Close()
 	listen := freeResolverUDPAddress(t)
@@ -1305,6 +1307,87 @@ func TestRunResolverModeAnswersDirectoryNameThroughDirectoryLookup(t *testing.T)
 	}
 	if request.auth != "Bearer "+cliToken {
 		t.Errorf("directory Authorization = %q, want bearer token", request.auth)
+	}
+
+	cancel()
+	select {
+	case code := <-result:
+		if code != 0 {
+			t.Fatalf("run exit code = %d, want 0; stderr: %s", code, stderr.String())
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("resolver did not stop after cancellation")
+	}
+	if strings.Contains(stdout.String(), cliToken) || strings.Contains(stderr.String(), cliToken) {
+		t.Fatal("resolver output leaked the token")
+	}
+}
+
+func lookupResponseWithEndpoint(now time.Time, endpoint string) string {
+	expiresAt := now.Add(10*time.Minute + 30*time.Second).UnixMilli()
+	return fmt.Sprintf(
+		`{"service":"herdr","provider":"cloudflare-quick","endpoint":%q,`+
+			`"generation":7,"issuedAt":%d,"expiresAt":%d,"health":"healthy","candidates":[]}`,
+		endpoint, now.UnixMilli(), expiresAt)
+}
+
+func TestRunResolverModeProbesLeaseAndRepeatsLookupAfterFailure(t *testing.T) {
+	now := time.Now()
+	dead := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "dead lease", http.StatusServiceUnavailable)
+	}))
+	defer dead.Close()
+	var liveProbeHits atomic.Int64
+	live := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			liveProbeHits.Add(1)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer live.Close()
+	var directoryCalls atomic.Int64
+	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		call := directoryCalls.Add(1)
+		if call == 1 {
+			fmt.Fprint(w, lookupResponseWithEndpoint(now, dead.URL))
+			return
+		}
+		fmt.Fprint(w, lookupResponseWithEndpoint(now, live.URL))
+	}))
+	defer directory.Close()
+	listen := freeResolverUDPAddress(t)
+	dir := t.TempDir()
+	configPath := writeCLIFile(t, dir, "resolver.json", fmt.Sprintf(`{
+  "directoryUrl": %q,
+  "gadgetId": "resolver-c",
+  "resolver": {
+    "listen": %q,
+    "suffix": "dir",
+    "upstream": "127.0.0.1:9"
+  }
+}`, directory.URL, listen))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stdout := &safeBuffer{}
+	stderr := &safeBuffer{}
+	result := make(chan int, 1)
+	go func() {
+		result <- runContext(ctx, []string{"--config", configPath, "resolver"}, tokenEnv, stdout, stderr)
+	}()
+	waitForOutput(t, stdout, "resolver listening")
+
+	response := exchangeResolverQuery(t, listen, resolverQueryPacket(0x4343, "herdr.dir"))
+	if len(response) < 12 || binary.BigEndian.Uint16(response[6:8]) != 1 {
+		t.Fatalf("resolver response = %x, want one answer after repeated lease probe", response)
+	}
+	if !bytes.Contains(response, []byte{127, 0, 0, 1}) {
+		t.Fatalf("resolver response does not answer 127.0.0.1: %x", response)
+	}
+	if directoryCalls.Load() != 2 {
+		t.Fatalf("directory calls = %d, want 2 after failed lease probe", directoryCalls.Load())
+	}
+	if liveProbeHits.Load() != 1 {
+		t.Fatalf("live endpoint probe hits = %d, want 1", liveProbeHits.Load())
 	}
 
 	cancel()

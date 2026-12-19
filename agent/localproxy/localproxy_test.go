@@ -231,23 +231,27 @@ func TestTLSSNIRoutesRawPassthroughToEndpointLease(t *testing.T) {
 		},
 	})
 	go func() {
-		connection, err := tlsListener.Accept()
-		if err != nil {
-			return
-		}
-		defer connection.Close()
-		request := make([]byte, 0, 512)
-		buffer := make([]byte, 512)
-		for !strings.Contains(string(request), "\r\n\r\n") {
-			count, err := connection.Read(buffer)
-			if count > 0 {
-				request = append(request, buffer[:count]...)
-			}
+		for {
+			connection, err := tlsListener.Accept()
 			if err != nil {
 				return
 			}
+			request := make([]byte, 0, 512)
+			buffer := make([]byte, 512)
+			for !strings.Contains(string(request), "\r\n\r\n") {
+				count, err := connection.Read(buffer)
+				if count > 0 {
+					request = append(request, buffer[:count]...)
+				}
+				if err != nil {
+					break
+				}
+			}
+			if strings.Contains(string(request), "\r\n\r\n") {
+				io.WriteString(connection, "HTTP/1.1 200 OK\r\nContent-Length: 9\r\nConnection: close\r\n\r\nsni-origin")
+			}
+			connection.Close()
 		}
-		io.WriteString(connection, "HTTP/1.1 200 OK\r\nContent-Length: 9\r\nConnection: close\r\n\r\nsni-origin")
 	}()
 	endpoint := "https://" + upstreamListener.Addr().String()
 	resolver := &fakeResolver{lookups: map[string]resolve.Lookup{
@@ -520,6 +524,138 @@ func TestServerCancellationClosesListenerAndActiveConnections(t *testing.T) {
 	}
 	if _, err := net.DialTimeout("tcp", listener.Addr().String(), 200*time.Millisecond); err == nil {
 		t.Fatal("listener still accepted connections after shutdown")
+	}
+}
+
+type sequenceResolver struct {
+	mutex   sync.Mutex
+	lookups map[string][]resolve.Lookup
+	calls   []string
+}
+
+func (r *sequenceResolver) LookupContext(_ context.Context, service string) (resolve.Lookup, error) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	r.calls = append(r.calls, service)
+	sequence := r.lookups[service]
+	if len(sequence) == 0 {
+		return resolve.Lookup{}, resolve.ErrNotFound
+	}
+	lookup := sequence[0]
+	if len(sequence) > 1 {
+		r.lookups[service] = sequence[1:]
+	}
+	return lookup, nil
+}
+
+func (r *sequenceResolver) callCount(service string) int {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	count := 0
+	for _, call := range r.calls {
+		if call == service {
+			count++
+		}
+	}
+	return count
+}
+
+func lookupForEndpoint(service, endpoint string, generation int64) resolve.Lookup {
+	now := time.Now()
+	return resolve.Lookup{
+		Service:    service,
+		Provider:   "cloudflare-quick",
+		Endpoint:   endpoint,
+		Generation: generation,
+		IssuedAt:   now.UnixMilli(),
+		ExpiresAt:  now.Add(time.Hour).UnixMilli(),
+		Health:     "healthy",
+		Candidates: []resolve.Candidate{},
+	}
+}
+
+func TestFailedEndpointProbeRequestsAnotherLeaseBeforeSendingData(t *testing.T) {
+	dead := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		http.Error(writer, "dead endpoint", http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(dead.Close)
+	var liveAuth []string
+	var liveMethods []string
+	live := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		liveAuth = append(liveAuth, request.Header.Get("Authorization"))
+		liveMethods = append(liveMethods, request.Method)
+		io.WriteString(writer, "second-origin")
+	}))
+	t.Cleanup(live.Close)
+	resolver := &sequenceResolver{lookups: map[string][]resolve.Lookup{
+		"herdr": {
+			lookupForEndpoint("herdr", dead.URL, 1),
+			lookupForEndpoint("herdr", live.URL, 2),
+		},
+	}}
+	_, proxyAddress := startServer(t, Config{
+		Suffix:   ".dir",
+		Services: map[string]bool{"herdr": true},
+		Resolver: resolver,
+	})
+	response, err := proxyHTTPClient(proxyAddress).Get("http://herdr.dir/from-probe")
+	if err != nil {
+		t.Fatalf("request through proxy: %v", err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read response: %v", err)
+	}
+	if string(body) != "second-origin" {
+		t.Fatalf("body = %q, want second-origin after failed probe repeat", body)
+	}
+	if calls := resolver.callCount("herdr"); calls != 2 {
+		t.Fatalf("resolver calls = %d, want 2 (failed probe + accepted lease)", calls)
+	}
+	for _, auth := range liveAuth {
+		if auth != "" {
+			t.Errorf("live endpoint Authorization = %q, want empty", auth)
+		}
+	}
+	if len(liveMethods) != 2 || liveMethods[0] != http.MethodHead {
+		t.Errorf("live endpoint methods = %v, want HEAD probe then data", liveMethods)
+	}
+}
+
+func TestAllFailedEndpointProbesFailClosedAfterBoundedRepeats(t *testing.T) {
+	var probeHits atomic.Int64
+	var dataHits atomic.Int64
+	dead := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method == http.MethodHead {
+			probeHits.Add(1)
+		} else {
+			dataHits.Add(1)
+		}
+		http.Error(writer, "unreachable lease", http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(dead.Close)
+	resolver := &sequenceResolver{lookups: map[string][]resolve.Lookup{
+		"herdr": {lookupForEndpoint("herdr", dead.URL, 1)},
+	}}
+	_, proxyAddress := startServer(t, Config{
+		Suffix:   ".dir",
+		Services: map[string]bool{"herdr": true},
+		Resolver: resolver,
+	})
+	response, err := proxyHTTPClient(proxyAddress).Get("http://herdr.dir/")
+	if err == nil {
+		response.Body.Close()
+		t.Fatal("request through proxy succeeded with only dead candidates")
+	}
+	if calls := resolver.callCount("herdr"); calls != resolve.DefaultLeaseAttempts {
+		t.Fatalf("resolver calls = %d, want %d bounded repeats", calls, resolve.DefaultLeaseAttempts)
+	}
+	if probeHits.Load() != resolve.DefaultLeaseAttempts {
+		t.Fatalf("probe hits = %d, want %d", probeHits.Load(), resolve.DefaultLeaseAttempts)
+	}
+	if dataHits.Load() != 0 {
+		t.Fatalf("failed endpoint received %d data requests, want 0", dataHits.Load())
 	}
 }
 

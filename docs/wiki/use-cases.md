@@ -75,8 +75,17 @@ Directory-owned lease setup/control is implemented in #331 (decision 0157):
 catalog and generation fencing on device B, arms admission providers/templates,
 schedules directory-controlled rotation, retires draining generations on ACK,
 and fails closed on expiry/revoke/handover/shutdown. Go agents execute armed
-templates/providers, keep the local allowlist and report health; resolver
-probe reporting/failure repeat (#338) remains separate.
+templates/providers, keep the local allowlist and report health; resolver probe
+reporting/failure repeat is implemented in #338 below.
+
+Use case 3 step 3's resolver probe and failure repeat is implemented in #338
+(decision 0159): both the local DNS resolver and `local-proxy` accept a
+directory lookup only after probing its exact public endpoint lease
+(bearer-free/redirect-free HEAD for http(s), TCP connect for tcp/host:port),
+discard failed candidates, re-request the lookup up to a bounded 3 attempts
+with 2 s probes, and fail closed when every probe fails; an unexpired cached
+generation keeps answering while a replacement probe fails. See
+[resolver](resolver.md).
 
 TLS naming is decided in #339 (decision 0158): one operator-owned public DNS
 domain `D` is the namespace for both local-DNS names, directory names
