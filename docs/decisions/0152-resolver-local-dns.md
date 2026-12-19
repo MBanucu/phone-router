@@ -12,7 +12,9 @@ type: decision
 History: directory lookup name semantics were clarified in
 [decision 0160](0162-directory-name-resolution-e2e-smoke.md): the resolver
 looks up the full directory name (`<service>.<suffix>`) while validating the
-service prefix.
+service prefix. The single `resolver.upstream` field now accepts either a
+UDP `host:port` or a DoH URL and removes `upstreamDoH` and UDP fallback
+(#354, PR #358); see `docs/wiki/resolver.md`.
 
 ## Decision
 
