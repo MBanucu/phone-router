@@ -9,7 +9,9 @@ knowledge shelves. Code lives outside this folder.
   `../agent/`, `../scripts/`, and decisions in `decisions/`.
 - Raw design material: `BRIEF.md` (architecture brief and protocols),
   `DECISIONS.md` (catalog pointer), `CLEAN_CODE.md` (review rules),
-  `ssh-proxy.md` (SSH ProxyCommand guide), `TASKS.md` (pointer only).
+  `ssh-proxy.md` (SSH ProxyCommand guide), `registrar-api.md` and
+  `registrar-api.openapi.json` (virtual registrar HTTP API contract),
+  `TASKS.md` (pointer only).
 
 ## Process
 - `BRIEF.md`, `DECISIONS.md` and `CLEAN_CODE.md` are stable references; edit

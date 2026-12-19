@@ -54,6 +54,15 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #336 registrar API schema (this branch, decision 0155): froze the publisher
+  registrar HTTP contract in `docs/registrar-api.openapi.json` plus guide
+  `docs/registrar-api.md` (register/renew/delete requests, declarations,
+  delete result, error shape, status/header/limits/DNS metadata) and added
+  `TestRegistrarAPISchemaMatchesProduction` driving the live server and
+  validating responses/examples against the schema; tightened request
+  `Content-Type` to one exact `application/json` media type with optional
+  `charset=utf-8` (`mime.ParseMediaType`), rejecting prefixes/duplicates as
+  415.
 - #335 DNS wire codec (this branch, decision 0154): shared `agent/dnswire`
   parses/encodes bounded DNS queries, responses, error replies, upstream
   validation and TCP framing and is wired into both `agent/resolver` and

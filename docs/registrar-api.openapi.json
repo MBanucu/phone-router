@@ -1,0 +1,522 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "phone-router virtual registrar API",
+    "version": "1.0.0",
+    "description": "Local registrar API served by the publisher agent on device A. The publisher's local DNS intercepts only the configured registrar hostname and routes it to 127.0.0.1, so origin services register, renew and delete directory names locally with a bearer key instead of learning directory protocol, tokens or tunnels. Every call is translated into a gadget-bearer /_publish declaration at the directory and stores name -> origin:host with no endpoint lease."
+  },
+  "servers": [
+    {
+      "url": "http://{registrarHost}",
+      "description": "Loopback registrar API reached through the intercepted registrar hostname.",
+      "variables": {
+        "registrarHost": {
+          "default": "domain-register.dir",
+          "description": "Configured registrar hostname from the publisher agent registrar.hostname."
+        }
+      }
+    }
+  ],
+  "x-limits": {
+    "maxBodyBytes": 4096,
+    "defaultLeaseSeconds": 900,
+    "maxActiveNames": 1024,
+    "maxRecordedNames": 4096,
+    "authFailureBudget": 4,
+    "authRetryAfterSeconds": 30,
+    "dnsRecordTTLSeconds": 60
+  },
+  "x-dns": {
+    "interceptedHostname": "configured registrar hostname",
+    "answerAddress": "127.0.0.1",
+    "recordType": "A",
+    "recordTTLSeconds": 60,
+    "otherTypes": "NOERROR with no answers",
+    "unrelatedNames": "REFUSED",
+    "malformedQueries": "FORMERR",
+    "transport": "UDP and TCP on the loopback registrar DNS listener"
+  },
+  "x-http-requirements": {
+    "host": "Host must equal the configured registrar hostname, optionally with a numeric port; wrong Host returns 421.",
+    "contentType": "A single Content-Type header must be application/json with optional charset=utf-8.",
+    "body": "Strict JSON object up to 4096 bytes: no duplicate keys, unknown fields or trailing values.",
+    "auth": "Constant-time Authorization: Bearer <registrar apiKey>. Failed guesses are throttled after four failures with 429 and Retry-After; a valid key still succeeds while throttled.",
+    "responses": "JSON responses are newline-terminated with Cache-Control: no-store."
+  },
+  "paths": {
+    "/api/register": {
+      "post": {
+        "summary": "Register a directory name mapping to a local loopback origin",
+        "operationId": "registerName",
+        "description": "Registers name -> origin:host, allocates generation 1 for a new name or increments after delete, starts a 15 minute lease default, and declares it to the directory. Duplicate active names return 409; directory failure returns 502 with no local state stored.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              },
+              "example": {
+                "name": "site.dir",
+                "origin": "127.0.0.1:8080"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Name registered and declared to the directory.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Declaration"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "421": {
+            "$ref": "#/components/responses/MisdirectedRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/api/renew": {
+      "post": {
+        "summary": "Renew an active directory name lease",
+        "operationId": "renewName",
+        "description": "Renews an existing unexpired local registration at its current generation and doubles as the lease heartbeat. Unknown or expired names return 404; directory failure returns 502 without changing the local lease.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenewRequest"
+              },
+              "example": {
+                "name": "site.dir"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Name lease renewed and declared to the directory.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Declaration"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "421": {
+            "$ref": "#/components/responses/MisdirectedRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          }
+        }
+      }
+    },
+    "/api/delete": {
+      "post": {
+        "summary": "Delete an active directory name registration",
+        "operationId": "deleteName",
+        "description": "Withdraws an active name at its current generation and asks the directory to delete it. Unknown or expired names return 404; directory failure returns 502 without removing local state.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteRequest"
+              },
+              "example": {
+                "name": "site.dir"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Name deleted locally and withdrawn from the directory.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "421": {
+            "$ref": "#/components/responses/MisdirectedRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The registrar apiKey from registrar.apiKeyFile or PHONE_ROUTER_REGISTRAR_API_KEY."
+      }
+    },
+    "schemas": {
+      "Name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 253,
+        "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\\.?$",
+        "description": "DNS hostname normalized to lowercase, with optional single trailing dot stripped; labels are 1-63 ASCII letters, digits or hyphens without leading/trailing hyphens."
+      },
+      "Origin": {
+        "type": "string",
+        "maxLength": 261,
+        "pattern": "^(?:localhost|127(?:\\.[0-9]{1,3}){3}|\\[[0-9A-Fa-f:.]+\\]):[0-9]{1,5}$",
+        "description": "Loopback origin service host:port with numeric port 1-65535, no scheme, path, query, fragment or userinfo."
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "origin"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          }
+        }
+      },
+      "RenewRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          }
+        }
+      },
+      "DeleteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          }
+        }
+      },
+      "Declaration": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "origin",
+          "generation",
+          "expiresAt"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "generation": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Per-name generation fence, starting at 1 and incrementing across delete/re-register."
+          },
+          "expiresAt": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Local lease expiry as Unix epoch milliseconds."
+          }
+        }
+      },
+      "DeleteResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "deleted"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "deleted": {
+            "const": true,
+            "type": "boolean"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Malformed, invalid or non-strict JSON body.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing or invalid bearer key.",
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "const": "Bearer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Unknown path, or name missing/expired for renew or delete.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "MethodNotAllowed": {
+        "description": "Known path called with a method other than POST.",
+        "headers": {
+          "Allow": {
+            "schema": {
+              "const": "POST"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Name already registered.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "Request body exceeds 4096 bytes.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "Content-Type is not a single application/json media type with optional charset=utf-8.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "MisdirectedRequest": {
+        "description": "Host header does not match the configured registrar hostname.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "Register auth throttle tripped after repeated failed bearer guesses.",
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "BadGateway": {
+        "description": "Directory declaration failed or returned a rejected declaration; no local state changed and no upstream error is leaked.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "description": "Local registrar capacity limit reached.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

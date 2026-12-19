@@ -142,11 +142,12 @@ interception and conventional registrar API on device A:
 `PHONE_ROUTER_REGISTRAR_API_KEY`) and is printed redacted by `--print-config`.
 The agent answers only that hostname with `127.0.0.1` (other names REFUSED)
 and serves `POST /api/register` `{"name":"site.dir","origin":"127.0.0.1:8080"}`,
-`POST /api/renew` `{"name":"site.dir"}` and `POST /api/delete`
-`{"name":"site.dir"}` behind `Authorization: Bearer <registrar key>` and the
-registrar `Host` header. Renewal doubles as the 15 min lease heartbeat; delete
-or expiry withdraws it fail-closed. Declarations go to the directory's
-gadget-bearer `POST /_publish` (`name -> origin:host`, no lease stored).
+`POST /api/renew` `{"name":"site.dir"}` and `POST /api/delete` `{"name":"site.dir"}` behind `Authorization: Bearer <registrar key>`,
+`Host` equal to the registrar hostname and one exact `application/json`
+content type (optional `charset=utf-8`). Renewal doubles as the 15 min lease
+heartbeat; delete or expiry withdraws it fail-closed. Declarations go to the
+directory's gadget-bearer `POST /_publish` (`name -> origin:host`, no lease
+stored). The checked HTTP contract is `docs/registrar-api.openapi.json`.
 
 ### Connection kinds and route configuration
 

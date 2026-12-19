@@ -46,7 +46,10 @@ publisher's optional local DNS intercepts the registrar hostname and serves a
 bearer-key registrar API (`/api/register`, `/api/renew`, `/api/delete`), then
 declares `name -> origin:host` to the directory via `/_publish`; the
 directory stores it in `published_names` with ownership, generation fencing
-and expiry, without storing an endpoint lease. Resolver/local DNS (#329,
+and expiry, without storing an endpoint lease. The API contract is frozen in
+[registrar-api.openapi.json](../registrar-api.openapi.json) / guide
+[registrar-api.md](../registrar-api.md) and checked against the live server
+(#336, decision 0155). Resolver/local DNS (#329,
 decision 0152) and SNI/Host local proxy (#330, decision 0151) are implemented
 separately; directory-owned lease control (#331) and on-demand lease spin-up
 (#332) remain open.

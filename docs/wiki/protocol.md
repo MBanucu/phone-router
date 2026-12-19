@@ -233,8 +233,13 @@
   `POST /api/register` `{name, origin}`, `POST /api/renew` `{name}` and
   `POST /api/delete` `{name}` require `Host` equal to the registrar hostname
   and `Authorization: Bearer <registrar key>` (throttled after repeated
-  failures; valid key still succeeds), strict 4 KiB JSON, hostname names and
-  loopback `host:port` origins. The agent translates these into gadget-bearer
+  failures; valid key still succeeds), strict 4 KiB JSON, a single exact
+  `application/json` media type with optional `charset=utf-8`, hostname names
+  and loopback `host:port` origins. The HTTP contract is
+  [registrar-api.openapi.json](../registrar-api.openapi.json) / guide
+  [registrar-api.md](../registrar-api.md), enforced against the live server
+  by the Go schema contract test (decision 0155). The agent translates these
+  into gadget-bearer
   `POST /_publish` directory declarations `{action, name, origin?, generation,
   ttlSeconds?}`; the directory records `name -> origin` with owner gadget,
   generation fencing, expiry (15 min lease default, renewed by renew) and no

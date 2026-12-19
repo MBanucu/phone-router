@@ -28,8 +28,8 @@ resolves services, and supports SSH/daemon/local-DNS resolver helpers.
   per-service serialized rotation, lifecycle-owned deadlines.
 - `tunnel/`: no-shell provider argv templates, endpoint/address parsing,
   local upstream probe, restart backoff, process-group tree kill.
-- `registrar/`: optional publisher local DNS interception for one hostname
-  and bearer-key register/renew/delete API declaring names to `/_publish`.
+- `registrar/`: optional publisher local DNS interception and bearer-key
+  register/renew/delete API to `/_publish`; contract `docs/registrar-api.*`.
 - `resolve/`: `/_resolve/<service>` lookup and `--probe` direct candidates
   with 500 ms/2 s bounds and generation-keyed cache.
 - `localproxy/`: loopback TLS-SNI/HTTP-Host proxy to the current
