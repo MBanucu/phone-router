@@ -311,3 +311,129 @@ func TestNewLeaseResolverValidatesDependenciesFailClosed(t *testing.T) {
 		})
 	}
 }
+
+func TestLeaseResolverProbesEveryLookupSoDeadLeaseIsNotMasked(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	var probeCalls atomic.Int64
+	probeHealthy := true
+	resolver, err := NewLeaseResolver(
+		LeaseSourceFunc(func(_ context.Context, service string) (Lookup, error) {
+			return probedLookup(service, "https://lease.example.test", 7, now), nil
+		}),
+		func(context.Context, string) error {
+			probeCalls.Add(1)
+			if !probeHealthy {
+				return errors.New("probe failed")
+			}
+			return nil
+		},
+		LeaseResolverOptions{Now: func() time.Time { return now }, Attempts: 1},
+	)
+	if err != nil {
+		t.Fatalf("NewLeaseResolver: %v", err)
+	}
+	if _, err := resolver.LookupContext(context.Background(), "herdr"); err != nil {
+		t.Fatalf("first LookupContext: %v", err)
+	}
+	probeHealthy = false
+	_, err = resolver.LookupContext(context.Background(), "herdr")
+	if !errors.Is(err, ErrProbeFailed) {
+		t.Fatalf("second LookupContext error = %v, want ErrProbeFailed for dead lease", err)
+	}
+	if probeCalls.Load() != 2 {
+		t.Fatalf("probe calls = %d, want 2 (no probe cache masking a dead lease)", probeCalls.Load())
+	}
+}
+
+func TestLeaseResolverDefaultBudgetFitsDNSClientTimeout(t *testing.T) {
+	if DefaultEndpointProbeTimeout > 5*time.Second {
+		t.Fatalf("default lease probe timeout = %s, want at most 5s total budget", DefaultEndpointProbeTimeout)
+	}
+	if DefaultLeaseAttempts < 2 {
+		t.Fatalf("DefaultLeaseAttempts = %d, want at least 2 adaptive attempts", DefaultLeaseAttempts)
+	}
+}
+
+func TestLeaseResolverSlowProbeUsesRemainingBudgetWithoutEqualSplit(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	var probeCalls atomic.Int64
+	resolver, err := NewLeaseResolver(
+		LeaseSourceFunc(func(_ context.Context, service string) (Lookup, error) {
+			return probedLookup(service, "https://slow.example.test", 1, now), nil
+		}),
+		func(ctx context.Context, _ string) error {
+			probeCalls.Add(1)
+			select {
+			case <-time.After(200 * time.Millisecond):
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		},
+		LeaseResolverOptions{
+			Attempts:     2,
+			ProbeTimeout: 5 * time.Second,
+			Now:          func() time.Time { return now },
+		},
+	)
+	if err != nil {
+		t.Fatalf("NewLeaseResolver: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 350*time.Millisecond)
+	defer cancel()
+	if _, err := resolver.LookupContext(ctx, "herdr"); err != nil {
+		t.Fatalf("LookupContext slow probe within budget = %v, want nil", err)
+	}
+	if probeCalls.Load() != 1 {
+		t.Fatalf("probe calls = %d, want 1 (slow attempt gets the remaining budget)", probeCalls.Load())
+	}
+}
+
+func TestLeaseResolverAdaptsProbeTimeoutToContextBudget(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	var mutex sync.Mutex
+	var budgets []time.Duration
+	resolver, err := NewLeaseResolver(
+		LeaseSourceFunc(func(_ context.Context, service string) (Lookup, error) {
+			return probedLookup(service, "https://lease.example.test", 1, now), nil
+		}),
+		func(ctx context.Context, _ string) error {
+			if deadline, ok := ctx.Deadline(); ok {
+				mutex.Lock()
+				budgets = append(budgets, time.Until(deadline))
+				mutex.Unlock()
+			}
+			<-ctx.Done()
+			return ctx.Err()
+		},
+		LeaseResolverOptions{
+			Attempts:     2,
+			ProbeTimeout: 100 * time.Millisecond,
+			Now:          func() time.Time { return now },
+		},
+	)
+	if err != nil {
+		t.Fatalf("NewLeaseResolver: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	_, err = resolver.LookupContext(ctx, "herdr")
+	if err == nil {
+		t.Fatal("LookupContext = nil, want probe failure")
+	}
+	if elapsed := time.Since(started); elapsed > 160*time.Millisecond {
+		t.Fatalf("lookup elapsed = %s, want bounded by context budget", elapsed)
+	}
+	mutex.Lock()
+	defer mutex.Unlock()
+	if len(budgets) != 2 {
+		t.Fatalf("probe calls = %d, want 2", len(budgets))
+	}
+	if budgets[0] < 80*time.Millisecond {
+		t.Fatalf("first probe budget = %s, want full per-attempt budget near 100ms (not equal-split)", budgets[0])
+	}
+	if budgets[1] > 40*time.Millisecond {
+		t.Fatalf("second probe budget = %s, want remaining budget after first timeout", budgets[1])
+	}
+}

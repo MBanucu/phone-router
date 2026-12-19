@@ -11,13 +11,16 @@ import (
 
 	"github.com/MBanucu/phone-router/agent/config"
 	"github.com/MBanucu/phone-router/agent/dnswire"
+	"github.com/MBanucu/phone-router/agent/egressproxy"
 	"github.com/MBanucu/phone-router/agent/resolve"
 )
 
 const (
 	// DefaultCacheTTL is how long a directory lookup is reused before refresh.
 	DefaultCacheTTL = 30 * time.Second
-	// DefaultQueryTimeout bounds one directory lookup triggered by DNS.
+	// DefaultQueryTimeout bounds one directory lookup triggered by DNS,
+	// including up to DefaultLeaseAttempts endpoint probes, within common
+	// 5 s DNS client timeouts.
 	DefaultQueryTimeout = 5 * time.Second
 	// DefaultForwardTimeout bounds one upstream DNS exchange.
 	DefaultForwardTimeout = 2 * time.Second
@@ -96,9 +99,17 @@ func New(cfg config.Config, opts Options) (*Server, error) {
 		}
 		lookupFunc = client.LookupContext
 	}
+	var dialContext func(context.Context, string, string) (net.Conn, error)
+	if cfg.EgressProxy != "" {
+		egressDialer, err := egressproxy.NewDialer(cfg.EgressProxy, cfg.NoProxy, 0)
+		if err != nil {
+			return nil, fmt.Errorf("egress proxy: %w", err)
+		}
+		dialContext = egressDialer.DialContext
+	}
 	probe := opts.ProbeFunc
 	if probe == nil {
-		probe = resolve.NewProber().ProbeEndpoint
+		probe = resolve.NewProberWithDialer(nil, dialContext).ProbeEndpoint
 	}
 	leaseResolver, err := resolve.NewLeaseResolver(
 		resolve.LeaseSourceFunc(lookupFunc),

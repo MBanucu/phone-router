@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MBanucu/phone-router/agent/config"
+	"github.com/MBanucu/phone-router/agent/egressproxy"
 	"github.com/MBanucu/phone-router/agent/resolve"
 )
 
@@ -37,6 +37,8 @@ type Config struct {
 	Suffix         string
 	Services       map[string]bool
 	Resolver       ServiceResolver
+	EgressProxy    string
+	NoProxy        string
 	RootCAs        *x509.CertPool
 	SniffTimeout   time.Duration
 	LookupTimeout  time.Duration
@@ -59,6 +61,7 @@ type Server struct {
 	sniffTimeout   time.Duration
 	lookupTimeout  time.Duration
 	dialTimeout    time.Duration
+	dialContext    func(ctx context.Context, network, address string) (net.Conn, error)
 	maxConnections int
 	onListen       func(net.Addr)
 	onError        func(error)
@@ -79,22 +82,23 @@ func NewServer(cfg Config) (*Server, error) {
 	if len(cfg.Services) == 0 {
 		return nil, errors.New("local proxy requires at least one configured service")
 	}
-	services := make(map[string]bool, len(cfg.Services))
-	for name := range cfg.Services {
-		if err := config.ValidateServiceName(name); err != nil {
-			return nil, fmt.Errorf("local proxy service %q: %w", name, err)
-		}
-		if !cfg.Services[name] {
-			continue
-		}
-		services[name] = true
-	}
-	if len(services) == 0 {
-		return nil, errors.New("local proxy requires at least one enabled service")
-	}
 	suffix, err := validateSuffix(cfg.Suffix)
 	if err != nil {
 		return nil, err
+	}
+	services := make(map[string]bool, len(cfg.Services))
+	for name := range cfg.Services {
+		if !cfg.Services[name] {
+			continue
+		}
+		normalized, err := normalizeConfiguredService(name, suffix)
+		if err != nil {
+			return nil, fmt.Errorf("local proxy service %q: %w", name, err)
+		}
+		services[normalized] = true
+	}
+	if len(services) == 0 {
+		return nil, errors.New("local proxy requires at least one enabled service")
 	}
 	sniffTimeout, err := positiveDuration("sniff timeout", cfg.SniffTimeout, defaultSniffTimeout)
 	if err != nil {
@@ -115,10 +119,21 @@ func NewServer(cfg Config) (*Server, error) {
 	if maxConnections < 0 {
 		return nil, errors.New("local proxy max connections must be positive")
 	}
+	var dialContext func(ctx context.Context, network, address string) (net.Conn, error)
+	if cfg.EgressProxy != "" {
+		egressDialer, err := egressproxy.NewDialer(cfg.EgressProxy, cfg.NoProxy, dialTimeout)
+		if err != nil {
+			return nil, fmt.Errorf("local proxy egress proxy: %w", err)
+		}
+		dialContext = egressDialer.DialContext
+	} else {
+		dialer := &net.Dialer{Timeout: dialTimeout}
+		dialContext = dialer.DialContext
+	}
 	now := time.Now
 	probe := cfg.ProbeFunc
 	if probe == nil {
-		probe = resolve.NewProberWithRootCAs(cfg.RootCAs).ProbeEndpoint
+		probe = resolve.NewProberWithDialer(cfg.RootCAs, dialContext).ProbeEndpoint
 	}
 	leases, err := resolve.NewLeaseResolver(
 		cfg.Resolver,
@@ -140,6 +155,7 @@ func NewServer(cfg Config) (*Server, error) {
 		sniffTimeout:   sniffTimeout,
 		lookupTimeout:  lookupTimeout,
 		dialTimeout:    dialTimeout,
+		dialContext:    dialContext,
 		maxConnections: maxConnections,
 		onListen:       cfg.OnListen,
 		onError:        cfg.OnError,
@@ -304,7 +320,7 @@ func (s *Server) handleConnection(ctx context.Context, client net.Conn) {
 		s.reportError(err)
 		return
 	}
-	directoryName, err := s.directoryNameForHost(sniffed.host)
+	directoryName, _, err := s.directoryNameForHost(sniffed.host)
 	if err != nil {
 		s.reportError(err)
 		return
@@ -321,13 +337,14 @@ func (s *Server) handleConnection(ctx context.Context, client net.Conn) {
 		s.reportError(fmt.Errorf("target %s: %w", directoryName, err))
 		return
 	}
+	prefix := sniffed.prefix
 	upstream, err := s.dialUpstream(ctx, sniffed.protocol, target)
 	if err != nil {
 		s.reportError(fmt.Errorf("dial %s: %w", directoryName, err))
 		return
 	}
 	defer upstream.Close()
-	if err := writeAll(upstream, sniffed.prefix); err != nil {
+	if err := writeAll(upstream, prefix); err != nil {
 		s.reportError(fmt.Errorf("forward %s request: %w", directoryName, err))
 		return
 	}
@@ -341,8 +358,7 @@ func (s *Server) dialUpstream(ctx context.Context, protocol string, target endpo
 	if protocol == protocolTLS && target.scheme != "https" {
 		return nil, errors.New("TLS client requires an https endpoint lease")
 	}
-	dialer := &net.Dialer{Timeout: s.dialTimeout}
-	connection, err := dialer.DialContext(ctx, "tcp", target.address)
+	connection, err := s.dialContext(ctx, "tcp", target.address)
 	if err != nil {
 		return nil, err
 	}

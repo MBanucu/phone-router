@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/MBanucu/phone-router/agent/egressproxy"
 )
 
 const (
@@ -15,6 +18,10 @@ const (
 	TokenEnv = "PHONE_ROUTER_AGENT_TOKEN"
 	// RegistrarKeyEnv may supply the virtual registrar API key.
 	RegistrarKeyEnv = "PHONE_ROUTER_REGISTRAR_API_KEY"
+	// EgressProxyEnv may supply the opt-in HTTP CONNECT egress proxy URL.
+	EgressProxyEnv = "PHONE_ROUTER_EGRESS_PROXY"
+	// EgressProxyFileMaxBytes bounds the optional egressProxyFile contents.
+	EgressProxyFileMaxBytes = 4096
 	// RedactedToken replaces secrets in every rendered configuration.
 	RedactedToken = "[REDACTED]"
 
@@ -75,13 +82,17 @@ type RegistrarConfig struct {
 
 // Config is the validated runtime configuration for the gadget agent.
 type Config struct {
-	DirectoryURL string           `json:"directoryUrl"`
-	GadgetID     string           `json:"gadgetId"`
-	TokenFile    string           `json:"tokenFile,omitempty"`
-	Registrar    *RegistrarConfig `json:"registrar,omitempty"`
-	Services     []Service        `json:"services"`
-	Resolver     *ResolverConfig  `json:"resolver,omitempty"`
-	Token        Token            `json:"-"`
+	DirectoryURL    string           `json:"directoryUrl"`
+	GadgetID        string           `json:"gadgetId"`
+	TokenFile       string           `json:"tokenFile,omitempty"`
+	Registrar       *RegistrarConfig `json:"registrar,omitempty"`
+	EgressProxy     string           `json:"egressProxy,omitempty"`
+	EgressProxyFile string           `json:"egressProxyFile,omitempty"`
+	NoProxy         string           `json:"noProxy,omitempty"`
+	Services        []Service        `json:"services"`
+	Resolver        *ResolverConfig  `json:"resolver,omitempty"`
+	Token           Token            `json:"-"`
+	Warnings        []string         `json:"-"`
 }
 
 type redactedRegistrar struct {
@@ -93,13 +104,16 @@ type redactedRegistrar struct {
 }
 
 type redactedConfig struct {
-	DirectoryURL string             `json:"directoryUrl"`
-	GadgetID     string             `json:"gadgetId"`
-	TokenFile    string             `json:"tokenFile,omitempty"`
-	Registrar    *redactedRegistrar `json:"registrar,omitempty"`
-	Token        string             `json:"token"`
-	Services     []Service          `json:"services"`
-	Resolver     *ResolverConfig    `json:"resolver,omitempty"`
+	DirectoryURL    string             `json:"directoryUrl"`
+	GadgetID        string             `json:"gadgetId"`
+	TokenFile       string             `json:"tokenFile,omitempty"`
+	Registrar       *redactedRegistrar `json:"registrar,omitempty"`
+	EgressProxy     string             `json:"egressProxy,omitempty"`
+	EgressProxyFile string             `json:"egressProxyFile,omitempty"`
+	NoProxy         string             `json:"noProxy,omitempty"`
+	Token           string             `json:"token"`
+	Services        []Service          `json:"services"`
+	Resolver        *ResolverConfig    `json:"resolver,omitempty"`
 }
 
 // RedactedJSON renders the configuration with the token replaced by a marker.
@@ -115,13 +129,16 @@ func (c Config) RedactedJSON() ([]byte, error) {
 		}
 	}
 	view := redactedConfig{
-		DirectoryURL: c.DirectoryURL,
-		GadgetID:     c.GadgetID,
-		TokenFile:    c.TokenFile,
-		Registrar:    registrar,
-		Token:        RedactedToken,
-		Services:     c.Services,
-		Resolver:     c.Resolver,
+		DirectoryURL:    c.DirectoryURL,
+		GadgetID:        c.GadgetID,
+		TokenFile:       c.TokenFile,
+		Registrar:       registrar,
+		EgressProxy:     egressproxy.Redact(c.EgressProxy),
+		EgressProxyFile: c.EgressProxyFile,
+		NoProxy:         c.NoProxy,
+		Token:           RedactedToken,
+		Services:        c.Services,
+		Resolver:        c.Resolver,
 	}
 	rendered, err := json.MarshalIndent(view, "", "  ")
 	if err != nil {
@@ -139,13 +156,38 @@ func Load(path string, getenv func(string) string) (Config, error) {
 	if strings.TrimSpace(path) == "" {
 		return Config{}, errors.New("config path must not be empty")
 	}
-	data, err := readLimited(path, maxConfigBytes)
+	data, configInfo, err := readLimitedWithInfo(path, maxConfigBytes)
 	if err != nil {
 		return Config{}, fmt.Errorf("read config %s: %w", path, err)
 	}
 	cfg, err := decodeConfig(data)
 	if err != nil {
 		return Config{}, fmt.Errorf("parse config %s: %w", path, err)
+	}
+	if cfg.EgressProxy != "" && cfg.EgressProxyFile != "" {
+		return Config{}, fmt.Errorf(
+			"invalid config %s: set only one of egressProxy or egressProxyFile", path)
+	}
+	if envProxy := getenv(EgressProxyEnv); envProxy != "" {
+		if cfg.EgressProxy != "" || cfg.EgressProxyFile != "" {
+			cfg.Warnings = append(
+				cfg.Warnings,
+				EgressProxyEnv+" overrides egressProxy or egressProxyFile from config")
+		}
+		cfg.EgressProxy = envProxy
+	} else if cfg.EgressProxyFile != "" {
+		proxyValue, warning, err := loadEgressProxyFile(filepath.Dir(path), cfg.EgressProxyFile)
+		if err != nil {
+			return Config{}, fmt.Errorf("invalid config %s: %w", path, err)
+		}
+		cfg.EgressProxy = proxyValue
+		if warning != "" {
+			cfg.Warnings = append(cfg.Warnings, warning)
+		}
+	} else if cfg.EgressProxy != "" {
+		if warning := inlineEgressProxyWarning(path, cfg.EgressProxy, configInfo.Mode().Perm()); warning != "" {
+			cfg.Warnings = append(cfg.Warnings, warning)
+		}
 	}
 	if err := cfg.validate(); err != nil {
 		return Config{}, fmt.Errorf("invalid config %s: %w", path, err)
@@ -157,6 +199,82 @@ func Load(path string, getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("invalid config %s: %w", path, err)
 	}
 	return cfg, nil
+}
+
+func loadEgressProxyFile(configDir, configured string) (string, string, error) {
+	path, err := egressProxyFilePath(configDir, configured)
+	if err != nil {
+		return "", "", fmt.Errorf("invalid egressProxyFile: %w", err)
+	}
+	linkInfo, err := os.Lstat(path)
+	if err != nil {
+		return "", "", fmt.Errorf("read egressProxyFile %s: %w", configured, err)
+	}
+	if linkInfo.Mode()&os.ModeSymlink != 0 {
+		return "", "", fmt.Errorf("egressProxyFile %s must not be a symlink", configured)
+	}
+	if !linkInfo.Mode().IsRegular() {
+		return "", "", fmt.Errorf("egressProxyFile %s must be a regular file", configured)
+	}
+	data, info, err := readLimitedWithInfo(path, EgressProxyFileMaxBytes)
+	if err != nil {
+		return "", "", fmt.Errorf("read egressProxyFile %s: %w", configured, err)
+	}
+	if !os.SameFile(linkInfo, info) {
+		return "", "", fmt.Errorf("egressProxyFile %s changed while opening", configured)
+	}
+	value := strings.TrimRight(string(data), "\r\n")
+	if strings.TrimSpace(value) != value || value == "" {
+		return "", "", errors.New("egressProxyFile must contain one non-empty proxy URL without surrounding whitespace")
+	}
+	warning := ""
+	if permissions := info.Mode().Perm(); permissions&0o077 != 0 {
+		warning = fmt.Sprintf(
+			"egressProxyFile %s has permissions %04o; restrict the file to 0600",
+			configured,
+			permissions)
+	}
+	return value, warning, nil
+}
+
+func egressProxyFilePath(configDir, configured string) (string, error) {
+	if strings.TrimSpace(configured) == "" {
+		return "", errors.New("egressProxyFile must not be blank")
+	}
+	if strings.ContainsRune(configured, 0) {
+		return "", errors.New("egressProxyFile must not contain a NUL byte")
+	}
+	if configured == "~" || strings.HasPrefix(configured, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("resolve egressProxyFile home directory: %w", err)
+		}
+		if configured == "~" {
+			return home, nil
+		}
+		return filepath.Join(home, configured[2:]), nil
+	}
+	if filepath.IsAbs(configured) {
+		return configured, nil
+	}
+	return filepath.Join(configDir, configured), nil
+}
+
+func inlineEgressProxyWarning(configPath, proxyURL string, permissions os.FileMode) string {
+	parsed, err := url.Parse(proxyURL)
+	if err != nil || parsed.User == nil {
+		return ""
+	}
+	warning := "egressProxy contains credentials in the config file; prefer " +
+		EgressProxyEnv + " or egressProxyFile with permissions 0600"
+	if permissions&0o077 != 0 {
+		warning = fmt.Sprintf(
+			"%s; config file %s has permissions %04o and must be restricted to 0600",
+			warning,
+			configPath,
+			permissions)
+	}
+	return warning
 }
 
 func (c *Config) resolveToken(configDir string, getenv func(string) string) error {
@@ -264,17 +382,26 @@ func validateToken(raw string) (string, error) {
 }
 
 func readLimited(path string, limit int) ([]byte, error) {
+	data, _, err := readLimitedWithInfo(path, limit)
+	return data, err
+}
+
+func readLimitedWithInfo(path string, limit int) ([]byte, os.FileInfo, error) {
 	file, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, nil, err
+	}
 	data, err := io.ReadAll(io.LimitReader(file, int64(limit)+1))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(data) > limit {
-		return nil, fmt.Errorf("file exceeds %d bytes", limit)
+		return nil, nil, fmt.Errorf("file exceeds %d bytes", limit)
 	}
-	return data, nil
+	return data, info, nil
 }

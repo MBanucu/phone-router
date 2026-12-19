@@ -90,6 +90,15 @@ func NewProber() *Prober {
 // NewProberWithRootCAs builds a prober whose HTTPS probes trust roots instead
 // of only the system pool (nil keeps the system pool).
 func NewProberWithRootCAs(roots *x509.CertPool) *Prober {
+	return NewProberWithDialer(roots, nil)
+}
+
+// NewProberWithDialer builds a prober whose TCP connects and HTTP probes use
+// dialContext (nil keeps direct dialing and ignores proxy environment settings).
+func NewProberWithDialer(
+	roots *x509.CertPool,
+	dialContext func(ctx context.Context, network, address string) (net.Conn, error),
+) *Prober {
 	prober := &Prober{
 		settings: probeSettings{
 			perCandidateTimeout: DefaultPerCandidateTimeout,
@@ -100,8 +109,11 @@ func NewProberWithRootCAs(roots *x509.CertPool) *Prober {
 		clock: time.Now,
 		cache: make(map[probeCacheKey]probeCacheEntry),
 	}
-	dialer := &net.Dialer{}
-	prober.dialContext = dialer.DialContext
+	if dialContext == nil {
+		dialer := &net.Dialer{}
+		dialContext = dialer.DialContext
+	}
+	prober.dialContext = dialContext
 	transport := &http.Transport{
 		// Candidate probes must not inherit proxy environment settings or reuse sockets.
 		Proxy:             nil,

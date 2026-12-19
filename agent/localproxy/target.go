@@ -17,6 +17,7 @@ const maxHostnameLength = 253
 type endpointTarget struct {
 	scheme        string
 	host          string
+	authority     string
 	address       string
 	tlsServerName string
 }
@@ -86,40 +87,62 @@ func validateSuffix(suffix string) (string, error) {
 	if suffix == "" {
 		return "", nil
 	}
-	if !strings.HasPrefix(suffix, ".") || len(suffix) < 2 {
-		return "", errors.New("suffix must begin with '.' and name a domain suffix")
+	if strings.TrimSpace(suffix) != suffix {
+		return "", errors.New("suffix must not contain whitespace")
 	}
-	normalized := strings.ToLower(suffix)
-	if strings.HasSuffix(normalized, ".") {
-		return "", errors.New("suffix must not end with '.'")
+	trimmed := strings.TrimSuffix(strings.TrimPrefix(suffix, "."), ".")
+	if trimmed == "" {
+		return "", errors.New("suffix must name a domain suffix")
 	}
-	if _, err := normalizeHostname(strings.TrimPrefix(normalized, ".")); err != nil {
+	normalized := strings.ToLower(trimmed)
+	if _, err := normalizeHostname(normalized); err != nil {
 		return "", fmt.Errorf("suffix: %w", err)
 	}
-	return normalized, nil
+	return "." + normalized, nil
 }
 
-func (s *Server) directoryNameForHost(host string) (string, error) {
+// normalizeConfiguredService accepts either a configured service label (demo)
+// or a full directory name (demo.dir) and returns the label used for lookup
+// allowlisting and per-service options.
+func normalizeConfiguredService(name, suffix string) (string, error) {
+	lowered := strings.ToLower(name)
+	if err := config.ValidateServiceName(lowered); err != nil {
+		return "", err
+	}
+	if suffix == "" || !strings.HasSuffix(lowered, suffix) {
+		return lowered, nil
+	}
+	label := strings.TrimSuffix(lowered, suffix)
+	if label == "" {
+		return "", errors.New("directory name has no service label")
+	}
+	if err := config.ValidateServiceName(label); err != nil {
+		return "", err
+	}
+	return label, nil
+}
+
+func (s *Server) directoryNameForHost(host string) (string, string, error) {
 	service := host
 	if s.suffix != "" {
 		if !strings.HasSuffix(host, s.suffix) {
-			return "", fmt.Errorf("host %q does not match suffix %q", host, s.suffix)
+			return "", "", fmt.Errorf("host %q does not match suffix %q", host, s.suffix)
 		}
 		service = strings.TrimSuffix(host, s.suffix)
 		if service == "" {
-			return "", errors.New("host name has no service label")
+			return "", "", errors.New("host name has no service label")
 		}
 	}
 	if err := config.ValidateServiceName(service); err != nil {
-		return "", fmt.Errorf("host %q does not name a valid service: %w", host, err)
+		return "", "", fmt.Errorf("host %q does not name a valid service: %w", host, err)
 	}
 	if !s.services[service] {
-		return "", fmt.Errorf("service %q is not configured for local proxy", service)
+		return "", "", fmt.Errorf("service %q is not configured for local proxy", service)
 	}
 	if err := config.ValidateServiceName(host); err != nil {
-		return "", fmt.Errorf("host %q does not name a valid directory name: %w", host, err)
+		return "", "", fmt.Errorf("host %q does not name a valid directory name: %w", host, err)
 	}
-	return host, nil
+	return host, service, nil
 }
 
 func endpointTargetForLookup(service string, lookup resolve.Lookup, nowMillis int64) (endpointTarget, error) {
@@ -176,9 +199,20 @@ func parseEndpointURL(raw string) (endpointTarget, error) {
 	return endpointTarget{
 		scheme:        scheme,
 		host:          host,
+		authority:     endpointAuthority(host, scheme, port),
 		address:       net.JoinHostPort(host, port),
 		tlsServerName: host,
 	}, nil
+}
+
+func endpointAuthority(host, scheme, port string) string {
+	if scheme == "https" && port == "443" || scheme == "http" && port == "80" {
+		if strings.Contains(host, ":") {
+			return "[" + host + "]"
+		}
+		return host
+	}
+	return net.JoinHostPort(host, port)
 }
 
 func validatePortText(port string) error {

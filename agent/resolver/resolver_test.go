@@ -28,6 +28,12 @@ const (
 	rcodeNXDomain = uint16(dnswire.RCodeNXDomain)
 )
 
+func TestResolverDefaultQueryBudgetFitsDNSClientTimeout(t *testing.T) {
+	if DefaultQueryTimeout > 5*time.Second {
+		t.Fatalf("DefaultQueryTimeout = %s, want at most 5s for DNS clients", DefaultQueryTimeout)
+	}
+}
+
 func freeUDPAddress(t *testing.T) string {
 	t.Helper()
 	conn, err := net.ListenPacket("udp", "127.0.0.1:0")
