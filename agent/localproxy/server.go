@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/MBanucu/phone-router/agent/config"
+	"github.com/MBanucu/phone-router/agent/egressproxy"
 	"github.com/MBanucu/phone-router/agent/resolve"
 )
 
@@ -37,6 +38,8 @@ type Config struct {
 	Suffix         string
 	Services       map[string]bool
 	Resolver       ServiceResolver
+	EgressProxy    string
+	NoProxy        string
 	RootCAs        *x509.CertPool
 	SniffTimeout   time.Duration
 	LookupTimeout  time.Duration
@@ -59,6 +62,7 @@ type Server struct {
 	sniffTimeout   time.Duration
 	lookupTimeout  time.Duration
 	dialTimeout    time.Duration
+	dialContext    func(ctx context.Context, network, address string) (net.Conn, error)
 	maxConnections int
 	onListen       func(net.Addr)
 	onError        func(error)
@@ -115,10 +119,21 @@ func NewServer(cfg Config) (*Server, error) {
 	if maxConnections < 0 {
 		return nil, errors.New("local proxy max connections must be positive")
 	}
+	var dialContext func(ctx context.Context, network, address string) (net.Conn, error)
+	if cfg.EgressProxy != "" {
+		egressDialer, err := egressproxy.NewDialer(cfg.EgressProxy, cfg.NoProxy, dialTimeout)
+		if err != nil {
+			return nil, fmt.Errorf("local proxy egress proxy: %w", err)
+		}
+		dialContext = egressDialer.DialContext
+	} else {
+		dialer := &net.Dialer{Timeout: dialTimeout}
+		dialContext = dialer.DialContext
+	}
 	now := time.Now
 	probe := cfg.ProbeFunc
 	if probe == nil {
-		probe = resolve.NewProberWithRootCAs(cfg.RootCAs).ProbeEndpoint
+		probe = resolve.NewProberWithDialer(cfg.RootCAs, dialContext).ProbeEndpoint
 	}
 	leases, err := resolve.NewLeaseResolver(
 		cfg.Resolver,
@@ -140,6 +155,7 @@ func NewServer(cfg Config) (*Server, error) {
 		sniffTimeout:   sniffTimeout,
 		lookupTimeout:  lookupTimeout,
 		dialTimeout:    dialTimeout,
+		dialContext:    dialContext,
 		maxConnections: maxConnections,
 		onListen:       cfg.OnListen,
 		onError:        cfg.OnError,
@@ -341,8 +357,7 @@ func (s *Server) dialUpstream(ctx context.Context, protocol string, target endpo
 	if protocol == protocolTLS && target.scheme != "https" {
 		return nil, errors.New("TLS client requires an https endpoint lease")
 	}
-	dialer := &net.Dialer{Timeout: s.dialTimeout}
-	connection, err := dialer.DialContext(ctx, "tcp", target.address)
+	connection, err := s.dialContext(ctx, "tcp", target.address)
 	if err != nil {
 		return nil, err
 	}

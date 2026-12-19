@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/MBanucu/phone-router/agent/egressproxy"
 )
 
 const (
@@ -15,6 +17,8 @@ const (
 	TokenEnv = "PHONE_ROUTER_AGENT_TOKEN"
 	// RegistrarKeyEnv may supply the virtual registrar API key.
 	RegistrarKeyEnv = "PHONE_ROUTER_REGISTRAR_API_KEY"
+	// EgressProxyEnv may supply the opt-in HTTP CONNECT egress proxy URL.
+	EgressProxyEnv = "PHONE_ROUTER_EGRESS_PROXY"
 	// RedactedToken replaces secrets in every rendered configuration.
 	RedactedToken = "[REDACTED]"
 
@@ -79,6 +83,8 @@ type Config struct {
 	GadgetID     string           `json:"gadgetId"`
 	TokenFile    string           `json:"tokenFile,omitempty"`
 	Registrar    *RegistrarConfig `json:"registrar,omitempty"`
+	EgressProxy  string           `json:"egressProxy,omitempty"`
+	NoProxy      string           `json:"-"`
 	Services     []Service        `json:"services"`
 	Resolver     *ResolverConfig  `json:"resolver,omitempty"`
 	Token        Token            `json:"-"`
@@ -97,6 +103,7 @@ type redactedConfig struct {
 	GadgetID     string             `json:"gadgetId"`
 	TokenFile    string             `json:"tokenFile,omitempty"`
 	Registrar    *redactedRegistrar `json:"registrar,omitempty"`
+	EgressProxy  string             `json:"egressProxy,omitempty"`
 	Token        string             `json:"token"`
 	Services     []Service          `json:"services"`
 	Resolver     *ResolverConfig    `json:"resolver,omitempty"`
@@ -119,6 +126,7 @@ func (c Config) RedactedJSON() ([]byte, error) {
 		GadgetID:     c.GadgetID,
 		TokenFile:    c.TokenFile,
 		Registrar:    registrar,
+		EgressProxy:  egressproxy.Redact(c.EgressProxy),
 		Token:        RedactedToken,
 		Services:     c.Services,
 		Resolver:     c.Resolver,
@@ -146,6 +154,13 @@ func Load(path string, getenv func(string) string) (Config, error) {
 	cfg, err := decodeConfig(data)
 	if err != nil {
 		return Config{}, fmt.Errorf("parse config %s: %w", path, err)
+	}
+	if envProxy := getenv(EgressProxyEnv); envProxy != "" {
+		cfg.EgressProxy = envProxy
+	}
+	cfg.NoProxy = getenv("NO_PROXY")
+	if cfg.NoProxy == "" {
+		cfg.NoProxy = getenv("no_proxy")
 	}
 	if err := cfg.validate(); err != nil {
 		return Config{}, fmt.Errorf("invalid config %s: %w", path, err)

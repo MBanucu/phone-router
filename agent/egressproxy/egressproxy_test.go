@@ -15,7 +15,7 @@ import (
 	"github.com/MBanucu/phone-router/agent/internal/fakeconnect"
 )
 
-func startEcho(t *testing.T) (string, func() *atomic.Int64) {
+func startEcho(t *testing.T) (string, *atomic.Int64) {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -164,7 +164,7 @@ func TestNoProxyBypassesMatchingTargetsWithoutTouchingProxy(t *testing.T) {
 	if proxyHits.Load() != 0 || hits.Load() != 1 {
 		t.Fatalf("proxy hits = %d, direct hits = %d, want 0 and 1", proxyHits.Load(), hits.Load())
 	}
-	if _, err := dialer.DialContext(context.Background(), "tcp", "other.example.test:443"); err == nil {
+	if _, err := dialer.DialContext(context.Background(), "tcp", "other.test:443"); err == nil {
 		t.Fatal("non-bypassed dial unexpectedly succeeded without proxy mapping")
 	}
 	if proxyHits.Load() != 1 {

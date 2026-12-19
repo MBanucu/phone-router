@@ -128,6 +128,24 @@ so the supervised run cannot pick a different file.
   1 MiB; identifier max 128 chars; `directoryUrl` max 2048 chars; token max
   4096 bytes printable ASCII without whitespace/control characters.
 
+### Optional egress proxy for resolver probe and local-proxy
+
+When direct egress is blocked but HTTP CONNECT is allowed, opt in with
+`egressProxy` in the config (or `PHONE_ROUTER_EGRESS_PROXY`, which overrides):
+
+```json
+"egressProxy": "http://proxy-user:proxy-pass@proxy.example:3128"
+```
+
+Only `http`/`https` proxy origins are accepted; credentials come from URL
+userinfo in the env or config file, are rendered `[REDACTED]` by
+`--print-config`, and never appear in logs or errors. The same HTTP CONNECT
+dialer is used by the resolver lease probe and local-proxy forwarding;
+`NO_PROXY`/`no_proxy` bypasses matching names, suffixes, ports, IPs and
+CIDRs; malformed/rejected proxy responses fail closed (SERVFAIL/closed
+connection). Unset keeps direct dialing unchanged; public-name DoH through
+the proxy is not included yet.
+
 ### Optional virtual registrar interception
 
 Add an optional `registrar` block to run the publisher's local DNS

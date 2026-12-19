@@ -1,7 +1,6 @@
 package localproxy
 
 import (
-	"context"
 	"io"
 	"net"
 	"net/http"

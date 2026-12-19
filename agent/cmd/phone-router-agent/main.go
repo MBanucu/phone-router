@@ -490,10 +490,12 @@ func runLocalProxy(
 		services[service.Name] = true
 	}
 	server, err := localproxy.NewServer(localproxy.Config{
-		ListenAddr: *listen,
-		Suffix:     *suffix,
-		Services:   services,
-		Resolver:   resolver,
+		ListenAddr:  *listen,
+		Suffix:      *suffix,
+		Services:    services,
+		Resolver:    resolver,
+		EgressProxy: cfg.EgressProxy,
+		NoProxy:     cfg.NoProxy,
 		OnListen: func(address net.Addr) {
 			fmt.Fprintf(stdout, "local-proxy: listening on %s\n", address.String())
 		},

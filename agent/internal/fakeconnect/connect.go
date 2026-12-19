@@ -109,24 +109,26 @@ func (s *Server) handle(client net.Conn) {
 	s.mutex.Unlock()
 	raw := "HTTP/1.1 200 Connection Established\r\n\r\n"
 	if responseFn != nil {
-		raw = response(request)
-	}
-	if _, err := io.WriteString(client, raw); err != nil {
-		return
+		raw = responseFn(request)
 	}
 	if !strings.Contains(raw, " 200 ") {
+		_, _ = io.WriteString(client, raw)
 		return
 	}
 	var upstream net.Conn
 	if dialFn != nil {
-		upstream, err = dial(request.Target)
+		upstream, err = dialFn(request.Target)
 	} else {
 		upstream, err = net.Dial("tcp", request.Target)
 	}
 	if err != nil {
+		_, _ = io.WriteString(client, "HTTP/1.1 502 Bad Gateway\r\n\r\n")
 		return
 	}
 	defer upstream.Close()
+	if _, err := io.WriteString(client, raw); err != nil {
+		return
+	}
 	done := make(chan struct{}, 2)
 	go func() {
 		_, _ = io.Copy(upstream, reader)

@@ -11,6 +11,7 @@ import (
 
 	"github.com/MBanucu/phone-router/agent/config"
 	"github.com/MBanucu/phone-router/agent/dnswire"
+	"github.com/MBanucu/phone-router/agent/egressproxy"
 	"github.com/MBanucu/phone-router/agent/resolve"
 )
 
@@ -98,7 +99,15 @@ func New(cfg config.Config, opts Options) (*Server, error) {
 	}
 	probe := opts.ProbeFunc
 	if probe == nil {
-		probe = resolve.NewProber().ProbeEndpoint
+		var dialContext func(context.Context, string, string) (net.Conn, error)
+		if cfg.EgressProxy != "" {
+			egressDialer, err := egressproxy.NewDialer(cfg.EgressProxy, cfg.NoProxy, 0)
+			if err != nil {
+				return nil, fmt.Errorf("egress proxy: %w", err)
+			}
+			dialContext = egressDialer.DialContext
+		}
+		probe = resolve.NewProberWithDialer(nil, dialContext).ProbeEndpoint
 	}
 	leaseResolver, err := resolve.NewLeaseResolver(
 		resolve.LeaseSourceFunc(lookupFunc),
