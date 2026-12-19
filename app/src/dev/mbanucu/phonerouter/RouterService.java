@@ -45,6 +45,7 @@ import dev.mbanucu.phonerouter.core.controlplane.ControlPlaneTransportRegistry;
 import dev.mbanucu.phonerouter.core.controlplane.ControlPlaneTransportStatus;
 import dev.mbanucu.phonerouter.core.events.BuiltInEventTransports;
 import dev.mbanucu.phonerouter.core.events.EventTransportRegistry;
+import dev.mbanucu.phonerouter.core.graph.GraphQuota;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.ngrok.HttpsNgrokMcpTransport;
 import dev.mbanucu.phonerouter.core.ngrok.HttpsNgrokOAuthTransport;
@@ -849,6 +850,11 @@ public final class RouterService extends Service {
             AlertStrategy.defaults());
     routerHandler = routing;
     publishedHandler = routing;
+    NgrokQuotaMonitor graphQuotaMonitor = ngrokQuotaMonitor;
+    if (graphQuotaMonitor != null) {
+      routing.wireGraphQuota(
+          () -> Optional.of(GraphQuota.fromNgrokMeter(graphQuotaMonitor.current())));
+    }
     routing.tunnels().startMonitoring(FAILOVER_MONITOR_INTERVAL);
     candidatePublication =
         routing.candidatePublication(ShortcutCandidateSources.system(interfaceEnumerator));

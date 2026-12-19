@@ -5,7 +5,6 @@ import dev.mbanucu.phonerouter.core.ngrok.NgrokAccountUsage;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.registry.EndpointHealth;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -35,7 +34,7 @@ public final class NetworkGraphModelTest {
     assertThrows(IllegalArgumentException.class, () -> GraphNodeKind.fromWire("unknown"));
     assertThrows(IllegalArgumentException.class, () -> GraphConnectionKind.fromWire("unknown"));
     assertThrows(IllegalArgumentException.class, () -> GraphDirection.fromWire("unknown"));
-    assertThrows(IllegalArgumentException.class, () -> GraphState.fromWire("unknown"));
+    assertThrows(IllegalArgumentException.class, () -> GraphState.fromWire("bogus"));
   }
 
   private static void nodeValidatesFields() {
@@ -106,8 +105,7 @@ public final class NetworkGraphModelTest {
                 EndpointHealth.UNKNOWN,
                 OptionalLong.empty(),
                 List.of(new GraphAttribute("a", "1"), new GraphAttribute("a", "2"))));
-    assertThrows(
-        IllegalArgumentException.class, () -> new GraphAttribute(" ", "value"));
+    assertThrows(IllegalArgumentException.class, () -> new GraphAttribute(" ", "value"));
     assertThrows(IllegalArgumentException.class, () -> new GraphAttribute("name", " "));
   }
 
@@ -189,17 +187,9 @@ public final class NetworkGraphModelTest {
 
   private static void networkGraphRejectsBrokenReferencesAndSerializesJson() {
     GraphNode directory =
-        new GraphNode(
-            "device:phone",
-            GraphNodeKind.DEVICE,
-            "phone directory",
-            GraphState.ACTIVE);
+        new GraphNode("device:phone", GraphNodeKind.DEVICE, "phone directory", GraphState.ACTIVE);
     GraphNode gadget =
-        new GraphNode(
-            "gadget:laptop",
-            GraphNodeKind.GADGET,
-            "laptop",
-            GraphState.CONNECTED);
+        new GraphNode("gadget:laptop", GraphNodeKind.GADGET, "laptop", GraphState.CONNECTED);
     GraphConnection agent =
         new GraphConnection(
             "conn:agent:laptop",
@@ -240,12 +230,10 @@ public final class NetworkGraphModelTest {
             List.of());
     GraphNode provider =
         new GraphNode(
-            "provider:ngrok-direct",
-            GraphNodeKind.PROVIDER,
-            "ngrok-direct",
-            GraphState.ACTIVE);
+            "provider:ngrok-direct", GraphNodeKind.PROVIDER, "ngrok-direct", GraphState.ACTIVE);
     NetworkGraph graph =
-        new NetworkGraph(1_000L, List.of(directory, gadget, lease, provider), List.of(agent, tunnel));
+        new NetworkGraph(
+            1_000L, List.of(directory, gadget, lease, provider), List.of(agent, tunnel));
 
     JsonObject json = JsonObject.parse(graph.toJson());
     assertEquals(1_000L, json.requireLong("generatedAt"));
@@ -274,15 +262,13 @@ public final class NetworkGraphModelTest {
     assertEquals(true, agentJson.optionalObject("quota").isEmpty());
     JsonObject tunnelJson = connections.get(1);
     assertEquals(3L, tunnelJson.requireLong("generation"));
-    JsonObject quotaJson = JsonObject.of(tunnelJson.optionalObject("quota").orElseThrow());
+    JsonObject quotaJson = JsonObject.of(tunnelJson.optionalObject("quota"));
     assertEquals("oauth", quotaJson.requireString("source"));
-    assertEquals(
-        10L, quotaJson.requireObjectList("metrics").get(0).requireLong("used"));
-    assertEquals(
-        20_000L, quotaJson.requireObjectList("metrics").get(0).requireLong("limit"));
+    assertEquals(10L, quotaJson.requireObjectList("metrics").get(0).requireLong("used"));
+    assertEquals(20_000L, quotaJson.requireObjectList("metrics").get(0).requireLong("limit"));
     assertEquals(
         "https://x.ngrok.app",
-        JsonObject.of(tunnelJson.requireObjectList("attributes").get(0)).requireString("value"));
+        tunnelJson.requireObjectList("attributes").get(0).requireString("value"));
 
     assertThrows(IllegalArgumentException.class, () -> new NetworkGraph(-1L, List.of(), List.of()));
     assertThrows(
@@ -344,17 +330,19 @@ public final class NetworkGraphModelTest {
         IllegalArgumentException.class,
         () -> new GraphQuota(" ", List.of(new GraphQuotaMetric("x", 1L, 2L)), Optional.empty()));
     assertThrows(
-        IllegalArgumentException.class,
-        () -> new GraphQuota("oauth", List.of(), Optional.empty()));
+        IllegalArgumentException.class, () -> new GraphQuota("oauth", List.of(), Optional.empty()));
     assertThrows(
         IllegalArgumentException.class,
-        () -> new GraphQuota("oauth", List.of(new GraphQuotaMetric("x", -1L, 2L)), Optional.empty()));
+        () ->
+            new GraphQuota("oauth", List.of(new GraphQuotaMetric("x", -1L, 2L)), Optional.empty()));
     assertThrows(
         IllegalArgumentException.class,
-        () -> new GraphQuota("oauth", List.of(new GraphQuotaMetric("x", 1L, 0L)), Optional.empty()));
+        () ->
+            new GraphQuota("oauth", List.of(new GraphQuotaMetric("x", 1L, 0L)), Optional.empty()));
     assertThrows(
         IllegalArgumentException.class,
-        () -> new GraphQuota("oauth", List.of(new GraphQuotaMetric("x", 1L, 2L)), Optional.of(" ")));
+        () ->
+            new GraphQuota("oauth", List.of(new GraphQuotaMetric("x", 1L, 2L)), Optional.of(" ")));
 
     JsonObject parsed = JsonObject.parse(localQuota.toJson());
     assertEquals("local_no_token", parsed.requireString("source"));

@@ -8,6 +8,16 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
 
 Step-by-step use-case graphs (B-ngrok setup, publish, on-demand resolve/connect, lease switching, provider setup) live in [use-cases](use-cases.md) and [docs/use-cases](../use-cases/README.md) (decision 0150).
 
+Directory network graph (#386, decision 0170): Android-free `core.graph`
+models blocks (`device`, `gadget`, `service`, `route`, `lease`, `provider`,
+`process`) and communication arrows (`agent`, `resolve`, `route`, `lease`,
+`tunnel`, `upstream`, `publish`) with protocol, direction, state,
+generation, health and optional quota; `NetworkGraphBuilder` assembles them
+from directory facts and `GET /_admin/graph` serves the snapshot behind the
+admin token guard. See [graph](graph.md); the app canvas (#387), arrows
+(#388), detail pages (#389), live updates (#390) and design/accessibility
+(#391) are follow-ups.
+
 Resolver agent mode + local DNS server (#329, decision 0152): the Go agent
 `resolver` mode binds a loopback-only UDP DNS server for a configured
 `<service>.<suffix>` directory suffix, looks up the full directory name at

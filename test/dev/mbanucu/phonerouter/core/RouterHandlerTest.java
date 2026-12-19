@@ -205,17 +205,15 @@ public final class RouterHandlerTest {
                   now + 300_000L,
                   Optional.empty(),
                   List.of()));
-      handler.wireGraphQuota(
-          () ->
-              Optional.of(
-                  new GraphQuota(
-                      "oauth",
-                      List.of(new GraphQuotaMetric("http_requests", 10L, 20_000L)),
-                      Optional.empty())));
+      handler.wireGraphQuota(() ->
+          Optional.of(
+              new GraphQuota(
+                  "oauth",
+                  List.of(new GraphQuotaMetric("http_requests", 10L, 20_000L)),
+                  Optional.empty())));
 
       Response response =
-          handler.handle(
-              new Request("GET", "/_admin/graph", Collections.emptyMap(), new byte[0]));
+          handler.handle(new Request("GET", "/_admin/graph", Collections.emptyMap(), new byte[0]));
 
       assertEquals(200, response.status());
       assertEquals("application/json; charset=utf-8", response.headers().get("Content-Type"));
@@ -241,11 +239,10 @@ public final class RouterHandlerTest {
               .filter(connection -> connection.requireString("id").equals("conn:tunnel:herdr:1"))
               .findFirst()
               .orElseThrow();
-      JsonObject quota = JsonObject.of(tunnel.optionalObject("quota").orElseThrow());
+      JsonObject quota = JsonObject.of(tunnel.optionalObject("quota"));
       assertEquals("oauth", quota.requireString("source"));
       Response wrongMethod =
-          handler.handle(
-              new Request("POST", "/_admin/graph", Collections.emptyMap(), new byte[0]));
+          handler.handle(new Request("POST", "/_admin/graph", Collections.emptyMap(), new byte[0]));
       assertEquals(405, wrongMethod.status());
       assertEquals("GET", wrongMethod.headers().get("Allow"));
     } finally {

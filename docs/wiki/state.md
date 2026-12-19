@@ -72,6 +72,19 @@ Updated: 2026-12-19. Update at every milestone boundary.
   `phone-router-trust.service` and `.timer` every 5 minutes, and points the
   standard NixOS CA bundle paths at the verified mutable combined bundle;
   docs, decision 0169 and Go/config/CLI tests included.
+- #386 directory network graph model and API (this branch, decision 0170):
+  new Android-free `core.graph` model (block kinds `device`, `gadget`,
+  `service`, `route`, `lease`, `provider`, `process`; arrow kinds `agent`,
+  `resolve`, `route`, `lease`, `tunnel`, `upstream`, `publish`; state,
+  direction, health, generation and quota), pure `NetworkGraphBuilder` over
+  routes, endpoints, gadgets, published names, managed services, provider
+  observations, agent presence and the ngrok quota, `DirectoryNetworkGraph`
+  collector, read-only `GET /_admin/graph` endpoint dispatched by
+  `RouterHandler` and guarded by the existing `/_admin` token auth, live
+  ngrok quota wiring in `RouterService`, and `SqlitePublishedNameDao.findAll`.
+  Adds wiki `graph.md`; app canvas (#387), arrows (#388), detail pages
+  (#389), live updates (#390) and design/accessibility (#391) remain
+  follow-ups.
 - #403 directory name expiration one year (this branch, decision 0167):
   Go publisher registrar default lease and declaration `ttlSeconds` are
   31536000 seconds (365 days), Java `PublishEndpoint` accepts `/_publish`

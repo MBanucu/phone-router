@@ -21,10 +21,7 @@ public final class GraphEndpointTest {
             1_500L,
             List.of(
                 new GraphNode(
-                    "device:phone",
-                    GraphNodeKind.DEVICE,
-                    "phone directory",
-                    GraphState.ACTIVE)),
+                    "device:phone", GraphNodeKind.DEVICE, "phone directory", GraphState.ACTIVE)),
             List.of());
     GraphEndpoint endpoint = new GraphEndpoint(() -> graph);
 
@@ -36,8 +33,7 @@ public final class GraphEndpointTest {
     assertEquals(1_500L, body.requireLong("generatedAt"));
     assertEquals(1, body.requireObjectList("nodes").size());
     assertEquals(0, body.requireObjectList("connections").size());
-    assertThrows(
-        IllegalArgumentException.class, () -> new GraphEndpoint(null));
+    assertThrows(IllegalArgumentException.class, () -> new GraphEndpoint(null));
   }
 
   private static void rejectsOtherMethodsAndPaths() {

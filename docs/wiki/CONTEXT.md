@@ -9,8 +9,8 @@ rationale and state, never a copy of the code.
 - Working (every task): changed code under `../../app/`, `../../agent/`,
   `../../scripts/`, `../../test/`, and GitHub issues.
 - Topic pages: [index.md](index.md), [state.md](state.md),
-  [architecture.md](architecture.md), [protocol.md](protocol.md),
-  [tunnels.md](tunnels.md), [health.md](health.md),
+  [architecture.md](architecture.md), [graph.md](graph.md),
+  [protocol.md](protocol.md), [tunnels.md](tunnels.md), [health.md](health.md),
   [shortcuts.md](shortcuts.md), [ssh.md](ssh.md),
   [trust-bundle.md](trust-bundle.md), [workflow.md](workflow.md).
 - Log shelf: [log.md](log.md) and [log/CONTEXT.md](log/CONTEXT.md).

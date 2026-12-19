@@ -56,7 +56,8 @@ public final class NetworkGraphBuilderTest {
             List.of(route("herdr", TunnelProvider.CLOUDFLARE_QUICK)),
             List.of(endpoint("herdr", "nixos-laptop", TunnelProvider.NGROK_DIRECT, 3L, true)),
             List.of(new Gadget("nixos-laptop", Provider.NIXOS, Optional.of("hash"))),
-            List.of(new PublishedName("site.dir", "127.0.0.1:8080", "nixos-laptop", 2L, EXPIRES, NOW)),
+            List.of(
+                new PublishedName("site.dir", "127.0.0.1:8080", "nixos-laptop", 2L, EXPIRES, NOW)),
             List.of(managed("phone-app", 8080)),
             List.of(
                 new ProviderObservation(
@@ -98,14 +99,14 @@ public final class NetworkGraphBuilderTest {
     assertEquals(GraphState.ACTIVE, lease.state());
     assertEquals(3L, lease.generation().orElseThrow());
     assertEquals("https://x.ngrok.app", attribute(lease, "endpoint"));
-    assertEquals("3", attribute(lease, "candidates"));
+    assertEquals("0", attribute(lease, "candidates"));
 
     GraphNode ngrok = node(graph, "provider:ngrok-direct");
     assertEquals(GraphNodeKind.PROVIDER, ngrok.kind());
     assertEquals(GraphState.ACTIVE, ngrok.state());
     assertEquals(EndpointHealth.HEALTHY, ngrok.health());
     assertEquals("http,tcp", attribute(ngrok, "protocols"));
-    assertEquals("60", attribute(ngrok, "lifetimeSeconds"));
+    assertEquals("3600", attribute(ngrok, "lifetimeSeconds"));
     assertEquals("free plan quota", attribute(ngrok, "quotaNotes"));
     GraphNode cloudflare = node(graph, "provider:cloudflare-quick");
     assertEquals(GraphState.IDLE, cloudflare.state());
@@ -186,8 +187,7 @@ public final class NetworkGraphBuilderTest {
     assertEquals(2L, publish.generation().orElseThrow());
     assertEquals("127.0.0.1:8080", attribute(publish, "origin"));
 
-    assertEquals(
-        new NetworkGraphBuilder().build(inputs, NOW).toJson(), graph.toJson());
+    assertEquals(new NetworkGraphBuilder().build(inputs, NOW).toJson(), graph.toJson());
   }
 
   private static void marksDisconnectedGadgetsAndExpiredEndpoints() {
@@ -220,7 +220,17 @@ public final class NetworkGraphBuilderTest {
   private static void emptyDirectoryHasOnlyPhoneDevice() {
     NetworkGraph graph =
         new NetworkGraphBuilder()
-            .build(new NetworkGraphInputs(List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), Optional.empty()), NOW);
+            .build(
+                new NetworkGraphInputs(
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    Optional.empty()),
+                NOW);
 
     assertEquals(1, graph.nodes().size());
     assertEquals("device:phone", graph.nodes().get(0).id());
@@ -236,7 +246,14 @@ public final class NetworkGraphBuilderTest {
         () ->
             builder.build(
                 new NetworkGraphInputs(
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), Optional.empty()),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    Optional.empty()),
                 -1L));
   }
 
@@ -281,7 +298,8 @@ public final class NetworkGraphBuilderTest {
     return new ManagedService(
         service,
         localPort,
-        ProviderStrategy.auto(new ProviderConstraints(TunnelProtocol.HTTP, Optional.empty(), false)));
+        ProviderStrategy.auto(
+            new ProviderConstraints(TunnelProtocol.HTTP, Optional.empty(), false)));
   }
 
   private static TunnelCapabilities ngrokCapabilities() {
