@@ -97,7 +97,7 @@ Updated: 2026-12-19. Update at every milestone boundary.
   endpoint (#378), TLS termination (#380), NixOS trust (#381), browser trust
   (#382) and rotation/revocation (#383) remain separate.
 - #354 eval/egress-proxy (stacked split PRs; decisions 0163/0164): adds use
-  case 6 in `docs/use-cases/06-egress-proxy` (README + three per-step SVGs;
+  case 6 in `docs/use-cases/06-egress-proxy` (README + per-step SVGs;
   repackaging stays use case 5) and the shared opt-in `agent/egressproxy`
   HTTP CONNECT dialer wired into resolver lease probes, local-proxy forwarding
   and resolver DoH. Decisions 0163/0164 and use case 6 are the single source
