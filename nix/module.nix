@@ -117,8 +117,21 @@ let
         example = ".dir";
         description = "Optional suffix override; defaults to resolver.suffix when omitted.";
       };
+      capNetBindService = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Grant CAP_NET_BIND_SERVICE so the local proxy can bind a privileged port such as 80 without running as root.";
+      };
     };
   };
+
+  splitDnsDomain =
+    if cfg.splitDns.domain != null then
+      cfg.splitDns.domain
+    else if cfg.resolver != null then
+      "~" + cfg.resolver.suffix
+    else
+      "";
 
   settings = {
     inherit (cfg) directoryUrl gadgetId tokenFile;
@@ -241,6 +254,16 @@ in
       description = "Local-proxy block; setting it enables the phone-router-local-proxy service.";
     };
 
+    splitDns = {
+      enable = lib.mkEnableOption "systemd-resolved split DNS routing for the phone-router directory suffix";
+      domain = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "~dir";
+        description = "systemd-resolved routing domain; defaults to ~ plus resolver.suffix.";
+      };
+    };
+
     egressProxyFile = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
@@ -295,12 +318,28 @@ in
           cfg.localProxy == null || cfg.resolver != null || cfg.localProxy.suffix != null;
         message = "services.phone-router-agent.localProxy needs a suffix either from resolver.suffix or localProxy.suffix.";
       }
+      {
+        assertion = !cfg.splitDns.enable || cfg.resolver != null;
+        message = "services.phone-router-agent.splitDns.enable requires a resolver block for resolver.listen and resolver.suffix.";
+      }
     ];
 
     environment.etc."phone-router/agent.json" = {
       mode = "0600";
+      user = cfg.user;
+      group = cfg.group;
       text = builtins.toJSON settings;
     };
+
+    services.resolved = lib.mkIf (cfg.splitDns.enable && cfg.resolver != null) {
+      enable = true;
+      settings.Resolve = {
+        DNS = lib.mkAfter [ cfg.resolver.listen ];
+        Domains = lib.mkAfter [ splitDnsDomain ];
+      };
+    };
+
+    networking.networkmanager.dns = lib.mkIf cfg.splitDns.enable "systemd-resolved";
 
     users.users = lib.mkIf cfg.createUser {
       ${cfg.user} = {
@@ -349,6 +388,10 @@ in
           serviceCommon.serviceConfig
           // {
             ExecStart = lib.escapeShellArgs localProxyArgs;
+          }
+          // lib.optionalAttrs cfg.localProxy.capNetBindService {
+            AmbientCapabilities = [ "CAP_NET_BIND_SERVICE" ];
+            CapabilityBoundingSet = [ "CAP_NET_BIND_SERVICE" ];
           };
       }
     );
