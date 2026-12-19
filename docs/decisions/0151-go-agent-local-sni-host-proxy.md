@@ -9,6 +9,11 @@ type: decision
 
 # Go agent SNI/Host local proxy to endpoint lease (#330)
 
+History: directory lookup name semantics were clarified in
+[decision 0160](0162-directory-name-resolution-e2e-smoke.md): the proxy
+allowlists the configured service after stripping an optional suffix but
+looks up the full normalized directory name.
+
 ## Decision
 
 - Add `agent/localproxy`, a loopback-only proxy server that peeks the first

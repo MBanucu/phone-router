@@ -47,8 +47,11 @@ below and the full repeated-provider setup loop.
 The resolver-side local endpoint for use case 2 step 3 is
 `phone-router-agent local-proxy` (#330, decision 0151): it listens on
 loopback, maps TLS SNI or HTTP Host directory names to configured services,
-looks up the current endpoint lease at the directory, and forwards bytes
-directly to that lease. See [architecture](architecture.md).
+looks up the current endpoint lease at the directory by the full normalized
+directory name, and forwards bytes directly to that lease. See
+[architecture](architecture.md). Resolver local DNS and local-proxy both use
+the full `<service>.<suffix>` directory name at `/_resolve` (decision 0160,
+#341).
 
 Use case 1's registration half is implemented in #328 (decision 0153): the
 publisher's optional local DNS intercepts the registrar hostname and serves a
@@ -73,7 +76,7 @@ endpoint lease. The `lease.request`/`lease.response`/`lease.error` wire
 contract is frozen in
 [on-demand-lease-protocol.schema.json](../on-demand-lease-protocol.schema.json)
 / guide [on-demand-lease-protocol.md](../on-demand-lease-protocol.md) and
-checked by Go/Java contract tests (#337, decision 0160).
+checked by Go/Java contract tests (#337, decision 0162).
 
 Directory-owned lease setup/control is implemented in #331 (decision 0157):
 `core.lease.LeaseController` owns the lease state machine, provider template

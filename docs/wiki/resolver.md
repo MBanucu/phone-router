@@ -2,9 +2,9 @@
 
 The Go agent's `resolver` mode is the device C role from the architecture
 space (decision 0152, issue #329): a thin local DNS server that resolves
-`<service>.<suffix>` directory names through the directory's `/_resolve`
-control plane and forwards everything else upstream. It does not proxy service
-traffic or own lease policy.
+`<service>.<suffix>` directory names by looking up the full directory name
+through the directory's `/_resolve` control plane and forwards everything
+else upstream. It does not proxy service traffic or own lease policy.
 
 ## Config and CLI
 
@@ -29,7 +29,10 @@ new block. Example: `config/resolver.json.example`.
 
 - `<service>.<suffix>` A answers the configured IPv4 answer IP, AAAA answers
   an IPv6 answer or NOERROR/NODATA for the other family; TTL is bounded by
-  the remaining lookup `expiresAt` and 30 s.
+  the remaining lookup `expiresAt` and 30 s. The lookup uses the full
+  lowercase directory name (`<service>.<suffix>`) at
+  `GET /_resolve/<directory-name>`, after validating the service prefix
+  (decision 0162, #341).
 - Names outside the suffix are forwarded over UDP to `upstream` with a 2 s
   timeout and response ID/QR validation; upstream failure returns SERVFAIL.
 - Owned names with invalid service identifiers or directory 404 return
@@ -62,7 +65,7 @@ lease:
   `tcp://host:port`/`host:port` uses a TCP connect, and malformed/unsupported
   endpoints fail closed;
 - a failed probe discards that candidate and asks the directory
-  (`/_resolve/<service>`) again, up to 3 attempts by default
+  (`/_resolve/<directory-name>`) again, up to 3 attempts by default
   (`LeaseAttempts`, `Attempts`), each probe bounded by 2 s
   (`ProbeTimeout`) within the caller context; all failed attempts return
   `ErrProbeFailed` with no lease;
@@ -79,8 +82,9 @@ lease:
 
 ## Lookup cache and fail-closed lifecycle
 
-Lookups use the existing `resolve` client (`GET /_resolve/<service>`, bearer
-token, 5 s timeout, no redirects, 1 MiB cap) and are cached per service:
+Lookups use the existing `resolve` client
+(`GET /_resolve/<directory-name>`, bearer token, 5 s timeout, no redirects,
+1 MiB cap) and are cached per full directory name:
 
 - a fresh entry (30 s cache TTL and before lease expiry) answers without a
   directory call; concurrent lookups for the same service are coalesced;

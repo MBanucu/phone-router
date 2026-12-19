@@ -64,6 +64,20 @@ Updated: 2026-12-19. Update at every milestone boundary.
   until a TCP proxy exists, legacy route/token remains rollback until verified
   drain; docs-only, no production behavior/live setup changed, certificate
   provisioning/TLS termination and #337/#338/#341 remain separate.
+- #341 Epic 10 publish-resolve-connect E2E smoke (this branch, decision 0162):
+  resolver local DNS and local-proxy now look up the full normalized
+  directory name (`<service>.<suffix>`, e.g. `site.dir`) at
+  `/_resolve/<directory-name>` while keeping the configured service label
+  allowlist, fixing published-name resolution end to end. Added deterministic
+  loopback verifier `scripts/verify-publish-resolve-connect.sh` + Python
+  driver + Java `PublishResolveConnectVerify` fixture wired into CI `verify`
+  local shard and `ci_wiring_check.py`: real directory RouterHandler/SQLite
+  gadget hash, publisher virtual registrar DNS/API + on-demand fake
+  cloudflared, resolver local DNS query through on-demand lease without
+  stored endpoint, local-proxy HTTP Host forwarding to loopback origin,
+  registrar delete 404 and tunnel process-tree stop on shutdown. Tests update
+  resolver/localproxy/CLI expectations to full directory names and smoke
+  stages; decision 0162, wiki resolver/architecture/protocol/use-cases/state.
 - #339 TLS naming decision (this branch, decision 0158): chooses one
   operator-owned public DNS domain `D` as the naming namespace for both
   local-DNS names — directory names `<service>.<D>` and virtual registrar
