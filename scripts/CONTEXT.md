@@ -30,10 +30,11 @@ exercise phone-router; no product code.
   `verify-java.sh`, which compiles only fixture sources; unset local runs
   compile core themselves). Live/network ones are explicitly excluded and exit
   77 when an external binary is absent; never exit 0 as a skip.
-  `verify-smoke.sh` runs the Epic 7 loopback flow through the Java
-  `SmokeVerify` fixture, Go agent with fake tunnel, Go subscriber daemon and
-  loopback dummy HTTP service. `verify-ci-gates.sh` self-tests gates with
-  good/bad inputs, including `check_install_script` for `install.sh`
+  `verify-smoke.sh` runs Epic 7 loopback (`SmokeVerify`, fake tunnel, daemon,
+  dummy HTTP). `verify-publish-resolve-connect.sh` runs the Epic 10
+  smoke (Java `PublishResolveConnectVerify`, registrar, resolver DNS,
+  local-proxy, on-demand fake tunnel). `verify-ci-gates.sh` self-tests gates
+  with good/bad inputs, including `check_install_script` for `install.sh`
   same-signing/downgrade/backup/wipe checks with fake adb/apksigner/aapt. Verify scripts and fixtures use bounded condition waits
   with named poll intervals, not fixed numeric sleeps; `verify-coverage-trend`
   uses a deterministic JaCoCo fixture while `verify-coverage` keeps the real
