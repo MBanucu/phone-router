@@ -37,8 +37,12 @@ drain/retire, expiry/revoke/handover/shutdown fail-closed). `AgentService`/
 `AgentSession`/`RouterHandler`/`RouterService` wire it into the live control
 plane; the Go agent executes armed templates/providers and leaves deadline
 rotation to the directory when armed, while keeping the allowlist and
-reporting health. Resolver probe reporting/failure repeat (#338) and TLS
-naming remain open Epic #327 tasks.
+reporting health. TLS naming is decided in #339 (decision 0158): one
+operator-owned domain `D` names directory `<service>.<D>` and registrar
+`registrar.<D>` with split-horizon DNS and publicly trusted ACME DNS-01
+`*.<D>` certificates; certificate provisioning and local-proxy termination
+remain follow-up work. Resolver probe reporting/failure repeat (#338) remains
+open Epic #327 work.
 
 ## Stack (decided from phone probe, 2026-12-18)
 - App: plain Java 17, **zero external dependencies**, no Gradle, no Kotlin.
@@ -284,8 +288,11 @@ naming remain open Epic #327 tasks.
   requests, unknown hosts and oversized heads close fail-closed; defaults are
   5 s sniff/lookup/dial timeouts and 64 concurrent connections, cancellation
   closes the listener and active connections, and no token reaches endpoints or
-  logs. Client-facing TLS certificates for `https://<directory-name>` remain a
-  separate TLS naming task.
+  logs. Client-facing TLS names are decided in #339 (decision 0158): owned
+  domain `<service>.<D>` / `registrar.<D>`, ACME DNS-01 `*.<D>` certificate;
+  when implemented the proxy terminates client TLS for the directory name and
+  verifies the endpoint hostname upstream, while current raw passthrough
+  stays unchanged until then.
   Resolver local DNS (#329, decision 0152): `phone-router-agent resolver`
   reads the optional `resolver` config block (`listen` loopback host:port,
   required `suffix`, required `upstream` host:port, `answer` IP default
