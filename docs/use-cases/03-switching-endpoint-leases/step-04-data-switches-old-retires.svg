@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 660" role="img" aria-labelledby="uc3s4-title">
+  <title id="uc3s4-title">Use case 3, step 4: on probe success data switches to generation n+1 while generation n drains and retires</title>
+  <style>
+    .dev { fill: #ffffff; stroke: #c9d4de; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .svc { fill: #f6f8fa; stroke: #c9d4de; stroke-width: 1.5; }
+    .agent { fill: #ffffff; stroke: #0b6e99; stroke-width: 2; }
+    .dir { fill: #efe9fd; stroke: #7c3aed; stroke-width: 2; }
+    .ctrl { fill: #efe9fd; stroke: #7c3aed; stroke-width: 2; }
+    .lease-old { fill: #eef1f4; stroke: #5a6b7a; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .lease-new { fill: #e2f4ec; stroke: #0a7d4f; stroke-width: 2.5; }
+    .data-arrow { fill: none; stroke: #0a7d4f; stroke-width: 2; }
+    .old-arrow { fill: none; stroke: #5a6b7a; stroke-width: 2; stroke-dasharray: 3 6; }
+    .badge { fill: #ffffff; stroke: #0a7d4f; stroke-width: 1.5; }
+    text { fill: #14202b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 13px; }
+    .b { font-size: 16px; font-weight: 700; }
+    .s { font-size: 13px; }
+    .z { font-size: 12px; font-weight: 700; letter-spacing: .08em; }
+    .datatext { fill: #0a7d4f; }
+    .oldtext { fill: #5a6b7a; }
+    .badgenum { font-size: 11px; font-weight: 700; }
+  </style>
+  <defs>
+    <marker id="arrow-data" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0a7d4f"/>
+    </marker>
+    <marker id="arrow-old" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#5a6b7a"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="660" fill="#f6f8fa"/>
+  <text class="z" x="320" y="20">DATA PLANE · TWO SEPARATE LEASES</text>
+  <rect class="lease-old" x="320" y="30" width="360" height="58" rx="12"/>
+  <text class="b oldtext" x="500" y="54" text-anchor="middle">endpoint lease · gen n</text>
+  <text class="s oldtext" x="500" y="75" text-anchor="middle">old · draining · existing connections finish</text>
+  <rect class="lease-new" x="320" y="98" width="360" height="58" rx="12"/>
+  <text class="b" x="500" y="122" text-anchor="middle">endpoint lease · gen n+1</text>
+  <text class="s" x="500" y="143" text-anchor="middle">active · probed candidate now carrying data</text>
+  <rect class="dev" x="36" y="198" width="272" height="324" rx="14"/>
+  <text class="z" x="54" y="512">DEVICE A · WEBSITE HOST</text>
+  <rect class="agent" x="54" y="214" width="236" height="104" rx="10"/>
+  <text class="b" x="72" y="240">Publisher agent</text>
+  <text class="s" x="72" y="262">gen n+1 carries data</text>
+  <text class="s" x="72" y="282">gen n drains then retires</text>
+  <text class="s" x="72" y="302">make-before-break switch</text>
+  <rect class="svc" x="54" y="410" width="236" height="86" rx="10"/>
+  <text class="b" x="72" y="436">Origin service</text>
+  <text class="s" x="72" y="458">website server · HTTP</text>
+  <text class="s" x="72" y="478">answers over gen n+1</text>
+  <rect class="dev" x="352" y="230" width="296" height="160" rx="14"/>
+  <text class="z" x="368" y="378">DEVICE B · PHONE</text>
+  <rect class="dir" x="368" y="246" width="264" height="110" rx="10"/>
+  <text class="b" x="386" y="272">Directory + lease controller</text>
+  <text class="s" x="386" y="294">:8787 · registry · resolver</text>
+  <text class="s" x="386" y="312">gen n+1 current · gen n retires</text>
+  <text class="s" x="386" y="330">name only · no lease stored</text>
+  <rect class="dev" x="692" y="198" width="272" height="324" rx="14"/>
+  <text class="z" x="710" y="512">DEVICE C · CLIENT</text>
+  <rect class="agent" x="710" y="214" width="236" height="104" rx="10"/>
+  <text class="b" x="728" y="240">Resolver agent</text>
+  <text class="s" x="728" y="262">probe succeeded</text>
+  <text class="s" x="728" y="282">switches data to gen n+1</text>
+  <text class="s" x="728" y="302">gen n kept serving meanwhile</text>
+  <rect class="svc" x="710" y="410" width="236" height="86" rx="10"/>
+  <text class="b" x="728" y="436">Client app — browser</text>
+  <text class="s" x="728" y="458">same directory name</text>
+  <text class="s" x="728" y="478">notices nothing</text>
+  <rect class="ctrl" x="380" y="556" width="240" height="62" rx="31"/>
+  <text class="b" x="500" y="584" text-anchor="middle">ngrok</text>
+  <text class="s" x="500" y="604" text-anchor="middle">B + agents · control only</text>
+  <text class="z" x="380" y="640">CONTROL PANEL</text>
+  <path class="old-arrow" d="M920,214 L920,59 L680,59" marker-end="url(#arrow-old)"/>
+  <path class="old-arrow" d="M320,59 L20,59 L20,270 L54,270" marker-end="url(#arrow-old)"/>
+  <text class="s oldtext" x="180" y="44" text-anchor="middle">gen n drains · retires</text>
+  <path class="data-arrow" d="M888,410 L888,318" marker-end="url(#arrow-data)"/>
+  <circle class="badge" cx="888" cy="364" r="12"/>
+  <text class="badgenum" x="888" y="369" text-anchor="middle">4</text>
+  <text class="s datatext" x="870" y="348" text-anchor="end">HTTP request</text>
+  <text class="s datatext" x="870" y="366" text-anchor="end">via new lease</text>
+  <path class="data-arrow" d="M890,214 L890,127 L680,127" marker-end="url(#arrow-data)"/>
+  <circle class="badge" cx="820" cy="127" r="12"/>
+  <text class="badgenum" x="820" y="132" text-anchor="middle">4</text>
+  <text class="s datatext" x="780" y="152" text-anchor="middle">via gen n+1</text>
+  <path class="data-arrow" d="M320,127 L84,127 L84,214" marker-end="url(#arrow-data)"/>
+  <circle class="badge" cx="220" cy="127" r="12"/>
+  <text class="badgenum" x="220" y="132" text-anchor="middle">4</text>
+  <text class="s datatext" x="240" y="152" text-anchor="middle">data uses gen n+1</text>
+  <path class="data-arrow" d="M108,318 L108,410" marker-end="url(#arrow-data)"/>
+  <circle class="badge" cx="108" cy="364" r="12"/>
+  <text class="badgenum" x="108" y="369" text-anchor="middle">4</text>
+  <text class="s datatext" x="126" y="348">HTTP request</text>
+  <text class="s datatext" x="126" y="366">origin:host</text>
+</svg>

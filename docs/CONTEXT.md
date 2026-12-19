@@ -17,6 +17,9 @@ knowledge shelves. Code lives outside this folder.
   changes.
 - `wiki/` compiles behavior, rationale and current state; follow
   [wiki/CONTEXT.md](wiki/CONTEXT.md) and [wiki/index.md](wiki/index.md).
+- `use-cases/` holds per-step hand-written SVG use-case graphs and folder READMEs;
+  follow [use-cases/CONTEXT.md](use-cases/CONTEXT.md) and check with
+  `python3 scripts/use_case_svgs.py`.
 - `decisions/` holds one numbered record per adopted decision; follow
   [decisions/CONTEXT.md](decisions/CONTEXT.md). `DECISIONS.md` stays only a
   pointer.

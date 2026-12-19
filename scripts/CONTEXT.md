@@ -13,7 +13,7 @@ exercise phone-router; no product code.
 - Wiki/docs gates: `wiki_lint.py` (wiki, state, decisions, log and folder
   contracts), `wiki_log_index.py` (generate/check gitignored log index).
 - Quality gates: `architecture_check.py` (core Android-free),
-  `test_presence.py` (same-package substantive test for app/src changes),
+  `test_presence.py` (test presence), `use_case_svgs.py` (SVG use cases),
   `ci_wiring_check.py` (pinned/audited Node24 workflow actions, verifier wiring/exclusions,
   fail-closed docs-only path filter gating and required-check skip notices).
 - Test speed: `test_selector.py` (full/`--only`/`--affected` fail-closed

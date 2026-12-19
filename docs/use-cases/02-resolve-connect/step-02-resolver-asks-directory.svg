@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 580" role="img" aria-labelledby="uc2s2-title">
+  <title id="uc2s2-title">Use case 2, step 2: the resolver agent dials ngrok and asks device B for the directory name; B has no lease stored yet</title>
+  <style>
+    .dev { fill: #ffffff; stroke: #c9d4de; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .svc { fill: #f6f8fa; stroke: #c9d4de; stroke-width: 1.5; }
+    .agent { fill: #ffffff; stroke: #0b6e99; stroke-width: 2; }
+    .dir { fill: #efe9fd; stroke: #7c3aed; stroke-width: 2; }
+    .ctrl { fill: #efe9fd; stroke: #7c3aed; stroke-width: 2; }
+    .lease-pending { fill: #ffffff; stroke: #5a6b7a; stroke-width: 2; stroke-dasharray: 6 4; }
+    .ctrl-arrow { fill: none; stroke: #7c3aed; stroke-width: 2; }
+    .badge { fill: #ffffff; stroke: #7c3aed; stroke-width: 1.5; }
+    text { fill: #14202b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 13px; }
+    .b { font-size: 16px; font-weight: 700; }
+    .s { font-size: 13px; }
+    .z { font-size: 12px; font-weight: 700; letter-spacing: .08em; }
+    .ctrltext { fill: #6d28d9; }
+    .muted { fill: #5a6b7a; }
+    .badgenum { font-size: 11px; font-weight: 700; }
+  </style>
+  <defs>
+    <marker id="arrow-ctrl" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="580" fill="#f6f8fa"/>
+  <text class="z muted" x="340" y="20">DATA PLANE · ENDPOINT LEASE</text>
+  <rect class="lease-pending" x="340" y="30" width="320" height="64" rx="12"/>
+  <text class="b" x="500" y="54" text-anchor="middle">endpoint lease</text>
+  <text class="s muted" x="500" y="76" text-anchor="middle">not created yet · B stores no lease</text>
+  <rect class="dev" x="36" y="110" width="272" height="324" rx="14"/>
+  <text class="z" x="54" y="424">DEVICE A · WEBSITE HOST</text>
+  <rect class="agent" x="54" y="126" width="236" height="104" rx="10"/>
+  <text class="b" x="72" y="152">Publisher agent</text>
+  <text class="s" x="72" y="174">Go agent · thin executor</text>
+  <text class="s" x="72" y="194">2.2 spins up lease if needed</text>
+  <text class="s" x="72" y="214">returns URL to B via ngrok</text>
+  <rect class="svc" x="54" y="322" width="236" height="86" rx="10"/>
+  <text class="b" x="72" y="348">Origin service</text>
+  <text class="s" x="72" y="370">website server · HTTP</text>
+  <text class="s" x="72" y="390">answers the HTTP request</text>
+  <rect class="dev" x="352" y="142" width="296" height="160" rx="14"/>
+  <text class="z" x="368" y="290">DEVICE B · PHONE</text>
+  <rect class="dir" x="368" y="158" width="264" height="110" rx="10"/>
+  <text class="b" x="386" y="184">Directory + lease controller</text>
+  <text class="s" x="386" y="206">:8787 · stores name, not lease</text>
+  <text class="s" x="386" y="226">2 · resolver asks B</text>
+  <text class="s" x="386" y="246">cannot dial A/C · via ngrok only</text>
+  <rect class="dev" x="692" y="110" width="272" height="324" rx="14"/>
+  <text class="z" x="710" y="424">DEVICE C · CLIENT</text>
+  <rect class="agent" x="710" y="126" width="236" height="104" rx="10"/>
+  <text class="b" x="728" y="152">Resolver agent</text>
+  <text class="s" x="728" y="176">Go agent · thin client</text>
+  <text class="s" x="728" y="198">dials out to ngrok (WSS)</text>
+  <text class="s" x="728" y="220">B cannot dial the resolver</text>
+  <rect class="svc" x="710" y="322" width="236" height="86" rx="10"/>
+  <text class="b" x="728" y="348">Client app — browser</text>
+  <text class="s" x="728" y="372">conventional browser</text>
+  <text class="s" x="728" y="392">requests the directory name</text>
+  <rect class="ctrl" x="380" y="468" width="240" height="62" rx="31"/>
+  <text class="b" x="500" y="496" text-anchor="middle">ngrok</text>
+  <text class="s" x="500" y="516" text-anchor="middle">B + agents · control only</text>
+  <text class="z" x="380" y="552">CONTROL PANEL</text>
+  <path class="ctrl-arrow" d="M710,178 L678,178 Q664,178 664,192 L664,485 Q664,499 650,499 L620,499" marker-end="url(#arrow-ctrl)"/>
+  <path class="ctrl-arrow" d="M452,468 L452,302" marker-end="url(#arrow-ctrl)"/>
+  <circle class="badge" cx="664" cy="392" r="12"/>
+  <text class="badgenum" x="664" y="397" text-anchor="middle">2</text>
+  <text class="s ctrltext" x="648" y="424" text-anchor="end">resolver asks B</text>
+  <text class="s ctrltext" x="648" y="442" text-anchor="end">via ngrok</text>
+</svg>

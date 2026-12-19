@@ -1,0 +1,59 @@
+# phone-router use cases
+
+Step-by-step diagrams of the directory network flows, matching the
+architecture space exported as `~/arch-space.html` and issue #333. Each use
+case has its own folder with hand-written SVG images for each step, embedded
+in order by that folder's `README.md`.
+
+## Naming model
+
+- **Origin**: the service on device A behind its local loopback port.
+- **Publisher**: the thin agent on device A that intercepts the virtual
+  registrar, starts provider programs, registers leases at B, and relays
+  provider output. It keeps no provider catalog or lease policy of its own.
+- **Directory**: device B, the phone app plus lease controller. It owns the
+  registry, provider policy, admission, and generation fencing. It records
+  directory names and publishes leases, but does not store endpoint leases
+  and never proxies service data.
+- **Resolver**: the thin agent and local DNS server on device C. It asks B,
+  probes the publisher through the candidate lease, and switches data on
+  success; on failure it asks B for another lease.
+- **Client**: the browser or app that asks the resolver for the directory
+  name and sends the HTTP request through the finished lease.
+- **Directory name**: the public name clients resolve, mapped by B to
+  `origin:host` (or its publisher). It never changes during lease switches.
+- **Endpoint lease**: one public (or tailnet) tunnel address created by the
+  publisher, fenced by a generation. B learns the current lease and publishes
+  candidates to the resolver, but stores no lease state itself.
+
+## Use cases
+
+1. [Use case 0 — B sets up its connection to ngrok](00-b-ngrok-setup/README.md)
+   — the directory on device B dials out to ngrok and ngrok confirms the
+   stable control-plane domain bound to B's session.
+2. [Use case 1 — Publish](01-publish/README.md)
+   — the origin registers a directory name through the virtual registrar API
+   intercepted by the publisher; the publisher declares it to B via ngrok,
+   and B records `name -> origin:host` with no lease stored.
+3. [Use case 2 — Resolve and connect on demand](02-resolve-connect/README.md)
+   — client DNS asks the resolver, the resolver asks B via ngrok, B requests
+   an endpoint lease from the publisher via ngrok, the publisher spins one up
+   if needed and returns its URL to B, B reports it to the resolver, and the
+   HTTP request flows client to resolver through the lease to publisher and
+   origin.
+4. [Use case 3 — Switching endpoint leases](03-switching-endpoint-leases/README.md)
+   — one repeat loop: publisher starts gen `n+1`, registers at B, B publishes
+   to the resolver, the resolver probes through gen `n+1`; on failure the red
+   chain resolver to ngrok to B to ngrok to publisher repeats from step 1,
+   and on success step 4 switches data while gen `n` drains and retires.
+5. [Use case 4 — Provider setup](04-provider-setup/README.md)
+   — the setup loop for Pinggy, Cloudflare Quick, localhost.run, Serveo,
+   Tailscale serve, zrok, and an external ngrok tunnel on device A.
+
+## Validation
+
+`python3 scripts/use_case_svgs.py` fails closed on malformed SVG XML, missing
+step folders or READMEs, bad step embedding order, arrows that are not
+single-headed or do not start/end on rectangle boundaries, and overlapping or
+out-of-bounds text labels. CI's quality gates job runs it alongside
+`scripts/verify-ci-gates.sh`.
