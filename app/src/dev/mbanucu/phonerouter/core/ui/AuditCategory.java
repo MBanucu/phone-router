@@ -30,7 +30,15 @@ public enum AuditCategory {
     return switch (this) {
       case ROUTES ->
           switch (action) {
-            case REGISTER, SELECT_PROVIDER, WITHDRAW, ROTATE_ROUTE, IMPORT -> true;
+            case CREATE_ROUTE,
+                UPDATE_ROUTE,
+                DELETE_ROUTE,
+                REGISTER,
+                SELECT_PROVIDER,
+                WITHDRAW,
+                ROTATE_ROUTE,
+                IMPORT ->
+                true;
             default -> false;
           };
       case TOKENS ->
@@ -45,7 +53,8 @@ public enum AuditCategory {
           };
       case SYSTEM ->
           switch (action) {
-            case ROTATE_ALL, KILL_SWITCH, REENABLE, START, STOP, NGROK_QUOTA_ERROR -> true;
+            case ROTATE_ALL, KILL_SWITCH, REENABLE, START, STOP, NGROK_QUOTA_ERROR, SET_DOMAIN ->
+                true;
             default -> false;
           };
       case ALL -> true;

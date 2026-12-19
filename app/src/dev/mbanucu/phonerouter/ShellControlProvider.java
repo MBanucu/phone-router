@@ -157,6 +157,34 @@ public final class ShellControlProvider extends ContentProvider {
     }
 
     @Override
+    public String directoryDomain() {
+      return RouterService.directoryDomain(providerContext());
+    }
+
+    @Override
+    public Route createRoute(Route route) {
+      return RouterService.createRoute(ChangeActor.ADB, route)
+          .orElseThrow(() -> new IllegalStateException("service not running"));
+    }
+
+    @Override
+    public Route updateRoute(Route route) {
+      return RouterService.updateRoute(ChangeActor.ADB, route)
+          .orElseThrow(() -> new IllegalStateException("service not running"));
+    }
+
+    @Override
+    public boolean deleteRoute(String name) {
+      return RouterService.deleteRoute(ChangeActor.ADB, name)
+          .orElseThrow(() -> new IllegalStateException("service not running"));
+    }
+
+    @Override
+    public String setDirectoryDomain(String domain) {
+      return RouterService.saveDirectoryDomain(providerContext(), ChangeActor.ADB, domain);
+    }
+
+    @Override
     public List<ProviderQuotaEntry> providers() {
       return RouterService.appState().quota().entries();
     }

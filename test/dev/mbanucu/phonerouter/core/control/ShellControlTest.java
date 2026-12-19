@@ -37,6 +37,10 @@ public final class ShellControlTest {
     statusReportsProviderHealthAndNgrokQuota();
     listReturnsSortedServicesAndGadgetsWithoutHashes();
     listRoutesReturnsSortedRouteConfigs();
+    createRouteValidatesInputAndReturnsConfig();
+    updateRouteRequiresJsonAndUpdates();
+    deleteRouteRequiresRunningAndReportsUnknown();
+    setDomainNormalizesAndRejectsInvalidInput();
     rotateRequiresRunningRouteAndReturnsResult();
     createGadgetValidatesInputAndReturnsPlaintextOnce();
     revokeGadgetRequiresRunningAndReportsUnknown();
@@ -71,6 +75,11 @@ public final class ShellControlTest {
     assertEquals(true, running.ok());
     assertEquals("true", running.field("running").orElseThrow());
     assertEquals("false", running.field("killSwitch").orElseThrow());
+    assertEquals("", running.field("domain").orElseThrow());
+
+    operations.directoryDomain = "router.example.test";
+    ControlReply domain = control.execute(ShellControl.STATUS, null, Map.of());
+    assertEquals("router.example.test", domain.field("domain").orElseThrow());
 
     operations.running = false;
     operations.killed = true;
@@ -146,10 +155,120 @@ public final class ShellControlTest {
     String routes = reply.field("routes").orElseThrow();
     assertContains(routes, "\"name\":\"alpha\"");
     assertContains(routes, "\"publicPath\":\"/alpha\"");
+    assertContains(routes, "\"upstream\":\"http://127.0.0.1:7681\"");
+    assertContains(routes, "\"notes\":\"ttyd\"");
     assertContains(routes, "\"tunnelProvider\":\"pinggy\"");
     assertEquals(true, routes.indexOf("\"name\":\"alpha\"") < routes.indexOf("\"name\":\"zeta\""));
     operations.running = false;
     assertEquals(false, control.execute(ShellControl.LIST_ROUTES, null, Map.of()).ok());
+  }
+
+  private static void createRouteValidatesInputAndReturnsConfig() {
+    FakeOperations operations = new FakeOperations();
+    ShellControl control = new ShellControl(operations);
+    Route route = route("herdr");
+
+    ControlReply missingConfig = control.execute(ShellControl.CREATE_ROUTE, " ", Map.of());
+    assertEquals(false, missingConfig.ok());
+    assertEquals(0, operations.routeCreateCalls);
+
+    ControlReply invalid =
+        control.execute(ShellControl.CREATE_ROUTE, "{\"name\":\"herdr\"}", Map.of());
+    assertEquals(false, invalid.ok());
+    assertEquals(0, operations.routeCreateCalls);
+
+    ControlReply created = control.execute(ShellControl.CREATE_ROUTE, route.toJson(), Map.of());
+    assertEquals(true, created.ok());
+    assertEquals("herdr", created.field("name").orElseThrow());
+    assertContains(created.field("route").orElseThrow(), "\"name\":\"herdr\"");
+    assertEquals(1, operations.routeCreateCalls);
+    assertEquals(route, operations.lastCreatedRoute);
+
+    operations.running = false;
+    ControlReply stopped = control.execute(ShellControl.CREATE_ROUTE, route.toJson(), Map.of());
+    assertEquals(false, stopped.ok());
+    assertEquals(1, operations.routeCreateCalls);
+  }
+
+  private static void updateRouteRequiresJsonAndUpdates() {
+    FakeOperations operations = new FakeOperations();
+    ShellControl control = new ShellControl(operations);
+    Route route = route("herdr");
+
+    ControlReply missingConfig = control.execute(ShellControl.UPDATE_ROUTE, "", Map.of());
+    assertEquals(false, missingConfig.ok());
+    assertEquals(0, operations.routeUpdateCalls);
+
+    ControlReply invalid =
+        control.execute(ShellControl.UPDATE_ROUTE, "{\"name\":\"herdr\"}", Map.of());
+    assertEquals(false, invalid.ok());
+    assertEquals(0, operations.routeUpdateCalls);
+
+    ControlReply updated = control.execute(ShellControl.UPDATE_ROUTE, route.toJson(), Map.of());
+    assertEquals(true, updated.ok());
+    assertEquals("herdr", updated.field("name").orElseThrow());
+    assertContains(updated.field("route").orElseThrow(), "\"name\":\"herdr\"");
+    assertEquals(1, operations.routeUpdateCalls);
+    assertEquals(route, operations.lastUpdatedRoute);
+
+    operations.running = false;
+    ControlReply stopped = control.execute(ShellControl.UPDATE_ROUTE, route.toJson(), Map.of());
+    assertEquals(false, stopped.ok());
+    assertEquals(1, operations.routeUpdateCalls);
+  }
+
+  private static void deleteRouteRequiresRunningAndReportsUnknown() {
+    FakeOperations operations = new FakeOperations();
+    ShellControl control = new ShellControl(operations);
+
+    ControlReply missingName = control.execute(ShellControl.DELETE_ROUTE, "", Map.of());
+    assertEquals(false, missingName.ok());
+    assertEquals(0, operations.routeDeleteCalls);
+
+    ControlReply deleted = control.execute(ShellControl.DELETE_ROUTE, " herdr ", Map.of());
+    assertEquals(true, deleted.ok());
+    assertEquals("herdr", deleted.field("name").orElseThrow());
+    assertEquals(1, operations.routeDeleteCalls);
+    assertEquals("herdr", operations.lastDeletedRoute);
+
+    operations.routeDeleteResult = false;
+    ControlReply unknown = control.execute(ShellControl.DELETE_ROUTE, "missing", Map.of());
+    assertEquals(false, unknown.ok());
+    assertContains(unknown.field("error").orElseThrow(), "unknown");
+
+    operations.running = false;
+    ControlReply stopped = control.execute(ShellControl.DELETE_ROUTE, "herdr", Map.of());
+    assertEquals(false, stopped.ok());
+    assertEquals(2, operations.routeDeleteCalls);
+  }
+
+  private static void setDomainNormalizesAndRejectsInvalidInput() {
+    FakeOperations operations = new FakeOperations();
+    ShellControl control = new ShellControl(operations);
+
+    ControlReply blank = control.execute(ShellControl.SET_DOMAIN, "  ", Map.of());
+    assertEquals(false, blank.ok());
+    assertEquals(0, operations.setDomainCalls);
+
+    ControlReply invalid = control.execute(ShellControl.SET_DOMAIN, "http://bad host", Map.of());
+    assertEquals(false, invalid.ok());
+    assertEquals(0, operations.setDomainCalls);
+
+    ControlReply saved =
+        control.execute(
+            ShellControl.SET_DOMAIN,
+            " https://T-Shirt-Selected-Stingily.ngrok-free.dev/ ",
+            Map.of());
+    assertEquals(true, saved.ok());
+    assertEquals("t-shirt-selected-stingily.ngrok-free.dev", saved.field("domain").orElseThrow());
+    assertEquals(1, operations.setDomainCalls);
+    assertEquals("t-shirt-selected-stingily.ngrok-free.dev", operations.lastDomain);
+
+    operations.running = false;
+    ControlReply stopped =
+        control.execute(ShellControl.SET_DOMAIN, "router.example.test", Map.of());
+    assertEquals(true, stopped.ok());
+    assertEquals(2, operations.setDomainCalls);
   }
 
   private static void rotateRequiresRunningRouteAndReturnsResult() {
@@ -371,7 +490,17 @@ public final class ShellControlTest {
     int revokeCalls;
     int rotateCalls;
     int routeRotateCalls;
+    int routeCreateCalls;
+    int routeUpdateCalls;
+    int routeDeleteCalls;
+    int setDomainCalls;
+    boolean routeDeleteResult = true;
     String lastRotatedRoute;
+    String lastDeletedRoute;
+    String lastDomain = "";
+    Route lastCreatedRoute;
+    Route lastUpdatedRoute;
+    String directoryDomain = "";
     int startCalls;
     int stopCalls;
     int leakCalls;
@@ -413,6 +542,43 @@ public final class ShellControlTest {
     @Override
     public NgrokQuotaMeter ngrokQuota() {
       return ngrokQuota;
+    }
+
+    @Override
+    public String directoryDomain() {
+      return directoryDomain;
+    }
+
+    @Override
+    public Route createRoute(Route route) {
+      calls.add("create-route");
+      routeCreateCalls++;
+      lastCreatedRoute = route;
+      return route;
+    }
+
+    @Override
+    public Route updateRoute(Route route) {
+      calls.add("update-route");
+      routeUpdateCalls++;
+      lastUpdatedRoute = route;
+      return route;
+    }
+
+    @Override
+    public boolean deleteRoute(String name) {
+      calls.add("delete-route");
+      routeDeleteCalls++;
+      lastDeletedRoute = name;
+      return routeDeleteResult;
+    }
+
+    @Override
+    public String setDirectoryDomain(String domain) {
+      calls.add("set-domain");
+      setDomainCalls++;
+      lastDomain = domain;
+      return domain;
     }
 
     @Override

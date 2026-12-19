@@ -60,6 +60,7 @@ import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.HandoverMode;
 import dev.mbanucu.phonerouter.core.registry.Route;
+import dev.mbanucu.phonerouter.core.registry.RouteConflicts;
 import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteGadgetDao;
@@ -902,6 +903,38 @@ public final class RouterHandler implements HttpServer.Handler {
     return EventsEndpoint.PATH.equals(path)
         || SseEndpoint.PATH.equals(path)
         || SseTicketEndpoint.PATH.equals(path);
+  }
+
+  /** Creates and persists a route after checking shared name and public-path conflicts. */
+  public Route createRoute(Route route) {
+    Objects.requireNonNull(route, "route");
+    RouteConflicts.createConflict(routeDao, route)
+        .ifPresent(conflict -> {
+          throw new IllegalArgumentException(conflict);
+        });
+    routeDao.create(route);
+    return route;
+  }
+
+  /** Updates an existing route, failing fast on missing routes and public-path conflicts. */
+  public Route updateRoute(Route route) {
+    Objects.requireNonNull(route, "route");
+    if (routeDao.findByName(route.name()).isEmpty()) {
+      throw new IllegalArgumentException("route not found: " + route.name());
+    }
+    RouteConflicts.publicPathConflict(routeDao, route)
+        .ifPresent(conflict -> {
+          throw new IllegalArgumentException(conflict);
+        });
+    if (!routeDao.update(route)) {
+      throw new IllegalArgumentException("route not found: " + route.name());
+    }
+    return route;
+  }
+
+  /** Deletes a route by name; false when no route has that name. */
+  public boolean deleteRoute(String name) {
+    return routeDao.delete(name);
   }
 
   /** Agent protocol services wired into the directory. */

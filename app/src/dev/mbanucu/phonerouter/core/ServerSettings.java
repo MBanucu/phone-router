@@ -83,6 +83,15 @@ public final class ServerSettings {
     }
   }
 
+  /** Normalizes a required domain or URL, failing fast when it is blank or malformed. */
+  public static String requiredDirectoryDomain(String rawValue) {
+    String domain = directoryDomainFromStoredValue(rawValue);
+    if (domain.isEmpty()) {
+      throw new IllegalArgumentException("domain must be a valid host or URL: " + rawValue);
+    }
+    return domain;
+  }
+
   public static BindMode bindModeFromStoredValue(String storedValue) {
     if (storedValue == null) {
       return DEFAULT_BIND_MODE;

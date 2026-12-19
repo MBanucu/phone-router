@@ -39,6 +39,7 @@ public final class AdminRoutesTest {
       putRouteReplacesExistingRoute(directory);
       putMissingRouteReturnsNotFound(directory);
       putRejectsMismatchedRouteName(directory);
+      putRejectsDuplicatePublicPath(directory);
       deleteRouteRemovesIt(directory);
       deleteMissingRouteReturnsNotFound(directory);
       createRejectsMalformedJson(directory);
@@ -134,6 +135,19 @@ public final class AdminRoutesTest {
     Response response = send(handler, "PUT", "/_admin/routes/herdr", mismatched.toJson());
 
     assertEquals(400, response.status());
+  }
+
+  private static void putRejectsDuplicatePublicPath(Path directory) throws Exception {
+    RouterHandler handler = handler(directory.resolve("put-duplicate-path.db"));
+    send(handler, "POST", "/_admin/routes", herdrRoute().toJson());
+    Route other = route("other", "/other", "http://127.0.0.1:9999");
+    send(handler, "POST", "/_admin/routes", other.toJson());
+    Route duplicate = route("other", "/herdr", "http://127.0.0.1:9999");
+
+    Response response = send(handler, "PUT", "/_admin/routes/other", duplicate.toJson());
+
+    assertEquals(409, response.status());
+    assertEquals(other.toJson(), bodyText(send(handler, "GET", "/_admin/routes/other", "")));
   }
 
   private static void deleteRouteRemovesIt(Path directory) throws Exception {

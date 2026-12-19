@@ -18,6 +18,10 @@ public final class AuditActionTest {
     assertEquals("stop", AuditAction.STOP.wireValue());
     assertEquals("set-ngrok-token", AuditAction.SET_NGROK_TOKEN.wireValue());
     assertEquals("ngrok-quota-error", AuditAction.NGROK_QUOTA_ERROR.wireValue());
+    assertEquals("create-route", AuditAction.CREATE_ROUTE.wireValue());
+    assertEquals("update-route", AuditAction.UPDATE_ROUTE.wireValue());
+    assertEquals("delete-route", AuditAction.DELETE_ROUTE.wireValue());
+    assertEquals("set-domain", AuditAction.SET_DOMAIN.wireValue());
     assertEquals(AuditAction.ROTATE_ALL, AuditAction.fromWire("rotate-all"));
     assertEquals(AuditAction.ROTATE_ROUTE, AuditAction.fromWire("rotate-route"));
     assertEquals(AuditAction.KILL_SWITCH, AuditAction.fromWire("kill-switch"));
@@ -29,6 +33,10 @@ public final class AuditActionTest {
     assertEquals(AuditAction.STOP, AuditAction.fromWire("stop"));
     assertEquals(AuditAction.SET_NGROK_TOKEN, AuditAction.fromWire("set-ngrok-token"));
     assertEquals(AuditAction.NGROK_QUOTA_ERROR, AuditAction.fromWire("ngrok-quota-error"));
+    assertEquals(AuditAction.CREATE_ROUTE, AuditAction.fromWire("create-route"));
+    assertEquals(AuditAction.UPDATE_ROUTE, AuditAction.fromWire("update-route"));
+    assertEquals(AuditAction.DELETE_ROUTE, AuditAction.fromWire("delete-route"));
+    assertEquals(AuditAction.SET_DOMAIN, AuditAction.fromWire("set-domain"));
     try {
       AuditAction.fromWire("unknown");
       throw new AssertionError("expected unknown action rejection");

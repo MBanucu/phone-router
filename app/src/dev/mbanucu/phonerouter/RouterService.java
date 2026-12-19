@@ -66,6 +66,7 @@ import dev.mbanucu.phonerouter.core.rate.FailedAuthThrottle;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
 import dev.mbanucu.phonerouter.core.registry.Provider;
+import dev.mbanucu.phonerouter.core.registry.Route;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.shortcut.AdvertisementLog;
@@ -171,6 +172,74 @@ public final class RouterService extends Service {
 
   public static Optional<String> rotateDirectoryToken(ChangeActor actor) {
     return STORE.rotateDirectoryToken(actor);
+  }
+
+  /** Creates a persisted route for UI or adb callers; empty when the directory is stopped. */
+  public static Optional<Route> createRoute(ChangeActor actor, Route route) {
+    Objects.requireNonNull(actor, "actor");
+    Objects.requireNonNull(route, "route");
+    RouterHandler handler = publishedHandler;
+    if (handler == null) {
+      return Optional.empty();
+    }
+    Route created = handler.createRoute(route);
+    STORE.routeCreated(actor, created);
+    return Optional.of(created);
+  }
+
+  /** Updates a persisted route for UI or adb callers; empty when the directory is stopped. */
+  public static Optional<Route> updateRoute(ChangeActor actor, Route route) {
+    Objects.requireNonNull(actor, "actor");
+    Objects.requireNonNull(route, "route");
+    RouterHandler handler = publishedHandler;
+    if (handler == null) {
+      return Optional.empty();
+    }
+    Route updated = handler.updateRoute(route);
+    STORE.routeUpdated(actor, updated);
+    return Optional.of(updated);
+  }
+
+  /** Deletes a route by name; empty when stopped, false when the route does not exist. */
+  public static Optional<Boolean> deleteRoute(ChangeActor actor, String name) {
+    Objects.requireNonNull(actor, "actor");
+    RouterHandler handler = publishedHandler;
+    if (handler == null) {
+      return Optional.empty();
+    }
+    if (!handler.deleteRoute(name)) {
+      return Optional.of(false);
+    }
+    STORE.routeDeleted(actor, name);
+    return Optional.of(true);
+  }
+
+  /** Persists and audits a normalized directory domain; blank input clears it for UI callers. */
+  public static String saveDirectoryDomain(Context context, ChangeActor actor, String rawInput) {
+    Context requiredContext = Objects.requireNonNull(context, "context");
+    Objects.requireNonNull(actor, "actor");
+    String raw = rawInput == null ? "" : rawInput.strip();
+    String domain = raw.isEmpty() ? "" : ServerSettings.requiredDirectoryDomain(raw);
+    boolean persisted =
+        requiredContext
+            .getSharedPreferences(ServerSettings.PREFERENCES_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(ServerSettings.DOMAIN_KEY, domain)
+            .commit();
+    if (!persisted) {
+      throw new IllegalStateException("failed to persist directory domain");
+    }
+    STORE.directoryDomainSaved(actor, domain);
+    return domain;
+  }
+
+  /** Reads the normalized configured public directory domain host, or empty when unset. */
+  public static String directoryDomain(Context context) {
+    String stored =
+        Objects.requireNonNull(context, "context")
+            .getSharedPreferences(ServerSettings.PREFERENCES_NAME, Context.MODE_PRIVATE)
+            .getString(ServerSettings.DOMAIN_KEY, "");
+    return ServerSettings.directoryDomainFromStoredValue(stored);
   }
 
   public static void dismissRevealedGadgetToken() {
@@ -976,10 +1045,7 @@ public final class RouterService extends Service {
   }
 
   private String configuredDirectoryDomain() {
-    String stored =
-        getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE)
-            .getString(ServerSettings.DOMAIN_KEY, "");
-    return ServerSettings.directoryDomainFromStoredValue(stored);
+    return directoryDomain(this);
   }
 
   private ServerSettings.BindMode configuredBindMode() {

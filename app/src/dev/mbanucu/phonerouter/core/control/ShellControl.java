@@ -2,6 +2,7 @@ package dev.mbanucu.phonerouter.core.control;
 
 import dev.mbanucu.phonerouter.core.LeakRotation;
 import dev.mbanucu.phonerouter.core.RouteRotation;
+import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
 import dev.mbanucu.phonerouter.core.json.Json;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokAccountUsage;
@@ -30,6 +31,10 @@ public final class ShellControl {
   public static final String STATUS = "status";
   public static final String LIST = "list";
   public static final String LIST_ROUTES = "list-routes";
+  public static final String CREATE_ROUTE = "create-route";
+  public static final String UPDATE_ROUTE = "update-route";
+  public static final String DELETE_ROUTE = "delete-route";
+  public static final String SET_DOMAIN = "set-domain";
   public static final String CREATE_GADGET = "create-gadget";
   public static final String REVOKE_GADGET = "revoke-gadget";
   public static final String ROTATE_DIRECTORY_TOKEN = "rotate-directory-token";
@@ -53,6 +58,17 @@ public final class ShellControl {
     List<GadgetSummary> gadgets();
 
     List<Route> routes();
+
+    /** Configured public directory domain host, or empty when unset. */
+    String directoryDomain();
+
+    Route createRoute(Route route);
+
+    Route updateRoute(Route route);
+
+    boolean deleteRoute(String name);
+
+    String setDirectoryDomain(String domain);
 
     RouteRotation rotateRoute(String service);
 
@@ -101,6 +117,10 @@ public final class ShellControl {
         case STATUS -> status();
         case LIST -> list();
         case LIST_ROUTES -> listRoutes();
+        case CREATE_ROUTE -> createRoute(argument, args);
+        case UPDATE_ROUTE -> updateRoute(argument, args);
+        case DELETE_ROUTE -> deleteRoute(argument);
+        case SET_DOMAIN -> setDomain(argument);
         case CREATE_GADGET -> createGadget(argument, args);
         case REVOKE_GADGET -> revokeGadget(argument);
         case ROTATE_DIRECTORY_TOKEN -> rotateDirectoryToken();
@@ -123,6 +143,7 @@ public final class ShellControl {
     Map<String, String> fields = new LinkedHashMap<>();
     fields.put("running", Boolean.toString(operations.isRunning()));
     fields.put("killSwitch", Boolean.toString(operations.isKillSwitchEngaged()));
+    fields.put("domain", Objects.requireNonNull(operations.directoryDomain(), "domain"));
     fields.put("providers", Json.stringify(providerStatuses(operations.providers())));
     fields.put("ngrokQuota", Json.stringify(ngrokQuotaStatus(operations.ngrokQuota())));
     return ControlReply.success(fields);
@@ -210,6 +231,7 @@ public final class ShellControl {
       Map<String, Object> record = new LinkedHashMap<>();
       record.put("name", route.name());
       record.put("publicPath", route.publicPath());
+      record.put("upstream", route.upstream());
       record.put("protocol", route.protocol().wireValue());
       record.put("provider", route.provider().wireValue());
       record.put("auth", route.auth().wireValue());
@@ -220,9 +242,56 @@ public final class ShellControl {
       record.put("updateMode", route.updateMode().wireValue());
       record.put("handoverMode", route.handoverMode().wireValue());
       record.put("shortcutMode", route.shortcutMode().wireValue());
+      record.put("notes", route.notes());
       records.add(record);
     }
     return ControlReply.success(Map.of("routes", Json.stringify(records)));
+  }
+
+  private ControlReply createRoute(String argument, Map<String, String> extras) {
+    if (!operations.isRunning()) {
+      return ControlReply.failure(SERVICE_NOT_RUNNING);
+    }
+    Route route = parseRoute(argument);
+    return routeSuccess(Objects.requireNonNull(operations.createRoute(route), "route"));
+  }
+
+  private ControlReply updateRoute(String argument, Map<String, String> extras) {
+    if (!operations.isRunning()) {
+      return ControlReply.failure(SERVICE_NOT_RUNNING);
+    }
+    Route route = parseRoute(argument);
+    return routeSuccess(Objects.requireNonNull(operations.updateRoute(route), "route"));
+  }
+
+  private ControlReply deleteRoute(String argument) {
+    if (!operations.isRunning()) {
+      return ControlReply.failure(SERVICE_NOT_RUNNING);
+    }
+    String name = text(argument, "route name required");
+    if (!operations.deleteRoute(name)) {
+      return ControlReply.failure("unknown route: " + name);
+    }
+    return ControlReply.success(Map.of("name", name));
+  }
+
+  private ControlReply setDomain(String argument) {
+    String raw = text(argument, "domain required");
+    String domain = ServerSettings.requiredDirectoryDomain(raw);
+    String saved = text(operations.setDirectoryDomain(domain), "domain missing");
+    return ControlReply.success(Map.of("domain", saved));
+  }
+
+  private static Route parseRoute(String argument) {
+    String json = text(argument, "route JSON required");
+    return Route.fromJson(json);
+  }
+
+  private static ControlReply routeSuccess(Route route) {
+    Map<String, String> fields = new LinkedHashMap<>();
+    fields.put("name", route.name());
+    fields.put("route", route.toJson());
+    return ControlReply.success(fields);
   }
 
   private ControlReply rotate(Map<String, String> extras) {

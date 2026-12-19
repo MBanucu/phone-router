@@ -636,24 +636,18 @@ public final class MainActivity extends Activity {
   }
 
   private Optional<String> saveDomain(String rawInput) {
-    String raw = rawInput.trim();
-    String domain = ServerSettings.directoryDomainFromStoredValue(raw);
-    if (!raw.isEmpty() && domain.isEmpty()) {
+    try {
+      String domain = RouterService.saveDirectoryDomain(this, ChangeActor.UI, rawInput);
+      showMessage(R.string.message_domain_saved);
+      refreshUi();
+      return Optional.of(domain);
+    } catch (IllegalArgumentException error) {
       showMessage(R.string.message_invalid_domain);
       return Optional.empty();
-    }
-    boolean persisted =
-        getSharedPreferences(ServerSettings.PREFERENCES_NAME, MODE_PRIVATE)
-            .edit()
-            .putString(ServerSettings.DOMAIN_KEY, domain)
-            .commit();
-    if (!persisted) {
+    } catch (IllegalStateException error) {
       showMessage(R.string.message_domain_save_failed);
       return Optional.empty();
     }
-    showMessage(R.string.message_domain_saved);
-    refreshUi();
-    return Optional.of(domain);
   }
 
   private QuotaSourceSelection configuredQuotaSourceSelection() {

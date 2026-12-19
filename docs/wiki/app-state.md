@@ -24,7 +24,10 @@ screens and the shell-only adb surface until the screen split lands.
   observers are logged and never block other observers or callers. I/O runs
   outside store locks.
 - Mutations are actor-tagged: `createGadgetToken`, `revokeGadget`,
-  `rotateDirectoryToken`, directory lifecycle, kill switch and leak rotation.
+  `rotateDirectoryToken`, `routeCreated`/`routeUpdated`/`routeDeleted`,
+  `directoryDomainSaved`, directory lifecycle, kill switch and leak rotation.
+  Route mutations audit `create-route`/`update-route`/`delete-route` on the
+  Routes screen; domain saves audit `set-domain` on Settings (decision 0148).
   Lifecycle transitions are idempotent: starting an already running or
   stopping an already stopped directory, or repeating kill/re-enable with no
   state change, records no duplicate event or audit row (decision 0147).
@@ -41,9 +44,11 @@ screens and the shell-only adb surface until the screen split lands.
   record `row.actor` from the acting caller (`ui` or `adb`); directory
   start/stop also record actor-tagged `start`/`stop` audit actions, and
   `set-ngrok-token` records `ngrok MCP token updated (redacted)` without the
-  token value, and `ngrok-quota-error` records a new bounded ngrok MCP quota
+  token value, `ngrok-quota-error` records a new bounded ngrok MCP quota
   fetch failure transition (`actor=system`, `service=ngrok`, no repeats per
-  tick). Existing kill-switch/leak/emergency audit paths remain unchanged.
+  tick), and route/domain CRUD records actor-tagged route and Settings audit
+  rows (decision 0148). Existing kill-switch/leak/emergency audit paths remain
+  unchanged.
 
 ## Production wiring
 
