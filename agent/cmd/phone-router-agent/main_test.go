@@ -404,7 +404,12 @@ func TestRunReportsInvalidTokenWithoutLeakingIt(t *testing.T) {
 	secret := "invalid secret token"
 	var stdout, stderr bytes.Buffer
 
-	code := run([]string{"--config", configPath, "--print-config"}, func(string) string { return secret }, &stdout, &stderr)
+	code := run([]string{"--config", configPath, "--print-config"}, func(name string) string {
+		if name == config.TokenEnv {
+			return secret
+		}
+		return ""
+	}, &stdout, &stderr)
 
 	if code != 1 {
 		t.Fatalf("run exit code = %d, want 1", code)

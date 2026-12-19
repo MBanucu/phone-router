@@ -12,8 +12,12 @@ import (
 const (
 	// DefaultLeaseAttempts bounds directory re-requests after failed endpoint probes.
 	DefaultLeaseAttempts = 3
-	// DefaultEndpointProbeTimeout bounds one direct endpoint lease probe.
-	DefaultEndpointProbeTimeout = 2 * time.Second
+	// DefaultEndpointProbeTimeout bounds one endpoint lease probe attempt
+	// and the total probe budget when the caller sets no deadline. Each
+	// attempt may use the remaining budget (capped here) so a slow
+	// CONNECT/TLS/HEAD attempt is not cut short by an equal split; fast
+	// failures still retry within the same bounded budget.
+	DefaultEndpointProbeTimeout = 5 * time.Second
 )
 
 // ErrProbeFailed reports that every fetched endpoint lease failed its direct probe.
@@ -98,9 +102,15 @@ func (r *LeaseResolver) LookupContext(ctx context.Context, service string) (Look
 	if err := config.ValidateServiceName(service); err != nil {
 		return Lookup{}, fmt.Errorf("invalid service: %w", err)
 	}
+	budgetContext, cancelBudget := context.WithTimeout(ctx, DefaultEndpointProbeTimeout)
+	defer cancelBudget()
+	ctx = budgetContext
 	var lastProbe error
 	for attempt := 1; attempt <= r.attempts; attempt++ {
 		if err := ctx.Err(); err != nil {
+			if lastProbe != nil {
+				break
+			}
 			return Lookup{}, err
 		}
 		lookup, err := r.source.LookupContext(ctx, service)
@@ -110,10 +120,15 @@ func (r *LeaseResolver) LookupContext(ctx context.Context, service string) (Look
 		if err := lookup.Validate(service); err != nil {
 			return Lookup{}, fmt.Errorf("invalid directory lookup: %w", err)
 		}
-		if lookup.ExpiresAt <= r.now().UnixMilli() {
+		now := r.now()
+		if lookup.ExpiresAt <= now.UnixMilli() {
 			return Lookup{}, fmt.Errorf("%w: lookup expired", ErrNotFound)
 		}
-		probeContext, cancel := context.WithTimeout(ctx, r.probeTimeout)
+		timeout := r.remainingBudget(ctx)
+		if timeout <= 0 {
+			break
+		}
+		probeContext, cancel := context.WithTimeout(ctx, timeout)
 		err = r.probe(probeContext, lookup.Endpoint)
 		cancel()
 		if err == nil {
@@ -121,10 +136,27 @@ func (r *LeaseResolver) LookupContext(ctx context.Context, service string) (Look
 		}
 		lastProbe = err
 	}
+	if lastProbe == nil {
+		if err := ctx.Err(); err != nil {
+			return Lookup{}, err
+		}
+		lastProbe = errors.New("probe budget exhausted")
+	}
 	return Lookup{}, fmt.Errorf(
 		"%w: %s failed after %d attempts: %s",
 		ErrProbeFailed,
 		service,
 		r.attempts,
 		boundedDetail(lastProbe.Error()))
+}
+
+func (r *LeaseResolver) remainingBudget(ctx context.Context) time.Duration {
+	timeout := r.probeTimeout
+	if deadline, present := ctx.Deadline(); present {
+		remaining := time.Until(deadline)
+		if remaining < timeout {
+			timeout = remaining
+		}
+	}
+	return timeout
 }

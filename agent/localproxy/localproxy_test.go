@@ -659,6 +659,12 @@ func TestAllFailedEndpointProbesFailClosedAfterBoundedRepeats(t *testing.T) {
 	}
 }
 
+func TestLocalProxyDefaultLookupBudgetFitsClientTimeout(t *testing.T) {
+	if defaultLookupTimeout > 5*time.Second {
+		t.Fatalf("defaultLookupTimeout = %s, want at most 5s", defaultLookupTimeout)
+	}
+}
+
 func TestNewServerValidatesConfigurationFailClosed(t *testing.T) {
 	validResolver := &fakeResolver{lookups: map[string]resolve.Lookup{}}
 	cases := []struct {

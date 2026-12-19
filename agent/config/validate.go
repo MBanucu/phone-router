@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/MBanucu/phone-router/agent/egressproxy"
 )
 
 const (
@@ -56,6 +58,9 @@ func (c *Config) validate() error {
 		}
 	}
 	if err := validateRegistrar(c.Registrar); err != nil {
+		return err
+	}
+	if err := validateEgressProxy(&c.EgressProxy); err != nil {
 		return err
 	}
 	if c.Resolver != nil && len(c.Services) == 0 {
@@ -182,6 +187,18 @@ func isLoopbackHost(host string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+func validateEgressProxy(raw *string) error {
+	if *raw == "" {
+		return nil
+	}
+	normalized, err := egressproxy.Normalize(*raw)
+	if err != nil {
+		return fmt.Errorf("egressProxy: %w", err)
+	}
+	*raw = normalized
+	return nil
 }
 
 func validateRegistrar(registrar *RegistrarConfig) error {

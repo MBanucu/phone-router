@@ -79,7 +79,7 @@ func runContextWithInput(
 			flags.Usage()
 			return exitUsage
 		}
-		cfg, err := config.Load(*configPath, getenv)
+		cfg, err := loadConfig(*configPath, getenv, stderr)
 		if err != nil {
 			fmt.Fprintf(stderr, "error: %v\n", err)
 			return exitError
@@ -103,12 +103,23 @@ func runContextWithInput(
 			return exitUsage
 		}
 	}
-	cfg, err := config.Load(*configPath, getenv)
+	cfg, err := loadConfig(*configPath, getenv, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
 	}
 	return runAgent(ctx, cfg, stdout, stderr)
+}
+
+func loadConfig(path string, getenv func(string) string, stderr io.Writer) (config.Config, error) {
+	cfg, err := config.Load(path, getenv)
+	if err != nil {
+		return config.Config{}, err
+	}
+	for _, warning := range cfg.Warnings {
+		fmt.Fprintf(stderr, "warning: %s\n", warning)
+	}
+	return cfg, nil
 }
 
 func printRedactedConfig(cfg config.Config, stdout, stderr io.Writer) int {
@@ -243,7 +254,7 @@ func runDaemon(
 		flags.Usage()
 		return exitUsage
 	}
-	cfg, err := config.Load(configPath, getenv)
+	cfg, err := loadConfig(configPath, getenv, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
@@ -304,7 +315,7 @@ func runResolver(
 		flags.Usage()
 		return exitUsage
 	}
-	cfg, err := config.Load(configPath, getenv)
+	cfg, err := loadConfig(configPath, getenv, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
@@ -364,7 +375,7 @@ func runResolve(args []string, configPath string, getenv func(string) string, st
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitUsage
 	}
-	cfg, err := config.Load(configPath, getenv)
+	cfg, err := loadConfig(configPath, getenv, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
@@ -403,7 +414,7 @@ func runSSHProxy(
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitUsage
 	}
-	cfg, err := config.Load(configPath, getenv)
+	cfg, err := loadConfig(configPath, getenv, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
@@ -475,7 +486,7 @@ func runLocalProxy(
 		flags.Usage()
 		return exitUsage
 	}
-	cfg, err := config.Load(configPath, getenv)
+	cfg, err := loadConfig(configPath, getenv, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
@@ -485,22 +496,13 @@ func runLocalProxy(
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
 	}
-	services := make(map[string]bool, len(cfg.Services))
-	for _, service := range cfg.Services {
-		services[service.Name] = true
-	}
-	server, err := localproxy.NewServer(localproxy.Config{
-		ListenAddr: *listen,
-		Suffix:     *suffix,
-		Services:   services,
-		Resolver:   resolver,
-		OnListen: func(address net.Addr) {
+	server, err := localproxy.NewServer(localProxyConfig(cfg, *listen, *suffix, resolver,
+		func(address net.Addr) {
 			fmt.Fprintf(stdout, "local-proxy: listening on %s\n", address.String())
 		},
-		OnError: func(err error) {
+		func(err error) {
 			fmt.Fprintf(stderr, "local-proxy: %v\n", err)
-		},
-	})
+		}))
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
@@ -513,6 +515,28 @@ func runLocalProxy(
 		return exitError
 	}
 	return exitOK
+}
+
+func localProxyConfig(
+	cfg config.Config,
+	listen, suffix string,
+	resolver localproxy.ServiceResolver,
+	onListen func(net.Addr),
+	onError func(error)) localproxy.Config {
+	services := make(map[string]bool, len(cfg.Services))
+	for _, service := range cfg.Services {
+		services[service.Name] = true
+	}
+	return localproxy.Config{
+		ListenAddr:  listen,
+		Suffix:      suffix,
+		Services:    services,
+		Resolver:    resolver,
+		EgressProxy: cfg.EgressProxy,
+		NoProxy:     cfg.NoProxy,
+		OnListen:    onListen,
+		OnError:     onError,
+	}
 }
 
 func writeProbedResolve(lookup resolve.Lookup, jsonOutput bool, stdout, stderr io.Writer) int {
