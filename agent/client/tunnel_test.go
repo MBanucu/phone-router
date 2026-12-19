@@ -319,7 +319,7 @@ func TestRunDeclaresTCPManifestAndRegistersPinggyTCPEndpoint(t *testing.T) {
 		}
 	}()
 	port := listener.Addr().(*net.TCPAddr).Port
-	script := writeTunnelScript(t, "printf 'tcp://ssh-termux.pinggy.link:1234\\nexec sleep 300\\n'")
+	script := writeTunnelScript(t, "printf 'tcp://ssh-termux.pinggy.link:1234\\n'\nexec sleep 300\n")
 	registers := make(chan map[string]any, 1)
 	directory := startDirectory(t, nil, func(request *http.Request, conn *websocket.Conn, connection int) {
 		manifest := readManifest(t, conn)
@@ -359,7 +359,7 @@ func TestRunDeclaresTCPManifestAndRegistersPinggyTCPEndpoint(t *testing.T) {
 
 func TestRunDoesNotRegisterWhenLocalUpstreamIsUnhealthy(t *testing.T) {
 	port := closedLocalPort(t)
-	script := writeTunnelScript(t, "printf 'https://unhealthy.trycloudflare.com\\nexec sleep 300\\n'")
+	script := writeTunnelScript(t, "printf 'https://unhealthy.trycloudflare.com\\n'\nexec sleep 300\n")
 	registers := make(chan map[string]any, 1)
 	directory := startDirectory(t, nil, func(request *http.Request, conn *websocket.Conn, connection int) {
 		assertManifestForPort(t, readManifest(t, conn), port)
