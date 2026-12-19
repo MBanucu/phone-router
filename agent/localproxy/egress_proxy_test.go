@@ -1,11 +1,13 @@
 package localproxy
 
 import (
+	"crypto/tls"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -69,6 +71,85 @@ func TestLocalProxyProbesAndForwardsThroughEgressConnectProxy(t *testing.T) {
 	for _, request := range requests {
 		if request.Target != "lease.example.test:80" {
 			t.Errorf("CONNECT target = %q, want lease.example.test:80", request.Target)
+		}
+	}
+}
+
+func TestLocalProxyHTTPSTunnelReceivesEndpointHostHeader(t *testing.T) {
+	certificate, roots := testCertificate(t, []string{"lease.example.test"})
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen TLS endpoint: %v", err)
+	}
+	var mutex sync.Mutex
+	var hosts []string
+	server := &http.Server{Handler: http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		mutex.Lock()
+		hosts = append(hosts, request.Host)
+		mutex.Unlock()
+		if request.Host != "lease.example.test" {
+			if hijacker, ok := writer.(http.Hijacker); ok {
+				if connection, _, err := hijacker.Hijack(); err == nil {
+					connection.Close()
+				}
+			}
+			return
+		}
+		if request.Method == http.MethodHead {
+			writer.WriteHeader(http.StatusNoContent)
+			return
+		}
+		io.WriteString(writer, "https-tunnel-origin")
+	})}
+	tlsListener := tls.NewListener(listener, &tls.Config{
+		MinVersion:   tls.VersionTLS12,
+		Certificates: []tls.Certificate{certificate},
+	})
+	go server.Serve(tlsListener)
+	t.Cleanup(func() {
+		server.Close()
+		listener.Close()
+	})
+	proxy, err := fakeconnect.New(func(target string) (net.Conn, error) {
+		if target != "lease.example.test:443" {
+			t.Errorf("CONNECT target = %q, want lease.example.test:443", target)
+		}
+		return net.Dial("tcp", listener.Addr().String())
+	}, nil)
+	if err != nil {
+		t.Fatalf("start fake proxy: %v", err)
+	}
+	t.Cleanup(proxy.Close)
+	resolver := &fakeResolver{lookups: map[string]resolve.Lookup{
+		"demo.dir": healthyLookup("demo.dir", "https://lease.example.test"),
+	}}
+	_, proxyAddress := startServer(t, Config{
+		Suffix:      ".dir",
+		Services:    map[string]bool{"demo": true},
+		Resolver:    resolver,
+		EgressProxy: "http://proxyuser:proxysecret@" + proxy.Listener.Addr().String(),
+		RootCAs:     roots,
+	})
+	response, err := proxyHTTPClient(proxyAddress).Get("http://demo.dir/from-live")
+	if err != nil {
+		t.Fatalf("request through local proxy: %v", err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read response: %v", err)
+	}
+	if string(body) != "https-tunnel-origin" {
+		t.Fatalf("body = %q, want https-tunnel-origin", body)
+	}
+	mutex.Lock()
+	defer mutex.Unlock()
+	if len(hosts) != 2 {
+		t.Fatalf("endpoint hosts = %v, want HEAD probe and GET", hosts)
+	}
+	for _, host := range hosts {
+		if host != "lease.example.test" {
+			t.Errorf("endpoint Host = %q, want lease.example.test", host)
 		}
 	}
 }
