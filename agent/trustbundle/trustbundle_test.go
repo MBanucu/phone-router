@@ -35,6 +35,7 @@ type testCA struct {
 	id          string
 	fingerprint string
 	pem         string
+	key         *ecdsa.PrivateKey
 }
 
 type testBundlePayload struct {
@@ -102,7 +103,7 @@ func newTestCA(t *testing.T, id string, now time.Time) testCA {
 		t.Fatalf("create CA certificate: %v", err)
 	}
 	certPEM := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
-	return testCA{id: id, fingerprint: testFingerprint(der), pem: certPEM}
+	return testCA{id: id, fingerprint: testFingerprint(der), pem: certPEM, key: key}
 }
 
 func signTestBundle(

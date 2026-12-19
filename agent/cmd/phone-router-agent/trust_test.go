@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
@@ -13,6 +14,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -76,6 +78,12 @@ func newCLITestSigner(t *testing.T) cliTestSigner {
 
 func newCLITestCA(t *testing.T, name string, now time.Time) (string, string) {
 	t.Helper()
+	caPEM, fingerprint, _ := newCLITestCAWithKey(t, name, now)
+	return caPEM, fingerprint
+}
+
+func newCLITestCAWithKey(t *testing.T, name string, now time.Time) (string, string, *ecdsa.PrivateKey) {
+	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatalf("generate CA key: %v", err)
@@ -99,7 +107,84 @@ func newCLITestCA(t *testing.T, name string, now time.Time) (string, string) {
 	}
 	digest := sha256.Sum256(der)
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
-		"sha256:" + hex.EncodeToString(digest[:])
+		"sha256:" + hex.EncodeToString(digest[:]),
+		key
+}
+
+func newCLITestLeaf(
+	t *testing.T,
+	caPEM string,
+	caKey *ecdsa.PrivateKey,
+	name string,
+	now time.Time,
+) ([]byte, []byte) {
+	t.Helper()
+	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("generate leaf key: %v", err)
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		t.Fatalf("generate serial: %v", err)
+	}
+	block, _ := pem.Decode([]byte(caPEM))
+	if block == nil {
+		t.Fatal("decode CA PEM")
+	}
+	caCert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		t.Fatalf("parse CA certificate: %v", err)
+	}
+	template := &x509.Certificate{
+		SerialNumber:          serial,
+		Subject:               pkix.Name{CommonName: name},
+		DNSNames:              []string{name},
+		NotBefore:             now.Add(-time.Minute),
+		NotAfter:              now.Add(time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, caCert, &leafKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatalf("create leaf certificate: %v", err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(leafKey)
+	if err != nil {
+		t.Fatalf("marshal leaf key: %v", err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
+		pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+}
+
+func startCLITLSServer(t *testing.T, certPEM, keyPEM []byte) string {
+	t.Helper()
+	pair, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		t.Fatalf("load leaf keypair: %v", err)
+	}
+	listener, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
+		Certificates: []tls.Certificate{pair},
+	})
+	if err != nil {
+		t.Fatalf("listen TLS: %v", err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				if tlsConn, ok := c.(*tls.Conn); ok {
+					_ = tlsConn.Handshake()
+				}
+			}(conn)
+		}
+	}()
+	return listener.Addr().String()
 }
 
 func signCLITestBundle(t *testing.T, signer cliTestSigner, now time.Time, caPEM, fingerprint string) []byte {
@@ -379,6 +464,134 @@ func TestRunTrustSignRequiresFlags(t *testing.T) {
 func TestRunTrustInstallRequiresStateDir(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := run([]string{"trust", "install"}, tokenEnv, &stdout, &stderr)
+	if code != exitUsage {
+		t.Fatalf("exit code = %d, want %d", code, exitUsage)
+	}
+}
+
+func TestRunTrustVerifyVerifiesInstalledBundleForDemoDir(t *testing.T) {
+	now := time.Now().UTC()
+	signer := newCLITestSigner(t)
+	caPEM, caFingerprint, caKey := newCLITestCAWithKey(t, "ca-1", now)
+	envelope := signCLITestBundle(t, signer, now, caPEM, caFingerprint)
+	bundleServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/_trust/bundle" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(envelope)
+	}))
+	defer bundleServer.Close()
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "agent.json")
+	config := `{"directoryUrl":"` + bundleServer.URL + `","trust":{"bootstrapPins":["` + signer.pin + `"]}}`
+	if err := os.WriteFile(configPath, []byte(config), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	basePath := filepath.Join(dir, "base.pem")
+	if err := os.WriteFile(basePath, []byte("BASE\n"), 0o644); err != nil {
+		t.Fatalf("write base bundle: %v", err)
+	}
+	stateDir := filepath.Join(dir, "state")
+	systemPath := filepath.Join(stateDir, "ca-certificates.crt")
+	var stdout, stderr bytes.Buffer
+	code := run(
+		[]string{
+			"--config", configPath,
+			"trust", "install",
+			"--state-dir", stateDir,
+			"--base-bundle", basePath,
+			"--system-bundle", systemPath,
+		},
+		tokenEnv,
+		&stdout,
+		&stderr,
+	)
+	if code != exitOK {
+		t.Fatalf("trust install exit code = %d, want 0; stderr: %s", code, stderr.String())
+	}
+	certPEM, keyPEM := newCLITestLeaf(t, caPEM, caKey, "demo.dir", now)
+	address := startCLITLSServer(t, certPEM, keyPEM)
+
+	stdout.Reset()
+	stderr.Reset()
+	code = run(
+		[]string{
+			"trust", "verify",
+			"--name", "demo.dir",
+			"--connect", address,
+			"--ca-file", systemPath,
+			"--state-dir", stateDir,
+		},
+		tokenEnv,
+		&stdout,
+		&stderr,
+	)
+	if code != exitOK {
+		t.Fatalf("trust verify exit code = %d, want 0; stderr: %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "browser trust verified name=demo.dir") {
+		t.Fatalf("trust verify output = %q, want verified summary", stdout.String())
+	}
+	if strings.Contains(stdout.String(), "PRIVATE KEY") {
+		t.Fatalf("trust verify output leaked private key material: %s", stdout.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	code = run(
+		[]string{
+			"trust", "verify",
+			"--name", "other.dir",
+			"--connect", address,
+			"--ca-file", systemPath,
+			"--state-dir", stateDir,
+		},
+		tokenEnv,
+		&stdout,
+		&stderr,
+	)
+	if code != exitError {
+		t.Fatalf("hostname mismatch exit code = %d, want %d", code, exitError)
+	}
+	if stderr.Len() == 0 {
+		t.Fatal("hostname mismatch printed no error")
+	}
+}
+
+func TestRunTrustVerifyRejectsUntrustedCertificate(t *testing.T) {
+	now := time.Now().UTC()
+	caPEM, _ := newCLITestCA(t, "ca-1", now)
+	untrustedCA, _, untrustedKey := newCLITestCAWithKey(t, "ca-2", now)
+	caFile := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(caFile, []byte(caPEM), 0o644); err != nil {
+		t.Fatalf("write CA file: %v", err)
+	}
+	certPEM, keyPEM := newCLITestLeaf(t, untrustedCA, untrustedKey, "demo.dir", now)
+	address := startCLITLSServer(t, certPEM, keyPEM)
+	var stdout, stderr bytes.Buffer
+	code := run(
+		[]string{
+			"trust", "verify",
+			"--name", "demo.dir",
+			"--connect", address,
+			"--ca-file", caFile,
+		},
+		tokenEnv,
+		&stdout,
+		&stderr,
+	)
+	if code != exitError {
+		t.Fatalf("untrusted certificate exit code = %d, want %d; stdout: %s", code, exitError, stdout.String())
+	}
+	if stderr.Len() == 0 {
+		t.Fatal("untrusted certificate printed no error")
+	}
+}
+
+func TestRunTrustVerifyRequiresName(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"trust", "verify"}, tokenEnv, &stdout, &stderr)
 	if code != exitUsage {
 		t.Fatalf("exit code = %d, want %d", code, exitUsage)
 	}
