@@ -6,9 +6,11 @@ explanations in `README.md` files under one folder per use case.
 ## Inputs
 - Reference (every run): `../BRIEF.md`, `../wiki/architecture.md`,
   `../wiki/tunnels.md`, `../wiki/protocol.md`.
-- Source architecture space: exported architecture notes and issue #333.
+- Source architecture space: exported architecture notes and issues #333/#339.
 - Naming model in `README.md`: origin, publisher, directory, resolver,
-  client, directory name, endpoint lease.
+  client, directory name, TLS name, endpoint lease; TLS naming follows
+  decision 0158 (one owned domain `D`: `<service>.<D>` and
+  `registrar.<D>`, wildcard ACME DNS-01, no local CA).
 
 ## Process
 - One folder per use case (`NN-slug`), each with a `README.md` embedding its

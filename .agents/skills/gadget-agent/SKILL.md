@@ -404,7 +404,10 @@ process).
 - Resolver mode binds loopback only and requires explicit `listen`, `suffix`
   and `upstream`; never expose it on `0.0.0.0`. DNS only maps directory names
   to `answer` (`127.0.0.1`); service traffic still needs the local proxy
-  listener and TLS naming, not implemented by DNS mode alone.
+  listener and TLS naming, not implemented by DNS mode alone. The TLS naming
+  decision (0158) uses one owned domain `D` for `<service>.<D>` and
+  `registrar.<D>` with ACME DNS-01 wildcard certificates; certificate
+  provisioning and proxy TLS termination are follow-up work.
 
 ## Appendix: live Termux phone example
 

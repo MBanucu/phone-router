@@ -54,6 +54,18 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #339 TLS naming decision (this branch, decision 0158): chooses one
+  operator-owned public DNS domain `D` as the naming namespace for both
+  local-DNS names — directory names `<service>.<D>` and virtual registrar
+  hostname `registrar.<D>` — with split-horizon DNS (no public A/AAAA), ACME
+  DNS-01 wildcard certificates for `*.<D>` trusted by normal system roots, and
+  resolver local-proxy client TLS termination for the directory name while
+  verifying the endpoint hostname upstream; `.dir` and `domain-register.com`
+  stay development placeholders. Docs/decision only: certificate provisioning,
+  loading and TLS termination remain follow-up implementation work; current
+  proxy raw passthrough (#330, decision 0151) is unchanged. Updated
+  `docs/use-cases` naming model and READMEs plus wiki architecture/resolver/
+  use-cases.
 - #331 lease setup/control owned by directory (this branch, decision 0157):
   Android-free `core.lease` adds `LeaseState`/`LeaseStateMachine`
   (`started -> registered -> published -> probing -> active -> draining ->
@@ -72,8 +84,8 @@ Updated: 2026-12-19. Update at every milestone boundary.
   Tests `LeaseStateMachineTest`, `LeaseProviderCatalogTest`,
   `LeaseControllerTest`, `AgentLeaseWiringTest`, `LeaseControlRouterTest`,
   `LeaseControlServiceWiringTest`, `JsonObjectTest`, Go
-  `template_test.go`/`armed_lease_test.go`; probe reporting/failure repeat
-  (#338) and TLS naming remain open.
+  `template_test.go`/`armed_lease_test.go`; resolver probe reporting/failure
+  repeat (#338) remains open; TLS naming is decided in #339 above.
 - #336 registrar API schema (this branch, decision 0155): froze the publisher
   registrar HTTP contract in `docs/registrar-api.openapi.json` plus guide
   `docs/registrar-api.md` (register/renew/delete requests, declarations,
@@ -114,7 +126,8 @@ Updated: 2026-12-19. Update at every milestone boundary.
   upstream forwarding, fail-closed malformed/expired/revoked handling, config
   `resolver` block and example; decision 0152, wiki `resolver.md`; local proxy
   (#330, decision 0151) is separate; on-demand lease spin-up is #332 above,
-  directory-owned lease control is #331 above, and TLS naming remains open.
+  directory-owned lease control is #331 above, and TLS naming is decided in
+  #339 above.
 - #328 publisher virtual registrar interception (this branch, decision 0153):
   optional Go agent `registrar` config (`hostname`, loopback `dnsListen`/
   `apiListen`, `apiKeyFile`/`PHONE_ROUTER_REGISTRAR_API_KEY` redacted in

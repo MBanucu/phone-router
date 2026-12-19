@@ -2,10 +2,13 @@
 
 Publishing is registration only. There is no client, resolver, or data
 traffic yet. The origin service on the website host (device A) calls a
-conventional registrar API, for example `POST https://domain-register.com/api/register`
-with the directory name it wants. The call never reaches the internet: the
-publisher agent is device A's local DNS server, so it intercepts the registrar
-hostname, answers locally, and declares the name to the directory on device B.
+conventional registrar API, for example
+`POST https://registrar.<owned-domain>/api/register` with the directory name
+it wants. The call never reaches the internet: the publisher agent is device
+A's local DNS server, so it intercepts the registrar hostname, answers
+locally, and declares the name to the directory on device B. Diagrams write
+`domain-register.com` as a placeholder; the production registrar hostname is
+under the operator-owned domain (decision 0158).
 
 ## Naming in this use case
 
@@ -14,8 +17,12 @@ hostname, answers locally, and declares the name to the directory on device B.
   registrar interception, then dials the directory and relays the lease.
 - **Directory**: the phone app and lease controller on device B that owns the
   registry, provider policy, and generation fencing.
-- **Directory name**: the public name clients resolve, mapped by B to the
-  origin host (`name -> origin:host`). No endpoint lease is stored on B.
+- **Directory name**: the public name clients resolve, shaped
+  `<service>.<owned-domain>`, mapped by B to the origin host
+  (`name -> origin:host`). No endpoint lease is stored on B.
+- **Registrar hostname**: `registrar.<owned-domain>`, intercepted by the
+  publisher local DNS; both names share one owned domain so one wildcard
+  certificate covers them (decision 0158).
 - **Endpoint lease**: the tunnel address created later by the publisher; it
   is not part of publish.
 
@@ -24,9 +31,10 @@ hostname, answers locally, and declares the name to the directory on device B.
 ![Step 1: origin service calls the registrar API and the publisher intercepts it locally](step-01-register-name.svg)
 
 The origin service calls the registrar API for its wanted name. Because the
-publisher is device A's local DNS server, `domain-register.com` resolves to
-the publisher itself. The publisher answers like a registrar and records the
-name locally. The arrow is local to A and single-headed: origin service to
+publisher is device A's local DNS server, the configured registrar hostname
+(`registrar.<owned-domain>` in production; `domain-register.com` in the
+diagram placeholder) resolves to the publisher itself. The publisher answers
+like a registrar and records the name locally. The arrow is local to A and single-headed: origin service to
 publisher. No client can use the name yet. The exact API contract is
 [registrar-api.md](../../registrar-api.md) /
 [registrar-api.openapi.json](../../registrar-api.openapi.json).

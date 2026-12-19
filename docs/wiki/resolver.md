@@ -13,8 +13,10 @@ block in the agent config (resolver-only configs may omit `services`; live
 and daemon modes still require them):
 
 - `listen`: required loopback `host:port` (wildcard/public hosts rejected).
-- `suffix`: required directory suffix such as `dir` or an owned domain;
-  normalized lowercase, leading/trailing dots removed.
+- `suffix`: required directory suffix such as `dir` for development or an
+  owned domain `D` in production; normalized lowercase, leading/trailing dots
+  removed. TLS naming uses one owned domain for `<service>.<D>` and
+  `registrar.<D>` with ACME DNS-01 wildcard certificates (decision 0158).
 - `upstream`: required DNS `host:port` for non-directory names.
 - `answer`: optional IP, default `127.0.0.1`; the IP returned for directory
   names (the handoff point for the local SNI/Host proxy, #330).
@@ -64,5 +66,6 @@ token, 5 s timeout, no redirects, 1 MiB cap) and are cached per service:
 The resolver answers the configured local answer IP, not the rotating tunnel
 endpoint; the local proxy (#330) and on-demand publisher lease request (#332,
 decision 0156) are implemented separately, directory-owned lease control
-(#331, decision 0157) lives on device B, and TLS naming remains a separate
-sub-issue of Epic #327.
+(#331, decision 0157) lives on device B, and TLS naming is decided in #339
+(decision 0158: owned-domain `<service>.<D>` / `registrar.<D>` names, ACME
+DNS-01 wildcard certificates, local proxy termination when implemented).

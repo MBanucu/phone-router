@@ -19,8 +19,14 @@ below and the full repeated-provider setup loop.
   another on failure. Local DNS mode and cache: [resolver](resolver.md).
 - **Client**: browser or app on device C that resolves the directory name and
   sends the HTTP request through the finished lease.
-- **Directory name**: stable public name clients resolve; unchanged across
-  lease switches.
+- **Directory name**: stable public name clients resolve, shaped
+  `<service>.<owned-domain>` (one operator-owned public DNS domain `D` as
+  the resolver suffix); unchanged across lease switches.
+- **TLS name**: directory names and the virtual registrar hostname
+  `registrar.<owned-domain>` share `D`; publicly trusted `*.<D>` wildcard
+  certificates come from ACME DNS-01, with resolver local-proxy TLS
+  termination for the directory name and no client local CA (decision 0158;
+  certificate provisioning/termination implementation follows separately).
 - **Endpoint lease**: tunnel address created by the publisher, fenced by a
   generation; B controls admitted agent leases in memory and relays on-demand
   published-name leases without storing their URLs.
@@ -71,6 +77,16 @@ schedules directory-controlled rotation, retires draining generations on ACK,
 and fails closed on expiry/revoke/handover/shutdown. Go agents execute armed
 templates/providers, keep the local allowlist and report health; resolver
 probe reporting/failure repeat (#338) remains separate.
+
+TLS naming is decided in #339 (decision 0158): one operator-owned public DNS
+domain `D` is the namespace for both local-DNS names, directory names
+`<service>.<D>` and registrar hostname `registrar.<D>`; public DNS holds no
+A/AAAA records for them, ACME DNS-01 issues a publicly trusted `*.<D>`
+wildcard certificate, and the resolver local proxy terminates client TLS for
+the directory name while verifying the endpoint lease hostname upstream.
+`.dir`/`domain-register.com` remain development placeholders. Certificate
+provisioning, loading and TLS termination are follow-up implementation work;
+current proxy raw passthrough (decision 0151) is unchanged.
 
 ## Validation
 

@@ -9,7 +9,8 @@ Service bytes never pass through B or ngrok.
 
 ## Naming in this use case
 
-- **Directory name**: the public name the client asks for.
+- **Directory name**: the public name the client asks for, shaped
+  `<service>.<owned-domain>`; it stays the same across lease switches.
 - **Resolver**: the thin agent and local DNS server on device C that receives
   the client's DNS query and later the finished lease URL.
 - **Directory**: device B, which stores the name, not the lease; it asks the
@@ -73,5 +74,9 @@ tunnel-setup logic.
 The client sends its HTTP request to the resolver, which connects through the
 endpoint lease to the publisher, which routes the request to the origin
 service (`origin:host`). The HTTP response returns in reverse over the same
-lease. B and ngrok are out of the data path; ngrok carried only control-plane
-register, request, and publish messages.
+lease. For `https://<service>.<owned-domain>` the resolver local proxy uses
+the owned-domain wildcard certificate for the client-facing name and verifies
+the endpoint-hostname certificate upstream when this TLS termination is
+implemented (decision 0158); until then the proxy's raw passthrough behavior
+(decision 0151) remains. B and ngrok are out of the data path; ngrok carried
+only control-plane register, request, and publish messages.

@@ -20,8 +20,16 @@ in order by that folder's `README.md`.
   success; on failure it asks B for another lease.
 - **Client**: the browser or app that asks the resolver for the directory
   name and sends the HTTP request through the finished lease.
-- **Directory name**: the public name clients resolve, mapped by B to
-  `origin:host` (or its publisher). It never changes during lease switches.
+- **Directory name**: the public name clients resolve, `<service>.<owned-domain>`
+  where `owned-domain` is one operator-owned public DNS domain configured as
+  the resolver suffix; it maps by B to `origin:host` (or its publisher) and
+  never changes during lease switches.
+- **TLS name**: directory names and the virtual registrar hostname
+  (`registrar.<owned-domain>`) share that owned domain; publicly trusted
+  wildcard certificates come from ACME DNS-01, so clients need no local CA
+  (decision 0158). `.dir` and `domain-register.com` in diagrams are
+  development placeholders; certificate provisioning and TLS termination are
+  follow-up implementation tasks.
 - **Endpoint lease**: one public (or tailnet) tunnel address created by the
   publisher, fenced by a generation. B controls admitted agent leases in
   memory (#331) and relays on-demand published-name leases without storing
