@@ -62,6 +62,16 @@ Updated: 2026-12-19. Update at every milestone boundary.
   rotation stream pinning, provider UDP capability and egress-proxy rules,
   config/NixOS semantics and use case 7 diagrams with service blocks and
   numbered arrows; docs and decision only, follow-ups #407-#413.
+- #381 NixOS module trust-store installation for the directory trust bundle
+  (this branch, decision 0169): Go `agent/trustbundle` verifies the signed
+  trust bundle against `trust.bootstrapPins`, persists generation/expiry and
+  a permanent revoked-CA deny list, atomically replaces the public active CA
+  set and writes a combined system CA bundle fail-closed on expiry; the agent
+  config gains non-secret `trust` settings and `phone-router-agent trust
+  install`; the NixOS module exposes `trust` options, runs
+  `phone-router-trust.service` and `.timer` every 5 minutes, and points the
+  standard NixOS CA bundle paths at the verified mutable combined bundle;
+  docs, decision 0169 and Go/config/CLI tests included.
 - #403 directory name expiration one year (this branch, decision 0167):
   Go publisher registrar default lease and declaration `ttlSeconds` are
   31536000 seconds (365 days), Java `PublishEndpoint` accepts `/_publish`

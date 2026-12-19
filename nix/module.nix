@@ -103,6 +103,35 @@ let
     };
   };
 
+  trustType = lib.types.submodule {
+    options = {
+      enable = lib.mkEnableOption "directory trust bundle verification and NixOS trust-store installation";
+      bootstrapPins = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        example = [ "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" ];
+        description = "Out-of-band SHA-256 SPKI pins for the trust bundle signing key (decision 0165).";
+      };
+      bundleUrl = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "https://directory.example/_trust/bundle";
+        description = "Optional trust bundle URL; defaults to directoryUrl plus /_trust/bundle.";
+      };
+      stateDir = lib.mkOption {
+        type = lib.types.str;
+        default = "/var/lib/phone-router/trust";
+        description = "Directory for trust state, active CA PEM and the combined system CA bundle outside the Nix store.";
+      };
+      interval = lib.mkOption {
+        type = lib.types.str;
+        default = "5min";
+        example = "5min";
+        description = "How often to refresh the signed trust bundle and active CA set.";
+      };
+    };
+  };
+
   localProxyType = lib.types.submodule {
     options = {
       listen = lib.mkOption {
@@ -170,7 +199,20 @@ let
   }
   // lib.optionalAttrs (cfg.noProxy != null) {
     inherit (cfg) noProxy;
+  }
+  // lib.optionalAttrs (cfg.trust.enable || cfg.trust.bootstrapPins != [ ]) {
+    trust =
+      {
+        inherit (cfg.trust) bootstrapPins;
+      }
+      // lib.optionalAttrs (cfg.trust.bundleUrl != null) {
+        inherit (cfg.trust) bundleUrl;
+      };
   };
+
+  trustBundleFile = "${cfg.trust.stateDir}/ca-certificates.crt";
+  pinFormatValid =
+    pin: builtins.stringLength pin == 71 && builtins.match "sha256:[0-9a-f]+" pin != null;
 
   serviceCommon = {
     wants = [ "network-online.target" ];
@@ -200,6 +242,20 @@ let
       "--suffix"
       cfg.localProxy.suffix
     ];
+
+  trustInstallArgs = [
+    "${cfg.package}/bin/phone-router-agent"
+    "--config"
+    configPath
+    "trust"
+    "install"
+    "--state-dir"
+    cfg.trust.stateDir
+    "--base-bundle"
+    config.security.pki.caBundle
+    "--system-bundle"
+    trustBundleFile
+  ];
 in
 {
   options.services.phone-router-agent = {
@@ -252,6 +308,12 @@ in
       type = lib.types.nullOr localProxyType;
       default = null;
       description = "Local-proxy block; setting it enables the phone-router-local-proxy service.";
+    };
+
+    trust = lib.mkOption {
+      type = trustType;
+      default = { };
+      description = "Directory trust bundle verification and NixOS trust-store installation settings.";
     };
 
     splitDns = {
@@ -322,14 +384,46 @@ in
         assertion = !cfg.splitDns.enable || cfg.resolver != null;
         message = "services.phone-router-agent.splitDns.enable requires a resolver block for resolver.listen and resolver.suffix.";
       }
+      {
+        assertion = !cfg.trust.enable || cfg.trust.bootstrapPins != [ ];
+        message = "services.phone-router-agent.trust.enable requires at least one trust.bootstrapPins entry.";
+      }
+      {
+        assertion = lib.all pinFormatValid cfg.trust.bootstrapPins;
+        message = "services.phone-router-agent.trust.bootstrapPins entries must be sha256:<64 lowercase hex>.";
+      }
+      {
+        assertion =
+          !cfg.trust.enable
+          || (
+            lib.hasPrefix "/" cfg.trust.stateDir
+            && cfg.trust.stateDir != "/"
+            && !lib.hasPrefix "/nix/store" cfg.trust.stateDir
+          );
+        message = "services.phone-router-agent.trust.stateDir must be an absolute path outside /nix/store.";
+      }
     ];
 
-    environment.etc."phone-router/agent.json" = {
-      mode = "0600";
-      user = cfg.user;
-      group = cfg.group;
-      text = builtins.toJSON settings;
-    };
+    environment.etc =
+      {
+        "phone-router/agent.json" = {
+          mode = "0600";
+          user = cfg.user;
+          group = cfg.group;
+          text = builtins.toJSON settings;
+        };
+      }
+      // lib.optionalAttrs cfg.trust.enable {
+        "ssl/certs/ca-certificates.crt".source = lib.mkForce trustBundleFile;
+        "ssl/certs/ca-bundle.crt".source = lib.mkForce trustBundleFile;
+        "pki/tls/certs/ca-bundle.crt".source = lib.mkForce trustBundleFile;
+      };
+
+    systemd.tmpfiles.rules = lib.mkIf cfg.trust.enable [
+      "d /var/lib/phone-router 0700 ${cfg.user} ${cfg.group} -"
+      "d ${cfg.trust.stateDir} 0700 ${cfg.user} ${cfg.group} -"
+      "C ${trustBundleFile} 0644 ${cfg.user} ${cfg.group} - ${config.security.pki.caBundle}"
+    ];
 
     services.resolved = lib.mkIf (cfg.splitDns.enable && cfg.resolver != null) {
       enable = true;
@@ -395,5 +489,29 @@ in
           };
       }
     );
+
+    systemd.services.phone-router-trust = lib.mkIf cfg.trust.enable (
+      serviceCommon
+      // {
+        description = "phone-router directory trust bundle installer";
+        serviceConfig =
+          serviceCommon.serviceConfig
+          // {
+            Type = "oneshot";
+            Restart = "no";
+            ExecStart = lib.escapeShellArgs trustInstallArgs;
+          };
+      }
+    );
+
+    systemd.timers.phone-router-trust = lib.mkIf cfg.trust.enable {
+      description = "periodic phone-router directory trust bundle refresh";
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "1min";
+        OnUnitActiveSec = cfg.trust.interval;
+        Unit = "phone-router-trust.service";
+      };
+    };
   };
 }

@@ -63,6 +63,9 @@ func (c *Config) validate() error {
 	if err := validateEgressProxy(&c.EgressProxy); err != nil {
 		return err
 	}
+	if err := validateTrust(c.Trust, directoryURL); err != nil {
+		return fmt.Errorf("trust: %w", err)
+	}
 	if c.Resolver != nil && len(c.Services) == 0 {
 		return nil
 	}

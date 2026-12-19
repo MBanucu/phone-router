@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/MBanucu/phone-router/agent/egressproxy"
+	"github.com/MBanucu/phone-router/agent/trustbundle"
 )
 
 const (
@@ -96,6 +97,18 @@ type RegistrarConfig struct {
 	APIKey     Token  `json:"-"`
 }
 
+// TrustConfig configures directory trust bundle verification settings.
+type TrustConfig struct {
+	BootstrapPins []string `json:"bootstrapPins"`
+	BundleURL     string   `json:"bundleUrl,omitempty"`
+}
+
+// TrustSettings is the validated trust bundle verification configuration.
+type TrustSettings struct {
+	BundleURL     string
+	BootstrapPins []string
+}
+
 // Config is the validated runtime configuration for the gadget agent.
 type Config struct {
 	DirectoryURL    string           `json:"directoryUrl"`
@@ -107,6 +120,7 @@ type Config struct {
 	NoProxy         string           `json:"noProxy,omitempty"`
 	Services        []Service        `json:"services"`
 	Resolver        *ResolverConfig  `json:"resolver,omitempty"`
+	Trust           *TrustConfig     `json:"trust,omitempty"`
 	Token           Token            `json:"-"`
 	Warnings        []string         `json:"-"`
 }
@@ -130,6 +144,7 @@ type redactedConfig struct {
 	Token           string             `json:"token"`
 	Services        []Service          `json:"services"`
 	Resolver        *ResolverConfig    `json:"resolver,omitempty"`
+	Trust           *TrustConfig       `json:"trust,omitempty"`
 }
 
 // RedactedJSON renders the configuration with the token replaced by a marker.
@@ -155,6 +170,7 @@ func (c Config) RedactedJSON() ([]byte, error) {
 		Token:           RedactedToken,
 		Services:        c.Services,
 		Resolver:        c.Resolver,
+		Trust:           c.Trust,
 	}
 	rendered, err := json.MarshalIndent(view, "", "  ")
 	if err != nil {
@@ -215,6 +231,104 @@ func Load(path string, getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("invalid config %s: %w", path, err)
 	}
 	return cfg, nil
+}
+
+// LoadTrustSettings reads only the non-secret trust bundle settings from a
+// config file. It does not resolve the agent token or require services.
+func LoadTrustSettings(path string) (TrustSettings, error) {
+	if strings.TrimSpace(path) == "" {
+		return TrustSettings{}, errors.New("config path must not be empty")
+	}
+	data, err := readLimited(path, maxConfigBytes)
+	if err != nil {
+		return TrustSettings{}, fmt.Errorf("read config %s: %w", path, err)
+	}
+	cfg, err := decodeConfig(data)
+	if err != nil {
+		return TrustSettings{}, fmt.Errorf("parse config %s: %w", path, err)
+	}
+	if cfg.Trust == nil {
+		return TrustSettings{}, fmt.Errorf("invalid config %s: trust block is required", path)
+	}
+	directoryURL, err := NormalizeDirectoryURL(cfg.DirectoryURL)
+	if err != nil {
+		return TrustSettings{}, fmt.Errorf("invalid config %s: %w", path, err)
+	}
+	if err := validateTrust(cfg.Trust, directoryURL); err != nil {
+		return TrustSettings{}, fmt.Errorf("invalid config %s: trust: %w", path, err)
+	}
+	return TrustSettings{
+		BundleURL:     effectiveTrustBundleURL(cfg.Trust.BundleURL, directoryURL),
+		BootstrapPins: append([]string(nil), cfg.Trust.BootstrapPins...),
+	}, nil
+}
+
+func validateTrust(trust *TrustConfig, directoryURL string) error {
+	if trust == nil {
+		return nil
+	}
+	if err := trustbundle.ValidatePins(trust.BootstrapPins); err != nil {
+		return err
+	}
+	if trust.BundleURL == "" {
+		return nil
+	}
+	normalized, err := normalizeTrustBundleURL(trust.BundleURL)
+	if err != nil {
+		return err
+	}
+	trust.BundleURL = normalized
+	return nil
+}
+
+func effectiveTrustBundleURL(configured, directoryURL string) string {
+	if configured != "" {
+		return configured
+	}
+	return strings.TrimSuffix(directoryURL, "/") + "/_trust/bundle"
+}
+
+func normalizeTrustBundleURL(raw string) (string, error) {
+	if len(raw) > maxDirectoryURLLength {
+		return "", fmt.Errorf("bundleUrl must be at most %d characters", maxDirectoryURLLength)
+	}
+	if hasUnsafeURLCharacter(raw) {
+		return "", errors.New("bundleUrl must not contain whitespace or control characters")
+	}
+	if strings.ContainsAny(raw, "?#") {
+		return "", errors.New("bundleUrl must not include a query or fragment")
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("bundleUrl is invalid: %w", err)
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "https" && scheme != "http" {
+		return "", errors.New("bundleUrl must use https or http")
+	}
+	if parsed.Opaque != "" || parsed.User != nil {
+		return "", errors.New("bundleUrl must not include userinfo")
+	}
+	if parsed.Host == "" || parsed.Hostname() == "" {
+		return "", errors.New("bundleUrl must include a host")
+	}
+	if strings.HasSuffix(parsed.Host, ":") {
+		return "", errors.New("bundleUrl must not have an empty port")
+	}
+	host := parsed.Hostname()
+	if err := validateHost(host); err != nil {
+		return "", fmt.Errorf("bundleUrl %w", err)
+	}
+	if err := validatePort(parsed.Port()); err != nil {
+		return "", fmt.Errorf("bundleUrl %w", err)
+	}
+	if scheme == "http" && !isLocalHost(host) {
+		return "", errors.New("bundleUrl must use https unless the host is loopback, private or local")
+	}
+	if parsed.Path == "" {
+		return scheme + "://" + strings.ToLower(parsed.Host) + "/_trust/bundle", nil
+	}
+	return scheme + "://" + strings.ToLower(parsed.Host) + parsed.EscapedPath(), nil
 }
 
 func loadEgressProxyFile(configDir, configured string) (string, string, error) {
