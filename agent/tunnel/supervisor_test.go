@@ -374,7 +374,7 @@ func TestSupervisorTCPProtocolProbesTCPAndEmitsTCPEndpoint(t *testing.T) {
 		}
 	}()
 	port := listener.Addr().(*net.TCPAddr).Port
-	script := writeScript(t, "printf 'tcp://ssh-termux.pinggy.link:1234\\nexec sleep 300\\n'")
+	script := writeScript(t, "printf 'tcp://ssh-termux.pinggy.link:1234\\n'\nexec sleep 300\n")
 	service := config.Service{
 		Name:      "ssh-termux",
 		LocalPort: port,
@@ -402,7 +402,7 @@ func TestSupervisorTCPProtocolProbesTCPAndEmitsTCPEndpoint(t *testing.T) {
 
 func TestCallbacksAreOptional(t *testing.T) {
 	port := upstreamPort(t)
-	script := writeScript(t, "printf 'https://optional.trycloudflare.com\\nexec sleep 300\\n'")
+	script := writeScript(t, "printf 'https://optional.trycloudflare.com\\n'\nexec sleep 300\n")
 	service := config.Service{Name: "herdr", LocalPort: port, Provider: "cloudflare-quick"}
 	var mu sync.Mutex
 	supervisor, err := tunnel.NewSupervisor(service, testOptions(script), tunnel.Callbacks{})
