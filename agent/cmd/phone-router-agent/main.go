@@ -474,7 +474,7 @@ func runLocalProxy(
 	flags := flag.NewFlagSet("phone-router-agent local-proxy", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	listen := flags.String("listen", "", "loopback address to listen on (host:port)")
-	suffix := flags.String("suffix", "", "directory name suffix mapped to a service (for example .dir; defaults to resolver.suffix)")
+	suffix := flags.String("suffix", "", "directory name suffix mapped to a service (for example .dir)")
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] local-proxy --listen 127.0.0.1:PORT [--suffix .dir]")
 		flags.PrintDefaults()
@@ -523,9 +523,6 @@ func localProxyConfig(
 	resolver localproxy.ServiceResolver,
 	onListen func(net.Addr),
 	onError func(error)) localproxy.Config {
-	if suffix == "" && cfg.Resolver != nil && cfg.Resolver.Suffix != "" {
-		suffix = "." + cfg.Resolver.Suffix
-	}
 	services := make(map[string]bool, len(cfg.Services))
 	for _, service := range cfg.Services {
 		services[service.Name] = true

@@ -659,49 +659,6 @@ func TestAllFailedEndpointProbesFailClosedAfterBoundedRepeats(t *testing.T) {
 	}
 }
 
-func TestLocalProxyAcceptsServiceLabelOrDirectoryName(t *testing.T) {
-	cases := []struct {
-		name     string
-		suffix   string
-		services map[string]bool
-	}{
-		{"label", ".dir", map[string]bool{"demo": true}},
-		{"directory name", ".dir", map[string]bool{"demo.dir": true}},
-		{"suffix without dot", "dir", map[string]bool{"demo.dir": true}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-				io.WriteString(writer, "identity-origin")
-			}))
-			t.Cleanup(upstream.Close)
-			resolver := &fakeResolver{lookups: map[string]resolve.Lookup{
-				"demo.dir": healthyLookup("demo.dir", upstream.URL),
-			}}
-			_, proxyAddress := startServer(t, Config{
-				Suffix:   tc.suffix,
-				Services: tc.services,
-				Resolver: resolver,
-			})
-			response, err := proxyHTTPClient(proxyAddress).Get("http://demo.dir/identity")
-			if err != nil {
-				t.Fatalf("request through local proxy: %v", err)
-			}
-			defer response.Body.Close()
-			body, err := io.ReadAll(response.Body)
-			if err != nil {
-				t.Fatalf("read response: %v", err)
-			}
-			if string(body) != "identity-origin" {
-				t.Fatalf("body = %q, want identity-origin", body)
-			}
-			if calls := resolver.callServices(); len(calls) != 1 || calls[0] != "demo.dir" {
-				t.Fatalf("resolver calls = %v, want [demo.dir]", calls)
-			}
-		})
-	}
-}
-
 func TestLocalProxyDefaultLookupBudgetFitsClientTimeout(t *testing.T) {
 	if defaultLookupTimeout > 5*time.Second {
 		t.Fatalf("defaultLookupTimeout = %s, want at most 5s", defaultLookupTimeout)
@@ -740,7 +697,7 @@ func TestNewServerValidatesConfigurationFailClosed(t *testing.T) {
 			name: "invalid suffix",
 			config: Config{
 				ListenAddr: "127.0.0.1:8080",
-				Suffix:     "bad suffix",
+				Suffix:     "dir",
 				Services:   map[string]bool{"herdr": true},
 				Resolver:   validResolver,
 			},

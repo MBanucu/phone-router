@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MBanucu/phone-router/agent/config"
 	"github.com/MBanucu/phone-router/agent/egressproxy"
 	"github.com/MBanucu/phone-router/agent/resolve"
 )
@@ -82,23 +83,22 @@ func NewServer(cfg Config) (*Server, error) {
 	if len(cfg.Services) == 0 {
 		return nil, errors.New("local proxy requires at least one configured service")
 	}
-	suffix, err := validateSuffix(cfg.Suffix)
-	if err != nil {
-		return nil, err
-	}
 	services := make(map[string]bool, len(cfg.Services))
 	for name := range cfg.Services {
+		if err := config.ValidateServiceName(name); err != nil {
+			return nil, fmt.Errorf("local proxy service %q: %w", name, err)
+		}
 		if !cfg.Services[name] {
 			continue
 		}
-		normalized, err := normalizeConfiguredService(name, suffix)
-		if err != nil {
-			return nil, fmt.Errorf("local proxy service %q: %w", name, err)
-		}
-		services[normalized] = true
+		services[name] = true
 	}
 	if len(services) == 0 {
 		return nil, errors.New("local proxy requires at least one enabled service")
+	}
+	suffix, err := validateSuffix(cfg.Suffix)
+	if err != nil {
+		return nil, err
 	}
 	sniffTimeout, err := positiveDuration("sniff timeout", cfg.SniffTimeout, defaultSniffTimeout)
 	if err != nil {
@@ -320,7 +320,7 @@ func (s *Server) handleConnection(ctx context.Context, client net.Conn) {
 		s.reportError(err)
 		return
 	}
-	directoryName, _, err := s.directoryNameForHost(sniffed.host)
+	directoryName, err := s.directoryNameForHost(sniffed.host)
 	if err != nil {
 		s.reportError(err)
 		return
