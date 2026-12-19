@@ -54,6 +54,18 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #377 Epic 11 trust bundle design (this branch, decision 0165): defines the
+  signed public trust bundle envelope/payload for `.dir` local CA
+  certificates (strict JSON, unpadded base64url payload, `ES256` signature
+  over a domain separator, monotonic generation, validity window, public CA
+  PEMs, revoked CA fingerprints), directory `GET /_trust/bundle` served from
+  app-private pre-signed storage without a bearer token, out-of-band
+  `trust.bootstrapPins` SPKI SHA-256 pins with no trust-on-first-use,
+  signing-key/CA/leaf rotation overlap, persistent CA revocation deny list
+  and fail-closed refresh rules, with the private CA key never distributed by
+  the directory. Adds wiki `trust-bundle.md` and updates
+  architecture/resolver/use-cases/state; docs and decision only, follow-ups
+  #378-#383.
 - #354 eval/egress-proxy (stacked split PRs; decisions 0163/0164): adds use
   case 6 in `docs/use-cases/06-egress-proxy` (README + three per-step SVGs;
   repackaging stays use case 5) and the shared opt-in `agent/egressproxy`
