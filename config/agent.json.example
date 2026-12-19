@@ -2,6 +2,12 @@
   "directoryUrl": "https://replace-with-your-dev-domain.ngrok-free.app",
   "gadgetId": "nixos-laptop",
   "tokenFile": "agent.token",
+  "registrar": {
+    "hostname": "domain-register.dir",
+    "dnsListen": "127.0.0.1:5353",
+    "apiListen": "127.0.0.1:8088",
+    "apiKeyFile": "registrar.key"
+  },
   "services": [
     {
       "name": "herdr",

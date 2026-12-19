@@ -54,9 +54,12 @@ func (c *Config) validate() error {
 		if err := validateResolver(c.Resolver); err != nil {
 			return fmt.Errorf("resolver: %w", err)
 		}
-		if len(c.Services) == 0 {
-			return nil
-		}
+	}
+	if err := validateRegistrar(c.Registrar); err != nil {
+		return err
+	}
+	if c.Resolver != nil && len(c.Services) == 0 {
+		return nil
 	}
 	return validateServices(c.Services)
 }
@@ -179,6 +182,131 @@ func isLoopbackHost(host string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+func validateRegistrar(registrar *RegistrarConfig) error {
+	if registrar == nil {
+		return nil
+	}
+	hostname, err := NormalizeHostname(registrar.Hostname)
+	if err != nil {
+		return fmt.Errorf("registrar hostname: %w", err)
+	}
+	registrar.Hostname = hostname
+	dnsListen, err := NormalizeRegistrarListen(registrar.DNSListen, "registrar dnsListen")
+	if err != nil {
+		return err
+	}
+	registrar.DNSListen = dnsListen
+	apiListen, err := NormalizeRegistrarListen(registrar.APIListen, "registrar apiListen")
+	if err != nil {
+		return err
+	}
+	registrar.APIListen = apiListen
+	if strings.ContainsRune(registrar.APIKeyFile, 0) {
+		return errors.New("registrar apiKeyFile must not contain a NUL byte")
+	}
+	return nil
+}
+
+// NormalizeHostname validates a lowercase DNS hostname used for directory names
+// and the intercepted registrar hostname.
+func NormalizeHostname(raw string) (string, error) {
+	if raw == "" {
+		return "", errors.New("hostname is required")
+	}
+	if len(raw) > 253 {
+		return "", errors.New("hostname must be at most 253 characters")
+	}
+	if hasUnsafeURLCharacter(raw) {
+		return "", errors.New("hostname must not contain whitespace or control characters")
+	}
+	trimmed := strings.TrimSuffix(raw, ".")
+	lower := strings.ToLower(trimmed)
+	labels := strings.Split(lower, ".")
+	if len(labels) == 0 || lower == "" {
+		return "", errors.New("hostname must have at least one label")
+	}
+	for _, label := range labels {
+		if len(label) == 0 || len(label) > 63 {
+			return "", fmt.Errorf("hostname has an invalid label: %q", raw)
+		}
+		if label[0] == '-' || label[len(label)-1] == '-' {
+			return "", fmt.Errorf("hostname has a label starting or ending with '-': %q", raw)
+		}
+		for index := 0; index < len(label); index++ {
+			character := label[index]
+			if !isASCIIAlphaNumeric(character) && character != '-' {
+				return "", fmt.Errorf("hostname has an invalid character: %q", raw)
+			}
+		}
+	}
+	return lower, nil
+}
+
+// NormalizeRegistrarListen validates that a registrar listener binds IPv4
+// loopback only and uses an explicit non-zero port.
+func NormalizeRegistrarListen(raw, fieldName string) (string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return "", fmt.Errorf("%s is required", fieldName)
+	}
+	if hasUnsafeURLCharacter(raw) {
+		return "", fmt.Errorf("%s must not contain whitespace or control characters", fieldName)
+	}
+	host, port, err := net.SplitHostPort(raw)
+	if err != nil {
+		return "", fmt.Errorf("%s must be 127.0.0.1:<port>: %w", fieldName, err)
+	}
+	if host != "127.0.0.1" {
+		return "", fmt.Errorf("%s must bind loopback 127.0.0.1: %q", fieldName, raw)
+	}
+	if port == "" {
+		return "", fmt.Errorf("%s requires a port", fieldName)
+	}
+	for index := 0; index < len(port); index++ {
+		if port[index] < '0' || port[index] > '9' {
+			return "", fmt.Errorf("%s has a non-numeric port: %q", fieldName, raw)
+		}
+	}
+	value, err := strconv.Atoi(port)
+	if err != nil || value < 1 || value > 65535 {
+		return "", fmt.Errorf("%s port must be between 1 and 65535: %q", fieldName, raw)
+	}
+	return net.JoinHostPort(host, strconv.Itoa(value)), nil
+}
+
+// NormalizeOrigin validates the local loopback origin service address a
+// publisher declares for one directory name.
+func NormalizeOrigin(raw string) (string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return "", errors.New("origin is required")
+	}
+	if hasUnsafeURLCharacter(raw) || strings.ContainsAny(raw, "/?#@\\") {
+		return "", errors.New("origin must be host:port without scheme, path or userinfo")
+	}
+	host, port, err := net.SplitHostPort(raw)
+	if err != nil {
+		return "", fmt.Errorf("origin must be host:port: %w", err)
+	}
+	if host != "localhost" {
+		ip := net.ParseIP(host)
+		if ip == nil || !ip.IsLoopback() {
+			return "", errors.New("origin must use a loopback host")
+		}
+	}
+	if port == "" {
+		return "", errors.New("origin requires a port")
+	}
+	for index := 0; index < len(port); index++ {
+		if port[index] < '0' || port[index] > '9' {
+			return "", errors.New("origin has a non-numeric port")
+		}
+	}
+	value, err := strconv.Atoi(port)
+	if err != nil || value < 1 || value > 65535 {
+		return "", errors.New("origin port must be between 1 and 65535")
+	}
+	return net.JoinHostPort(host, strconv.Itoa(value)), nil
 }
 
 func validateServices(services []Service) error {

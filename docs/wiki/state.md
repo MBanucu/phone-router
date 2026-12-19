@@ -69,6 +69,21 @@ Updated: 2026-12-19. Update at every milestone boundary.
   `resolver` block and example; decision 0152, wiki `resolver.md`; local proxy
   (#330, decision 0151) is separate, and on-demand lease control (#331/#332)
   and TLS naming remain open.
+- #328 publisher virtual registrar interception (this branch, decision 0153):
+  optional Go agent `registrar` config (`hostname`, loopback `dnsListen`/
+  `apiListen`, `apiKeyFile`/`PHONE_ROUTER_REGISTRAR_API_KEY` redacted in
+  `--print-config`) wires `agent/registrar` into the live CLI: DNS UDP/TCP
+  intercepts only the registrar hostname to `127.0.0.1` (AAAA NODATA, other
+  REFUSED, malformed FORMERR), HTTP `POST /api/register|renew|delete` with
+  bearer API key/Host check/auth throttle/strict 4 KiB JSON maintains per-name
+  generations and 15 min leases (renew heartbeat, expiry withdrawal) and calls
+  gadget-bearer directory `/_publish` via bounded redirect-free
+  `HTTPDeclarer`; directory adds SQLite `published_names` (`RegistryDatabase`
+  v8, `PublishedName`/`SqlitePublishedNameDao`, ownership/generation fences,
+  tick expiry) and `core.publish.PublishEndpoint` wired in `RouterHandler`
+  storing `name -> origin:host` with no endpoint lease. Tests Go
+  config/registrar/CLI wiring + Java DAO/endpoint/RouterHandler; lease
+  ownership (#331) and on-demand spin-up (#332) remain open.
 - #333 use-case graphs (this branch): `docs/use-cases/` holds per-step
   hand-written SVG diagrams and folder READMEs for B-ngrok setup, publish,
   on-demand resolve/connect, lease switching loop and provider setup;

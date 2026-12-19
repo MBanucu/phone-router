@@ -14,9 +14,11 @@ live outside the repo in `$HOME/.config/phone-router/` or `~/.ssh/`.
 - `agent.json.example`: copy to `~/.config/phone-router/agent.json`; fields
   `directoryUrl`, `gadgetId`, optional `tokenFile`, and non-empty unique
   `services` with `name`, `localPort`, concrete `provider` and optional
-  `protocol` (`http` default, `tcp` for Pinggy TCP raw-TCP tunnels). Keep the
-  real token in a mode 0600 `tokenFile` or `PHONE_ROUTER_AGENT_TOKEN`, never
-  argv.
+  `protocol` (`http` default, `tcp` for Pinggy TCP raw-TCP tunnels). Optional
+  `registrar` (`hostname`, loopback `dnsListen`/`apiListen`, `apiKeyFile`) runs
+  the publisher virtual registrar interception and never embeds the key; keep
+  both the agent token and registrar API key in mode 0600 files or
+  `PHONE_ROUTER_AGENT_TOKEN`/`PHONE_ROUTER_REGISTRAR_API_KEY`, never argv.
 - `resolver.json.example`: copy to the resolver host (device C) config path;
   no `services` needed. `resolver.listen` is a loopback `host:port`,
   `resolver.suffix` is the required directory suffix (for example `dir` or a

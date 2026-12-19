@@ -227,6 +227,19 @@
   on the 1 s service tick. Tunnel owner per service: supervised (default) /
   service / phone. Endpoint/fallback/candidate addresses must be
   `http(s)://host[:port]` or `host:port` TCP with no whitespace/control/CR/LF.
+- Virtual registrar (#328, decision 0153): optional publisher local DNS
+  intercepts only the configured registrar hostname (`A 127.0.0.1`, `AAAA`
+  NODATA, unrelated `REFUSED`, malformed `FORMERR`). Local HTTP
+  `POST /api/register` `{name, origin}`, `POST /api/renew` `{name}` and
+  `POST /api/delete` `{name}` require `Host` equal to the registrar hostname
+  and `Authorization: Bearer <registrar key>` (throttled after repeated
+  failures; valid key still succeeds), strict 4 KiB JSON, hostname names and
+  loopback `host:port` origins. The agent translates these into gadget-bearer
+  `POST /_publish` directory declarations `{action, name, origin?, generation,
+  ttlSeconds?}`; the directory records `name -> origin` with owner gadget,
+  generation fencing, expiry (15 min lease default, renewed by renew) and no
+  endpoint lease. Directory responses are strict; stale/foreign declarations
+  return 409, unknown/expired 404, malformed/identity failures fail closed.
 - Auth: per-gadget tokens (hashed at rest) + directory login + service's
   own auth. Directory `TokenAuth` guards `/_admin`; `/_agent` and `/_events`
   enforce per-gadget bearer tokens themselves (`/_agent` closes 1008 for an
