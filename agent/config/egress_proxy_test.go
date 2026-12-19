@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -108,5 +109,138 @@ func TestLoadRejectsInvalidEgressProxyFailClosedWithoutLeakingSecrets(t *testing
 				}
 			}
 		})
+	}
+}
+
+func TestLoadEgressProxyFileNoProxyAndPermissionWarnings(t *testing.T) {
+	dir := t.TempDir()
+	proxyPath := writeFile(t, dir, "proxy.url", "http://file-user:file-secret@file-proxy.example.test:3128\n")
+	if err := os.Chmod(proxyPath, 0o600); err != nil {
+		t.Fatalf("chmod proxy file: %v", err)
+	}
+	configPath := writeFile(t, dir, "agent.json", `{
+  "directoryUrl": "https://router.example.test",
+  "gadgetId": "resolver-c",
+  "egressProxyFile": "proxy.url",
+  "noProxy": "localhost, .internal.test",
+  "services": [{"name": "herdr", "localPort": 7681, "provider": "cloudflare-quick"}]
+}`)
+	if err := os.Chmod(configPath, 0o600); err != nil {
+		t.Fatalf("chmod config: %v", err)
+	}
+	cfg, err := config.Load(configPath, envWith(nil, testToken))
+	if err != nil {
+		t.Fatalf("Load egressProxyFile returned error: %v", err)
+	}
+	if cfg.EgressProxy != "http://file-user:file-secret@file-proxy.example.test:3128" {
+		t.Errorf("EgressProxy = %q, want file value without trailing newline", cfg.EgressProxy)
+	}
+	if cfg.NoProxy != "localhost, .internal.test" {
+		t.Errorf("NoProxy = %q, want explicit config noProxy", cfg.NoProxy)
+	}
+	if len(cfg.Warnings) != 0 {
+		t.Errorf("Warnings = %v, want none for 0600 config and proxy file", cfg.Warnings)
+	}
+	redacted, err := cfg.RedactedJSON()
+	if err != nil {
+		t.Fatalf("RedactedJSON: %v", err)
+	}
+	output := string(redacted)
+	for _, secret := range []string{"file-user", "file-secret", testToken} {
+		if strings.Contains(output, secret) {
+			t.Fatalf("redacted config leaked %q:\n%s", secret, output)
+		}
+	}
+	if !strings.Contains(output, `"noProxy": "localhost, .internal.test"`) ||
+		!strings.Contains(output, `"egressProxyFile": "proxy.url"`) {
+		t.Errorf("redacted config missing noProxy/egressProxyFile:\n%s", output)
+	}
+
+	if err := os.Chmod(proxyPath, 0o644); err != nil {
+		t.Fatalf("chmod proxy file wide: %v", err)
+	}
+	wide, err := config.Load(configPath, envWith(nil, testToken))
+	if err != nil {
+		t.Fatalf("Load wide proxy file returned error: %v", err)
+	}
+	if len(wide.Warnings) == 0 {
+		t.Fatal("Load with group/world-readable egressProxyFile returned no permission warning")
+	}
+	warning := strings.Join(wide.Warnings, "\n")
+	if !strings.Contains(warning, "proxy.url") || !strings.Contains(warning, "0600") {
+		t.Errorf("permission warning = %q, want file name and 0600 guidance", warning)
+	}
+	for _, secret := range []string{"file-user", "file-secret", "proxy-pass"} {
+		if strings.Contains(warning, secret) {
+			t.Fatalf("permission warning leaked %q: %s", secret, warning)
+		}
+	}
+}
+
+func TestLoadWarnsForPlaintextConfigCredentialsAndConflictingFields(t *testing.T) {
+	dir := t.TempDir()
+	configPath := writeFile(t, dir, "agent.json", `{
+  "directoryUrl": "https://router.example.test",
+  "gadgetId": "resolver-c",
+  "egressProxy": "http://inline-user:inline-secret@proxy.example.test:3128",
+  "services": [{"name": "herdr", "localPort": 7681, "provider": "cloudflare-quick"}]
+}`)
+	if err := os.Chmod(configPath, 0o644); err != nil {
+		t.Fatalf("chmod config wide: %v", err)
+	}
+	cfg, err := config.Load(configPath, envWith(nil, testToken))
+	if err != nil {
+		t.Fatalf("Load inline credentials: %v", err)
+	}
+	if len(cfg.Warnings) == 0 {
+		t.Fatal("Load inline config credentials returned no warning")
+	}
+	warning := strings.Join(cfg.Warnings, "\n")
+	for _, want := range []string{"PHONE_ROUTER_EGRESS_PROXY", "egressProxyFile", "0600"} {
+		if !strings.Contains(warning, want) {
+			t.Errorf("warning = %q, want %q", warning, want)
+		}
+	}
+	for _, secret := range []string{"inline-user", "inline-secret"} {
+		if strings.Contains(warning, secret) {
+			t.Fatalf("warning leaked %q: %s", secret, warning)
+		}
+	}
+	envCfg, err := config.Load(configPath, envWith(map[string]string{
+		config.EgressProxyEnv: "http://env-user:env-secret@proxy.example.test:3128",
+	}, testToken))
+	if err != nil {
+		t.Fatalf("Load env override: %v", err)
+	}
+	if len(envCfg.Warnings) != 0 {
+		t.Errorf("warnings = %v, want none when env supplies proxy credentials", envCfg.Warnings)
+	}
+
+	conflictPath := writeFile(t, dir, "conflict.json", `{
+  "directoryUrl": "https://router.example.test",
+  "gadgetId": "resolver-c",
+  "egressProxy": "http://proxy.example.test:3128",
+  "egressProxyFile": "proxy.url",
+  "services": [{"name": "herdr", "localPort": 7681, "provider": "cloudflare-quick"}]
+}`)
+	if _, err := config.Load(conflictPath, envWith(nil, testToken)); err == nil {
+		t.Fatal("Load accepted both egressProxy and egressProxyFile")
+	}
+}
+
+func TestLoadNoProxyEnvironmentOverridesConfig(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "agent.json", `{
+  "directoryUrl": "https://router.example.test",
+  "gadgetId": "resolver-c",
+  "noProxy": "config.example.test",
+  "services": [{"name": "herdr", "localPort": 7681, "provider": "cloudflare-quick"}]
+}`)
+	cfg, err := config.Load(path, envWith(map[string]string{"NO_PROXY": "env.example.test"}, testToken))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.NoProxy != "env.example.test" {
+		t.Errorf("NoProxy = %q, want environment override", cfg.NoProxy)
 	}
 }

@@ -2,6 +2,7 @@ package localproxy
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"io"
 	"net"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MBanucu/phone-router/agent/internal/fakeconnect"
 	"github.com/MBanucu/phone-router/agent/resolve"
@@ -129,6 +131,7 @@ func TestLocalProxyHTTPSTunnelReceivesEndpointHostHeader(t *testing.T) {
 		Resolver:    resolver,
 		EgressProxy: "http://proxyuser:proxysecret@" + proxy.Listener.Addr().String(),
 		RootCAs:     roots,
+		RewriteHost: true,
 	})
 	response, err := proxyHTTPClient(proxyAddress).Get("http://demo.dir/from-live")
 	if err != nil {
@@ -236,5 +239,133 @@ func TestNewServerRejectsInvalidEgressProxyFailClosed(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "user") {
 		t.Fatalf("NewServer error leaked egress proxy credentials: %v", err)
+	}
+}
+
+func TestLocalProxyPreservesVirtualHostByDefault(t *testing.T) {
+	var gotHost string
+	upstream := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method == http.MethodHead {
+			writer.WriteHeader(http.StatusNoContent)
+			return
+		}
+		gotHost = request.Host
+		if request.Host != "demo.dir" {
+			http.Error(writer, "wrong virtual host", http.StatusBadRequest)
+			return
+		}
+		io.WriteString(writer, "virtual-host-origin")
+	}))
+	t.Cleanup(upstream.Close)
+	roots := x509.NewCertPool()
+	roots.AddCert(upstream.Certificate())
+	resolver := &fakeResolver{lookups: map[string]resolve.Lookup{
+		"demo.dir": healthyLookup("demo.dir", upstream.URL),
+	}}
+	_, proxyAddress := startServer(t, Config{
+		Suffix:   ".dir",
+		Services: map[string]bool{"demo": true},
+		Resolver: resolver,
+		RootCAs:  roots,
+	})
+	response, err := proxyHTTPClient(proxyAddress).Get("http://demo.dir/vhost")
+	if err != nil {
+		t.Fatalf("request through local proxy: %v", err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read response: %v", err)
+	}
+	if string(body) != "virtual-host-origin" || gotHost != "demo.dir" {
+		t.Fatalf("body = %q, host = %q, want virtual-host-origin and demo.dir", body, gotHost)
+	}
+}
+
+func TestLocalProxyHTTPSSupportsAbsoluteFormAndHTTP10(t *testing.T) {
+	certificate, roots := testCertificate(t, []string{"lease.example.test"})
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen TLS endpoint: %v", err)
+	}
+	var mutex sync.Mutex
+	var requests []string
+	server := &http.Server{Handler: http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method == http.MethodHead {
+			writer.WriteHeader(http.StatusNoContent)
+			return
+		}
+		mutex.Lock()
+		requests = append(requests, request.Host+" "+request.RequestURI)
+		mutex.Unlock()
+		io.WriteString(writer, "edge-ok")
+	})}
+	tlsListener := tls.NewListener(listener, &tls.Config{
+		MinVersion:   tls.VersionTLS12,
+		Certificates: []tls.Certificate{certificate},
+	})
+	go server.Serve(tlsListener)
+	t.Cleanup(func() {
+		server.Close()
+		listener.Close()
+	})
+	resolver := &fakeResolver{lookups: map[string]resolve.Lookup{
+		"demo.dir": healthyLookup("demo.dir", "https://lease.example.test"),
+	}}
+	_, proxyAddress := startServer(t, Config{
+		Suffix:      ".dir",
+		Services:    map[string]bool{"demo": true},
+		Resolver:    resolver,
+		RootCAs:     roots,
+		RewriteHost: true,
+	})
+	for _, raw := range []string{
+		"GET http://demo.dir/abs?q=1 HTTP/1.1\r\nHost: demo.dir\r\nConnection: close\r\n\r\n",
+		"GET /ten HTTP/1.0\r\nHost: demo.dir\r\n\r\n",
+	} {
+		connection, err := net.DialTimeout("tcp", proxyAddress, time.Second)
+		if err != nil {
+			t.Fatalf("dial local proxy: %v", err)
+		}
+		if _, err := io.WriteString(connection, raw); err != nil {
+			connection.Close()
+			t.Fatalf("write request: %v", err)
+		}
+		if tcp, ok := connection.(*net.TCPConn); ok {
+			_ = tcp.CloseWrite()
+		}
+		response, err := io.ReadAll(connection)
+		connection.Close()
+		if err != nil {
+			t.Fatalf("read response for %q: %v", raw, err)
+		}
+		if !strings.Contains(string(response), "edge-ok") {
+			t.Fatalf("response for %q = %q, want edge-ok", raw, response)
+		}
+	}
+	mutex.Lock()
+	defer mutex.Unlock()
+	if len(requests) != 2 {
+		t.Fatalf("upstream requests = %v, want two", requests)
+	}
+	if requests[0] != "lease.example.test /abs?q=1" || requests[1] != "lease.example.test /ten" {
+		t.Fatalf("upstream requests = %v, want endpoint Host and origin-form targets", requests)
+	}
+
+	// HTTP/1.0 without Host and without absolute-form must fail closed.
+	connection, err := net.DialTimeout("tcp", proxyAddress, time.Second)
+	if err != nil {
+		t.Fatalf("dial local proxy no-host: %v", err)
+	}
+	io.WriteString(connection, "GET / HTTP/1.0\r\n\r\n")
+	response, _ := io.ReadAll(connection)
+	connection.Close()
+	if strings.Contains(string(response), "edge-ok") {
+		t.Fatal("HTTP/1.0 request without Host reached the origin")
+	}
+	mutex.Lock()
+	defer mutex.Unlock()
+	if len(requests) != 2 {
+		t.Fatalf("upstream requests after no-Host request = %v, want still two", requests)
 	}
 }

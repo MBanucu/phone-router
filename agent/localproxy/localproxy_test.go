@@ -308,10 +308,11 @@ func TestHTTPSDNSEndpointWrapsTLSForPlainHTTPClient(t *testing.T) {
 		"herdr.dir": healthyLookup("herdr.dir", upstream.URL),
 	}}
 	_, proxyAddress := startServer(t, Config{
-		Suffix:   ".dir",
-		Services: map[string]bool{"herdr": true},
-		Resolver: resolver,
-		RootCAs:  roots,
+		Suffix:      ".dir",
+		Services:    map[string]bool{"herdr": true},
+		Resolver:    resolver,
+		RootCAs:     roots,
+		RewriteHost: true,
 	})
 	response, err := proxyHTTPClient(proxyAddress).Get("http://herdr.dir/secure")
 	if err != nil {
