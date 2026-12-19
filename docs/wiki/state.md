@@ -54,6 +54,14 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #406 Epic 14 QUIC data-plane design (this branch, decision 0168): defines
+  the QUIC v1/TLS 1.3 data plane between resolver/local-proxy and publisher
+  endpoint leases with an additive same-generation `quic://host[:port]`
+  candidate, PRQ1 PROBE/DATA stream protocol, TCP fallback only before client
+  bytes for transport failures, fail-closed TLS/trust/expiry/stale boundaries,
+  rotation stream pinning, provider UDP capability and egress-proxy rules,
+  config/NixOS semantics and use case 7 diagrams with service blocks and
+  numbered arrows; docs and decision only, follow-ups #407-#413.
 - #403 directory name expiration one year (this branch, decision 0167):
   Go publisher registrar default lease and declaration `ttlSeconds` are
   31536000 seconds (365 days), Java `PublishEndpoint` accepts `/_publish`

@@ -546,7 +546,10 @@ lifecycle: [0109](../decisions/0109-tunnel-runtime-hardening.md).
   TCP endpoint with the pinned sshd host key. NixOS SSH is still open: bore is
   dead and a replacement provider path needs Michael's next go-ahead.
 - One tunnel per service; rotation for expiry/failover only; respect free
-  provider terms, no quota evasion.
+  provider terms, no quota evasion. A provider may publish a QUIC data-plane
+  candidate only when its capability explicitly includes UDP support; current
+  built-in providers declare HTTP/TCP only and register no QUIC candidate
+  (decision 0168, [quic-data-plane](quic-data-plane.md)).
 - Ngrok dev domain = stable name + control plane only, base URL is config
   so an own domain can replace it. Embedded ngrok-java 1.2.1 loads on the
   phone JVM (spike #72, decision 0071) but live behavior is unverified;

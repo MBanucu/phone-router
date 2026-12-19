@@ -32,7 +32,9 @@ below and the full repeated-provider setup loop.
   decision 0165, [trust-bundle](trust-bundle.md)).
 - **Endpoint lease**: tunnel address created by the publisher, fenced by a
   generation; B controls admitted agent leases in memory and relays on-demand
-  published-name leases without storing their URLs.
+  published-name leases without storing their URLs. A QUIC binding is an
+  additive `quic://host[:port]` candidate in the same generation, with the
+  primary endpoint kept as TCP fallback (decision 0168).
 
 ## Use cases
 
@@ -45,6 +47,7 @@ below and the full repeated-provider setup loop.
 | [04-provider-setup](../use-cases/04-provider-setup/README.md) | Setup loop for Pinggy, Cloudflare Quick, localhost.run, Serveo, Tailscale serve, zrok, and external ngrok on A. |
 | [05-repackaging-stream-migration](../use-cases/05-repackaging-stream-migration/README.md) | In-place repackaging of roles/configs/schema, dual-run publish and probe while legacy routes keep serving, switch new connections only while old streams drain, then retire with rollback kept until verification (decision 0161). |
 | [06-egress-proxy](../use-cases/06-egress-proxy/README.md) | Proxy-only VM: resolver lease probe, local-proxy forwarding and DoH share one opt-in HTTP CONNECT dialer; each connection opens its own tunnel and failures fail closed (decisions 0163/0164). |
+| [07-quic-data-plane](../use-cases/07-quic-data-plane/README.md) | Publisher registers additive `quic://` candidate beside TCP fallback; resolver/local-proxy probe and forward PRQ1 streams over QUIC when UDP is feasible; rotation drains old streams and fail-closed boundaries forbid unsafe fallback (decision 0168). |
 
 ## Implementation
 
@@ -125,6 +128,16 @@ decision 0165) defines the `.dir` local-CA trust path with a signed public
 bundle served by the directory at `GET /_trust/bundle`, bootstrap key pins,
 rotation and revocation; the private CA key is never distributed by the
 directory (see [trust-bundle](trust-bundle.md)).
+
+QUIC data plane and fallback rules are designed in #406 (decision 0168), use
+case 7 in [docs/use-cases](../use-cases/07-quic-data-plane/README.md): the
+publisher registers an additive `quic://host[:port]` candidate beside the
+primary TCP/HTTPS endpoint; QUIC v1/TLS 1.3 streams carry PRQ1 PROBE and DATA
+streams to the configured origin loopback port; clients prefer QUIC when
+feasible and fall back to the same-generation TCP endpoint only before client
+bytes, never on TLS/trust/expiry/stale failures (see
+[quic-data-plane](quic-data-plane.md)). Implementation is split across
+#407-#413 and changes no production behavior yet.
 
 Repackaging and stream migration is designed in #340 (decision 0161), use case
 5 in [docs/use-cases](../use-cases/05-repackaging-stream-migration/README.md):
