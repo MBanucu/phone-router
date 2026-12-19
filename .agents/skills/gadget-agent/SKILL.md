@@ -1,6 +1,6 @@
 ---
 name: gadget-agent
-description: Set up, configure, supervise and verify the Go phone-router gadget agent on any gadget host (Termux, Linux with runit/systemd, macOS with launchd). Covers directory/gadget/service concepts, config schema and limits, connection kinds (HTTP, WebSocket, SSE, raw TCP, SSH, webhook/pull), providers, routes, resolve and ssh-proxy checks; live Termux phone setup is an appendix. Never restart sshd.
+description: Set up, configure, supervise and verify the Go phone-router gadget agent on any gadget host (Termux, Linux with runit/systemd, macOS with launchd). Covers directory/gadget/service concepts, config schema and limits, connection kinds (HTTP, WebSocket, SSE, raw TCP, SSH, webhook/pull), providers, routes, resolve, ssh-proxy and resolver local DNS checks; live Termux phone setup is an appendix. Never restart sshd.
 ---
 
 # Go gadget agent setup (any gadget host)
@@ -76,6 +76,7 @@ phone-router-agent --config FILE --print-config   # validate, token redacted
 phone-router-agent --config FILE resolve SERVICE [--json] [--probe]
 phone-router-agent --config FILE ssh-proxy SERVICE
 phone-router-agent --config FILE daemon [--cache FILE]
+phone-router-agent --config FILE resolver   # local DNS on device C
 ```
 
 Exit codes: `0` ok, `1` local/error, `2` usage, `3` not found, `4`
@@ -108,7 +109,14 @@ so the supervised run cannot pick a different file.
   token field in JSON, in argv, in unit files, or in logs.
 - `services`: 1-64 entries, unique names (same identifier rules as
   `gadgetId`), `localPort` 1-65535, concrete `provider`, optional `protocol`
-  (`http` default, `tcp` only supported by `pinggy` in the Go agent).
+  (`http` default, `tcp` only supported by `pinggy` in the Go agent). Required
+  for live/daemon modes; a resolver-only config may omit `services`.
+- `resolver`: optional block enabling the `resolver` (local DNS) mode:
+  `listen` loopback `host:port` (required, never wildcard/public),
+  `suffix` required directory suffix such as `dir` or a domain you own
+  (normalized lowercase, no fixed TLD), `upstream` required DNS `host:port`
+  for non-directory names, `answer` optional IP default `127.0.0.1` (the
+  local proxy address; DNS only returns the IP).
 - Unknown fields, duplicate JSON keys, trailing values, invalid URLs/ports or
   unsupported `provider`/`protocol` combinations fail closed. Config file max
   1 MiB; identifier max 128 chars; `directoryUrl` max 2048 chars; token max
@@ -304,6 +312,34 @@ process).
    CLI sanity checks: `phone-router-agent --config FILE resolve <service>
    --probe` and `--print-config`.
 
+5. Resolver local DNS on device C (`resolver` mode):
+
+   ```json
+   {
+     "directoryUrl": "https://directory.example.com",
+     "gadgetId": "resolver-device-c",
+     "tokenFile": "resolver.token",
+     "resolver": {
+       "listen": "127.0.0.1:5353",
+       "suffix": "dir",
+       "upstream": "1.1.1.1:53",
+       "answer": "127.0.0.1"
+     }
+   }
+   ```
+
+   Start `phone-router-agent --config FILE resolver`; it logs
+   `resolver listening addr=... suffix=... upstream=... answer=...` and answers
+   `<service>.<suffix>` (A/AAAA) from `GET /_resolve/<service>` using the
+   configured bearer. Lookups are cached by generation and lease expiry
+   (30 s refresh; unexpired cache survives a temporary directory outage, while
+   expiry, 404/revocation and auth errors fail closed); all other names are
+   forwarded to `upstream`. The listener is loopback only and malformed
+   packets get FORMERR/drop without crashing the server. Verify with
+   `dig @127.0.0.1 -p 5353 <service>.<suffix> A` (or a UDP DNS client) and a
+   non-directory name through the upstream; `answer` should point at the local
+   proxy listener (SNI/Host proxy is separate).
+
 ## Pitfalls
 
 - The default config path is `~/.config/phone-router/agent.json`, which may
@@ -327,6 +363,10 @@ process).
 - Revoking a gadget clears its token, withdraws its endpoints and closes live
   sockets; expired leases withdraw endpoints at read time and on the 1 s
   directory tick.
+- Resolver mode binds loopback only and requires explicit `listen`, `suffix`
+  and `upstream`; never expose it on `0.0.0.0`. DNS only maps directory names
+  to `answer` (`127.0.0.1`); service traffic still needs the local proxy
+  listener and TLS naming, not implemented by DNS mode alone.
 
 ## Appendix: live Termux phone example
 

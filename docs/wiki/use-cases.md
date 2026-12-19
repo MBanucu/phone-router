@@ -15,7 +15,7 @@ below and the full repeated-provider setup loop.
   `name -> origin:host`, stores no endpoint lease, never proxies data.
 - **Resolver**: thin agent and local DNS on device C; asks B, probes the
   publisher through the candidate lease, switches data on success, asks B for
-  another on failure.
+  another on failure. Local DNS mode and cache: [resolver](resolver.md).
 - **Client**: browser or app on device C that resolves the directory name and
   sends the HTTP request through the finished lease.
 - **Directory name**: stable public name clients resolve; unchanged across
@@ -46,4 +46,5 @@ directly to that lease. See [architecture](architecture.md).
 `python3 scripts/use_case_svgs.py` checks folder/README structure, XML,
 single-headed boundary arrows, and text overlap; CI quality `gates` runs it
 and `scripts/verify-ci-gates.sh` self-tests it fail-closed. See
-[architecture](architecture.md), [tunnels](tunnels.md), and decision 0150.
+[architecture](architecture.md), [tunnels](tunnels.md), [resolver](resolver.md), and
+decision 0150.

@@ -1,7 +1,7 @@
 # agent — Go gadget agent and resolver helpers
 
 One job: one Go binary, `phone-router-agent`, that runs a gadget's tunnels,
-resolves services, and supports SSH/daemon helpers.
+resolves services, and supports SSH/daemon/local-DNS resolver helpers.
 
 ## Inputs
 - Reference (every run): `../docs/wiki/architecture.md`,
@@ -12,13 +12,17 @@ resolves services, and supports SSH/daemon helpers.
   `directoryUrl` origin (https unless loopback/private/local), `gadgetId`,
   unique `services` with `name`, `localPort`, concrete `provider` and
   optional `protocol` (`http` default, `tcp` for Pinggy raw-TCP services);
-  token only from `PHONE_ROUTER_AGENT_TOKEN` or `tokenFile`, never argv/log.
+  optional `resolver` block (`listen` loopback host:port, required `suffix`,
+  required `upstream` host:port, `answer` IP default `127.0.0.1`) allows a
+  resolver-only config without `services`; token only from
+  `PHONE_ROUTER_AGENT_TOKEN` or `tokenFile`, never argv/log.
 - Module: `go.mod` (`go 1.23`), sole dependency github.com/coder/websocket.
 
 ## Process
 - `cmd/phone-router-agent/`: CLI modes live agent (default), `resolve`,
-  `ssh-proxy`, `local-proxy`, `daemon`, `--print-config` (token `[REDACTED]`);
-  exit codes 0 ok, 1 error, 2 usage, 3 not found, 4 unreachable, 5 auth.
+  `ssh-proxy`, `local-proxy`, `resolver`, `daemon`, `--print-config`
+  (token `[REDACTED]`); exit codes 0 ok, 1 error, 2 usage, 3 not found,
+  4 unreachable, 5 auth.
 - `client/`: `/_agent` WSS bearer session, supervised manifest admission,
   register, heartbeat/rotation/supervise orders, reconnect backoff+jitter,
   per-service serialized rotation, lifecycle-owned deadlines.
@@ -30,6 +34,12 @@ resolves services, and supports SSH/daemon helpers.
   loopback TLS-SNI/HTTP-Host proxy to the current `/_resolve/<service>`
   endpoint lease, with bounded sniff/lookup/dial/connection limits and
   fail-closed validation/expiry.
+- `resolver/`: `resolver` local DNS UDP server answers `<service>.<suffix>`
+  A/AAAA to the configured answer IP, caches directory lookups by generation
+  and lease expiry (30 s cache TTL, stale-unexpired fallback only when the
+  directory is unreachable, 404 removes), forwards other names to the
+  upstream UDP resolver, and fails closed on loopback-only listen, malformed
+  packets, expired/revoked names and upstream read/write failures.
 - `subscriber/`: `daemon` subscribes `/_events` with `since`, applies only
   generation-monotonic changes, writes atomic 0600 token-free cache and ACKs
   handovers after fsync, falls back to pull polling.

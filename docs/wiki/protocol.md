@@ -331,3 +331,14 @@
   in-memory cache keyed by service+candidate+generation (30 s negative, 5 s
   positive, generation change invalidates), and exits 4 when none is
   reachable (decision 0086).
+- Resolver local DNS (#329, decision 0152): `phone-router-agent resolver`
+  serves loopback UDP DNS for `<service>.<suffix>` using the configured
+  `resolver` block (`listen`, `suffix`, `upstream`, `answer` default
+  `127.0.0.1`). A/AAAA answers use the configured answer IP with TTL bounded
+  by lookup expiry and 30 s; other names forward to upstream UDP. Lookups
+  come from `GET /_resolve/<service>` with the agent bearer and are cached by
+  generation/expiry (30 s refresh, concurrent lookup coalescing, unexpired
+  stale fallback only for directory unreachable, 404 removes, auth/malformed
+  fail closed); malformed packets get FORMERR/drop, invalid/nonexistent names
+  NXDOMAIN, non-IN REFUSED, unsupported opcodes NOTIMP. See
+  [resolver](resolver.md).

@@ -60,6 +60,15 @@ Updated: 2026-12-19. Update at every milestone boundary.
   directory names (configured services only) through `/_resolve/<service>` to
   the current endpoint lease, with fail-closed sniff/expiry/validation,
   bounded timeouts/connections and cancellation shutdown; decision 0151.
+- #329 resolver agent mode + local DNS server (this branch): new
+  `phone-router-agent resolver` mode and `agent/resolver` package with
+  loopback-only UDP DNS for configured `<service>.<suffix>` (A/AAAA to
+  configured answer IP default `127.0.0.1`), generation/expiry-fenced
+  `/_resolve` lookup cache with singleflight and unexpired stale fallback,
+  upstream forwarding, fail-closed malformed/expired/revoked handling, config
+  `resolver` block and example; decision 0152, wiki `resolver.md`; local proxy
+  (#330, decision 0151) is separate, and on-demand lease control (#331/#332)
+  and TLS naming remain open.
 - #333 use-case graphs (this branch): `docs/use-cases/` holds per-step
   hand-written SVG diagrams and folder READMEs for B-ngrok setup, publish,
   on-demand resolve/connect, lease switching loop and provider setup;

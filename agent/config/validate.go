@@ -50,7 +50,135 @@ func (c *Config) validate() error {
 	if err := validateIdentifier("gadgetId", c.GadgetID); err != nil {
 		return err
 	}
+	if c.Resolver != nil {
+		if err := validateResolver(c.Resolver); err != nil {
+			return fmt.Errorf("resolver: %w", err)
+		}
+		if len(c.Services) == 0 {
+			return nil
+		}
+	}
 	return validateServices(c.Services)
+}
+
+func validateResolver(resolver *ResolverConfig) error {
+	if err := validateResolverListen(&resolver.Listen); err != nil {
+		return err
+	}
+	if err := validateResolverSuffix(&resolver.Suffix); err != nil {
+		return err
+	}
+	if err := validateResolverUpstream(&resolver.Upstream); err != nil {
+		return err
+	}
+	return validateResolverAnswer(&resolver.Answer)
+}
+
+func validateResolverListen(raw *string) error {
+	if *raw == "" {
+		return errors.New("listen is required")
+	}
+	if strings.TrimSpace(*raw) != *raw || hasUnsafeURLCharacter(*raw) {
+		return errors.New("listen must not contain whitespace or control characters")
+	}
+	host, port, err := net.SplitHostPort(*raw)
+	if err != nil {
+		return fmt.Errorf("listen must be host:port: %w", err)
+	}
+	if host == "" {
+		return errors.New("listen host must be loopback, not wildcard")
+	}
+	if err := validateRequiredPort(port); err != nil {
+		return fmt.Errorf("listen %w", err)
+	}
+	if !isLoopbackHost(host) {
+		return fmt.Errorf("listen host must be loopback: %q", host)
+	}
+	*raw = net.JoinHostPort(strings.ToLower(host), port)
+	return nil
+}
+
+func validateResolverSuffix(raw *string) error {
+	if strings.TrimSpace(*raw) != *raw || hasUnsafeURLCharacter(*raw) {
+		return errors.New("suffix must not contain whitespace or control characters")
+	}
+	trimmed := strings.TrimSuffix(strings.TrimPrefix(*raw, "."), ".")
+	if trimmed == "" {
+		return errors.New("suffix is required")
+	}
+	if len(trimmed) > 253 {
+		return errors.New("suffix must be at most 253 characters")
+	}
+	lowered := strings.ToLower(trimmed)
+	for _, label := range strings.Split(lowered, ".") {
+		if err := validateHostLabel(label); err != nil {
+			return fmt.Errorf("suffix %w", err)
+		}
+	}
+	*raw = lowered
+	return nil
+}
+
+func validateResolverUpstream(raw *string) error {
+	if *raw == "" {
+		return errors.New("upstream is required")
+	}
+	if strings.TrimSpace(*raw) != *raw || hasUnsafeURLCharacter(*raw) {
+		return errors.New("upstream must not contain whitespace or control characters")
+	}
+	host, port, err := net.SplitHostPort(*raw)
+	if err != nil {
+		return fmt.Errorf("upstream must be host:port: %w", err)
+	}
+	if host == "" {
+		return errors.New("upstream host is required")
+	}
+	if err := validateRequiredPort(port); err != nil {
+		return fmt.Errorf("upstream %w", err)
+	}
+	if err := validateHost(host); err != nil {
+		return fmt.Errorf("upstream %w", err)
+	}
+	*raw = net.JoinHostPort(strings.ToLower(host), port)
+	return nil
+}
+
+func validateResolverAnswer(raw *string) error {
+	if *raw == "" {
+		*raw = "127.0.0.1"
+		return nil
+	}
+	if strings.TrimSpace(*raw) != *raw || hasUnsafeURLCharacter(*raw) {
+		return errors.New("answer must not contain whitespace or control characters")
+	}
+	ip := net.ParseIP(*raw)
+	if ip == nil {
+		return fmt.Errorf("answer must be an IP address: %q", *raw)
+	}
+	*raw = ip.String()
+	return nil
+}
+
+func validateRequiredPort(port string) error {
+	if port == "" {
+		return errors.New("port is required")
+	}
+	if err := validatePort(port); err != nil {
+		return err
+	}
+	value, err := strconv.Atoi(port)
+	if err != nil || value < 1 || value > 65535 {
+		return errors.New("port must be between 1 and 65535")
+	}
+	return nil
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func validateServices(services []Service) error {
