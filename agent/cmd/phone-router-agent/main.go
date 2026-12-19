@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/MBanucu/phone-router/agent/client"
 	"github.com/MBanucu/phone-router/agent/config"
+	"github.com/MBanucu/phone-router/agent/localproxy"
 	"github.com/MBanucu/phone-router/agent/resolve"
 	"github.com/MBanucu/phone-router/agent/sshproxy"
 	"github.com/MBanucu/phone-router/agent/subscriber"
@@ -61,6 +63,7 @@ func runContextWithInput(
 		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] [--print-config]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] resolve <service> [--json] [--probe]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] ssh-proxy <service>")
+		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] local-proxy --listen 127.0.0.1:PORT [--suffix .dir]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] daemon [--cache FILE]")
 		fmt.Fprintln(stderr, "resolve/ssh-proxy exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 unreachable, 5 auth failed")
 		flags.PrintDefaults()
@@ -86,6 +89,8 @@ func runContextWithInput(
 			return runResolve(flags.Args()[1:], *configPath, getenv, stdout, stderr)
 		case "ssh-proxy":
 			return runSSHProxy(ctx, flags.Args()[1:], *configPath, getenv, stdin, stdout, stderr)
+		case "local-proxy":
+			return runLocalProxy(ctx, flags.Args()[1:], *configPath, getenv, stdout, stderr)
 		case "daemon":
 			return runDaemon(ctx, flags.Args()[1:], *configPath, getenv, stdout, stderr)
 		default:
@@ -334,6 +339,67 @@ func parseSSHProxyArgs(args []string, stderr io.Writer) (string, bool) {
 		return "", false
 	}
 	return args[0], true
+}
+
+func runLocalProxy(
+	ctx context.Context,
+	args []string,
+	configPath string,
+	getenv func(string) string,
+	stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("phone-router-agent local-proxy", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	listen := flags.String("listen", "", "loopback address to listen on (host:port)")
+	suffix := flags.String("suffix", "", "directory name suffix mapped to a service (for example .dir)")
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] local-proxy --listen 127.0.0.1:PORT [--suffix .dir]")
+		flags.PrintDefaults()
+	}
+	if err := flags.Parse(args); err != nil {
+		return exitUsage
+	}
+	if flags.NArg() != 0 || strings.TrimSpace(*listen) == "" {
+		flags.Usage()
+		return exitUsage
+	}
+	cfg, err := config.Load(configPath, getenv)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	resolver, err := resolve.NewClient(cfg.DirectoryURL, string(cfg.Token), resolve.DefaultTimeout)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	services := make(map[string]bool, len(cfg.Services))
+	for _, service := range cfg.Services {
+		services[service.Name] = true
+	}
+	server, err := localproxy.NewServer(localproxy.Config{
+		ListenAddr: *listen,
+		Suffix:     *suffix,
+		Services:   services,
+		Resolver:   resolver,
+		OnListen: func(address net.Addr) {
+			fmt.Fprintf(stdout, "local-proxy: listening on %s\n", address.String())
+		},
+		OnError: func(err error) {
+			fmt.Fprintf(stderr, "local-proxy: %v\n", err)
+		},
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	if err := server.ListenAndServe(ctx); err != nil {
+		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+			return exitOK
+		}
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	return exitOK
 }
 
 func writeProbedResolve(lookup resolve.Lookup, jsonOutput bool, stdout, stderr io.Writer) int {

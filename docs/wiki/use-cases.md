@@ -33,6 +33,14 @@ below and the full repeated-provider setup loop.
 | [03-switching-endpoint-leases](../use-cases/03-switching-endpoint-leases/README.md) | Repeat loop: publisher starts gen `n+1`, registers at B, B publishes to resolver, resolver probes through gen `n+1`; failure red chain resolver to ngrok to B to ngrok to publisher repeats step 1, success step 4 switches data and old gen `n` drains and retires. |
 | [04-provider-setup](../use-cases/04-provider-setup/README.md) | Setup loop for Pinggy, Cloudflare Quick, localhost.run, Serveo, Tailscale serve, zrok, and external ngrok on A. |
 
+## Implementation
+
+The resolver-side local endpoint for use case 2 step 3 is
+`phone-router-agent local-proxy` (#330, decision 0151): it listens on
+loopback, maps TLS SNI or HTTP Host directory names to configured services,
+looks up the current endpoint lease at the directory, and forwards bytes
+directly to that lease. See [architecture](architecture.md).
+
 ## Validation
 
 `python3 scripts/use_case_svgs.py` checks folder/README structure, XML,

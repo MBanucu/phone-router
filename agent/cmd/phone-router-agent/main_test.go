@@ -1081,3 +1081,125 @@ func TestRunResolveRejectsUnknownOptionBeforeRequest(t *testing.T) {
 		t.Errorf("usage does not mention --probe:\n%s", stderr.String())
 	}
 }
+
+func waitForListeningAddress(t *testing.T, buffer *safeBuffer) string {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	prefix := "local-proxy: listening on "
+	for {
+		output := buffer.String()
+		if index := strings.Index(output, prefix); index >= 0 {
+			rest := output[index+len(prefix):]
+			if newline := strings.IndexByte(rest, '\n'); newline >= 0 {
+				return strings.TrimSpace(rest[:newline])
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("output %q did not contain local-proxy listening address", output)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestRunLocalProxyRoutesHostToEndpointLease(t *testing.T) {
+	var upstreamHost string
+	upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		upstreamHost = request.Host
+		fmt.Fprint(writer, "local-proxy-origin")
+	}))
+	t.Cleanup(upstream.Close)
+	seen := make(chan seenRequest, 1)
+	directory := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		seen <- seenRequest{method: request.Method, path: request.URL.Path, auth: request.Header.Get("Authorization")}
+		now := time.Now()
+		fmt.Fprintf(writer, `{"service":"herdr","provider":"cloudflare-quick","endpoint":%q,`+
+			`"generation":7,"issuedAt":%d,"expiresAt":%d,"health":"healthy","candidates":[]}`,
+			upstream.URL, now.UnixMilli(), now.Add(10*time.Minute).UnixMilli())
+	}))
+	t.Cleanup(directory.Close)
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, directory.URL)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stdout := &safeBuffer{}
+	stderr := &safeBuffer{}
+	result := make(chan int, 1)
+	go func() {
+		result <- runContext(
+			ctx,
+			[]string{"--config", configPath, "local-proxy", "--listen", "127.0.0.1:0", "--suffix", ".dir"},
+			tokenEnv,
+			stdout,
+			stderr)
+	}()
+	proxyAddress := waitForListeningAddress(t, stdout)
+	client := &http.Client{
+		Timeout: 5 * time.Second,
+		Transport: &http.Transport{
+			Proxy:             nil,
+			DisableKeepAlives: true,
+			DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+				return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, network, proxyAddress)
+			},
+		},
+	}
+	response, err := client.Get("http://herdr.dir/from-cli")
+	if err != nil {
+		t.Fatalf("request through local-proxy: %v; stderr: %s", err, stderr.String())
+	}
+	body, err := io.ReadAll(response.Body)
+	response.Body.Close()
+	if err != nil {
+		t.Fatalf("read local-proxy response: %v", err)
+	}
+	if string(body) != "local-proxy-origin" {
+		t.Fatalf("body = %q, want local-proxy-origin", body)
+	}
+	if upstreamHost != "herdr.dir" {
+		t.Errorf("upstream Host = %q, want herdr.dir", upstreamHost)
+	}
+	select {
+	case request := <-seen:
+		if request.method != http.MethodGet || request.path != "/_resolve/herdr" {
+			t.Errorf("directory request = %+v, want GET /_resolve/herdr", request)
+		}
+		if request.auth != "Bearer "+cliToken {
+			t.Errorf("directory Authorization = %q, want bearer token", request.auth)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("directory did not receive resolve request")
+	}
+	cancel()
+	select {
+	case code := <-result:
+		if code != 0 {
+			t.Fatalf("local-proxy exit code = %d, want 0; stderr: %s", code, stderr.String())
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("local-proxy did not stop after cancellation")
+	}
+	if strings.Contains(stdout.String(), cliToken) || strings.Contains(stderr.String(), cliToken) {
+		t.Fatal("local-proxy output leaked the token")
+	}
+}
+
+func TestRunLocalProxyRequiresLoopbackListenAddress(t *testing.T) {
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, "https://router.example.test")
+	var stdout, stderr bytes.Buffer
+	code := runContext(
+		context.Background(),
+		[]string{"--config", configPath, "local-proxy", "--listen", "0.0.0.0:8080"},
+		tokenEnv,
+		&stdout,
+		&stderr)
+	if code != 1 {
+		t.Fatalf("run exit code = %d, want 1; stderr: %s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "loopback") {
+		t.Errorf("stderr = %q, want loopback error", stderr.String())
+	}
+	if strings.Contains(stdout.String(), cliToken) || strings.Contains(stderr.String(), cliToken) {
+		t.Fatal("local-proxy output leaked the token")
+	}
+}
