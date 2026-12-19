@@ -14,11 +14,13 @@ cd "$here"
 mkdir -p out
 
 # Release and debug must share one persistent signing key so updating an
-# existing install never needs a data-wiping uninstall.
-if [ -z "${KEYSTORE:-}" ]; then
+# existing install never needs a data-wiping uninstall. When KEYSTORE is
+# unset, apkbuild lazily creates $HOME/.android/debug.keystore on first use;
+# pin it explicitly once present (and leave it unset so apkbuild can create it).
+if [ -z "${KEYSTORE:-}" ] && [ -f "$HOME/.android/debug.keystore" ]; then
     KEYSTORE=$HOME/.android/debug.keystore
+    export KEYSTORE
 fi
-export KEYSTORE
 export KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD:-android}
 export KEY_ALIAS=${KEY_ALIAS:-androiddebugkey}
 export KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}
