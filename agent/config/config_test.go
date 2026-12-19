@@ -246,3 +246,101 @@ func TestLoadErrorsDoNotLeakInvalidToken(t *testing.T) {
 		t.Fatalf("Load error leaked the token: %v", err)
 	}
 }
+
+func TestLoadAcceptsRegistrarConfigAndRedactsAPIKey(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "registrar.key", "registrar-secret\n")
+	path := writeFile(t, dir, "agent.json", `{
+  "directoryUrl": "https://router.example.test",
+  "gadgetId": "laptop-1",
+  "tokenFile": "agent.token",
+  "registrar": {
+    "hostname": "Domain-Register.DIR",
+    "dnsListen": "127.0.0.1:5353",
+    "apiListen": "127.0.0.1:8088",
+    "apiKeyFile": "registrar.key"
+  },
+  "services": [{"name": "herdr", "localPort": 7681, "provider": "cloudflare-quick"}]
+}`)
+	writeFile(t, dir, "agent.token", testToken)
+
+	cfg, err := config.Load(path, emptyEnv)
+	if err != nil {
+		t.Fatalf("Load returned error: %v", err)
+	}
+	if cfg.Registrar == nil {
+		t.Fatal("Registrar = nil, want parsed registrar config")
+	}
+	if cfg.Registrar.Hostname != "domain-register.dir" {
+		t.Errorf("Registrar.Hostname = %q, want normalized lowercase", cfg.Registrar.Hostname)
+	}
+	if cfg.Registrar.DNSListen != "127.0.0.1:5353" || cfg.Registrar.APIListen != "127.0.0.1:8088" {
+		t.Errorf("Registrar listens = %q %q", cfg.Registrar.DNSListen, cfg.Registrar.APIListen)
+	}
+	if string(cfg.Registrar.APIKey) != "registrar-secret" {
+		t.Errorf("Registrar.APIKey was not loaded from apiKeyFile")
+	}
+	redacted, err := cfg.RedactedJSON()
+	if err != nil {
+		t.Fatalf("RedactedJSON returned error: %v", err)
+	}
+	output := string(redacted)
+	if strings.Contains(output, "registrar-secret") || strings.Contains(output, testToken) {
+		t.Fatalf("redacted config leaked a secret:\n%s", output)
+	}
+	if !strings.Contains(output, `"hostname": "domain-register.dir"`) ||
+		!strings.Contains(output, `"apiKey": "[REDACTED]"`) {
+		t.Errorf("redacted config missing registrar or redaction:\n%s", output)
+	}
+}
+
+func TestLoadRejectsInvalidRegistrarConfigFailClosed(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "good.key", "registrar-secret\n")
+	writeFile(t, dir, "empty.key", "")
+	base := `"directoryUrl":"https://router.example.test","gadgetId":"laptop-1","tokenFile":"agent.token","services":[{"name":"herdr","localPort":7681,"provider":"cloudflare-quick"}]`
+	writeFile(t, dir, "agent.token", testToken)
+
+	cases := []struct {
+		name      string
+		registrar string
+		env       string
+	}{
+		{"invalid hostname", `{"hostname":"bad host","dnsListen":"127.0.0.1:5353","apiListen":"127.0.0.1:8088","apiKeyFile":"good.key"}`, ""},
+		{"wildcard hostname", `{"hostname":"*.dir","dnsListen":"127.0.0.1:5353","apiListen":"127.0.0.1:8088","apiKeyFile":"good.key"}`, ""},
+		{"non-loopback dns", `{"hostname":"domain-register.dir","dnsListen":"0.0.0.0:53","apiListen":"127.0.0.1:8088","apiKeyFile":"good.key"}`, ""},
+		{"non-loopback api", `{"hostname":"domain-register.dir","dnsListen":"127.0.0.1:5353","apiListen":"192.168.1.2:8088","apiKeyFile":"good.key"}`, ""},
+		{"port zero", `{"hostname":"domain-register.dir","dnsListen":"127.0.0.1:0","apiListen":"127.0.0.1:8088","apiKeyFile":"good.key"}`, ""},
+		{"missing dns listen", `{"hostname":"domain-register.dir","apiListen":"127.0.0.1:8088","apiKeyFile":"good.key"}`, ""},
+		{"missing api key file", `{"hostname":"domain-register.dir","dnsListen":"127.0.0.1:5353","apiListen":"127.0.0.1:8088"}`, ""},
+		{"empty api key file", `{"hostname":"domain-register.dir","dnsListen":"127.0.0.1:5353","apiListen":"127.0.0.1:8088","apiKeyFile":"empty.key"}`, ""},
+		{"missing api key file path", `{"hostname":"domain-register.dir","dnsListen":"127.0.0.1:5353","apiListen":"127.0.0.1:8088","apiKeyFile":"missing.key"}`, ""},
+		{"leading dot hostname", `{"hostname":".domain-register.dir","dnsListen":"127.0.0.1:5353","apiListen":"127.0.0.1:8088","apiKeyFile":"good.key"}`, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := writeFile(t, dir, "bad-registrar.json",
+				`{`+base+`,"registrar":`+tc.registrar+`}`)
+			if _, err := config.Load(path, emptyEnv); err == nil {
+				t.Fatal("Load unexpectedly accepted invalid registrar config")
+			}
+		})
+	}
+
+	path := writeFile(t, dir, "good-env.json", `{`+base+`,"registrar":{"hostname":"domain-register.dir","dnsListen":"127.0.0.1:5353","apiListen":"127.0.0.1:8088"}}`)
+	cfg, err := config.Load(path, func(name string) string {
+		if name == config.RegistrarKeyEnv {
+			return "registrar-env-secret"
+		}
+		if name == config.TokenEnv {
+			return testToken
+		}
+		return ""
+	})
+	if err != nil {
+		t.Fatalf("Load with registrar env key returned error: %v", err)
+	}
+	if cfg.Registrar == nil || string(cfg.Registrar.APIKey) != "registrar-env-secret" {
+		t.Fatalf("Registrar env key not loaded: %+v", cfg.Registrar)
+	}
+}

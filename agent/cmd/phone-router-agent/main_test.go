@@ -1338,3 +1338,246 @@ func TestRunResolverModeFailsClosedWithoutResolverConfig(t *testing.T) {
 		t.Fatal("resolver error leaked the token")
 	}
 }
+
+func TestRunPublisherRegistrarInterceptsDNSAndPublishesToDirectory(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		fmt.Fprint(writer, "ok")
+	}))
+	t.Cleanup(upstream.Close)
+	upstreamPort := upstream.Listener.Addr().(*net.TCPAddr).Port
+	binDir := t.TempDir()
+	cloudflared := writeCLIFile(t, binDir, "cloudflared", "#!/bin/sh\nprintf 'starting\\nhttps://registrar-test.trycloudflare.com\\n'\nexec sleep 300\n")
+	if err := os.Chmod(cloudflared, 0o755); err != nil {
+		t.Fatalf("chmod fake cloudflared: %v", err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	const apiKey = "registrar-api-secret"
+	registers := make(chan map[string]any, 4)
+	publishes := make(chan map[string]any, 4)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path == "/_publish" {
+			if got := request.Header.Get("Authorization"); got != "Bearer "+cliToken {
+				t.Errorf("publish Authorization = %q, want directory gadget bearer", got)
+				http.Error(writer, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+			var fields map[string]any
+			if err := json.NewDecoder(request.Body).Decode(&fields); err != nil {
+				t.Errorf("decode publish request: %v", err)
+				http.Error(writer, "bad", http.StatusBadRequest)
+				return
+			}
+			publishes <- fields
+			fields["expiresAt"] = int64(1900000000000)
+			delete(fields, "action")
+			delete(fields, "ttlSeconds")
+			writer.Header().Set("Content-Type", "application/json")
+			if err := json.NewEncoder(writer).Encode(fields); err != nil {
+				t.Errorf("encode publish response: %v", err)
+			}
+			return
+		}
+		if request.URL.Path != "/_agent" {
+			http.NotFound(writer, request)
+			return
+		}
+		if got := request.Header.Get("Authorization"); got != "Bearer "+cliToken {
+			http.Error(writer, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		conn, err := websocket.Accept(writer, request, nil)
+		if err != nil {
+			return
+		}
+		defer conn.CloseNow()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		messageType, payload, err := conn.Read(ctx)
+		if err != nil || messageType != websocket.MessageText {
+			return
+		}
+		var manifest map[string]any
+		if json.Unmarshal(payload, &manifest) != nil {
+			return
+		}
+		writeJSONFrame(t, conn, ctx, map[string]any{
+			"admitted": true,
+			"lease": map[string]any{
+				"leaseId": "registrar-lease", "generation": 1,
+				"rotateBy": time.Now().Add(10 * time.Minute).UnixMilli(),
+			},
+		})
+		if _, payload, err := conn.Read(ctx); err == nil {
+			var register map[string]any
+			if json.Unmarshal(payload, &register) == nil && register["type"] == "register" {
+				registers <- register
+			}
+		}
+		for {
+			if _, _, err := conn.Read(ctx); err != nil {
+				return
+			}
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	dnsPort := reserveLoopbackPort(t)
+	apiPort := reserveLoopbackPort(t)
+	apiAddr := fmt.Sprintf("127.0.0.1:%d", apiPort)
+	dnsAddr := fmt.Sprintf("127.0.0.1:%d", dnsPort)
+	dir := t.TempDir()
+	writeCLIFile(t, dir, "registrar.key", apiKey+"\n")
+	configPath := writeCLIFile(t, dir, "agent.json", fmt.Sprintf(`{
+  "directoryUrl": %q,
+  "gadgetId": "laptop-1",
+  "registrar": {
+    "hostname": "domain-register.dir",
+    "dnsListen": %q,
+    "apiListen": %q,
+    "apiKeyFile": "registrar.key"
+  },
+  "services": [{"name": "herdr", "localPort": %d, "provider": "cloudflare-quick"}]
+}`, server.URL, dnsAddr, apiAddr, upstreamPort))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stdout := &safeBuffer{}
+	stderr := &safeBuffer{}
+	result := make(chan int, 1)
+	go func() {
+		result <- runContext(ctx, []string{"--config", configPath}, tokenEnv, stdout, stderr)
+	}()
+	waitForOutput(t, stdout, "registrar listening")
+	waitForOutput(t, stdout, "registered service=herdr endpoint=https://registrar-test.trycloudflare.com")
+	select {
+	case <-registers:
+	case <-time.After(2 * time.Second):
+		t.Fatal("directory did not receive agent register frame")
+	}
+
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			var dialer net.Dialer
+			return dialer.DialContext(ctx, network, apiAddr)
+		},
+	}
+	client := &http.Client{Timeout: 2 * time.Second, Transport: transport}
+	registerRequest, err := http.NewRequest(
+		"POST",
+		fmt.Sprintf("http://domain-register.dir:%d/api/register", apiPort),
+		strings.NewReader(fmt.Sprintf(`{"name":"site.dir","origin":"127.0.0.1:%d"}`, upstreamPort)),
+	)
+	if err != nil {
+		t.Fatalf("new registrar request: %v", err)
+	}
+	registerRequest.Header.Set("Authorization", "Bearer "+apiKey)
+	registerRequest.Header.Set("Content-Type", "application/json")
+	response, err := client.Do(registerRequest)
+	if err != nil {
+		t.Fatalf("registrar register request: %v", err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusCreated {
+		t.Fatalf("registrar register status = %d, want 201", response.StatusCode)
+	}
+	select {
+	case publish := <-publishes:
+		if publish["action"] != "register" || publish["name"] != "site.dir" ||
+			publish["origin"] != fmt.Sprintf("127.0.0.1:%d", upstreamPort) ||
+			publish["generation"] != float64(1) || publish["ttlSeconds"] != float64(900) {
+			t.Fatalf("publish request = %v", publish)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("directory did not receive publish declaration")
+	}
+
+	dnsResponse := exchangeUDPFromTest(t, dnsAddr, dnsQueryForTest(0x4242, "domain-register.dir"))
+	if len(dnsResponse) < 4 || dnsResponse[3]&0x0f != 0 ||
+		!bytes.Contains(dnsResponse, []byte{127, 0, 0, 1}) {
+		t.Fatalf("DNS interception response = %x", dnsResponse)
+	}
+
+	cancel()
+	select {
+	case code := <-result:
+		if code != 0 {
+			t.Fatalf("run exit code = %d, want 0; stderr: %s", code, stderr.String())
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("run did not stop after cancellation")
+	}
+	combined := stdout.String() + stderr.String()
+	if strings.Contains(combined, cliToken) || strings.Contains(combined, apiKey) {
+		t.Fatal("agent output leaked a bearer or registrar API key")
+	}
+}
+
+func writeJSONFrame(t *testing.T, conn *websocket.Conn, ctx context.Context, value any) {
+	t.Helper()
+	payload, err := json.Marshal(value)
+	if err != nil {
+		t.Errorf("encode websocket frame: %v", err)
+		return
+	}
+	if err := conn.Write(ctx, websocket.MessageText, payload); err != nil {
+		t.Errorf("write websocket frame: %v", err)
+	}
+}
+
+func reserveLoopbackPort(t *testing.T) int {
+	t.Helper()
+	for attempt := 0; attempt < 100; attempt++ {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatalf("reserve tcp port: %v", err)
+		}
+		port := listener.Addr().(*net.TCPAddr).Port
+		listener.Close()
+		packet, err := net.ListenPacket("udp", fmt.Sprintf("127.0.0.1:%d", port))
+		if err != nil {
+			continue
+		}
+		packet.Close()
+		tcpAgain, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+		if err != nil {
+			continue
+		}
+		tcpAgain.Close()
+		return port
+	}
+	t.Fatal("cannot reserve loopback port")
+	return 0
+}
+
+func dnsQueryForTest(id uint16, name string) []byte {
+	var out []byte
+	out = append(out, byte(id>>8), byte(id))
+	out = append(out, 0x01, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0)
+	for _, label := range strings.Split(name, ".") {
+		out = append(out, byte(len(label)))
+		out = append(out, label...)
+	}
+	out = append(out, 0, 0, 1, 0, 1)
+	return out
+}
+
+func exchangeUDPFromTest(t *testing.T, address string, query []byte) []byte {
+	t.Helper()
+	conn, err := net.DialTimeout("udp", address, time.Second)
+	if err != nil {
+		t.Fatalf("dial udp dns: %v", err)
+	}
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatalf("set udp deadline: %v", err)
+	}
+	if _, err := conn.Write(query); err != nil {
+		t.Fatalf("write dns query: %v", err)
+	}
+	buffer := make([]byte, 1024)
+	n, err := conn.Read(buffer)
+	if err != nil {
+		t.Fatalf("read dns response: %v", err)
+	}
+	return append([]byte(nil), buffer[:n]...)
+}

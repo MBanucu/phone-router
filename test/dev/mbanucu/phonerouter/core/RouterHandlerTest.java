@@ -2,15 +2,20 @@ package dev.mbanucu.phonerouter.core;
 
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
+import dev.mbanucu.phonerouter.core.auth.GadgetToken;
 import dev.mbanucu.phonerouter.core.registry.AuthMode;
+import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.HandoverMode;
 import dev.mbanucu.phonerouter.core.registry.Protocol;
+import dev.mbanucu.phonerouter.core.registry.PublishedName;
 import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
 import dev.mbanucu.phonerouter.core.registry.ResolutionMode;
 import dev.mbanucu.phonerouter.core.registry.Route;
 import dev.mbanucu.phonerouter.core.registry.RouteStatus;
 import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
+import dev.mbanucu.phonerouter.core.registry.SqliteGadgetDao;
+import dev.mbanucu.phonerouter.core.registry.SqlitePublishedNameDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
 import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
@@ -25,6 +30,8 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 /** JVM test for the directory request handler. */
@@ -34,6 +41,7 @@ public final class RouterHandlerTest {
     unknownPathReturnsNotFound();
     rotateServiceRejectsBlankAndMissingRoutes();
     routeCrudPersistsAndRejectsConflicts();
+    publishEndpointWiresGadgetBearerAndPersistsDeclaration();
     System.out.println("PASS RouterHandlerTest");
   }
 
@@ -103,6 +111,51 @@ public final class RouterHandlerTest {
           IllegalArgumentException.class, () -> handler.updateRoute(updated), "not found");
       assertEquals(false, handler.deleteRoute("herdr"));
       assertEquals(false, routes.findByName("herdr").isPresent());
+    } finally {
+      deleteRecursively(directory);
+    }
+  }
+
+  private static void publishEndpointWiresGadgetBearerAndPersistsDeclaration() throws IOException {
+    Path directory = Files.createTempDirectory("phone-router-handler-publish-test");
+    try {
+      SqliteCliDatabase database = new SqliteCliDatabase(directory.resolve("registry.db"));
+      for (String statement : RegistrySchema.CREATE_STATEMENTS) {
+        database.execute(statement, Collections.emptyList());
+      }
+      new SqliteGadgetDao(database)
+          .create(
+              new Gadget(
+                  "laptop-agent",
+                  Provider.NIXOS,
+                  Optional.of(GadgetToken.hash("publish-token"))));
+      RouterHandler handler = new RouterHandler(database);
+      String body =
+          "{\"action\":\"register\",\"name\":\"site.dir\","
+              + "\"origin\":\"127.0.0.1:8080\",\"generation\":1,\"ttlSeconds\":60}";
+      Request unauthorized =
+          new Request(
+              "POST", "/_publish", Map.of("Content-Type", "application/json"), body.getBytes(StandardCharsets.UTF_8));
+      assertEquals(401, handler.handle(unauthorized).status());
+
+      Request request =
+          new Request(
+              "POST",
+              "/_publish",
+              Map.of(
+                  "Authorization", "Bearer publish-token",
+                  "Content-Type", "application/json"),
+              body.getBytes(StandardCharsets.UTF_8));
+      Response response = handler.handle(request);
+      assertEquals(200, response.status());
+      String responseBody = new String(response.body(), StandardCharsets.UTF_8);
+      assertEquals(true, responseBody.contains("\"name\":\"site.dir\""));
+      assertEquals(true, responseBody.contains("\"generation\":1"));
+      SqlitePublishedNameDao names = new SqlitePublishedNameDao(database);
+      PublishedName stored = names.findByName("site.dir").orElseThrow();
+      assertEquals("127.0.0.1:8080", stored.origin());
+      assertEquals("laptop-agent", stored.gadget());
+      assertEquals(405, handler.handle(new Request("GET", "/_publish", Map.of("Authorization", "Bearer publish-token"), new byte[0])).status());
     } finally {
       deleteRecursively(directory);
     }
