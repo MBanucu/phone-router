@@ -338,6 +338,79 @@ EOF
     fi
 }
 
+check_use_case_svgs() {
+    repo=$work/use-case-repo
+    good_svg=$work/use-case-good.svg
+    mkdir -p "$repo/docs/use-cases/00-demo"
+    cat > "$good_svg" <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" role="img">
+  <title>Demo step</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/>
+    </marker>
+  </defs>
+  <rect x="20" y="20" width="100" height="40" fill="#ffffff" stroke="#c9d4de"/>
+  <rect x="220" y="20" width="100" height="40" fill="#ffffff" stroke="#c9d4de"/>
+  <text x="30" y="45">A</text>
+  <text x="230" y="45">B</text>
+  <path d="M120,40 L220,40" fill="none" stroke="#7c3aed" marker-end="url(#arrow)"/>
+</svg>
+SVG
+    cp "$good_svg" "$repo/docs/use-cases/00-demo/step-01-demo.svg"
+    cat > "$repo/docs/use-cases/00-demo/README.md" <<'MD'
+# Demo use case
+
+![Step 1](step-01-demo.svg)
+MD
+    cat > "$repo/docs/use-cases/README.md" <<'MD'
+# Use cases
+
+- [Demo](00-demo/README.md)
+MD
+    expect_ok "use case svg validator good fixture" \
+        python3 scripts/use_case_svgs.py "$repo"
+
+    expect_fail_contains "use case svg malformed XML" "invalid XML" \
+        sh -c "printf '<svg xmlns=\"http://www.w3.org/2000/svg\"><title>x</title>' > '$repo/docs/use-cases/00-demo/step-01-demo.svg' && python3 scripts/use_case_svgs.py '$repo'"
+    cp "$good_svg" "$repo/docs/use-cases/00-demo/step-01-demo.svg"
+
+    sed 's/marker-end=/marker-start=/' "$good_svg" \
+        > "$repo/docs/use-cases/00-demo/step-01-demo.svg"
+    expect_fail_contains "use case svg multiheaded arrow" "single-headed" \
+        python3 scripts/use_case_svgs.py "$repo"
+
+    sed 's/L220,40/L215,40/' "$good_svg" \
+        > "$repo/docs/use-cases/00-demo/step-01-demo.svg"
+    expect_fail_contains "use case svg arrow off boundary" "not on a rectangle boundary" \
+        python3 scripts/use_case_svgs.py "$repo"
+
+    sed '/<title>/d' "$good_svg" \
+        > "$repo/docs/use-cases/00-demo/step-01-demo.svg"
+    expect_fail_contains "use case svg missing title" "missing non-empty <title>" \
+        python3 scripts/use_case_svgs.py "$repo"
+
+    sed 's/<text x="230" y="45">B<\/text>/<text x="30" y="45">B<\/text>/' "$good_svg" \
+        > "$repo/docs/use-cases/00-demo/step-01-demo.svg"
+    expect_fail_contains "use case svg overlapping labels" "text overlap" \
+        python3 scripts/use_case_svgs.py "$repo"
+    cp "$good_svg" "$repo/docs/use-cases/00-demo/step-01-demo.svg"
+
+    cp "$good_svg" "$repo/docs/use-cases/00-demo/step-02-demo.svg"
+    expect_fail_contains "use case svg step embed order" "embedded in order" \
+        python3 scripts/use_case_svgs.py "$repo"
+    rm "$repo/docs/use-cases/00-demo/step-02-demo.svg"
+
+    rm "$repo/docs/use-cases/00-demo/README.md"
+    expect_fail_contains "use case svg missing folder README" "missing README.md" \
+        python3 scripts/use_case_svgs.py "$repo"
+    rm -rf "$repo/docs/use-cases"
+    expect_fail_contains "use case svg missing shelf" "missing docs/use-cases" \
+        python3 scripts/use_case_svgs.py "$repo"
+
+    expect_ok "use case svg actual docs" python3 scripts/use_case_svgs.py
+}
+
 check_coverage_history() {
     history=scripts/coverage_history.py
     cat > "$work/jacoco.csv" <<'CSV'
@@ -1374,6 +1447,7 @@ check_ci_wiring() {
 check_coverage_gate
 check_wiki_log_index
 check_wiki_lint
+check_use_case_svgs
 check_coverage_history
 check_architecture_gate
 check_format_script

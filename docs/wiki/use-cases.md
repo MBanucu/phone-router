@@ -1,0 +1,41 @@
+# Use cases
+
+Step-by-step architecture diagrams live in `docs/use-cases/` (decision 0150,
+issue #333). Each use case has its own folder with hand-written SVG images per
+step and a README embedding them in order. The shelf covers the use cases
+below and the full repeated-provider setup loop.
+
+## Naming model
+
+- **Origin**: service on device A behind a local loopback port.
+- **Publisher**: thin agent on device A; intercepts the virtual registrar,
+  starts provider programs, registers leases at B, relays output.
+- **Directory**: device B, the phone app plus lease controller; owns
+  registry, provider policy, admission, and generation fencing, records
+  `name -> origin:host`, stores no endpoint lease, never proxies data.
+- **Resolver**: thin agent and local DNS on device C; asks B, probes the
+  publisher through the candidate lease, switches data on success, asks B for
+  another on failure.
+- **Client**: browser or app on device C that resolves the directory name and
+  sends the HTTP request through the finished lease.
+- **Directory name**: stable public name clients resolve; unchanged across
+  lease switches.
+- **Endpoint lease**: tunnel address created by the publisher, fenced by a
+  generation; B does not store it.
+
+## Use cases
+
+| Folder | Flow |
+|---|---|
+| [00-b-ngrok-setup](../use-cases/00-b-ngrok-setup/README.md) | B dials out to ngrok with its authtoken; ngrok confirms the stable domain bound to B's session (control plane only). |
+| [01-publish](../use-cases/01-publish/README.md) | Origin registers a name at the intercepted registrar API; publisher dials ngrok and declares it; B records `name -> origin:host` with no lease stored. |
+| [02-resolve-connect](../use-cases/02-resolve-connect/README.md) | Client DNS asks resolver; resolver asks B via ngrok; B requests an on-demand lease from the publisher via ngrok; publisher spins it up if needed and returns the URL; B reports URL to resolver; HTTP flows client to resolver through lease to publisher and origin. |
+| [03-switching-endpoint-leases](../use-cases/03-switching-endpoint-leases/README.md) | Repeat loop: publisher starts gen `n+1`, registers at B, B publishes to resolver, resolver probes through gen `n+1`; failure red chain resolver to ngrok to B to ngrok to publisher repeats step 1, success step 4 switches data and old gen `n` drains and retires. |
+| [04-provider-setup](../use-cases/04-provider-setup/README.md) | Setup loop for Pinggy, Cloudflare Quick, localhost.run, Serveo, Tailscale serve, zrok, and external ngrok on A. |
+
+## Validation
+
+`python3 scripts/use_case_svgs.py` checks folder/README structure, XML,
+single-headed boundary arrows, and text overlap; CI quality `gates` runs it
+and `scripts/verify-ci-gates.sh` self-tests it fail-closed. See
+[architecture](architecture.md), [tunnels](tunnels.md), and decision 0150.

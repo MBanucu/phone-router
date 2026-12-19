@@ -54,6 +54,12 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #333 use-case graphs (this branch): `docs/use-cases/` holds per-step
+  hand-written SVG diagrams and folder READMEs for B-ngrok setup, publish,
+  on-demand resolve/connect, lease switching loop and provider setup;
+  `scripts/use_case_svgs.py` fails closed on XML, embed order, arrow
+  boundaries and text overlap and runs in CI quality gates; decision 0150
+  and wiki `use-cases.md`.
 - #325 general gadget-agent skill (this branch): `.agents/skills/gadget-agent/SKILL.md`
   rewritten as a host-agnostic setup guide (directory/gadget/service concepts,
   config schema and limits, connection-kind catalog HTTP/WS/SSE/TCP/SSH plus

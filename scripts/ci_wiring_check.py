@@ -270,6 +270,8 @@ def check_quality_wiring(root, workflows, errors):
         errors.append("missing docs/wiki directory")
     if "scripts/verify-ci-gates.sh" not in quality:
         errors.append("quality workflow does not run scripts/verify-ci-gates.sh")
+    if "scripts/use_case_svgs.py" not in quality:
+        errors.append("quality workflow does not run scripts/use_case_svgs.py")
     generate_at = quality.find("python3 scripts/wiki_log_index.py\n")
     check_at = quality.find("python3 scripts/wiki_log_index.py --check")
     if generate_at == -1 or check_at == -1 or generate_at > check_at:

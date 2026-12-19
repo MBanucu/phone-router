@@ -6,6 +6,8 @@ endpoint events). Each gadget spawns an ephemeral tunnel next to its service
 and registers the current endpoint; clients resolve via the phone, then
 connect directly to the ephemeral tunnel, bypassing ngrok quota.
 
+Step-by-step use-case graphs (B-ngrok setup, publish, on-demand resolve/connect, lease switching, provider setup) live in [use-cases](use-cases.md) and [docs/use-cases](../use-cases/README.md) (decision 0150).
+
 ## Stack (decided from phone probe, 2026-12-18)
 - App: plain Java 17, **zero external dependencies**, no Gradle, no Kotlin.
   Build via vendored termux-apkbuild, same `./build.sh` on phone and CI;
