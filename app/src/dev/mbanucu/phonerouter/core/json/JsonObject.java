@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** Typed read access to one JSON object for registry deserialization. */
 public final class JsonObject {
@@ -31,6 +32,17 @@ public final class JsonObject {
   /** True when the field is present, even if its value is null or of the wrong type. */
   public boolean has(String name) {
     return fields.containsKey(name);
+  }
+
+  /** Rejects missing and unexpected fields so wire objects stay closed. */
+  public void requireExactFields(Set<String> expected) {
+    if (!fields.keySet().equals(expected)) {
+      throw new IllegalArgumentException(
+          "expected fields "
+              + expected.stream().sorted().toList()
+              + " but got "
+              + fields.keySet().stream().sorted().toList());
+    }
   }
 
   public String requireString(String name) {

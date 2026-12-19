@@ -59,6 +59,8 @@ public final class AgentEndpoint implements HttpServer.Handler {
         service
             .commands()
             .connect(gadget, payload -> connection.send(textFrame(payload)), connection::close);
+    OnDemandLeaseBroker.Connection leaseLink =
+        service.leases().connect(gadget, payload -> connection.send(textFrame(payload)));
     AgentSession session = new AgentSession(gadget, service);
     try {
       messageLoop(connection, session);
@@ -66,6 +68,7 @@ public final class AgentEndpoint implements HttpServer.Handler {
       connection.sendClose(e.statusCode(), e.getMessage());
     } finally {
       link.close();
+      leaseLink.close();
     }
   }
 

@@ -1,5 +1,7 @@
 package dev.mbanucu.phonerouter.core.resolution;
 
+import dev.mbanucu.phonerouter.core.agent.OnDemandLease;
+import dev.mbanucu.phonerouter.core.agent.OnDemandLeaseSource;
 import dev.mbanucu.phonerouter.core.audit.AuditAction;
 import dev.mbanucu.phonerouter.core.audit.AuditEntry;
 import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
@@ -13,10 +15,14 @@ import dev.mbanucu.phonerouter.core.json.Json;
 import dev.mbanucu.phonerouter.core.registry.AddressPrivacy;
 import dev.mbanucu.phonerouter.core.registry.Candidate;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
+import dev.mbanucu.phonerouter.core.registry.EndpointHealth;
+import dev.mbanucu.phonerouter.core.registry.PublishedName;
 import dev.mbanucu.phonerouter.core.registry.Route;
 import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
+import dev.mbanucu.phonerouter.core.registry.SqlitePublishedNameDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
+import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,18 +30,24 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /** JSON resolution lookup for programs under /_resolve/<service>. */
 public final class ResolutionRoutes implements HttpServer.Handler {
   public static final String BASE_PATH = "/_resolve/";
+  public static final long ON_DEMAND_TIMEOUT_MILLIS = 3_000L;
   private static final String JSON_TYPE = "application/json; charset=utf-8";
   private static final String NOT_FOUND = "Not Found";
+  private static final Logger LOGGER = Logger.getLogger(ResolutionRoutes.class.getName());
 
   private final SqliteEndpointDao endpoints;
   private final EndpointAuthorizer authorizer;
   private final SqliteAuditDao auditLog;
   private final LongSupplier clock;
   private final Function<String, ShortcutMode> shortcutModes;
+  private final Function<String, Optional<PublishedName>> publishedNames;
+  private final OnDemandLeaseSource onDemandLeases;
 
   public ResolutionRoutes(
       SqliteEndpointDao endpoints, TokenVerifier verifier, SqliteAuditDao auditLog) {
@@ -87,7 +99,32 @@ public final class ResolutionRoutes implements HttpServer.Handler {
       SqliteRouteDao routes,
       SqliteAuditDao auditLog,
       LongSupplier clock) {
-    this(endpoints, modeLookup(routes), authorizer, auditLog, clock);
+    this(
+        endpoints,
+        modeLookup(routes),
+        authorizer,
+        auditLog,
+        clock,
+        name -> Optional.empty(),
+        (gadget, service, timeoutMillis) -> Optional.empty());
+  }
+
+  public ResolutionRoutes(
+      SqliteEndpointDao endpoints,
+      EndpointAuthorizer authorizer,
+      SqliteRouteDao routes,
+      SqliteAuditDao auditLog,
+      LongSupplier clock,
+      SqlitePublishedNameDao publishedNames,
+      OnDemandLeaseSource onDemandLeases) {
+    this(
+        endpoints,
+        modeLookup(routes),
+        authorizer,
+        auditLog,
+        clock,
+        Objects.requireNonNull(publishedNames, "publishedNames")::findByName,
+        Objects.requireNonNull(onDemandLeases, "onDemandLeases"));
   }
 
   private ResolutionRoutes(
@@ -96,11 +133,31 @@ public final class ResolutionRoutes implements HttpServer.Handler {
       EndpointAuthorizer authorizer,
       SqliteAuditDao auditLog,
       LongSupplier clock) {
+    this(
+        endpoints,
+        shortcutModes,
+        authorizer,
+        auditLog,
+        clock,
+        name -> Optional.empty(),
+        (gadget, service, timeoutMillis) -> Optional.empty());
+  }
+
+  private ResolutionRoutes(
+      SqliteEndpointDao endpoints,
+      Function<String, ShortcutMode> shortcutModes,
+      EndpointAuthorizer authorizer,
+      SqliteAuditDao auditLog,
+      LongSupplier clock,
+      Function<String, Optional<PublishedName>> publishedNames,
+      OnDemandLeaseSource onDemandLeases) {
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
     this.authorizer = Objects.requireNonNull(authorizer, "authorizer");
     this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
     this.clock = Objects.requireNonNull(clock, "clock");
     this.shortcutModes = Objects.requireNonNull(shortcutModes, "shortcutModes");
+    this.publishedNames = Objects.requireNonNull(publishedNames, "publishedNames");
+    this.onDemandLeases = Objects.requireNonNull(onDemandLeases, "onDemandLeases");
   }
 
   private static Function<String, ShortcutMode> modeLookup(SqliteRouteDao routes) {
@@ -127,11 +184,15 @@ public final class ResolutionRoutes implements HttpServer.Handler {
     }
     Optional<Endpoint> found = endpoints.findByService(service);
     long now = clock.getAsLong();
-    if (found.isEmpty() || ResolutionExpiry.isExpired(found.get(), now)) {
-      return Response.text(404, NOT_FOUND);
-    }
-    Endpoint endpoint = found.get();
     ShortcutMode mode = shortcutModes.apply(service);
+    if (found.isPresent() && !ResolutionExpiry.isExpired(found.get(), now)) {
+      return resolveEndpoint(request, found.get(), mode, now);
+    }
+    return resolveOnDemand(request, service, mode, now);
+  }
+
+  private Response resolveEndpoint(
+      Request request, Endpoint endpoint, ShortcutMode mode, long now) {
     boolean fullView = authorizer.maySeeLocal(request, endpoint);
     if (mode == ShortcutMode.LOCAL_ONLY && !fullView) {
       return Response.text(404, NOT_FOUND);
@@ -143,14 +204,70 @@ public final class ResolutionRoutes implements HttpServer.Handler {
     return json(200, lookupJson(endpoint, mode, fullView, now));
   }
 
+  private Response resolveOnDemand(Request request, String service, ShortcutMode mode, long now) {
+    if (!mode.allowsTunnel()) {
+      return Response.text(404, NOT_FOUND);
+    }
+    Optional<PublishedName> published =
+        publishedNames.apply(service).filter(record -> record.expiresAt() > now);
+    if (published.isEmpty()) {
+      return Response.text(404, NOT_FOUND);
+    }
+    Optional<OnDemandLease> requested;
+    try {
+      requested =
+          onDemandLeases.request(published.get().gadget(), service, ON_DEMAND_TIMEOUT_MILLIS);
+    } catch (RuntimeException error) {
+      LOGGER.log(Level.WARNING, "on-demand lease request failed for " + service, error);
+      return Response.text(404, NOT_FOUND);
+    }
+    if (requested.isEmpty()) {
+      return Response.text(404, NOT_FOUND);
+    }
+    OnDemandLease lease = requested.get();
+    if (!lease.service().equals(service) || lease.expiresAt() <= now) {
+      return Response.text(404, NOT_FOUND);
+    }
+    Endpoint view;
+    try {
+      view =
+          new Endpoint(
+              service,
+              published.get().gadget(),
+              lease.provider(),
+              TunnelOwner.SUPERVISED,
+              lease.endpoint(),
+              lease.generation(),
+              now,
+              lease.expiresAt(),
+              EndpointHealth.HEALTHY,
+              lease.expiresAt(),
+              Optional.empty(),
+              List.of());
+    } catch (IllegalArgumentException invalidLease) {
+      LOGGER.log(Level.WARNING, "invalid on-demand lease for " + service, invalidLease);
+      return Response.text(404, NOT_FOUND);
+    }
+    boolean fullView = authorizer.maySeeLocal(request, view);
+    if (!fullView && AddressPrivacy.isLocalAddress(view.endpoint())) {
+      return Response.text(404, NOT_FOUND);
+    }
+    recordResolve(request, service, lease.generation());
+    return json(200, lookupJson(view, mode, fullView, now));
+  }
+
   private void recordResolve(Request request, Endpoint endpoint) {
+    recordResolve(request, endpoint.service(), endpoint.generation());
+  }
+
+  private void recordResolve(Request request, String service, long generation) {
     auditLog.record(
         new AuditEntry(
             System.currentTimeMillis(),
             AuditAction.RESOLVE,
-            endpoint.service(),
+            service,
             request.remoteAddress(),
-            endpoint.generation()));
+            generation));
   }
 
   private static String serviceName(String path) {

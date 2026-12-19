@@ -512,6 +512,13 @@ func (c *Client) serve(ctx context.Context, session *connectionSession) error {
 				defer wg.Done()
 				c.executeCommand(runCtx, session, command)
 			}(action)
+		case action.leaseRequest != nil:
+			request := *action.leaseRequest
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				c.handleLeaseRequest(runCtx, session, request)
+			}()
 		}
 	}
 }
@@ -536,7 +543,7 @@ func (c *Client) activate(ctx context.Context, session *connectionSession) error
 	c.session = session
 	c.mu.Unlock()
 	for _, service := range c.services {
-		if c.isDisabled(service.Name) {
+		if service.OnDemand || c.isDisabled(service.Name) {
 			continue
 		}
 		if _, admitted := session.leases[service.Name]; !admitted {
@@ -550,7 +557,7 @@ func (c *Client) activate(ctx context.Context, session *connectionSession) error
 		}
 	}
 	for _, service := range c.services {
-		if c.isDisabled(service.Name) {
+		if service.OnDemand || c.isDisabled(service.Name) {
 			continue
 		}
 		if _, admitted := session.leases[service.Name]; !admitted {
@@ -637,12 +644,19 @@ func (c *Client) onAttemptEndpoint(token uint64, ctx context.Context, endpoint t
 	attempt.hasEndpoint = true
 	pending := attempt.pending
 	online := c.session != nil
-	if !pending {
+	onDemand := c.serviceConfigs[endpoint.Service].OnDemand
+	if !pending || onDemand {
 		c.endpoints[endpoint.Service] = endpoint
 		c.endpointTokens[endpoint.Service] = token
 	}
 	c.mu.Unlock()
 
+	if onDemand {
+		if pending {
+			attempt.signalReady(nil)
+		}
+		return
+	}
 	if !online {
 		if pending {
 			attempt.signalReady(nil)

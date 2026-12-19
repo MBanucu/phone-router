@@ -14,6 +14,8 @@ final class AgentSession {
   private static final String TYPE_RECONNECT = "reconnect";
   private static final String TYPE_HEARTBEAT = "heartbeat";
   private static final String TYPE_COMMAND_ACK = CommandAck.MESSAGE_TYPE;
+  private static final String TYPE_LEASE_RESPONSE = OnDemandLeaseResponse.MESSAGE_TYPE;
+  private static final String TYPE_LEASE_ERROR = OnDemandLeaseError.MESSAGE_TYPE;
 
   private final String gadget;
   private final AgentService service;
@@ -43,6 +45,10 @@ final class AgentSession {
         return Optional.empty();
       case TYPE_COMMAND_ACK:
         acknowledge(object);
+        return Optional.empty();
+      case TYPE_LEASE_RESPONSE:
+      case TYPE_LEASE_ERROR:
+        service.leases().deliver(gadget, object);
         return Optional.empty();
       default:
         throw new IllegalArgumentException("unknown message type: " + type);
