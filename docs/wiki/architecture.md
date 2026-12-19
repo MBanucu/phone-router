@@ -46,7 +46,15 @@ operator-owned domain `D` names directory `<service>.<D>` and registrar
 `registrar.<D>` with split-horizon DNS and publicly trusted ACME DNS-01
 `*.<D>` certificates; certificate provisioning and local-proxy termination
 remain follow-up work. Resolver probe reporting/failure repeat is implemented
-in #338 (decision 0159).
+in #338 (decision 0159). Repackaging and stream migration is designed in #340
+(decision 0161): same Android app and Go binary with additive config/schema,
+per-service dual-run while legacy routes keep serving, new connections switch
+to the directory name while existing HTTP/HTTPS/WebSocket/SSE streams drain on
+their old lease/generation, raw TCP/SSH stays on the legacy/`ssh-proxy` path
+until a TCP proxy exists, and the legacy route/token stays as rollback until
+verified drain then retires; live cutover requires Michael's go-ahead and
+never restarts sshd/herdr or moves ngrok (see use case 5 in
+[docs/use-cases](../use-cases/05-repackaging-stream-migration/README.md)).
 
 ## Stack (decided from phone probe, 2026-12-18)
 - App: plain Java 17, **zero external dependencies**, no Gradle, no Kotlin.

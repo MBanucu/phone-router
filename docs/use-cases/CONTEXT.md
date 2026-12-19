@@ -6,7 +6,7 @@ explanations in `README.md` files under one folder per use case.
 ## Inputs
 - Reference (every run): `../BRIEF.md`, `../wiki/architecture.md`,
   `../wiki/tunnels.md`, `../wiki/protocol.md`.
-- Source architecture space: exported architecture notes and issues #333/#339.
+- Source architecture space: exported architecture notes and issues #333/#339/#340.
 - Naming model in `README.md`: origin, publisher, directory, resolver,
   client, directory name, TLS name, endpoint lease; TLS naming follows
   decision 0158 (one owned domain `D`: `<service>.<D>` and
@@ -20,6 +20,9 @@ explanations in `README.md` files under one folder per use case.
   rectangle boundaries. Keep labels clear of each other.
 - The use case 4 provider folder covers Pinggy, Cloudflare Quick,
   localhost.run, Serveo, Tailscale serve, zrok, and external ngrok.
+- Use case 5 covers in-place repackaging and per-service stream migration
+  from legacy routes to directory names with dual-run, drain and rollback
+  (decision 0161).
 
 ## Outputs
 - `docs/use-cases/README.md` index and naming summary.

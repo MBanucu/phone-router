@@ -101,3 +101,6 @@ probing and bounded failure repeat (#338, decision 0159) are wired into both
 local DNS mode and `local-proxy`, and TLS naming is decided in #339
 (decision 0158: owned-domain `<service>.<D>` / `registrar.<D>` names, ACME
 DNS-01 wildcard certificates, local proxy termination when implemented).
+Per-service migration to this path (dual-run, drain old connections, raw
+TCP/SSH kept on legacy/`ssh-proxy`, rollback until verified drain) is designed
+in #340 (decision 0161), use case 5 in docs/use-cases.

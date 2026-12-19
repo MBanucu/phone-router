@@ -40,6 +40,7 @@ below and the full repeated-provider setup loop.
 | [02-resolve-connect](../use-cases/02-resolve-connect/README.md) | Client DNS asks resolver; resolver asks B via ngrok; B requests an on-demand lease from the publisher via ngrok; publisher spins it up if needed and returns the URL; B reports URL to resolver; HTTP flows client to resolver through lease to publisher and origin. |
 | [03-switching-endpoint-leases](../use-cases/03-switching-endpoint-leases/README.md) | Repeat loop: publisher starts gen `n+1`, registers at B, B publishes to resolver, resolver probes through gen `n+1`; failure red chain resolver to ngrok to B to ngrok to publisher repeats step 1, success step 4 switches data and old gen `n` drains and retires. |
 | [04-provider-setup](../use-cases/04-provider-setup/README.md) | Setup loop for Pinggy, Cloudflare Quick, localhost.run, Serveo, Tailscale serve, zrok, and external ngrok on A. |
+| [05-repackaging-stream-migration](../use-cases/05-repackaging-stream-migration/README.md) | In-place repackaging of roles/configs/schema, dual-run publish and probe while legacy routes keep serving, switch new connections only while old streams drain, then retire with rollback kept until verification (decision 0161). |
 
 ## Implementation
 
@@ -100,6 +101,19 @@ the directory name while verifying the endpoint lease hostname upstream.
 `.dir`/`domain-register.com` remain development placeholders. Certificate
 provisioning, loading and TLS termination are follow-up implementation work;
 current proxy raw passthrough (decision 0151) is unchanged.
+
+Repackaging and stream migration is designed in #340 (decision 0161), use case
+5 in [docs/use-cases](../use-cases/05-repackaging-stream-migration/README.md):
+one Android app and one Go binary are repackaged in place via additive config
+and schema (`registrar`/`onDemand`/`resolver` blocks, `published_names`, no
+wiped data). Migration is per service and make-before-break: legacy routes
+stay active while the name is published to B and probed on C, only new
+connections switch to the directory name while existing HTTP/HTTPS/WebSocket/
+SSE streams stay pinned to their old lease and drain, and raw TCP/SSH stays on
+the legacy/`ssh-proxy` path because localproxy is HTTP/1.x + TLS only (no
+CONNECT/HTTP2). Legacy route/token is the rollback until verified drain, then
+retired; live cutover needs Michael's go-ahead and never restarts sshd/herdr
+or moves ngrok.
 
 ## Validation
 

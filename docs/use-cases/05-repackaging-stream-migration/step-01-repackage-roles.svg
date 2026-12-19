@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 520" role="img" aria-labelledby="uc5s1-title">
+  <title id="uc5s1-title">Use case 5, step 1: repackage existing roles and configs additively on devices A, B and C without replacing binaries or disrupting legacy routes</title>
+  <style>
+    .dev { fill: #ffffff; stroke: #c9d4de; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .svc { fill: #f6f8fa; stroke: #c9d4de; stroke-width: 1.5; }
+    .agent { fill: #ffffff; stroke: #0b6e99; stroke-width: 2; }
+    .dir { fill: #efe9fd; stroke: #7c3aed; stroke-width: 2; }
+    .ctrl-arrow { fill: none; stroke: #7c3aed; stroke-width: 2; }
+    .badge { fill: #ffffff; stroke: #7c3aed; stroke-width: 1.5; }
+    text { fill: #14202b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 13px; }
+    .b { font-size: 16px; font-weight: 700; }
+    .s { font-size: 13px; }
+    .z { font-size: 12px; font-weight: 700; letter-spacing: .08em; }
+    .ctrltext { fill: #6d28d9; }
+    .badgenum { font-size: 11px; font-weight: 700; }
+  </style>
+  <defs>
+    <marker id="arrow-ctrl" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="520" fill="#f6f8fa"/>
+  <rect class="dev" x="30" y="70" width="280" height="390" rx="14"/>
+  <text class="z" x="50" y="436">DEVICE A · ORIGIN HOST</text>
+  <rect class="agent" x="50" y="94" width="240" height="148" rx="10"/>
+  <text class="b" x="68" y="120">Publisher agent</text>
+  <text class="s" x="68" y="144">same Go binary · same token</text>
+  <text class="s" x="68" y="164">add registrar block + API key</text>
+  <text class="s" x="68" y="184">add onDemand service entry</text>
+  <text class="s" x="68" y="204">B-armed templates, local allowlist</text>
+  <text class="s" x="68" y="224">provider field kept as fallback</text>
+  <rect class="svc" x="50" y="328" width="240" height="86" rx="10"/>
+  <text class="b" x="68" y="354">Origin service</text>
+  <text class="s" x="68" y="376">unchanged HTTP/TCP app</text>
+  <text class="s" x="68" y="396">calls registrar.&lt;D&gt; locally</text>
+  <rect class="dev" x="360" y="70" width="280" height="390" rx="14"/>
+  <text class="z" x="380" y="436">DEVICE B · PHONE</text>
+  <rect class="dir" x="380" y="94" width="240" height="162" rx="10"/>
+  <text class="b" x="398" y="120">Directory + lease controller</text>
+  <text class="s" x="398" y="144">same Android app · schema v8</text>
+  <text class="s" x="398" y="164">published_names is additive</text>
+  <text class="s" x="398" y="184">legacy routes and endpoints kept</text>
+  <text class="s" x="398" y="204">legacy endpoints keep precedence</text>
+  <text class="s" x="398" y="224">control plane only · no data</text>
+  <text class="s" x="398" y="244">no destructive row migration</text>
+  <rect class="dev" x="690" y="70" width="280" height="390" rx="14"/>
+  <text class="z" x="710" y="436">DEVICE C · CLIENT HOST</text>
+  <rect class="agent" x="710" y="94" width="240" height="166" rx="10"/>
+  <text class="b" x="728" y="120">Resolver agent</text>
+  <text class="s" x="728" y="144">same Go binary · new modes</text>
+  <text class="s" x="728" y="164">resolver block · suffix &lt;D&gt;</text>
+  <text class="s" x="728" y="184">local-proxy SNI / HTTP Host</text>
+  <text class="s" x="728" y="204">cert file referenced (0600)</text>
+  <text class="s" x="728" y="224">no provider catalog or policy</text>
+  <text class="s" x="728" y="244">TLS termination follow-up</text>
+  <path class="ctrl-arrow" d="M290,130 L380,130" marker-end="url(#arrow-ctrl)"/>
+  <text class="s ctrltext" x="335" y="84" text-anchor="middle">declares names</text>
+  <path class="ctrl-arrow" d="M710,170 L620,170" marker-end="url(#arrow-ctrl)"/>
+  <text class="s ctrltext" x="665" y="84" text-anchor="middle">asks B</text>
+  <text class="s" x="40" y="492">Repackaging in place: one Go binary, one Android app, additive config/schema, legacy routes stay active until each service drains.</text>
+</svg>

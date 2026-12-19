@@ -54,6 +54,16 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #340 repackaging and stream migration design (this branch, decision 0161):
+  adds use case 5 in `docs/use-cases/05-repackaging-stream-migration` (four
+  hand-written SVG steps) plus decision 0161: one Android app and one Go
+  binary repackaged in place with additive config/schema, per-service
+  dual-run publish/probe while legacy routes keep serving, new connections
+  switch to the directory name while existing HTTP/HTTPS/WebSocket/SSE streams
+  drain on their old lease/generation, raw TCP/SSH stays on legacy/`ssh-proxy`
+  until a TCP proxy exists, legacy route/token remains rollback until verified
+  drain; docs-only, no production behavior/live setup changed, certificate
+  provisioning/TLS termination and #337/#338/#341 remain separate.
 - #339 TLS naming decision (this branch, decision 0158): chooses one
   operator-owned public DNS domain `D` as the naming namespace for both
   local-DNS names — directory names `<service>.<D>` and virtual registrar
