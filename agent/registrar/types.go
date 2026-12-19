@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	// DefaultLeaseDuration matches the directory's default agent lease window.
-	DefaultLeaseDuration = 15 * time.Minute
+	// DefaultLeaseDuration is the one-year directory name lease default.
+	DefaultLeaseDuration = 365 * 24 * time.Hour
 	defaultSweepInterval = time.Second
 	maxActiveNames       = 1024
 	maxRecordedNames     = 4096

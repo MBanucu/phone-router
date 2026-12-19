@@ -152,9 +152,6 @@ func newFixture(t *testing.T, opts registrar.Options) *fixture {
 	if opts.Clock == nil {
 		opts.Clock = clock.Now
 	}
-	if opts.LeaseDuration == 0 {
-		opts.LeaseDuration = time.Minute
-	}
 	if opts.SweepInterval == 0 {
 		opts.SweepInterval = time.Hour
 	}
@@ -295,7 +292,7 @@ func TestDNSRejectsControlAndDotBytesInQuestionLabelFailClosed(t *testing.T) {
 }
 
 func TestRegisterRenewDeleteDriveDeclarerAndLifecycle(t *testing.T) {
-	fixture := newFixture(t, registrar.Options{})
+	fixture := newFixture(t, registrar.Options{LeaseDuration: time.Minute})
 
 	response, body := fixture.request(
 		t, "POST", "/api/register", `{"name":"site.dir","origin":"127.0.0.1:8080"}`)
@@ -347,6 +344,24 @@ func TestRegisterRenewDeleteDriveDeclarerAndLifecycle(t *testing.T) {
 	calls = fixture.declarer.snapshot()
 	if last := calls[len(calls)-1]; last.request.Generation != 2 {
 		t.Fatalf("re-register generation = %d, want 2", last.request.Generation)
+	}
+}
+
+func TestDefaultRegistrationUsesOneYearLease(t *testing.T) {
+	fixture := newFixture(t, registrar.Options{})
+
+	response, body := fixture.request(
+		t, "POST", "/api/register", `{"name":"demo.dir","origin":"127.0.0.1:8080"}`)
+	if response.StatusCode != 201 {
+		t.Fatalf("register status = %d, want 201; body=%s", response.StatusCode, body)
+	}
+	calls := fixture.declarer.snapshot()
+	if len(calls) != 1 || calls[0].request.TTLSeconds != 31536000 {
+		t.Fatalf("register declaration calls = %+v, want TTLSeconds 31536000", calls)
+	}
+	wantExpiry := fixture.clock.Now().Add(31536000 * time.Second).UnixMilli()
+	if got := int64(decodeDeclaration(t, body)["expiresAt"].(float64)); got != wantExpiry {
+		t.Fatalf("demo.dir expiresAt = %d, want %d", got, wantExpiry)
 	}
 }
 

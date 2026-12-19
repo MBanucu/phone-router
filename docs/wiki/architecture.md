@@ -210,7 +210,8 @@ never restarts sshd/herdr or moves ngrok (see use case 5 in
   /api/register|renew|delete` with a bearer API key (failed guesses throttled,
   strict 4 KiB bodies, exact application/json media type, loopback
   `host:port` origins) maintains per-name
-  generations and a 15 min lease; expiry withdraws fail-closed, directory
+  generations and a one-year (31536000 s) lease default; expiry withdraws
+  fail-closed, directory
   failures return 502 without local state. The API contract is
   [registrar-api.openapi.json](../registrar-api.openapi.json) with the guide
   [registrar-api.md](../registrar-api.md) (decision 0155);

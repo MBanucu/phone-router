@@ -19,7 +19,7 @@
   ],
   "x-limits": {
     "maxBodyBytes": 4096,
-    "defaultLeaseSeconds": 900,
+    "defaultLeaseSeconds": 31536000,
     "maxActiveNames": 1024,
     "maxRecordedNames": 4096,
     "authFailureBudget": 4,
@@ -48,7 +48,7 @@
       "post": {
         "summary": "Register a directory name mapping to a local loopback origin",
         "operationId": "registerName",
-        "description": "Registers name -> origin:host, allocates generation 1 for a new name or increments after delete, starts a 15 minute lease default, and declares it to the directory. Duplicate active names return 409; directory failure returns 502 with no local state stored.",
+        "description": "Registers name -> origin:host, allocates generation 1 for a new name or increments after delete, starts a one-year (31536000 second) lease default, and declares it to the directory. Duplicate active names return 409; directory failure returns 502 with no local state stored.",
         "security": [
           {
             "bearerAuth": []
@@ -123,7 +123,7 @@
       "post": {
         "summary": "Renew an active directory name lease",
         "operationId": "renewName",
-        "description": "Renews an existing unexpired local registration at its current generation and doubles as the lease heartbeat. Unknown or expired names return 404; directory failure returns 502 without changing the local lease.",
+        "description": "Renews an existing unexpired local registration at its current generation for another one-year (31536000 second) lease and doubles as the heartbeat. Unknown or expired names return 404; directory failure returns 502 without changing the local lease.",
         "security": [
           {
             "bearerAuth": []

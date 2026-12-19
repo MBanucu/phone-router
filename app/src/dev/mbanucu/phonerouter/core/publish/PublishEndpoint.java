@@ -25,7 +25,7 @@ import java.util.function.LongSupplier;
 public final class PublishEndpoint implements HttpServer.Handler {
   public static final String PATH = "/_publish";
   private static final int MAX_BODY_BYTES = 4096;
-  private static final long MAX_TTL_SECONDS = 86_400L;
+  private static final long MAX_TTL_SECONDS = 31_536_000L;
 
   private final SqlitePublishedNameDao names;
   private final GadgetLookup gadgets;

@@ -258,7 +258,7 @@
   into gadget-bearer
   `POST /_publish` directory declarations `{action, name, origin?, generation,
   ttlSeconds?}`; the directory records `name -> origin` with owner gadget,
-  generation fencing, expiry (15 min lease default, renewed by renew) and no
+  generation fencing, expiry (one-year lease default, renewed by renew) and no
   endpoint lease. Directory responses are strict; stale/foreign declarations
   return 409, unknown/expired 404, malformed/identity failures fail closed.
 - Auth: per-gadget tokens (hashed at rest) + directory login + service's
