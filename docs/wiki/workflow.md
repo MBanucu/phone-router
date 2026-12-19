@@ -33,8 +33,11 @@
   `coverage-report` artifact. Main pushes append a row to `history.csv` on the
   orphan `coverage-history` branch; append validates the new report and
   existing history before an atomic replace, dedupes by commit, and the
-  summary shows a mermaid line trend of the last 30 points and PRs show delta
-  vs latest main (#192). Use the `fast-tests` skill for focused iteration; run
+  summary shows an all-points mermaid line trend with unique date+commit
+  x-axis labels, a labeled history table (`Date | Commit | Line percent |
+  Branch percent`) and delta vs the latest prior main row for PRs and main
+  pushes (#192/#313, decision 0144); package table headers stay explicit. Use
+  the `fast-tests` skill for focused iteration; run
   the full suite before a PR. Android/UI behavior: adb smoke verify (install,
   launch, dumpsys, curl), quoted the same way. Docs/tooling tasks with no
   testable behavior say so in the PR and get the `no-test-required` label.

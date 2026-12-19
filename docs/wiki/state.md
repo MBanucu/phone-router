@@ -54,6 +54,14 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #313 coverage trend all-point history (decision 0144, this branch):
+  `scripts/coverage_history.py` renders every history point with unique
+  `date commit[:7]` x-axis labels, a data-fitted y-axis and an all-points
+  table (`Date | Commit | Line percent | Branch percent`);
+  `scripts/coverage_summary.py --current-commit` excludes the current commit
+  from delta so main pushes compare with the prior main row instead of
+  `+0.0`; package table headers are verified; `scripts/verify-coverage-trend.sh`
+  and `scripts/verify-ci-gates.sh` cover the new behavior and invalid options.
 - #311 CI actions Node24 (decision 0143, this branch): `actions/setup-go`
   moves from Node20 v5.6.0 (`40f1582...`) to Node24 v7.1.0
   (`d8cbb804...`) in `build.yml` `verify` and `quality.yml` `agent` with

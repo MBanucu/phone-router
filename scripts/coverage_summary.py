@@ -79,23 +79,34 @@ def render(totals, packages):
 
 
 def parse_args(argv):
+    usage = (
+        "usage: scripts/coverage_summary.py <jacoco.csv> "
+        "[--history <history.csv>] [--current-commit <commit>]"
+    )
     if not argv:
-        raise SystemExit(
-            "usage: scripts/coverage_summary.py <jacoco.csv> [--history <history.csv>]"
-        )
+        raise SystemExit(usage)
     jacoco = Path(argv[0])
+    history = None
+    current_commit = None
     rest = argv[1:]
-    if not rest:
-        return jacoco, None
-    if len(rest) != 2 or rest[0] != "--history":
-        raise SystemExit(
-            "usage: scripts/coverage_summary.py <jacoco.csv> [--history <history.csv>]"
-        )
-    return jacoco, Path(rest[1])
+    while rest:
+        if len(rest) < 2:
+            raise SystemExit(usage)
+        option, value = rest[0], rest[1]
+        if option == "--history" and history is None:
+            history = Path(value)
+        elif option == "--current-commit" and current_commit is None:
+            if not value or any(ord(character) < 32 for character in value):
+                raise SystemExit("--current-commit must be non-blank text")
+            current_commit = value
+        else:
+            raise SystemExit(usage)
+        rest = rest[2:]
+    return jacoco, history, current_commit
 
 
 def main():
-    jacoco, history = parse_args(sys.argv[1:])
+    jacoco, history, current_commit = parse_args(sys.argv[1:])
     totals, packages = load(jacoco)
     text = render(totals, packages)
     if history is not None:
@@ -104,7 +115,7 @@ def main():
             "BRANCH": percent(*totals["BRANCH"]),
         }
         text += coverage_history.render_history(
-            coverage_history.read_rows(history), percents
+            coverage_history.read_rows(history), percents, current_commit
         )
     print(text, end="")
 

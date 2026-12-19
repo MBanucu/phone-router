@@ -93,7 +93,8 @@ jobs:
           fi
           if [ -f out/coverage/history.csv ]; then
             python3 scripts/coverage_summary.py out/coverage/jacoco.csv \
-              --history out/coverage/history.csv > out/coverage/summary.md
+              --history out/coverage/history.csv --current-commit "$GITHUB_SHA" \
+              > out/coverage/summary.md
           else
             python3 scripts/coverage_summary.py out/coverage/jacoco.csv > out/coverage/summary.md
           fi
