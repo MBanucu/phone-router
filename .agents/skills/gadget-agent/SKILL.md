@@ -122,6 +122,32 @@ so the supervised run cannot pick a different file.
   1 MiB; identifier max 128 chars; `directoryUrl` max 2048 chars; token max
   4096 bytes printable ASCII without whitespace/control characters.
 
+### Optional virtual registrar interception
+
+Add an optional `registrar` block to run the publisher's local DNS
+interception and conventional registrar API on device A:
+
+```json
+"registrar": {
+  "hostname": "domain-register.dir",
+  "dnsListen": "127.0.0.1:5353",
+  "apiListen": "127.0.0.1:8088",
+  "apiKeyFile": "registrar.key"
+}
+```
+
+`hostname` is the intercepted registrar hostname (normalized lowercase);
+`dnsListen`/`apiListen` must bind `127.0.0.1:<port>` with a non-zero port;
+`apiKeyFile` resolves like `tokenFile` (or set
+`PHONE_ROUTER_REGISTRAR_API_KEY`) and is printed redacted by `--print-config`.
+The agent answers only that hostname with `127.0.0.1` (other names REFUSED)
+and serves `POST /api/register` `{"name":"site.dir","origin":"127.0.0.1:8080"}`,
+`POST /api/renew` `{"name":"site.dir"}` and `POST /api/delete`
+`{"name":"site.dir"}` behind `Authorization: Bearer <registrar key>` and the
+registrar `Host` header. Renewal doubles as the 15 min lease heartbeat; delete
+or expiry withdraws it fail-closed. Declarations go to the directory's
+gadget-bearer `POST /_publish` (`name -> origin:host`, no lease stored).
+
 ### Connection kinds and route configuration
 
 | Kind | Agent config | Directory route `protocol` | Providers / notes |

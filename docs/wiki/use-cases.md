@@ -41,6 +41,16 @@ loopback, maps TLS SNI or HTTP Host directory names to configured services,
 looks up the current endpoint lease at the directory, and forwards bytes
 directly to that lease. See [architecture](architecture.md).
 
+Use case 1's registration half is implemented in #328 (decision 0153): the
+publisher's optional local DNS intercepts the registrar hostname and serves a
+bearer-key registrar API (`/api/register`, `/api/renew`, `/api/delete`), then
+declares `name -> origin:host` to the directory via `/_publish`; the
+directory stores it in `published_names` with ownership, generation fencing
+and expiry, without storing an endpoint lease. Resolver/local DNS (#329,
+decision 0152) and SNI/Host local proxy (#330, decision 0151) are implemented
+separately; directory-owned lease control (#331) and on-demand lease spin-up
+(#332) remain open.
+
 ## Validation
 
 `python3 scripts/use_case_svgs.py` checks folder/README structure, XML,

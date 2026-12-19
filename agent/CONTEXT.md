@@ -14,8 +14,10 @@ resolves services, and supports SSH/daemon/local-DNS resolver helpers.
   optional `protocol` (`http` default, `tcp` for Pinggy raw-TCP services);
   optional `resolver` block (`listen` loopback host:port, required `suffix`,
   required `upstream` host:port, `answer` IP default `127.0.0.1`) allows a
-  resolver-only config without `services`; token only from
-  `PHONE_ROUTER_AGENT_TOKEN` or `tokenFile`, never argv/log.
+  resolver-only config without `services`; optional `registrar` (`hostname`,
+  loopback `dnsListen`/`apiListen`, `apiKeyFile`); token only from
+  `PHONE_ROUTER_AGENT_TOKEN` or `tokenFile`, registrar key only from
+  `PHONE_ROUTER_REGISTRAR_API_KEY` or `apiKeyFile`, never argv/log.
 - Module: `go.mod` (`go 1.23`), sole dependency github.com/coder/websocket.
 
 ## Process
@@ -28,6 +30,10 @@ resolves services, and supports SSH/daemon/local-DNS resolver helpers.
   per-service serialized rotation, lifecycle-owned deadlines.
 - `tunnel/`: no-shell provider argv templates, endpoint/address parsing,
   local upstream probe, restart backoff, process-group tree kill.
+- `registrar/`: optional publisher virtual registrar: local DNS interception
+  (UDP/TCP exact hostname -> 127.0.0.1, other names refused), bearer-key
+  register/renew/delete HTTP API with loopback origins and expiry withdrawal,
+  and strict gadget-bearer declaration client to directory `/_publish`.
 - `resolve/`: `/_resolve/<service>` lookup and `--probe` direct candidates
   with 500 ms/2 s bounds and generation-keyed cache.
 - `localproxy/`: `local-proxy --listen 127.0.0.1:PORT [--suffix .dir]`
@@ -54,6 +60,9 @@ resolves services, and supports SSH/daemon/local-DNS resolver helpers.
 
 ## Check
 Run from `agent/`: `test -z "$(gofmt -l .)" && go vet ./... && go test ./...`;
-CI `agent` job also checks `--print-config` redaction and cross-compiles.
+CI `agent` job also checks `--print-config` redaction (including registrar
+`apiKey`) and cross-compiles; registrar DNS/API/declarer/CLI wiring tests are
+in `registrar/registrar_test.go`, `config/config_test.go` and
+`cmd/phone-router-agent/main_test.go`.
 Cross-language checks from repo root: `scripts/verify-agent-client.sh` and
 `scripts/verify-ssh-proxy.sh`.

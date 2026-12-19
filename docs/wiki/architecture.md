@@ -157,7 +157,22 @@ proxy (#330, decision 0151) is separate, and on-demand lease control
   `PHONE_ROUTER_AGENT_TOKEN` or `tokenFile` (never
   argv/log), and `--print-config` printing `"token": "[REDACTED]"`; CI `agent`
   job runs gofmt/vet/test and linux amd64+arm64 cross-compiles with
-  `CGO_ENABLED=0`. Resolver lookup (#94): `phone-router-agent resolve
+  `CGO_ENABLED=0`. Publisher virtual registrar (#328, decision 0153):
+  optional `registrar` config (`hostname`, loopback `dnsListen`/`apiListen`,
+  `apiKeyFile` or `PHONE_ROUTER_REGISTRAR_API_KEY`) wires `agent/registrar`
+  into the live CLI alongside the client. DNS UDP/TCP intercepts only the
+  configured registrar hostname to `127.0.0.1` (AAAA NODATA, other names
+  REFUSED, malformed FORMERR, not recursive) and `POST
+  /api/register|renew|delete` with a bearer API key (failed guesses throttled,
+  strict 4 KiB bodies, loopback `host:port` origins) maintains per-name
+  generations and a 15 min lease; expiry withdraws fail-closed, directory
+  failures return 502 without local state. `agent/registrar.HTTPDeclarer`
+  sends gadget-bearer `/_publish` declarations with a bounded redirect-free
+  client; the directory stores `name -> origin:host` in SQLite
+  `published_names` (`RegistryDatabase` v8, `PublishedName`/
+  `SqlitePublishedNameDao`, ownership/generation fencing and tick expiry) via
+  `core.publish.PublishEndpoint` wired in `RouterHandler` (no endpoint lease
+  stored; resolver/lease tasks #329-#332 remain). Resolver lookup (#94): `phone-router-agent resolve
   <service> [--json]` loads directory URL and token from the same config/env,
   calls `GET /_resolve/<service>` with a 5 s bounded timeout, no redirects and
   a 1 MiB body cap, validates the lookup JSON fail-closed without echoing
