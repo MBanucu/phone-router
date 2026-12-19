@@ -85,6 +85,7 @@ import dev.mbanucu.phonerouter.core.state.AppStateSnapshot;
 import dev.mbanucu.phonerouter.core.state.AppStateStore;
 import dev.mbanucu.phonerouter.core.state.ChangeActor;
 import dev.mbanucu.phonerouter.core.state.GadgetPresence;
+import dev.mbanucu.phonerouter.core.trust.TrustBundleEndpoint;
 import dev.mbanucu.phonerouter.core.tunnel.BuiltInTunnelProviders;
 import dev.mbanucu.phonerouter.core.tunnel.NetworkChangeReconnect;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
@@ -97,6 +98,7 @@ import dev.mbanucu.phonerouter.core.ui.TokenManagementViewModel;
 import dev.mbanucu.phonerouter.db.RegistryDatabase;
 import java.io.IOException;
 import java.net.InetAddress;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -836,6 +838,8 @@ public final class RouterService extends Service {
         BuiltInAuthProviders.registry(directoryVerifier, new TokenGadgetLookup(database), sessions);
     AuthSelectionConfig authConfig = AuthSelectionConfig.defaults();
     AlertChannelRegistry alertChannels = BuiltInAlertChannels.registry(alertNotifier);
+    Path trustBundleFile =
+        getFilesDir().toPath().resolve(TrustBundleEndpoint.APP_PRIVATE_RELATIVE_PATH);
     RouterHandler routing =
         new RouterHandler(
             database,
@@ -847,7 +851,8 @@ public final class RouterService extends Service {
             authProviders,
             authConfig,
             alertChannels,
-            AlertStrategy.defaults());
+            AlertStrategy.defaults(),
+            new TrustBundleEndpoint(trustBundleFile));
     routerHandler = routing;
     publishedHandler = routing;
     NgrokQuotaMonitor graphQuotaMonitor = ngrokQuotaMonitor;
