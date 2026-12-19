@@ -102,12 +102,13 @@ func newCLITestCA(t *testing.T, name string, now time.Time) (string, string) {
 
 func signCLITestBundle(t *testing.T, signer cliTestSigner, now time.Time, caPEM, fingerprint string) []byte {
 	t.Helper()
+	notBefore := now.Add(-30 * time.Second).UTC().Format("2006-01-02T15:04:05Z")
 	payload := cliTestPayload{
 		Generation:  1,
 		SignerKeyID: signer.pin,
-		IssuedAt:    now.Format(time.RFC3339),
-		NotBefore:   now.Add(-30 * time.Second).Format(time.RFC3339),
-		ExpiresAt:   now.Add(time.Hour).Format(time.RFC3339),
+		IssuedAt:    notBefore,
+		NotBefore:   notBefore,
+		ExpiresAt:   now.Add(time.Hour).UTC().Format("2006-01-02T15:04:05Z"),
 		CAs: []cliTestCASpec{{
 			ID:             "ca-1",
 			Fingerprint:    fingerprint,

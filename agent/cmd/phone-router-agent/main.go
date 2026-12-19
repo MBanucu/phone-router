@@ -23,6 +23,7 @@ import (
 	"github.com/MBanucu/phone-router/agent/resolver"
 	"github.com/MBanucu/phone-router/agent/sshproxy"
 	"github.com/MBanucu/phone-router/agent/subscriber"
+	"github.com/MBanucu/phone-router/agent/trustbundle"
 )
 
 const (
@@ -69,6 +70,7 @@ func runContextWithInput(
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] local-proxy --listen 127.0.0.1:PORT [--suffix .dir]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] daemon [--cache FILE]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] resolver")
+		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] trust install --state-dir DIR [--system-bundle FILE] [--base-bundle FILE]")
 		fmt.Fprintln(stderr, "       phone-router-agent ca bundle --dir DIR")
 		fmt.Fprintln(stderr, "       phone-router-agent ca issue --dir DIR --name demo.dir")
 		fmt.Fprintln(stderr, "resolve/ssh-proxy exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 unreachable, 5 auth failed")
@@ -101,6 +103,8 @@ func runContextWithInput(
 			return runDaemon(ctx, flags.Args()[1:], *configPath, getenv, stdout, stderr)
 		case "resolver":
 			return runResolver(ctx, flags.Args()[1:], *configPath, getenv, stdout, stderr)
+		case "trust":
+			return runTrust(ctx, flags.Args()[1:], *configPath, stdout, stderr)
 		case "ca":
 			return runCA(flags.Args()[1:], stdout, stderr)
 		default:
@@ -351,6 +355,58 @@ func runResolver(
 		return exitError
 	}
 	return exitOK
+}
+
+func runTrust(ctx context.Context, args []string, configPath string, stdout, stderr io.Writer) int {
+	if len(args) == 0 || args[0] != "install" {
+		printTrustUsage(stderr)
+		return exitUsage
+	}
+	flags := flag.NewFlagSet("phone-router-agent trust install", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	stateDir := flags.String("state-dir", "", "directory for trust state, active CA PEM and combined system CA bundle")
+	systemBundle := flags.String("system-bundle", "", "optional combined system CA bundle output file")
+	baseBundle := flags.String("base-bundle", "", "optional base CA bundle prepended into the system bundle")
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] trust install --state-dir DIR [--system-bundle FILE] [--base-bundle FILE]")
+		flags.PrintDefaults()
+	}
+	if err := flags.Parse(args[1:]); err != nil {
+		return exitUsage
+	}
+	if flags.NArg() != 0 || strings.TrimSpace(*stateDir) == "" {
+		flags.Usage()
+		return exitUsage
+	}
+	settings, err := config.LoadTrustSettings(configPath)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	installer := trustbundle.Installer{
+		StateDir:         *stateDir,
+		SystemBundleFile: *systemBundle,
+		BaseBundleFile:   *baseBundle,
+		Pins:             settings.BootstrapPins,
+	}
+	result, err := installer.Run(ctx, settings.BundleURL)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	fmt.Fprintf(
+		stdout,
+		"trust bundle generation=%d cas=%d revoked=%d changed=%t active-ca=%s\n",
+		result.Generation,
+		result.ActiveCAs,
+		result.RevokedCAs,
+		result.Changed,
+		result.ActiveCAFile)
+	return exitOK
+}
+
+func printTrustUsage(stderr io.Writer) {
+	fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] trust install --state-dir DIR [--system-bundle FILE] [--base-bundle FILE]")
 }
 
 func runCA(args []string, stdout, stderr io.Writer) int {

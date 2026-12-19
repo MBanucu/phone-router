@@ -75,7 +75,7 @@ func newTestSigner(t *testing.T) testSigner {
 	if err != nil {
 		t.Fatalf("marshal signer public key: %v", err)
 	}
-	return testSigner{key: key, pin: fingerprint(spki), spki: spki}
+	return testSigner{key: key, pin: testFingerprint(spki), spki: spki}
 }
 
 func newTestCA(t *testing.T, id string, now time.Time) testCA {
@@ -102,7 +102,7 @@ func newTestCA(t *testing.T, id string, now time.Time) testCA {
 		t.Fatalf("create CA certificate: %v", err)
 	}
 	certPEM := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
-	return testCA{id: id, fingerprint: fingerprint(der), pem: certPEM}
+	return testCA{id: id, fingerprint: testFingerprint(der), pem: certPEM}
 }
 
 func signTestBundle(
@@ -155,7 +155,7 @@ func signTestBundle(
 	return rendered
 }
 
-func fingerprint(data []byte) string {
+func testFingerprint(data []byte) string {
 	digest := sha256.Sum256(data)
 	return "sha256:" + hex.EncodeToString(digest[:])
 }
