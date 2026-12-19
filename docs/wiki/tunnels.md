@@ -264,6 +264,11 @@ lifecycle: [0109](../decisions/0109-tunnel-runtime-hardening.md).
   bounded output and binary-missing state; decision 0104.
 
 ## Pinggy runner (T3.1.4)
+- **Local-proxy requirement:** Pinggy HTTPS tunnel edges close the connection
+  when a plain HTTP request carries a foreign directory `Host` (for example
+  `demo.dir`). Services reached through `local-proxy` on Pinggy HTTPS leases
+  must set `"upstreamHostMode": "endpoint"` in their service config; the
+  default `"preserve"` keeps the client `Host` for virtual-host origins.
 - `core.tunnel.PinggyRunner` implements the SPI for `pinggy` in HTTP and TCP
   modes (`PinggyRunner.http` / `.tcp`) as a subclass of shared
   `SshTunnelRunner` (synchronized start/health/stop, no duplicated lifecycle):

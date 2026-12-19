@@ -50,6 +50,31 @@ new block. Example: `config/resolver.json.example`.
   FORMERR or are dropped, and upstream replies are accepted only when the ID,
   QR bit, full section bounds and exact packet length are valid.
 
+## Local-proxy upstream Host policy (Pinggy requirement)
+
+> **Pinggy requires endpoint Host rewriting.** Pinggy HTTPS tunnel edges close
+> the connection when a plain HTTP request carries the directory name
+> (`demo.dir`) in `Host`. Every service reached through `local-proxy` whose
+> endpoint lease is an HTTPS Pinggy tunnel must set
+> `"upstreamHostMode": "endpoint"` in its service config. The default
+> `"preserve"` keeps the client `Host` for ordinary virtual-host origins.
+
+Per-service `upstreamHostMode` has two values:
+
+- `preserve` (default, also when omitted): forward the client `Host` header
+  unchanged (virtual-host origins keep working).
+- `endpoint`: replace the validated request `Host` with the endpoint
+  authority (hostname, and `:port` only when non-default) for plain HTTP
+  clients forwarded to an HTTPS endpoint lease; HTTP-to-HTTP forwarding and
+  TLS passthrough keep their existing behavior.
+
+`local-proxy` reads the mode from the agent config service entry; there is
+no global CLI flag. Unknown values fail config validation closed. The earlier
+`rewriteHost` boolean was replaced by `upstreamHostMode` before merge and is
+rejected as an unknown field. Service identity normalization (`demo` or
+`demo.dir` to the same key) applies to the mode too. Example:
+`config/egress-proxy.json.example`.
+
 ## Endpoint probe and failure repeat
 
 Both resolver surfaces (local DNS mode and `local-proxy`) wrap directory

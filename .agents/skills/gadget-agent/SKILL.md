@@ -83,6 +83,7 @@ phone-router-agent --config FILE resolve SERVICE [--json] [--probe]
 phone-router-agent --config FILE ssh-proxy SERVICE
 phone-router-agent --config FILE daemon [--cache FILE]
 phone-router-agent --config FILE resolver   # local DNS on device C
+phone-router-agent --config FILE local-proxy --listen 127.0.0.1:PORT [--suffix .dir]
 ```
 
 Exit codes: `0` ok, `1` local/error, `2` usage, `3` not found, `4`
@@ -115,8 +116,20 @@ so the supervised run cannot pick a different file.
   token field in JSON, in argv, in unit files, or in logs.
 - `services`: 1-64 entries, unique names (same identifier rules as
   `gadgetId`), `localPort` 1-65535, concrete `provider`, optional `protocol`
-  (`http` default, `tcp` only supported by `pinggy` in the Go agent). Required
-  for live/daemon modes; a resolver-only config may omit `services`.
+  (`http` default, `tcp` only supported by `pinggy` in the Go agent), optional
+  `onDemand`, optional `upstreamHostMode` (`preserve` default or `endpoint`).
+  Required for live/daemon modes; a resolver-only config may omit `services`.
+- **Pinggy HTTPS tunnels require endpoint Host rewriting.** For a service
+  reached through `local-proxy` whose endpoint lease is an HTTPS Pinggy
+  tunnel, set `"upstreamHostMode": "endpoint"`. Pinggy closes the connection
+  when a plain HTTP request carries the directory name (`demo.dir`) in
+  `Host`; `endpoint` sends the tunnel endpoint authority as upstream `Host`.
+  The default `preserve` keeps the client `Host` for virtual-host origins.
+  HTTP-to-HTTP forwarding and TLS passthrough are unchanged. There is no
+  global CLI flag; unknown modes fail closed. The earlier `rewriteHost`
+  boolean was replaced by `upstreamHostMode` before merge (`rewriteHost` is
+  now rejected as an unknown field). Example:
+  `config/egress-proxy.json.example`.
 - `resolver`: optional block enabling the `resolver` (local DNS) mode:
   `listen` loopback `host:port` (required, never wildcard/public),
   `suffix` required directory suffix such as `dir` or a domain you own
