@@ -154,8 +154,8 @@ public final class AdbControlWiringTest {
     assertContains(wiki, base + "status");
     assertContains(wiki, base + "list");
     assertContains(wiki, base + "list-routes");
-    assertContains(wiki, base + "create-route --arg herdr --extra route:s:");
-    assertContains(wiki, base + "update-route --arg herdr --extra route:s:");
+    assertContains(wiki, base + "create-route --arg '{");
+    assertContains(wiki, base + "update-route --arg '{");
     assertContains(wiki, base + "delete-route --arg herdr");
     assertContains(wiki, base + "set-domain --arg t-shirt-selected-stingily.ngrok-free.dev");
     assertContains(wiki, base + "rotate --extra route:s:herdr");

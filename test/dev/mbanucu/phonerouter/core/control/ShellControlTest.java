@@ -38,7 +38,7 @@ public final class ShellControlTest {
     listReturnsSortedServicesAndGadgetsWithoutHashes();
     listRoutesReturnsSortedRouteConfigs();
     createRouteValidatesInputAndReturnsConfig();
-    updateRouteRequiresMatchingNameAndUpdates();
+    updateRouteRequiresJsonAndUpdates();
     deleteRouteRequiresRunningAndReportsUnknown();
     setDomainNormalizesAndRejectsInvalidInput();
     rotateRequiresRunningRouteAndReturnsResult();
@@ -168,24 +168,16 @@ public final class ShellControlTest {
     ShellControl control = new ShellControl(operations);
     Route route = route("herdr");
 
-    ControlReply missingConfig = control.execute(ShellControl.CREATE_ROUTE, "herdr", Map.of());
+    ControlReply missingConfig = control.execute(ShellControl.CREATE_ROUTE, " ", Map.of());
     assertEquals(false, missingConfig.ok());
     assertEquals(0, operations.routeCreateCalls);
 
     ControlReply invalid =
-        control.execute(
-            ShellControl.CREATE_ROUTE, "herdr", Map.of("route", "{\"name\":\"herdr\"}"));
+        control.execute(ShellControl.CREATE_ROUTE, "{\"name\":\"herdr\"}", Map.of());
     assertEquals(false, invalid.ok());
     assertEquals(0, operations.routeCreateCalls);
 
-    ControlReply mismatch =
-        control.execute(ShellControl.CREATE_ROUTE, "other", Map.of("route", route.toJson()));
-    assertEquals(false, mismatch.ok());
-    assertContains(mismatch.field("error").orElseThrow(), "match");
-    assertEquals(0, operations.routeCreateCalls);
-
-    ControlReply created =
-        control.execute(ShellControl.CREATE_ROUTE, " herdr ", Map.of("route", route.toJson()));
+    ControlReply created = control.execute(ShellControl.CREATE_ROUTE, route.toJson(), Map.of());
     assertEquals(true, created.ok());
     assertEquals("herdr", created.field("name").orElseThrow());
     assertContains(created.field("route").orElseThrow(), "\"name\":\"herdr\"");
@@ -193,29 +185,26 @@ public final class ShellControlTest {
     assertEquals(route, operations.lastCreatedRoute);
 
     operations.running = false;
-    ControlReply stopped =
-        control.execute(ShellControl.CREATE_ROUTE, "herdr", Map.of("route", route.toJson()));
+    ControlReply stopped = control.execute(ShellControl.CREATE_ROUTE, route.toJson(), Map.of());
     assertEquals(false, stopped.ok());
     assertEquals(1, operations.routeCreateCalls);
   }
 
-  private static void updateRouteRequiresMatchingNameAndUpdates() {
+  private static void updateRouteRequiresJsonAndUpdates() {
     FakeOperations operations = new FakeOperations();
     ShellControl control = new ShellControl(operations);
     Route route = route("herdr");
 
-    ControlReply missingName = control.execute(ShellControl.UPDATE_ROUTE, "", Map.of());
-    assertEquals(false, missingName.ok());
+    ControlReply missingConfig = control.execute(ShellControl.UPDATE_ROUTE, "", Map.of());
+    assertEquals(false, missingConfig.ok());
     assertEquals(0, operations.routeUpdateCalls);
 
-    ControlReply mismatch =
-        control.execute(ShellControl.UPDATE_ROUTE, "other", Map.of("route", route.toJson()));
-    assertEquals(false, mismatch.ok());
-    assertContains(mismatch.field("error").orElseThrow(), "match");
+    ControlReply invalid =
+        control.execute(ShellControl.UPDATE_ROUTE, "{\"name\":\"herdr\"}", Map.of());
+    assertEquals(false, invalid.ok());
     assertEquals(0, operations.routeUpdateCalls);
 
-    ControlReply updated =
-        control.execute(ShellControl.UPDATE_ROUTE, " herdr ", Map.of("route", route.toJson()));
+    ControlReply updated = control.execute(ShellControl.UPDATE_ROUTE, route.toJson(), Map.of());
     assertEquals(true, updated.ok());
     assertEquals("herdr", updated.field("name").orElseThrow());
     assertContains(updated.field("route").orElseThrow(), "\"name\":\"herdr\"");
@@ -223,8 +212,7 @@ public final class ShellControlTest {
     assertEquals(route, operations.lastUpdatedRoute);
 
     operations.running = false;
-    ControlReply stopped =
-        control.execute(ShellControl.UPDATE_ROUTE, "herdr", Map.of("route", route.toJson()));
+    ControlReply stopped = control.execute(ShellControl.UPDATE_ROUTE, route.toJson(), Map.of());
     assertEquals(false, stopped.ok());
     assertEquals(1, operations.routeUpdateCalls);
   }
