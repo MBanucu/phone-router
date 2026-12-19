@@ -14,9 +14,12 @@ import (
 
 // Lease is the admission lease granted for one service manifest.
 type Lease struct {
-	LeaseID    string `json:"leaseId"`
-	Generation int64  `json:"generation"`
-	RotateBy   int64  `json:"rotateBy"`
+	LeaseID           string            `json:"leaseId"`
+	Generation        int64             `json:"generation"`
+	RotateBy          int64             `json:"rotateBy"`
+	Providers         []string          `json:"providers,omitempty"`
+	Templates         []tunnel.Template `json:"templates,omitempty"`
+	DirectoryRotation bool              `json:"directoryRotation,omitempty"`
 }
 
 type manifest struct {
@@ -29,9 +32,12 @@ type manifest struct {
 }
 
 type leaseWire struct {
-	LeaseID    *string `json:"leaseId"`
-	Generation *int64  `json:"generation"`
-	RotateBy   *int64  `json:"rotateBy"`
+	LeaseID           *string            `json:"leaseId"`
+	Generation        *int64             `json:"generation"`
+	RotateBy          *int64             `json:"rotateBy"`
+	Providers         *[]string          `json:"providers"`
+	Templates         *[]tunnel.Template `json:"templates"`
+	DirectoryRotation *bool              `json:"directoryRotation"`
 }
 
 type admissionWire struct {
@@ -123,10 +129,58 @@ func leaseFromWire(wire leaseWire) (Lease, error) {
 	if wire.RotateBy == nil || *wire.RotateBy < 0 {
 		return Lease{}, &ProtocolError{Reason: "malformed admission lease: rotateBy must not be negative"}
 	}
+	providers := []string{}
+	if wire.Providers != nil {
+		if len(*wire.Providers) == 0 {
+			return Lease{}, &ProtocolError{Reason: "malformed admission lease: providers must not be empty"}
+		}
+		seen := make(map[string]bool, len(*wire.Providers))
+		for _, provider := range *wire.Providers {
+			if err := tunnel.ValidateProvider(provider); err != nil {
+				return Lease{}, &ProtocolError{Reason: "malformed admission lease: invalid provider"}
+			}
+			if seen[provider] {
+				return Lease{}, &ProtocolError{Reason: "malformed admission lease: duplicate provider"}
+			}
+			seen[provider] = true
+			providers = append(providers, provider)
+		}
+	}
+	templates := []tunnel.Template{}
+	if wire.Templates != nil {
+		if len(*wire.Templates) == 0 {
+			return Lease{}, &ProtocolError{Reason: "malformed admission lease: templates must not be empty"}
+		}
+		if len(providers) == 0 {
+			return Lease{}, &ProtocolError{Reason: "malformed admission lease: templates require providers"}
+		}
+		for index, template := range *wire.Templates {
+			if err := template.Validate(); err != nil {
+				return Lease{}, &ProtocolError{Reason: fmt.Sprintf("malformed admission lease: %v", err)}
+			}
+			if index >= len(providers) || providers[index] != template.Provider {
+				return Lease{}, &ProtocolError{Reason: "malformed admission lease: providers must match template order"}
+			}
+			templates = append(templates, template)
+		}
+		if len(templates) != len(providers) {
+			return Lease{}, &ProtocolError{Reason: "malformed admission lease: providers must match template order"}
+		}
+	}
+	directoryRotation := false
+	if wire.DirectoryRotation != nil {
+		directoryRotation = *wire.DirectoryRotation
+	}
+	if directoryRotation && (len(providers) == 0 || len(templates) == 0) {
+		return Lease{}, &ProtocolError{Reason: "malformed admission lease: directoryRotation requires armed providers"}
+	}
 	return Lease{
-		LeaseID:    *wire.LeaseID,
-		Generation: *wire.Generation,
-		RotateBy:   *wire.RotateBy,
+		LeaseID:           *wire.LeaseID,
+		Generation:        *wire.Generation,
+		RotateBy:          *wire.RotateBy,
+		Providers:         providers,
+		Templates:         templates,
+		DirectoryRotation: directoryRotation,
 	}, nil
 }
 

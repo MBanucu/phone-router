@@ -19,7 +19,6 @@ import dev.mbanucu.phonerouter.core.tunnel.CloudflaredRunner;
 import dev.mbanucu.phonerouter.core.tunnel.PinggyRunner;
 import dev.mbanucu.phonerouter.core.tunnel.ProviderQuota;
 import dev.mbanucu.phonerouter.core.tunnel.ProviderSelector;
-import dev.mbanucu.phonerouter.core.tunnel.TunnelProtocol;
 import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -59,15 +58,17 @@ public final class LeaseControllerTest {
   private static void advancesLeaseFromStartThroughPublishToActive(Path databaseFile) {
     Fixture fixture = fixture(databaseFile);
     AdmissionDecision decision =
-        fixture.controller.admit(
-            GADGET, manifest(), issued("lease-1", 1L, NOW + LEASE_MILLIS));
+        fixture.controller.admit(GADGET, manifest(), issued("lease-1", 1L, NOW + LEASE_MILLIS));
 
     LeaseIssued issued = (LeaseIssued) decision;
     assertEquals(List.of(TunnelProvider.CLOUDFLARE_QUICK), issued.lease().providers());
     assertEquals(1, issued.lease().templates().size());
     assertEquals(true, issued.lease().directoryRotation());
-    assertEquals(Optional.of(LeaseState.STARTED), fixture.controller.lease(SERVICE).map(LeaseRecord::state));
-    assertEquals(Optional.of(TunnelProvider.CLOUDFLARE_QUICK), fixture.controller.lease(SERVICE).orElseThrow().provider());
+    assertEquals(
+        Optional.of(LeaseState.STARTED), fixture.controller.lease(SERVICE).map(LeaseRecord::state));
+    assertEquals(
+        Optional.of(TunnelProvider.CLOUDFLARE_QUICK),
+        fixture.controller.lease(SERVICE).orElseThrow().provider());
 
     fixture.controller.registered(GADGET, endpoint(1L, "https://herdr.example"), NOW + 1_000L);
 
@@ -89,6 +90,7 @@ public final class LeaseControllerTest {
     Fixture fixture = fixture(databaseFile);
     fixture.controller.admit(GADGET, manifest(), issued("lease-1", 1L, NOW + LEASE_MILLIS));
     fixture.controller.registered(GADGET, endpoint(1L, "https://one.example"), NOW + 1_000L);
+    fixture.controller.heartbeat(GADGET, SERVICE, 1L, EndpointHealth.HEALTHY, NOW + 5_000L);
     List<String> sent = fixture.connect(GADGET);
 
     fixture.controller.tick(NOW + LEASE_MILLIS - 1L);
@@ -104,21 +106,14 @@ public final class LeaseControllerTest {
     assertEquals(List.of("cloudflare-quick"), frame.requireStringList("providers"));
     AgentCommand command = AgentCommand.fromJson(sent.get(0));
 
-    fixture.controller.registered(GADGET, endpoint(2L, "https://two.example"), NOW + LEASE_MILLIS + 5_000L);
-    assertEquals(
-        LeaseState.DRAINING,
-        fixture.controller.lease(SERVICE, 1L).orElseThrow().state());
-    assertEquals(
-        LeaseState.ACTIVE,
-        fixture.controller.lease(SERVICE, 2L).orElseThrow().state());
+    fixture.controller.registered(
+        GADGET, endpoint(2L, "https://two.example"), NOW + LEASE_MILLIS + 5_000L);
+    assertEquals(LeaseState.DRAINING, fixture.controller.lease(SERVICE, 1L).orElseThrow().state());
+    assertEquals(LeaseState.ACTIVE, fixture.controller.lease(SERVICE, 2L).orElseThrow().state());
 
     fixture.controller.commandAcknowledged(GADGET, command, NOW + LEASE_MILLIS + 6_000L);
-    assertEquals(
-        LeaseState.RETIRED,
-        fixture.controller.lease(SERVICE, 1L).orElseThrow().state());
-    assertEquals(
-        LeaseState.ACTIVE,
-        fixture.controller.lease(SERVICE, 2L).orElseThrow().state());
+    assertEquals(LeaseState.RETIRED, fixture.controller.lease(SERVICE, 1L).orElseThrow().state());
+    assertEquals(LeaseState.ACTIVE, fixture.controller.lease(SERVICE, 2L).orElseThrow().state());
     assertEquals(LeaseState.ACTIVE, fixture.controller.lease(SERVICE).orElseThrow().state());
   }
 
@@ -127,8 +122,7 @@ public final class LeaseControllerTest {
     fixture.controller.admit(GADGET, manifest(), issued("lease-1", 1L, NOW + LEASE_MILLIS));
     fixture.controller.registered(GADGET, endpoint(1L, "https://one.example"), NOW + 1_000L);
 
-    fixture.controller.heartbeat(
-        GADGET, SERVICE, 1L, EndpointHealth.UNHEALTHY, NOW + 10_000L);
+    fixture.controller.heartbeat(GADGET, SERVICE, 1L, EndpointHealth.UNHEALTHY, NOW + 10_000L);
     LeaseRecord unhealthy = fixture.controller.lease(SERVICE).orElseThrow();
     assertEquals(EndpointHealth.UNHEALTHY, unhealthy.health());
     assertEquals(NOW + 10_000L + LEASE_MILLIS, unhealthy.leaseExpiresAt());
@@ -191,6 +185,7 @@ public final class LeaseControllerTest {
     Fixture fixture = fixture(databaseFile);
     fixture.controller.admit(GADGET, manifest(), issued("lease-1", 1L, NOW + LEASE_MILLIS));
     fixture.controller.registered(GADGET, endpoint(1L, "https://one.example"), NOW + 1_000L);
+    fixture.controller.heartbeat(GADGET, SERVICE, 1L, EndpointHealth.HEALTHY, NOW + 5_000L);
     List<String> sent = fixture.connect(GADGET);
     fixture.controller.tick(NOW + LEASE_MILLIS);
     AgentCommand command = AgentCommand.fromJson(sent.get(0));
@@ -237,7 +232,7 @@ public final class LeaseControllerTest {
             NOW + 1_000L,
             NOW + 3_600_000L,
             EndpointHealth.UNKNOWN,
-            NOW + LEASE_MILLIS,
+            NOW + 3_600_000L,
             Optional.empty(),
             List.of()),
         NOW + 1_000L);

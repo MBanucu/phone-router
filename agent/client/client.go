@@ -7,6 +7,8 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -116,6 +118,9 @@ type Client struct {
 	disabled       map[string]bool
 	attempts       map[uint64]*tunnelAttempt
 	current        map[string]*tunnelAttempt
+	armedTemplates map[string][]tunnel.Template
+	armedProviders map[string][]string
+	appliedArms    map[string]string
 	serviceConfigs map[string]config.Service
 	rotateLocks    map[string]*sync.Mutex
 	deadlines      map[string]*rotationDeadline
@@ -211,6 +216,9 @@ func New(cfg config.Config, opts Options) (*Client, error) {
 		disabled:        make(map[string]bool),
 		attempts:        make(map[uint64]*tunnelAttempt),
 		current:         make(map[string]*tunnelAttempt),
+		armedTemplates:  make(map[string][]tunnel.Template),
+		armedProviders:  make(map[string][]string),
+		appliedArms:     make(map[string]string),
 		serviceConfigs:  make(map[string]config.Service, len(cfg.Services)),
 		rotateLocks:     make(map[string]*sync.Mutex, len(cfg.Services)),
 		deadlines:       make(map[string]*rotationDeadline, len(cfg.Services)),
@@ -230,6 +238,80 @@ func New(cfg config.Config, opts Options) (*Client, error) {
 	return client, nil
 }
 
+func (c *Client) templateFor(serviceName, provider string) (tunnel.Template, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, template := range c.armedTemplates[serviceName] {
+		if template.Provider == provider {
+			return template, true
+		}
+	}
+	return tunnel.Template{}, false
+}
+
+func armsSignature(lease Lease) string {
+	var builder strings.Builder
+	for _, provider := range lease.Providers {
+		builder.WriteString("p:")
+		builder.WriteString(provider)
+		builder.WriteString(";")
+	}
+	for _, template := range lease.Templates {
+		builder.WriteString("t:")
+		builder.WriteString(template.Provider)
+		builder.WriteString("|")
+		builder.WriteString(template.Protocol)
+		builder.WriteString("|")
+		if template.LifetimeSeconds != nil {
+			builder.WriteString(strconv.FormatInt(*template.LifetimeSeconds, 10))
+		}
+		builder.WriteString("|")
+		for _, arg := range template.Argv {
+			builder.WriteString(arg)
+			builder.WriteString("\x1f")
+		}
+		builder.WriteString(";")
+	}
+	return builder.String()
+}
+
+func (c *Client) applyArmedLease(base config.Service, lease Lease) error {
+	if len(lease.Providers) == 0 && len(lease.Templates) == 0 {
+		return nil
+	}
+	provider := base.Provider
+	if len(lease.Providers) > 0 {
+		provider = lease.Providers[0]
+	}
+	for _, template := range lease.Templates {
+		if template.Protocol != base.EffectiveProtocol() {
+			return fmt.Errorf("armed template protocol %q for %s does not match configured protocol %q",
+				template.Protocol, base.Name, base.EffectiveProtocol())
+		}
+	}
+	signature := armsSignature(lease)
+	c.mu.Lock()
+	if c.appliedArms[base.Name] == signature {
+		c.mu.Unlock()
+		return nil
+	}
+	c.appliedArms[base.Name] = signature
+	c.armedProviders[base.Name] = append([]string(nil), lease.Providers...)
+	c.armedTemplates[base.Name] = append([]tunnel.Template(nil), lease.Templates...)
+	current := c.current[base.Name]
+	c.mu.Unlock()
+	if current != nil && len(lease.Templates) == 0 && current.service.Provider == provider {
+		return nil
+	}
+	if current != nil {
+		c.retireAttempt(current)
+	}
+	armed := base
+	armed.Provider = provider
+	_, err := c.newAttempt(armed, false)
+	return err
+}
+
 func (c *Client) newAttempt(service config.Service, pending bool) (*tunnelAttempt, error) {
 	c.mu.Lock()
 	c.nextToken++
@@ -246,7 +328,14 @@ func (c *Client) newAttempt(service config.Service, pending bool) (*tunnelAttemp
 			c.onAttemptRetry(token, serviceName, failures, delay, err)
 		},
 	}
-	supervisor, err := tunnel.NewSupervisor(service, c.tunnelOptions, callbacks)
+	options := c.tunnelOptions
+	if template, ok := c.templateFor(service.Name, service.Provider); ok {
+		armed := template
+		options.Command = func(svc config.Service, knownHostsPath string) ([]string, error) {
+			return armed.Command(svc.LocalPort, knownHostsPath)
+		}
+	}
+	supervisor, err := tunnel.NewSupervisor(service, options, callbacks)
 	if err != nil {
 		return nil, fmt.Errorf("service %s: %w", service.Name, err)
 	}
@@ -546,8 +635,12 @@ func (c *Client) activate(ctx context.Context, session *connectionSession) error
 		if service.OnDemand || c.isDisabled(service.Name) {
 			continue
 		}
-		if _, admitted := session.leases[service.Name]; !admitted {
+		lease, admitted := session.leases[service.Name]
+		if !admitted {
 			continue
+		}
+		if err := c.applyArmedLease(service, lease); err != nil {
+			return &ProtocolError{Reason: fmt.Sprintf("arm lease for %s: %v", service.Name, err)}
 		}
 		c.mu.Lock()
 		attempt := c.current[service.Name]

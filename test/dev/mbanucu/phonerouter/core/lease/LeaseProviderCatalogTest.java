@@ -18,36 +18,53 @@ public final class LeaseProviderCatalogTest {
 
   private static void catalogCoversTheAllowlistedGoAgentTemplates() {
     LeaseProviderCatalog catalog = LeaseProviderCatalog.builtIn();
-    ProviderTemplate pinggy = catalog.template(TunnelProvider.PINGGY, TunnelProtocol.HTTP).orElseThrow();
+    ProviderTemplate pinggy =
+        catalog.template(TunnelProvider.PINGGY, TunnelProtocol.HTTP).orElseThrow();
     assertEquals(Optional.of(Duration.ofMinutes(60)), pinggy.lifetime());
     assertEquals(
         List.of(
             "ssh",
-            "-o", "ExitOnForwardFailure=yes",
-            "-o", "StrictHostKeyChecking=accept-new",
-            "-o", "UserKnownHostsFile={knownHosts}",
-            "-o", "GlobalKnownHostsFile=/dev/null",
-            "-o", "ServerAliveInterval=30",
-            "-p", "443", "-T", "-o", "BatchMode=yes",
-            "-R0:localhost:{port}", "free.pinggy.io"),
+            "-o",
+            "ExitOnForwardFailure=yes",
+            "-o",
+            "StrictHostKeyChecking=accept-new",
+            "-o",
+            "UserKnownHostsFile={knownHosts}",
+            "-o",
+            "GlobalKnownHostsFile=/dev/null",
+            "-o",
+            "ServerAliveInterval=30",
+            "-p",
+            "443",
+            "-T",
+            "-o",
+            "BatchMode=yes",
+            "-R0:localhost:{port}",
+            "free.pinggy.io"),
         pinggy.argvTemplate());
     assertEquals(
         List.of(
             "ssh",
-            "-o", "ExitOnForwardFailure=yes",
-            "-o", "StrictHostKeyChecking=accept-new",
-            "-o", "UserKnownHostsFile={knownHosts}",
-            "-o", "GlobalKnownHostsFile=/dev/null",
-            "-o", "ServerAliveInterval=30",
-            "-p", "443", "-T", "-o", "BatchMode=yes",
-            "-R0:localhost:{port}", "tcp@free.pinggy.io"),
-        catalog
-            .template(TunnelProvider.PINGGY, TunnelProtocol.TCP)
-            .orElseThrow()
-            .argvTemplate());
+            "-o",
+            "ExitOnForwardFailure=yes",
+            "-o",
+            "StrictHostKeyChecking=accept-new",
+            "-o",
+            "UserKnownHostsFile={knownHosts}",
+            "-o",
+            "GlobalKnownHostsFile=/dev/null",
+            "-o",
+            "ServerAliveInterval=30",
+            "-p",
+            "443",
+            "-T",
+            "-o",
+            "BatchMode=yes",
+            "-R0:localhost:{port}",
+            "tcp@free.pinggy.io"),
+        catalog.template(TunnelProvider.PINGGY, TunnelProtocol.TCP).orElseThrow().argvTemplate());
     assertEquals(
-        List.of(
-            "cloudflared", "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:{port}"),
+        List.of("cloudflared", "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:{port}"),
         catalog
             .template(TunnelProvider.CLOUDFLARE_QUICK, TunnelProtocol.HTTP)
             .orElseThrow()
@@ -60,20 +77,25 @@ public final class LeaseProviderCatalogTest {
             .argvTemplate());
     assertEquals(
         List.of("zrok2", "share", "public", "--headless", "http://127.0.0.1:{port}"),
-        catalog
-            .template(TunnelProvider.ZROK, TunnelProtocol.HTTP)
-            .orElseThrow()
-            .argvTemplate());
+        catalog.template(TunnelProvider.ZROK, TunnelProtocol.HTTP).orElseThrow().argvTemplate());
     assertEquals(
         List.of(
             "ssh",
-            "-o", "ExitOnForwardFailure=yes",
-            "-o", "StrictHostKeyChecking=accept-new",
-            "-o", "UserKnownHostsFile={knownHosts}",
-            "-o", "GlobalKnownHostsFile=/dev/null",
-            "-o", "ServerAliveInterval=30",
-            "-T", "-o", "BatchMode=yes",
-            "-R80:localhost:{port}", "nokey@localhost.run"),
+            "-o",
+            "ExitOnForwardFailure=yes",
+            "-o",
+            "StrictHostKeyChecking=accept-new",
+            "-o",
+            "UserKnownHostsFile={knownHosts}",
+            "-o",
+            "GlobalKnownHostsFile=/dev/null",
+            "-o",
+            "ServerAliveInterval=30",
+            "-T",
+            "-o",
+            "BatchMode=yes",
+            "-R80:localhost:{port}",
+            "nokey@localhost.run"),
         catalog
             .template(TunnelProvider.LOCALHOST_RUN, TunnelProtocol.HTTP)
             .orElseThrow()
@@ -81,22 +103,26 @@ public final class LeaseProviderCatalogTest {
     assertEquals(
         List.of(
             "ssh",
-            "-o", "ExitOnForwardFailure=yes",
-            "-o", "StrictHostKeyChecking=accept-new",
-            "-o", "UserKnownHostsFile={knownHosts}",
-            "-o", "GlobalKnownHostsFile=/dev/null",
-            "-o", "ServerAliveInterval=30",
-            "-p", "443", "-T", "-R80:localhost:{port}", "serveo.net"),
-        catalog
-            .template(TunnelProvider.SERVEO, TunnelProtocol.HTTP)
-            .orElseThrow()
-            .argvTemplate());
+            "-o",
+            "ExitOnForwardFailure=yes",
+            "-o",
+            "StrictHostKeyChecking=accept-new",
+            "-o",
+            "UserKnownHostsFile={knownHosts}",
+            "-o",
+            "GlobalKnownHostsFile=/dev/null",
+            "-o",
+            "ServerAliveInterval=30",
+            "-p",
+            "443",
+            "-T",
+            "-R80:localhost:{port}",
+            "serveo.net"),
+        catalog.template(TunnelProvider.SERVEO, TunnelProtocol.HTTP).orElseThrow().argvTemplate());
     assertEquals(
-        Optional.empty(),
-        catalog.template(TunnelProvider.CLOUDFLARE_QUICK, TunnelProtocol.TCP));
+        Optional.empty(), catalog.template(TunnelProvider.CLOUDFLARE_QUICK, TunnelProtocol.TCP));
     assertEquals(
-        Optional.empty(),
-        catalog.template(TunnelProvider.TAILSCALE_SERVE, TunnelProtocol.TCP));
+        Optional.empty(), catalog.template(TunnelProvider.TAILSCALE_SERVE, TunnelProtocol.TCP));
   }
 
   private static void rendersValidatedParametersWithoutShell() {
@@ -117,10 +143,7 @@ public final class LeaseProviderCatalogTest {
     assertEquals(
         List.of("cloudflared", "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:7684"),
         catalog.command(
-            TunnelProvider.CLOUDFLARE_QUICK,
-            TunnelProtocol.HTTP,
-            7684,
-            "/tmp/known_hosts"));
+            TunnelProvider.CLOUDFLARE_QUICK, TunnelProtocol.HTTP, 7684, "/tmp/known_hosts"));
   }
 
   private static void rejectsBadPortsKnownHostsAndUnknownTemplates() {
@@ -136,9 +159,7 @@ public final class LeaseProviderCatalogTest {
         () -> catalog.command(TunnelProvider.PINGGY, TunnelProtocol.HTTP, 8080, " "));
     assertThrows(
         IllegalArgumentException.class,
-        () ->
-            catalog.command(
-                TunnelProvider.PINGGY, TunnelProtocol.HTTP, 8080, "/tmp/known\nRM"));
+        () -> catalog.command(TunnelProvider.PINGGY, TunnelProtocol.HTTP, 8080, "/tmp/known\nRM"));
     assertThrows(
         IllegalArgumentException.class,
         () ->
@@ -159,10 +180,7 @@ public final class LeaseProviderCatalogTest {
         IllegalArgumentException.class,
         () ->
             new ProviderTemplate(
-                TunnelProvider.AUTO,
-                TunnelProtocol.HTTP,
-                Optional.empty(),
-                List.of("ssh")));
+                TunnelProvider.AUTO, TunnelProtocol.HTTP, Optional.empty(), List.of("ssh")));
     assertThrows(
         IllegalArgumentException.class,
         () -> catalog.command(TunnelProvider.PINGGY, TunnelProtocol.HTTP, 8080, ""));
@@ -181,7 +199,9 @@ public final class LeaseProviderCatalogTest {
             + "\"lifetimeSeconds\":3600,\"argv\":[\"cloudflared\",\"tunnel\","
             + "\"--url\",\"http://127.0.0.1:{port}\"]}",
         json);
-    assertEquals(template, ProviderTemplate.fromObject(dev.mbanucu.phonerouter.core.json.JsonObject.parse(json)));
+    assertEquals(
+        template,
+        ProviderTemplate.fromObject(dev.mbanucu.phonerouter.core.json.JsonObject.parse(json)));
     assertThrows(
         IllegalArgumentException.class,
         () ->

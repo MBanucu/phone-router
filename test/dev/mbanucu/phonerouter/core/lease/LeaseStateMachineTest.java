@@ -1,8 +1,5 @@
 package dev.mbanucu.phonerouter.core.lease;
 
-import java.util.List;
-import java.util.Map;
-
 /** JVM tests for the directory-owned endpoint lease state machine. */
 public final class LeaseStateMachineTest {
   public static void main(String[] args) {
@@ -14,12 +11,20 @@ public final class LeaseStateMachineTest {
   }
 
   private static void advancesThroughTheNormalLifecycle() {
-    assertEquals(LeaseState.REGISTERED, LeaseStateMachine.transition(LeaseState.STARTED, LeaseState.REGISTERED));
-    assertEquals(LeaseState.PUBLISHED, LeaseStateMachine.transition(LeaseState.REGISTERED, LeaseState.PUBLISHED));
-    assertEquals(LeaseState.PROBING, LeaseStateMachine.transition(LeaseState.PUBLISHED, LeaseState.PROBING));
-    assertEquals(LeaseState.ACTIVE, LeaseStateMachine.transition(LeaseState.PROBING, LeaseState.ACTIVE));
-    assertEquals(LeaseState.DRAINING, LeaseStateMachine.transition(LeaseState.ACTIVE, LeaseState.DRAINING));
-    assertEquals(LeaseState.RETIRED, LeaseStateMachine.transition(LeaseState.DRAINING, LeaseState.RETIRED));
+    assertEquals(
+        LeaseState.REGISTERED,
+        LeaseStateMachine.transition(LeaseState.STARTED, LeaseState.REGISTERED));
+    assertEquals(
+        LeaseState.PUBLISHED,
+        LeaseStateMachine.transition(LeaseState.REGISTERED, LeaseState.PUBLISHED));
+    assertEquals(
+        LeaseState.PROBING, LeaseStateMachine.transition(LeaseState.PUBLISHED, LeaseState.PROBING));
+    assertEquals(
+        LeaseState.ACTIVE, LeaseStateMachine.transition(LeaseState.PROBING, LeaseState.ACTIVE));
+    assertEquals(
+        LeaseState.DRAINING, LeaseStateMachine.transition(LeaseState.ACTIVE, LeaseState.DRAINING));
+    assertEquals(
+        LeaseState.RETIRED, LeaseStateMachine.transition(LeaseState.DRAINING, LeaseState.RETIRED));
   }
 
   private static void allowsFailClosedTerminalRetirementFromAnyLiveState() {
@@ -65,7 +70,4 @@ public final class LeaseStateMachineTest {
       throw new AssertionError("expected <" + expected + "> but was <" + actual + ">");
     }
   }
-
-  @SuppressWarnings("unused")
-  private static final List<Map<String, Object>> UNUSED = List.of();
 }

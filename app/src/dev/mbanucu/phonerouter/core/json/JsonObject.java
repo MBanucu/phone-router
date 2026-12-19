@@ -45,6 +45,11 @@ public final class JsonObject {
     }
   }
 
+  /** Field names present in this object; used for strict boundary validation. */
+  public Set<String> fieldNames() {
+    return Set.copyOf(fields.keySet());
+  }
+
   public String requireString(String name) {
     Object value = requireField(name);
     if (!(value instanceof String)) {
@@ -132,6 +137,17 @@ public final class JsonObject {
 
   public List<JsonObject> requireObjectList(String name) {
     Object value = requireField(name);
+    return objectList(name, value);
+  }
+
+  public List<JsonObject> optionalObjectList(String name) {
+    if (!fields.containsKey(name) || fields.get(name) == null) {
+      return List.of();
+    }
+    return objectList(name, fields.get(name));
+  }
+
+  private static List<JsonObject> objectList(String name, Object value) {
     if (!(value instanceof List)) {
       throw new IllegalArgumentException(name + " must be an array");
     }

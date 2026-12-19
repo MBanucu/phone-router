@@ -57,9 +57,7 @@ final class AgentSession {
 
   private String admit(JsonObject object) {
     AgentManifest manifest = AgentManifest.fromObject(object);
-    long currentGeneration =
-        service.endpoints().findByService(manifest.service()).map(Endpoint::generation).orElse(0L);
-    AdmissionDecision decision = service.admission().admit(manifest, currentGeneration);
+    AdmissionDecision decision = service.admit(gadget, manifest);
     if (decision instanceof LeaseIssued issued) {
       admittedByService.put(
           manifest.service(), new AdmittedAgent(gadget, manifest.tunnelOwner(), issued.lease()));
@@ -72,7 +70,9 @@ final class AgentSession {
     RegisterEndpointMessage message = RegisterEndpointMessage.fromObject(object);
     AdmittedAgent agent = requireAdmitted(message.service());
     rejectForeignOwner(message.service());
-    service.registrar().register(message, agent);
+    service.validateLeaseRegistration(gadget, message.service(), message.provider());
+    Endpoint stored = service.registrar().register(message, agent);
+    service.leaseRegistered(gadget, stored);
   }
 
   private void reconnect(JsonObject object) {
@@ -80,7 +80,7 @@ final class AgentSession {
     AdmittedAgent agent = reconnectAgent(object, message.service());
     rejectForeignOwner(message.service());
     admittedByService.put(message.service(), agent);
-    service.reconciler().reconcile(message, agent);
+    service.leaseReconciled(gadget, service.reconciler().reconcile(message, agent).endpoint());
   }
 
   private AdmittedAgent reconnectAgent(JsonObject object, String serviceName) {
@@ -106,12 +106,30 @@ final class AgentSession {
     if (stored.isPresent() && !stored.get().gadget().equals(gadget)) {
       throw new IllegalArgumentException("service owned by another gadget: " + heartbeat.service());
     }
-    service.heartbeat().renew(heartbeat);
+    long generation = heartbeat.generation();
+    AdmittedAgent admitted = admittedByService.get(heartbeat.service());
+    if (admitted != null
+        && admitted.lease().generation() == generation
+        && stored.isPresent()
+        && stored.get().gadget().equals(gadget)
+        && stored.get().generation() > generation) {
+      // The directory advances the stored generation on rotation while the agent keeps its
+      // admitted lease generation; renewing the current generation it owns is the same fence.
+      generation = stored.get().generation();
+    }
+    HeartbeatMessage effective =
+        new HeartbeatMessage(heartbeat.service(), generation, heartbeat.health());
+    service
+        .heartbeat()
+        .renew(effective)
+        .ifPresent(endpoint ->
+            service.leaseHeartbeat(
+                gadget, endpoint.service(), endpoint.generation(), heartbeat.health()));
   }
 
   private void acknowledge(JsonObject object) {
     CommandAck ack = CommandAck.fromObject(object);
-    service.commands().acknowledge(gadget, ack, service.clock().getAsLong());
+    service.acknowledge(gadget, ack);
   }
 
   private AdmittedAgent requireAdmitted(String serviceName) {

@@ -678,6 +678,11 @@ public final class RouterHandler implements HttpServer.Handler {
             endpoints, eventLog, requiredHub, publisher, handoverCommandHook(agentService));
     this.handoverCoordinator.addStartListener(
         start -> alertHandover(start, requiredClock.getAsLong()));
+    this.handoverCoordinator.addRetirementListener(retirement ->
+        agentService
+            .leaseController()
+            .handoverRetired(
+                retirement.service(), retirement.oldGeneration(), requiredClock.getAsLong()));
     this.adminRoutes = new AdminRoutes(routeDao);
     SqliteGadgetDao gadgetDao = new SqliteGadgetDao(required);
     this.gadgetTokens =

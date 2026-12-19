@@ -975,6 +975,7 @@ public final class RouterService extends Service {
     stopDirectoryListeners();
     closeNgrokQuotaExecutor();
     if (routerHandler != null) {
+      routerHandler.agents().shutdown();
       routerHandler.tunnels().stopAll();
       routerHandler.alerts().close();
       routerHandler = null;
