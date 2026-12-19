@@ -1,0 +1,407 @@
+// Package localproxy routes loopback TLS/HTTP connections to a directory
+// endpoint lease selected by the TLS SNI or HTTP Host name.
+package localproxy
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/MBanucu/phone-router/agent/config"
+	"github.com/MBanucu/phone-router/agent/resolve"
+)
+
+const (
+	defaultSniffTimeout   = 5 * time.Second
+	defaultLookupTimeout  = 5 * time.Second
+	defaultDialTimeout    = 5 * time.Second
+	defaultMaxConnections = 64
+)
+
+// ServiceResolver looks up the current endpoint lease for a directory name.
+type ServiceResolver interface {
+	LookupContext(ctx context.Context, service string) (resolve.Lookup, error)
+}
+
+// Config configures one loopback SNI/Host proxy instance.
+type Config struct {
+	ListenAddr     string
+	Suffix         string
+	Services       map[string]bool
+	Resolver       ServiceResolver
+	RootCAs        *x509.CertPool
+	SniffTimeout   time.Duration
+	LookupTimeout  time.Duration
+	DialTimeout    time.Duration
+	MaxConnections int
+	OnListen       func(net.Addr)
+	OnError        func(error)
+}
+
+// Server accepts loopback connections and forwards them to endpoint leases.
+type Server struct {
+	listenAddr     string
+	suffix         string
+	services       map[string]bool
+	resolver       ServiceResolver
+	rootCAs        *x509.CertPool
+	sniffTimeout   time.Duration
+	lookupTimeout  time.Duration
+	dialTimeout    time.Duration
+	maxConnections int
+	onListen       func(net.Addr)
+	onError        func(error)
+	slots          chan struct{}
+	activeMutex    sync.Mutex
+	active         map[net.Conn]struct{}
+	now            func() time.Time
+}
+
+// NewServer validates config fail-closed and builds a local proxy server.
+func NewServer(cfg Config) (*Server, error) {
+	if cfg.Resolver == nil {
+		return nil, errors.New("local proxy resolver is required")
+	}
+	if err := validateLoopbackListenAddr(cfg.ListenAddr); err != nil {
+		return nil, err
+	}
+	if len(cfg.Services) == 0 {
+		return nil, errors.New("local proxy requires at least one configured service")
+	}
+	services := make(map[string]bool, len(cfg.Services))
+	for name := range cfg.Services {
+		if err := config.ValidateServiceName(name); err != nil {
+			return nil, fmt.Errorf("local proxy service %q: %w", name, err)
+		}
+		if !cfg.Services[name] {
+			continue
+		}
+		services[name] = true
+	}
+	if len(services) == 0 {
+		return nil, errors.New("local proxy requires at least one enabled service")
+	}
+	suffix, err := validateSuffix(cfg.Suffix)
+	if err != nil {
+		return nil, err
+	}
+	sniffTimeout, err := positiveDuration("sniff timeout", cfg.SniffTimeout, defaultSniffTimeout)
+	if err != nil {
+		return nil, err
+	}
+	lookupTimeout, err := positiveDuration("lookup timeout", cfg.LookupTimeout, defaultLookupTimeout)
+	if err != nil {
+		return nil, err
+	}
+	dialTimeout, err := positiveDuration("dial timeout", cfg.DialTimeout, defaultDialTimeout)
+	if err != nil {
+		return nil, err
+	}
+	maxConnections := cfg.MaxConnections
+	if maxConnections == 0 {
+		maxConnections = defaultMaxConnections
+	}
+	if maxConnections < 0 {
+		return nil, errors.New("local proxy max connections must be positive")
+	}
+	return &Server{
+		listenAddr:     cfg.ListenAddr,
+		suffix:         suffix,
+		services:       services,
+		resolver:       cfg.Resolver,
+		rootCAs:        cfg.RootCAs,
+		sniffTimeout:   sniffTimeout,
+		lookupTimeout:  lookupTimeout,
+		dialTimeout:    dialTimeout,
+		maxConnections: maxConnections,
+		onListen:       cfg.OnListen,
+		onError:        cfg.OnError,
+		slots:          make(chan struct{}, maxConnections),
+		active:         make(map[net.Conn]struct{}),
+		now:            time.Now,
+	}, nil
+}
+
+func positiveDuration(name string, value, fallback time.Duration) (time.Duration, error) {
+	if value < 0 {
+		return 0, fmt.Errorf("local proxy %s must be positive", name)
+	}
+	if value == 0 {
+		return fallback, nil
+	}
+	return value, nil
+}
+
+func validateLoopbackListenAddr(raw string) error {
+	if strings.TrimSpace(raw) == "" {
+		return errors.New("local proxy listen address is required")
+	}
+	host, port, err := net.SplitHostPort(raw)
+	if err != nil || host == "" || port == "" {
+		return errors.New("local proxy listen address must be a loopback host:port")
+	}
+	if !isLoopbackHost(host) {
+		return errors.New("local proxy listen address must be loopback only")
+	}
+	value, err := strconv.Atoi(port)
+	if err != nil || value < 0 || value > 65535 {
+		return errors.New("local proxy listen port must be between 0 and 65535")
+	}
+	return nil
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// Listen binds the validated loopback listen address.
+func (s *Server) Listen() (net.Listener, error) {
+	listener, err := net.Listen("tcp", s.listenAddr)
+	if err != nil {
+		return nil, fmt.Errorf("listen %s: %w", s.listenAddr, err)
+	}
+	return listener, nil
+}
+
+// ListenAndServe binds, reports the address and serves until ctx is cancelled.
+func (s *Server) ListenAndServe(ctx context.Context) error {
+	listener, err := s.Listen()
+	if err != nil {
+		return err
+	}
+	if s.onListen != nil {
+		s.onListen(listener.Addr())
+	}
+	return s.Serve(ctx, listener)
+}
+
+// Serve accepts connections until ctx is cancelled or listener fails.
+func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
+	if listener == nil {
+		return errors.New("local proxy listener is required")
+	}
+	serveContext, cancelServe := context.WithCancel(ctx)
+	defer cancelServe()
+	stopShutdown := make(chan struct{})
+	go func() {
+		select {
+		case <-ctx.Done():
+			listener.Close()
+			s.closeActiveConnections()
+		case <-stopShutdown:
+		}
+	}()
+	var wait sync.WaitGroup
+	defer wait.Wait()
+	for {
+		connection, err := listener.Accept()
+		if err != nil {
+			close(stopShutdown)
+			cancelServe()
+			s.closeActiveConnections()
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if errors.Is(err, net.ErrClosed) {
+				return nil
+			}
+			return fmt.Errorf("accept local proxy connection: %w", err)
+		}
+		select {
+		case s.slots <- struct{}{}:
+		default:
+			connection.Close()
+			s.reportError(errors.New("local proxy connection limit reached"))
+			continue
+		}
+		s.trackConnection(connection)
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			defer func() {
+				s.untrackConnection(connection)
+				<-s.slots
+				connection.Close()
+			}()
+			s.runConnection(serveContext, connection)
+		}()
+	}
+}
+
+func (s *Server) runConnection(ctx context.Context, client net.Conn) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			s.reportError(fmt.Errorf("local proxy connection panic: %v", recovered))
+		}
+	}()
+	s.handleConnection(ctx, client)
+}
+
+func (s *Server) trackConnection(connection net.Conn) {
+	s.activeMutex.Lock()
+	s.active[connection] = struct{}{}
+	s.activeMutex.Unlock()
+}
+
+func (s *Server) untrackConnection(connection net.Conn) {
+	s.activeMutex.Lock()
+	delete(s.active, connection)
+	s.activeMutex.Unlock()
+}
+
+func (s *Server) closeActiveConnections() {
+	s.activeMutex.Lock()
+	connections := make([]net.Conn, 0, len(s.active))
+	for connection := range s.active {
+		connections = append(connections, connection)
+	}
+	s.activeMutex.Unlock()
+	for _, connection := range connections {
+		connection.Close()
+	}
+}
+
+func (s *Server) reportError(err error) {
+	if s.onError != nil && err != nil {
+		s.onError(err)
+	}
+}
+
+func (s *Server) handleConnection(ctx context.Context, client net.Conn) {
+	sniffed, err := sniffConnection(client, s.sniffTimeout)
+	if err != nil {
+		s.reportError(err)
+		return
+	}
+	service, err := s.serviceForHost(sniffed.host)
+	if err != nil {
+		s.reportError(err)
+		return
+	}
+	lookupContext, cancel := context.WithTimeout(ctx, s.lookupTimeout)
+	lookup, err := s.resolver.LookupContext(lookupContext, service)
+	cancel()
+	if err != nil {
+		s.reportError(fmt.Errorf("resolve %s: %w", service, err))
+		return
+	}
+	target, err := endpointTargetForLookup(service, lookup, s.now().UnixMilli())
+	if err != nil {
+		s.reportError(fmt.Errorf("target %s: %w", service, err))
+		return
+	}
+	upstream, err := s.dialUpstream(ctx, sniffed.protocol, target)
+	if err != nil {
+		s.reportError(fmt.Errorf("dial %s: %w", service, err))
+		return
+	}
+	defer upstream.Close()
+	if err := writeAll(upstream, sniffed.prefix); err != nil {
+		s.reportError(fmt.Errorf("forward %s request: %w", service, err))
+		return
+	}
+	if err := relay(ctx, client, upstream); err != nil && !errors.Is(err, context.Canceled) &&
+		!errors.Is(err, net.ErrClosed) && !errors.Is(err, io.EOF) {
+		s.reportError(fmt.Errorf("relay %s: %w", service, err))
+	}
+}
+
+func (s *Server) dialUpstream(ctx context.Context, protocol string, target endpointTarget) (net.Conn, error) {
+	if protocol == protocolTLS && target.scheme != "https" {
+		return nil, errors.New("TLS client requires an https endpoint lease")
+	}
+	dialer := &net.Dialer{Timeout: s.dialTimeout}
+	connection, err := dialer.DialContext(ctx, "tcp", target.address)
+	if err != nil {
+		return nil, err
+	}
+	if protocol == protocolTLS || target.scheme == "http" {
+		return connection, nil
+	}
+	tlsConnection := tls.Client(connection, &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		ServerName: target.tlsServerName,
+		RootCAs:    s.rootCAs,
+		NextProtos: []string{"http/1.1"},
+	})
+	handshakeContext, cancel := context.WithTimeout(ctx, s.dialTimeout)
+	defer cancel()
+	if err := tlsConnection.HandshakeContext(handshakeContext); err != nil {
+		connection.Close()
+		return nil, fmt.Errorf("TLS handshake: %w", err)
+	}
+	return tlsConnection, nil
+}
+
+func writeAll(writer io.Writer, data []byte) error {
+	for len(data) > 0 {
+		written, err := writer.Write(data)
+		if err != nil {
+			return err
+		}
+		if written <= 0 {
+			return io.ErrShortWrite
+		}
+		data = data[written:]
+	}
+	return nil
+}
+
+type copyResult struct {
+	err error
+}
+
+func relay(ctx context.Context, client, upstream net.Conn) error {
+	results := make(chan copyResult, 2)
+	go copyDirection(upstream, client, results)
+	go copyDirection(client, upstream, results)
+	var firstError error
+	for remaining := 2; remaining > 0; remaining-- {
+		select {
+		case result := <-results:
+			if result.err != nil && firstError == nil {
+				firstError = result.err
+				client.Close()
+				upstream.Close()
+			}
+		case <-ctx.Done():
+			client.Close()
+			upstream.Close()
+			for ; remaining > 0; remaining-- {
+				<-results
+			}
+			return ctx.Err()
+		}
+	}
+	return firstError
+}
+
+func copyDirection(destination, source net.Conn, results chan<- copyResult) {
+	_, err := io.Copy(destination, source)
+	if err == nil {
+		err = closeWrite(destination)
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) {
+		err = nil
+	}
+	results <- copyResult{err: err}
+}
+
+func closeWrite(connection net.Conn) error {
+	if halfCloser, ok := connection.(interface{ CloseWrite() error }); ok {
+		return halfCloser.CloseWrite()
+	}
+	return nil
+}
