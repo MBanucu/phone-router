@@ -9,9 +9,18 @@ import dev.mbanucu.phonerouter.core.auth.GadgetTokens;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
+import dev.mbanucu.phonerouter.core.registry.AuthMode;
+import dev.mbanucu.phonerouter.core.registry.HandoverMode;
+import dev.mbanucu.phonerouter.core.registry.Protocol;
 import dev.mbanucu.phonerouter.core.registry.Provider;
 import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
+import dev.mbanucu.phonerouter.core.registry.ResolutionMode;
+import dev.mbanucu.phonerouter.core.registry.Route;
+import dev.mbanucu.phonerouter.core.registry.RouteStatus;
 import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
+import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
+import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
+import dev.mbanucu.phonerouter.core.registry.UpdateMode;
 import dev.mbanucu.phonerouter.core.sql.SqliteCliDatabase;
 import dev.mbanucu.phonerouter.core.ui.ProviderQuotaEntry;
 import dev.mbanucu.phonerouter.core.ui.ProviderQuotaSnapshot;
@@ -45,6 +54,7 @@ public final class AppStateStoreTest {
       lifecycleChangesRecordActorBadgesAndAudit(directory.resolve("lifecycle.db"));
       duplicateLifecycleTransitionsRecordOnce(directory.resolve("duplicate-lifecycle.db"));
       routeRotationRecordsRoutesEventBadgeAndAudit(directory.resolve("route-rotate.db"));
+      routeMutationsAndDomainSaveRecordActorBadgesAndAudit(directory.resolve("route-crud.db"));
       ngrokTokenUpdatesRecordChangeAndAuditWithoutToken(directory.resolve("ngrok.db"));
       ngrokQuotaErrorRecordsAuditOnChangeWithoutNoise(directory.resolve("ngrok-error.db"));
       observerFailuresDoNotBlockOthersAndCloseStopsNotifications(directory.resolve("observers.db"));
@@ -390,6 +400,66 @@ public final class AppStateStoreTest {
     assertEquals("herdr", audit.service());
     assertEquals("adb", audit.actor());
     assertEquals("agent-ordered", audit.reason());
+  }
+
+  private static void routeMutationsAndDomainSaveRecordActorBadgesAndAudit(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    Route route =
+        new Route(
+            "herdr",
+            Provider.TERMUX,
+            Protocol.WEBSITE,
+            "/herdr",
+            "http://127.0.0.1:7684",
+            AuthMode.GATEWAY_LOGIN,
+            RouteStatus.ACTIVE,
+            TunnelProvider.PINGGY,
+            ResolutionMode.REDIRECT,
+            TunnelOwner.SERVICE,
+            UpdateMode.PUSH_PULL,
+            HandoverMode.ACK_BARRIER,
+            ShortcutMode.AUTO,
+            "herdr via ttyd");
+
+    fixture.store.routeCreated(ChangeActor.ADB, route);
+    AppStateSnapshot created = fixture.store.snapshot();
+    AppChange createChange = created.recentChanges().get(0);
+    assertEquals(ChangeActor.ADB, createChange.actor());
+    assertEquals(AppScreen.ROUTES, createChange.screen());
+    assertEquals("create-route", createChange.action());
+    assertContains("herdr", createChange.summary());
+    assertEquals(1, created.unreadCount(AppScreen.ROUTES));
+    AuditEntry createAudit = lastAudit(fixture.auditLog);
+    assertEquals(AuditAction.CREATE_ROUTE, createAudit.action());
+    assertEquals("herdr", createAudit.service());
+    assertEquals("adb", createAudit.actor());
+
+    fixture.store.routeUpdated(ChangeActor.UI, route);
+    AppChange updateChange = fixture.store.snapshot().recentChanges().get(0);
+    assertEquals(ChangeActor.UI, updateChange.actor());
+    assertEquals("update-route", updateChange.action());
+    assertEquals(AppScreen.ROUTES, updateChange.screen());
+    assertEquals(AuditAction.UPDATE_ROUTE, lastAudit(fixture.auditLog).action());
+
+    fixture.store.routeDeleted(ChangeActor.ADB, "herdr");
+    AppChange deleteChange = fixture.store.snapshot().recentChanges().get(0);
+    assertEquals("delete-route", deleteChange.action());
+    assertEquals(AppScreen.ROUTES, deleteChange.screen());
+    assertContains("herdr", deleteChange.summary());
+    assertEquals(AuditAction.DELETE_ROUTE, lastAudit(fixture.auditLog).action());
+
+    fixture.store.directoryDomainSaved(ChangeActor.ADB, "router.example.test");
+    AppStateSnapshot domainState = fixture.store.snapshot();
+    AppChange domainChange = domainState.recentChanges().get(0);
+    assertEquals(ChangeActor.ADB, domainChange.actor());
+    assertEquals(AppScreen.SETTINGS, domainChange.screen());
+    assertEquals("set-domain", domainChange.action());
+    assertContains("router.example.test", domainChange.summary());
+    assertEquals(1, domainState.unreadCount(AppScreen.SETTINGS));
+    AuditEntry domainAudit = lastAudit(fixture.auditLog);
+    assertEquals(AuditAction.SET_DOMAIN, domainAudit.action());
+    assertEquals("directory", domainAudit.service());
+    assertEquals("adb", domainAudit.actor());
   }
 
   private static void observerFailuresDoNotBlockOthersAndCloseStopsNotifications(

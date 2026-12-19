@@ -9,6 +9,7 @@ public final class ServerSettingsTest {
     defaultBindModeIsLoopback();
     storedBindModesAreParsed();
     directoryDomainNormalizesHostsAndRejectsInvalidValues();
+    requiredDirectoryDomainFailsClosed();
     noBindModeUsesWildcardAddress();
     invalidBindModeFallsBackToLoopback();
     System.out.println("PASS ServerSettingsTest");
@@ -78,6 +79,21 @@ public final class ServerSettingsTest {
     assertEquals("", ServerSettings.directoryDomainFromStoredValue(""));
     assertEquals("", ServerSettings.directoryDomainFromStoredValue(null));
     assertEquals("", ServerSettings.directoryDomainFromStoredValue("http://bad host"));
+  }
+
+  private static void requiredDirectoryDomainFailsClosed() {
+    assertEquals(
+        "t-shirt-selected-stingily.ngrok-free.dev",
+        ServerSettings.requiredDirectoryDomain(
+            " https://T-Shirt-Selected-Stingily.ngrok-free.dev/ "));
+    for (String invalid : new String[] {"", "  ", null, "http://bad host"}) {
+      try {
+        ServerSettings.requiredDirectoryDomain(invalid);
+        throw new AssertionError("expected invalid domain rejection: " + invalid);
+      } catch (IllegalArgumentException expected) {
+        // expected
+      }
+    }
   }
 
   private static void noBindModeUsesWildcardAddress() {
