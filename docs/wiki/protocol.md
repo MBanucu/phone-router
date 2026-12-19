@@ -127,6 +127,22 @@
   warnings and refuse entries past `expiresAt`. Terminal server error,
   protocol/policy closes, 401/403/400 handshakes and cache failures stop
   fail-closed; transport failures reconnect with 1 s→30 s backoff+jitter.
+- Directory-owned lease control (#331, decision 0157): manifest admission can
+  arm a tunnel lease with optional strict `providers` (concrete unique ids),
+  `templates` (`provider`, `protocol`, optional `lifetimeSeconds`, `argv`
+  tokens with `{port}`/`{knownHosts}` placeholders) and
+  `directoryRotation:true`; legacy admissions omit them. `LeaseController`
+  records `started -> registered -> published -> probing -> active ->
+  draining -> retired` per generation, rejects stale/cross-gadget/unarmed
+  registrations before the registry flip, updates health on heartbeat, sends
+  at most one `supervise` provider order per due lease when the agent socket
+  is connected, retires draining generations on ACK, and retires fail-closed
+  on overdue commands, expiry, gadget revocation, handover retirement and
+  shutdown. The Go agent validates armed templates against its local
+  allowlisted provider argv, renders only the validated port/known-hosts
+  path, spawns/rotates with the armed provider order, and disables local
+  deadline rotation when `directoryRotation` is set while still sending
+  heartbeats; malformed arms are terminal protocol errors.
 - Events (T2.2.1): `GET /_events` upgrades with the bearer token; the first
   text frame `{services:[...]}` is authorized per service (a gadget token
   may watch only services its current endpoint owns). Any unauthorized

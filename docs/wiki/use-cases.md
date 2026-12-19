@@ -11,8 +11,9 @@ below and the full repeated-provider setup loop.
 - **Publisher**: thin agent on device A; intercepts the virtual registrar,
   starts provider programs, registers leases at B, relays output.
 - **Directory**: device B, the phone app plus lease controller; owns
-  registry, provider policy, admission, and generation fencing, records
-  `name -> origin:host`, stores no endpoint lease, never proxies data.
+  registry, provider policy, admission, generation fencing and in-memory lease
+  control state, records `name -> origin:host`, relays on-demand lease URLs
+  without storing them, never proxies data.
 - **Resolver**: thin agent and local DNS on device C; asks B, probes the
   publisher through the candidate lease, switches data on success, asks B for
   another on failure. Local DNS mode and cache: [resolver](resolver.md).
@@ -21,7 +22,8 @@ below and the full repeated-provider setup loop.
 - **Directory name**: stable public name clients resolve; unchanged across
   lease switches.
 - **Endpoint lease**: tunnel address created by the publisher, fenced by a
-  generation; B does not store it.
+  generation; B controls admitted agent leases in memory and relays on-demand
+  published-name leases without storing their URLs.
 
 ## Use cases
 
@@ -60,7 +62,15 @@ publisher's live `/_agent` socket; a publisher service with `"onDemand": true`
 lazily spins up or reuses its tunnel and answers `lease.response` with
 provider/endpoint/generation/expiry, while failures answer `lease.error`. The
 directory validates and relays the standard lookup JSON without storing any
-endpoint lease; directory-owned lease control (#331) remains open.
+endpoint lease.
+
+Directory-owned lease setup/control is implemented in #331 (decision 0157):
+`core.lease.LeaseController` owns the lease state machine, provider template
+catalog and generation fencing on device B, arms admission providers/templates,
+schedules directory-controlled rotation, retires draining generations on ACK,
+and fails closed on expiry/revoke/handover/shutdown. Go agents execute armed
+templates/providers, keep the local allowlist and report health; resolver
+probe reporting/failure repeat (#338) remains separate.
 
 ## Validation
 

@@ -12,9 +12,9 @@ in order by that folder's `README.md`.
   registrar, starts provider programs, registers leases at B, and relays
   provider output. It keeps no provider catalog or lease policy of its own.
 - **Directory**: device B, the phone app plus lease controller. It owns the
-  registry, provider policy, admission, and generation fencing. It records
-  directory names and publishes leases, but does not store endpoint leases
-  and never proxies service data.
+  registry, provider policy, admission, generation fencing and in-memory lease
+  control state (#331, decision 0157). It records directory names and relays
+  on-demand lease URLs without storing them, and never proxies service data.
 - **Resolver**: the thin agent and local DNS server on device C. It asks B,
   probes the publisher through the candidate lease, and switches data on
   success; on failure it asks B for another lease.
@@ -23,8 +23,9 @@ in order by that folder's `README.md`.
 - **Directory name**: the public name clients resolve, mapped by B to
   `origin:host` (or its publisher). It never changes during lease switches.
 - **Endpoint lease**: one public (or tailnet) tunnel address created by the
-  publisher, fenced by a generation. B learns the current lease and publishes
-  candidates to the resolver, but stores no lease state itself.
+  publisher, fenced by a generation. B controls admitted agent leases in
+  memory (#331) and relays on-demand published-name leases without storing
+  their URLs.
 
 ## Use cases
 

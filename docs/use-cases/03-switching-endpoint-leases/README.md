@@ -60,3 +60,11 @@ On probe success the resolver switches client data to gen `n+1` (green route,
 same directory name). Connections already open on gen `n` finish there; the
 old path drains (faded dashed arrows) and is retired last. B updates its
 current generation to `n+1`, and the publisher retires the old tunnel process.
+
+## Implementation status
+
+Directory-owned lease setup/control is implemented in #331 (decision 0157):
+`core.lease.LeaseController` owns the state machine, provider arming,
+rotation scheduling, ACK drain/retire and fail-closed expiry/revoke/shutdown
+on device B; the Go agent executes armed provider templates and commands.
+Resolver probe reporting and the failure repeat chain remain #338.
