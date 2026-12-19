@@ -83,3 +83,15 @@ the endpoint-hostname certificate upstream when this TLS termination is
 implemented (decision 0158); until then the proxy's raw passthrough behavior
 (decision 0151) remains. B and ngrok are out of the data path; ngrok carried
 only control-plane register, request, and publish messages.
+
+## Implementation status
+
+The E2E publish-resolve-connect smoke is
+`scripts/verify-publish-resolve-connect.sh` (#341, decision 0162): loopback
+directory, publisher registrar/on-demand agent, resolver local DNS and
+local-proxy, with a fake tunnel endpoint rewritten to the loopback origin and
+no public network. Resolver local DNS and local-proxy look up the full
+directory name (`site.dir`) at `/_resolve`; the configured service label
+allowlist remains local. Directory-owned lease setup/control (#331, decision
+0157) and resolver endpoint probing/failure repeat (#338, decision 0159) are
+implemented separately.

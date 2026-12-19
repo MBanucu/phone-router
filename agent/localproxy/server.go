@@ -304,36 +304,36 @@ func (s *Server) handleConnection(ctx context.Context, client net.Conn) {
 		s.reportError(err)
 		return
 	}
-	service, err := s.serviceForHost(sniffed.host)
+	directoryName, err := s.directoryNameForHost(sniffed.host)
 	if err != nil {
 		s.reportError(err)
 		return
 	}
 	lookupContext, cancel := context.WithTimeout(ctx, s.lookupTimeout)
-	lookup, err := s.leases.LookupContext(lookupContext, service)
+	lookup, err := s.leases.LookupContext(lookupContext, directoryName)
 	cancel()
 	if err != nil {
-		s.reportError(fmt.Errorf("resolve %s: %w", service, err))
+		s.reportError(fmt.Errorf("resolve %s: %w", directoryName, err))
 		return
 	}
-	target, err := endpointTargetForLookup(service, lookup, s.now().UnixMilli())
+	target, err := endpointTargetForLookup(directoryName, lookup, s.now().UnixMilli())
 	if err != nil {
-		s.reportError(fmt.Errorf("target %s: %w", service, err))
+		s.reportError(fmt.Errorf("target %s: %w", directoryName, err))
 		return
 	}
 	upstream, err := s.dialUpstream(ctx, sniffed.protocol, target)
 	if err != nil {
-		s.reportError(fmt.Errorf("dial %s: %w", service, err))
+		s.reportError(fmt.Errorf("dial %s: %w", directoryName, err))
 		return
 	}
 	defer upstream.Close()
 	if err := writeAll(upstream, sniffed.prefix); err != nil {
-		s.reportError(fmt.Errorf("forward %s request: %w", service, err))
+		s.reportError(fmt.Errorf("forward %s request: %w", directoryName, err))
 		return
 	}
 	if err := relay(ctx, client, upstream); err != nil && !errors.Is(err, context.Canceled) &&
 		!errors.Is(err, net.ErrClosed) && !errors.Is(err, io.EOF) {
-		s.reportError(fmt.Errorf("relay %s: %w", service, err))
+		s.reportError(fmt.Errorf("relay %s: %w", directoryName, err))
 	}
 }
 

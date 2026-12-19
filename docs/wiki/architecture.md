@@ -10,8 +10,9 @@ Step-by-step use-case graphs (B-ngrok setup, publish, on-demand resolve/connect,
 
 Resolver agent mode + local DNS server (#329, decision 0152): the Go agent
 `resolver` mode binds a loopback-only UDP DNS server for a configured
-`<service>.<suffix>` directory suffix, answers A/AAAA with a configurable
-local answer IP (default `127.0.0.1`), caches `/_resolve` lookups by
+`<service>.<suffix>` directory suffix, looks up the full directory name at
+`/_resolve/<directory-name>` (decision 0162, #341), answers A/AAAA with a
+configurable local answer IP (default `127.0.0.1`), caches lookups by
 generation and lease expiry, forwards other names to an upstream UDP
 resolver, and fails closed on expiry, 404/revocation, auth/malformed errors
 and unreachable past expiry. See [resolver](resolver.md); the SNI/Host local
@@ -290,15 +291,16 @@ never restarts sshd/herdr or moves ngrok (see use case 5 in
   SNI/Host local proxy (#330, decision 0151): `agent/localproxy` and
   `phone-router-agent local-proxy --listen 127.0.0.1:PORT [--suffix .dir]`
   bind loopback only, peek each connection for TLS ClientHello SNI or one
-  HTTP/1.x Host, normalize the name and optionally strip the suffix, then
-  require the directory name to be a configured service. It looks up
-  `/_resolve/<service>` with the configured bearer token, rejects expired or
-  mismatched lookups and non-`http(s)` origins, probes the accepted endpoint
-  lease before forwarding any client bytes (bounded 3-attempt failure repeat,
-  failed candidates never carry data; decision 0159, #338), and forwards bytes
-  directly to the current endpoint lease (TLS->https raw passthrough;
-  HTTP->http raw; HTTP->https verified TLS to the endpoint host; TLS->http
-  rejected). Malformed
+  HTTP/1.x Host, normalize the name and optionally strip the suffix to check
+  the configured service allowlist, then look up the full normalized
+  directory name at `/_resolve/<directory-name>` with the configured bearer
+  token (decision 0162, #341). It rejects expired or mismatched lookups and
+  non-`http(s)` origins, probes the accepted endpoint lease before forwarding
+  any client bytes (bounded 3-attempt failure repeat, failed candidates never
+  carry data; decision 0159, #338), and forwards bytes directly to the
+  current endpoint lease (TLS->https raw passthrough; HTTP->http raw;
+  HTTP->https verified TLS to the endpoint host; TLS->http rejected).
+  Malformed
   TLS/HTTP, missing/duplicate Host, SNI-less TLS, CONNECT/absolute-form
   requests, unknown hosts and oversized heads close fail-closed; defaults are
   5 s sniff/lookup/dial timeouts and 64 concurrent connections, cancellation
@@ -312,10 +314,11 @@ never restarts sshd/herdr or moves ngrok (see use case 5 in
   reads the optional `resolver` config block (`listen` loopback host:port,
   required `suffix`, required `upstream` host:port, `answer` IP default
   `127.0.0.1`; resolver-only configs may omit `services`), answers
-  `<service>.<suffix>` A/AAAA from `GET /_resolve/<service>` with a
-  generation/expiry-fenced cache (30 s TTL, singleflight, unexpired stale
-  fallback on directory unreachable, 404 removes, auth/malformed fail
-  closed), probes each lease endpoint before caching it with bounded
+  `<service>.<suffix>` A/AAAA from
+  `GET /_resolve/<directory-name>` with a generation/expiry-fenced cache
+  (30 s TTL, singleflight, unexpired stale fallback on directory unreachable,
+  404 removes, auth/malformed fail closed; decision 0162, #341), probes each
+  lease endpoint before caching it with bounded
   directory failure repeat and keeps an unexpired generation while a
   replacement probe fails (decision 0159, #338), forwards other names to
   upstream UDP, and fails closed on
@@ -1196,6 +1199,23 @@ never restarts sshd/herdr or moves ngrok (see use case 5 in
   a broken stage prints `FAIL verify-smoke: <stage>: <reason>` and exits 1.
   CI's `verify` job runs it with the deterministic verifiers; no ngrok,
   public tunnel or domain move is involved.
+- Epic 10 publish-resolve-connect smoke verifier (#341, decision 0162):
+  `scripts/verify-publish-resolve-connect.sh` compiles the Java
+  `PublishResolveConnectVerify` fixture (real publish, agent on-demand lease
+  and resolution wiring, SQLite gadget token hash, and a loopback-origin
+  rewrite of the fake tunnel endpoint) and Go agent, then runs
+  `scripts/verify-publish-resolve-connect.py`. The driver starts the fixture,
+  a loopback origin, a publisher agent with registrar DNS/API and a fake
+  `cloudflared`, the resolver local DNS mode and the local-proxy. Stages
+  assert registrar DNS interception and unrelated REFUSED, `POST
+  /api/register` declaration `site.dir`, resolver DNS `site.dir -> 127.0.0.1`
+  through the on-demand `lease.request`/`lease.response` path without a
+  stored endpoint lease, local-proxy HTTP `Host: site.dir` forwarding to the
+  origin, registrar delete 404, and publisher shutdown stopping the fake
+  tunnel process tree. Stages print `PASS stage=...`; a broken stage prints
+  `FAIL verify-publish-resolve-connect: <stage>: <reason>` and exits 1. CI's
+  `verify` local shard runs it with the deterministic verifiers; no ngrok or
+  public endpoint is involved.
 - Private address visibility (#85, decision 0083): `core.registry.AddressPrivacy`
   classifies loopback/RFC1918/CGNAT/link-local/ULA/multicast/unspecified,
   IPv4-mapped private, localhost/`.local`/single-label hosts and malformed

@@ -147,7 +147,7 @@ func TestHTTPHostRoutesToEndpointLeaseAndPreservesRequest(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 	resolver := &fakeResolver{lookups: map[string]resolve.Lookup{
-		"herdr": healthyLookup("herdr", upstream.URL),
+		"herdr.dir": healthyLookup("herdr.dir", upstream.URL),
 	}}
 	_, proxyAddress := startServer(t, Config{
 		Suffix:   ".dir",
@@ -179,7 +179,7 @@ func TestHTTPHostRoutesToEndpointLeaseAndPreservesRequest(t *testing.T) {
 	if gotPath != "/api/v1" {
 		t.Errorf("upstream path = %q, want /api/v1", gotPath)
 	}
-	if services := resolver.callServices(); len(services) != 1 || services[0] != "herdr" {
+	if services := resolver.callServices(); len(services) != 1 || services[0] != "herdr.dir" {
 		t.Errorf("resolver calls = %v, want [herdr]", services)
 	}
 }
@@ -190,7 +190,7 @@ func TestHTTPHostNormalizesCasePortAndTrailingDot(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 	resolver := &fakeResolver{lookups: map[string]resolve.Lookup{
-		"herdr": healthyLookup("herdr", upstream.URL),
+		"herdr.dir": healthyLookup("herdr.dir", upstream.URL),
 	}}
 	_, proxyAddress := startServer(t, Config{
 		Suffix:   ".dir",
@@ -210,7 +210,7 @@ func TestHTTPHostNormalizesCasePortAndTrailingDot(t *testing.T) {
 	if !strings.Contains(string(response), "ok") {
 		t.Fatalf("response = %q, want ok", response)
 	}
-	if services := resolver.callServices(); len(services) != 1 || services[0] != "herdr" {
+	if services := resolver.callServices(); len(services) != 1 || services[0] != "herdr.dir" {
 		t.Errorf("resolver calls = %v, want [herdr]", services)
 	}
 }
@@ -255,7 +255,7 @@ func TestTLSSNIRoutesRawPassthroughToEndpointLease(t *testing.T) {
 	}()
 	endpoint := "https://" + upstreamListener.Addr().String()
 	resolver := &fakeResolver{lookups: map[string]resolve.Lookup{
-		"herdr": healthyLookup("herdr", endpoint),
+		"herdr.dir": healthyLookup("herdr.dir", endpoint),
 	}}
 	_, proxyAddress := startServer(t, Config{
 		Suffix:   ".dir",
@@ -287,7 +287,7 @@ func TestTLSSNIRoutesRawPassthroughToEndpointLease(t *testing.T) {
 	if gotSNI != "herdr.dir" {
 		t.Errorf("upstream SNI = %q, want herdr.dir raw passthrough", gotSNI)
 	}
-	if services := resolver.callServices(); len(services) != 1 || services[0] != "herdr" {
+	if services := resolver.callServices(); len(services) != 1 || services[0] != "herdr.dir" {
 		t.Errorf("resolver calls = %v, want [herdr]", services)
 	}
 }
@@ -304,7 +304,7 @@ func TestHTTPSDNSEndpointWrapsTLSForPlainHTTPClient(t *testing.T) {
 	roots := x509.NewCertPool()
 	roots.AddCert(upstream.Certificate())
 	resolver := &fakeResolver{lookups: map[string]resolve.Lookup{
-		"herdr": healthyLookup("herdr", upstream.URL),
+		"herdr.dir": healthyLookup("herdr.dir", upstream.URL),
 	}}
 	_, proxyAddress := startServer(t, Config{
 		Suffix:   ".dir",
@@ -333,8 +333,8 @@ func TestRejectsUnknownHostWithoutResolvingOrDialing(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 	resolver := &fakeResolver{lookups: map[string]resolve.Lookup{
-		"herdr": healthyLookup("herdr", upstream.URL),
-		"other": healthyLookup("other", upstream.URL),
+		"herdr.dir": healthyLookup("herdr.dir", upstream.URL),
+		"other":     healthyLookup("other", upstream.URL),
 	}}
 	_, proxyAddress := startServer(t, Config{
 		Suffix:   ".dir",
@@ -588,9 +588,9 @@ func TestFailedEndpointProbeRequestsAnotherLeaseBeforeSendingData(t *testing.T) 
 	}))
 	t.Cleanup(live.Close)
 	resolver := &sequenceResolver{lookups: map[string][]resolve.Lookup{
-		"herdr": {
-			lookupForEndpoint("herdr", dead.URL, 1),
-			lookupForEndpoint("herdr", live.URL, 2),
+		"herdr.dir": {
+			lookupForEndpoint("herdr.dir", dead.URL, 1),
+			lookupForEndpoint("herdr.dir", live.URL, 2),
 		},
 	}}
 	_, proxyAddress := startServer(t, Config{
@@ -610,7 +610,7 @@ func TestFailedEndpointProbeRequestsAnotherLeaseBeforeSendingData(t *testing.T) 
 	if string(body) != "second-origin" {
 		t.Fatalf("body = %q, want second-origin after failed probe repeat", body)
 	}
-	if calls := resolver.callCount("herdr"); calls != 2 {
+	if calls := resolver.callCount("herdr.dir"); calls != 2 {
 		t.Fatalf("resolver calls = %d, want 2 (failed probe + accepted lease)", calls)
 	}
 	for _, auth := range liveAuth {
@@ -636,7 +636,7 @@ func TestAllFailedEndpointProbesFailClosedAfterBoundedRepeats(t *testing.T) {
 	}))
 	t.Cleanup(dead.Close)
 	resolver := &sequenceResolver{lookups: map[string][]resolve.Lookup{
-		"herdr": {lookupForEndpoint("herdr", dead.URL, 1)},
+		"herdr.dir": {lookupForEndpoint("herdr.dir", dead.URL, 1)},
 	}}
 	_, proxyAddress := startServer(t, Config{
 		Suffix:   ".dir",
@@ -648,7 +648,7 @@ func TestAllFailedEndpointProbesFailClosedAfterBoundedRepeats(t *testing.T) {
 		response.Body.Close()
 		t.Fatal("request through proxy succeeded with only dead candidates")
 	}
-	if calls := resolver.callCount("herdr"); calls != resolve.DefaultLeaseAttempts {
+	if calls := resolver.callCount("herdr.dir"); calls != resolve.DefaultLeaseAttempts {
 		t.Fatalf("resolver calls = %d, want %d bounded repeats", calls, resolve.DefaultLeaseAttempts)
 	}
 	if probeHits.Load() != resolve.DefaultLeaseAttempts {

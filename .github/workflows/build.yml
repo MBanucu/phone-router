@@ -166,6 +166,7 @@ jobs:
               scripts/verify-mdns.sh
               scripts/verify-ngrok-agent.sh
               scripts/verify-reconnect.sh
+              scripts/verify-publish-resolve-connect.sh
               scripts/verify-smoke.sh
               scripts/verify-ssh-proxy.sh
               scripts/verify-supervised-mode.sh

@@ -81,7 +81,7 @@ func (s *Server) servePacket(request packetRequest) {
 		s.sendResponse(request, query, nil, dnswire.RCodeNotImp, false)
 		return
 	}
-	service, owned, valid := s.serviceForName(query.Labels)
+	directoryName, owned, valid := s.directoryNameFor(query.Labels)
 	if !owned {
 		s.forward(request, query)
 		return
@@ -94,7 +94,7 @@ func (s *Server) servePacket(request packetRequest) {
 		s.sendResponse(request, query, nil, dnswire.RCodeRefused, true)
 		return
 	}
-	s.answerDirectoryQuery(request, query, service)
+	s.answerDirectoryQuery(request, query, directoryName)
 }
 
 func (s *Server) sendResponse(
@@ -165,7 +165,7 @@ func (s *Server) answerRecords(queryType dnswire.Type, ttl uint32) []dnswire.Ans
 	}}
 }
 
-func (s *Server) serviceForName(labels []string) (string, bool, bool) {
+func (s *Server) directoryNameFor(labels []string) (string, bool, bool) {
 	if len(labels) < len(s.suffixLabels) {
 		return "", false, false
 	}
@@ -182,11 +182,11 @@ func (s *Server) serviceForName(labels []string) (string, bool, bool) {
 	if offset == 0 {
 		return "", true, false
 	}
-	service := strings.Join(lowered[:offset], ".")
-	if err := config.ValidateServiceName(service); err != nil {
-		return service, true, false
+	serviceLabel := strings.Join(lowered[:offset], ".")
+	if err := config.ValidateServiceName(serviceLabel); err != nil {
+		return "", true, false
 	}
-	return service, true, true
+	return strings.Join(lowered, "."), true, true
 }
 
 func (s *Server) forward(request packetRequest, query dnswire.Query) {

@@ -9,6 +9,11 @@ type: decision
 
 # Resolver agent mode and local DNS server (#329)
 
+History: directory lookup name semantics were clarified in
+[decision 0160](0162-directory-name-resolution-e2e-smoke.md): the resolver
+looks up the full directory name (`<service>.<suffix>`) while validating the
+service prefix.
+
 ## Decision
 
 - Add `phone-router-agent [--config FILE] resolver` as a new agent mode and
