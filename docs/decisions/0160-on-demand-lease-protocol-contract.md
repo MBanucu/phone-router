@@ -77,7 +77,7 @@ boundary tightening; valid messages behave as before.
 
 ## Verification
 
-Red: test commit `82cc3d6` before implementation (on pre-#332 main) failed
+Red: test commit `2747766` before implementation (on pre-#332 main) failed
 with Go compile errors for missing `leaseRequest`/`encodeLeaseResponse`/
 `encodeLeaseError` and `maxLeaseIdentifierBytes`, missing
 `docs/on-demand-lease-protocol.schema.json`, and Java `javac` errors for
