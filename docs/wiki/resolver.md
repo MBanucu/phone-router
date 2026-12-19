@@ -84,27 +84,45 @@ lease:
 
 On a proxy-only VM, directory lookup works through the proxy environment but
 the lease probe and local-proxy dialed the endpoint lease directly. Optional
-explicit opt-in `egressProxy` config (or `PHONE_ROUTER_EGRESS_PROXY`, which
-overrides it) selects one shared `agent/egressproxy` HTTP CONNECT dialer used
-by `Prober` endpoint probes in both resolver modes and by local-proxy
-forwarding (decision 0163, #354):
+explicit opt-in `egressProxy` inline config, `egressProxyFile` (0600
+recommended) or `PHONE_ROUTER_EGRESS_PROXY` (env wins, then file, then inline;
+inline and file together fail) selects one shared `agent/egressproxy` HTTP
+CONNECT dialer used by `Prober` endpoint probes in both resolver modes,
+local-proxy forwarding and optional resolver DoH (decision 0163, #354):
 
 - proxy URLs must be `http` or `https` origins; credentials come from URL
-  userinfo in the env or config file and are never logged, never included in
-  errors, and rendered as `[REDACTED]` by `--print-config`;
-- `NO_PROXY`/`no_proxy` bypasses matching names, suffixes, optional ports, IPs
-  and CIDRs; unset `egressProxy` keeps direct dialing unchanged;
-- malformed, rejected (`407`/non-`200`), oversized or unavailable proxy
-  responses fail closed: probes repeat/discard and fail with `ErrProbeFailed`
-  (SERVFAIL for DNS, closed connection for local-proxy), with no client bytes
-  forwarded;
-- plain HTTP clients forwarded to an `https` endpoint lease get the endpoint
-  authority as upstream `Host` (default port omitted, IPv6 bracketed) so
-  tunnel edges such as Pinggy route the request; the probe already uses the
-  endpoint host, while raw TLS passthrough and HTTP-to-HTTP forwarding stay
-  unchanged (decision 0164, #354).
-- non-directory upstream DNS is still direct UDP; DoH through the proxy for
-  public names is follow-up work.
+  userinfo in the env, file or config file and are never logged, never
+  included in errors, and rendered as `[REDACTED]` by `--print-config`;
+  inline credentials or group/world-readable proxy/config files print a
+  credential-free warning recommending env or 0600 files;
+- proxy hostnames resolve with dual-stack Happy Eyeballs; bracketed IPv6 and
+  IPv4 literals are accepted and canonicalized;
+- explicit `noProxy` config plus `NO_PROXY`/`no_proxy` environment override
+  bypasses matching names, suffixes, optional ports, IPs and CIDRs; loopback
+  targets (`localhost`, `*.localhost`, `127.0.0.0/8`, `::1`) always bypass
+  the proxy by default; unset `egressProxy` keeps direct dialing unchanged;
+- CONNECT accepts any `2xx`; `407` reports a bounded sanitized
+  `Proxy-Authenticate` challenge without credentials; non-`2xx`, malformed,
+  oversized or unavailable proxy responses fail closed: probes repeat/discard
+  and fail with `ErrProbeFailed` (SERVFAIL for DNS, closed connection for
+  local-proxy), with no client bytes forwarded; the tunnel connection
+  preserves buffered bytes, clears deadlines and delegates half-close;
+- endpoint probes use a 4 s per-attempt timeout adapted to the remaining
+  query budget (resolver default query timeout 12 s, local-proxy lookup
+  timeout 12 s) and cache successful probes for 5 s per
+  service/endpoint/generation;
+- plain HTTP clients forwarded to an `https` endpoint lease preserve the
+  client `Host` by default (virtual-host origins); `local-proxy
+  --rewrite-host` opts in to sending the endpoint authority as upstream
+  `Host` (default port omitted, IPv6 bracketed) so tunnel edges such as Pinggy
+  route the request; absolute-form targets become origin-form, HTTP/1.0 with
+  Host works, and no-Host requests fail closed (decision 0164, #354);
+- non-directory upstream DNS stays direct UDP unless `resolver.upstreamDoH`
+  is set: an `https` URL with a path (loopback `http` allowed) POSTs
+  `application/dns-message` through the same explicit dialer, requires HTTP
+  200 and validates the bounded DNS response before relaying (SERVFAIL on
+  failure). Opt-in live smoke: set `PHONE_ROUTER_LIVE_EGRESS_PROXY` and run
+  `go test ./egressproxy -run TestLiveEgressProxySmoke -v` from `agent/`.
 
 ## Lookup cache and fail-closed lifecycle
 

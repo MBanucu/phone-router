@@ -1,6 +1,6 @@
 ---
 title: "Local-proxy sends endpoint Host header to HTTPS tunnel leases (#354)"
-description: "Plain HTTP clients forwarded by local-proxy to HTTPS endpoint leases use the endpoint authority as the upstream Host header so real tunnel edges such as Pinggy route the request instead of closing it silently."
+description: "Opt-in --rewrite-host makes local-proxy send the endpoint authority as upstream Host for plain HTTP to HTTPS tunnel leases, preserving virtual-host origins by default while normalizing absolute-form and handling HTTP/1.0/no-Host edge cases."
 status: accepted
 date: 2026-12-19
 tags: [agent, local-proxy, https, host, pinggy, egress]
@@ -12,23 +12,30 @@ type: decision
 History: narrows the preserved Host wording of
 [decision 0151](0151-go-agent-local-sni-host-proxy.md) and the loopback-only
 `Host: site.dir` assertion of
-[decision 0162](0162-directory-name-resolution-e2e-smoke.md) for the upstream
-request only when a plain HTTP client is forwarded to an `https` endpoint
-lease.
+[decision 0162](0162-directory-name-resolution-e2e-smoke.md) only when the
+explicit `--rewrite-host` opt-in is enabled for a plain HTTP client forwarded
+to an `https` endpoint lease. Review follow-up made the rewrite opt-in after
+it broke virtual-host origins, and added edge-case handling for HTTP/1.0,
+missing Host and absolute-form request targets.
 
 ## Decision
 
-- When `local-proxy` forwards a plain HTTP client request to an `https`
-  endpoint lease (verified TLS wrapping), it replaces the single validated
-  request `Host` header with the endpoint authority before writing the
-  request upstream. The authority is the endpoint hostname, with `:port` only
-  when non-default and IPv6 literals bracketed.
-- The request line, path, other headers and body stay unchanged, and a
-  request without a validated Host or with an invalid authority fails closed
-  before dialing.
-- Endpoint probing already sends the endpoint hostname in its HEAD request;
-  TLS raw passthrough and HTTP-to-HTTP forwarding keep their existing
-  behavior (decisions 0151 and 0159).
+- Default behavior preserves the client `Host` header (including for plain
+  HTTP to HTTPS leases) so virtual-host origins keep working. Passing
+  `--rewrite-host` (`localproxy.Config.RewriteHost`) opts in to replacing the
+  single validated request `Host` header with the endpoint authority before
+  writing the request upstream for HTTP-to-HTTPS forwarding. The authority is
+  the endpoint hostname, with `:port` only when non-default and IPv6 literals
+  bracketed.
+- Absolute-form request targets (`http://name/path`) are converted to
+  origin-form and may supply the directory name only when they agree with a
+  present `Host` header; HTTP/1.0 with a Host header works, while any request
+  without a host (or with duplicate/mismatched Host headers) fails closed
+  before dialing. A request with an invalid authority fails closed.
+- Path, other headers and body stay unchanged; endpoint probing already sends
+  the endpoint hostname in its HEAD request, and TLS raw passthrough and
+  HTTP-to-HTTP forwarding keep their existing behavior (decisions 0151 and
+  0159).
 
 ## Rationale
 
@@ -48,8 +55,11 @@ the request.
 - Configure Pinggy `u:Host:demo.dir` on the publisher tunnel only: the
   Pinggy edge still rejects the incoming foreign `Host` before that rewrite,
   and it requires provider-specific setup.
+- Rewrite Host unconditionally: breaks virtual-host origins; the feature is
+  now explicit opt-in (`--rewrite-host`) for tunnel edges such as Pinggy.
 - Keep preserving the directory Host and require a tunnel that accepts any
-  Host: breaks the live Pinggy use case that this evaluation targets.
+  Host: breaks the live Pinggy use case that this evaluation targets; the
+  opt-in covers it without changing the default.
 - Terminate client TLS for HTTPS clients in the local proxy: separate TLS
   naming and certificate work from decision 0158.
 
@@ -57,8 +67,14 @@ the request.
 
 Red: new `TestLocalProxyHTTPSTunnelReceivesEndpointHostHeader` failed with
 `request through local proxy: Get "http://demo.dir/from-live": EOF` against an
-HTTPS edge that closes foreign-Host requests. Green: the test passes with
-both probe and forwarded requests carrying the endpoint Host; focused
+HTTPS edge that closes foreign-Host requests. Review follow-up red:
+`TestLocalProxyPreservesVirtualHostByDefault` got the rewritten Host, and
+`TestLocalProxyHTTPSSupportsAbsoluteFormAndHTTP10` failed on absolute-form and
+HTTP/1.0 handling. Green: the rewrite test passes with `RewriteHost: true`,
+the default test preserves `demo.dir` for a virtual-host origin, HTTP/1.0
+with Host and absolute-form requests reach the origin as origin-form with the
+endpoint Host, and no-Host HTTP/1.0 fails closed. Focused
 `go test ./localproxy` passes, and a live remote Pinggy tunnel with the real
 `local-proxy` binary returned `hello-origin` with HTTP 200 for
-`curl -H 'Host: demo.dir' http://127.0.0.1:PORT/`.
+`curl -H 'Host: demo.dir' http://127.0.0.1:PORT/` when `--rewrite-host` was
+used during evaluation.

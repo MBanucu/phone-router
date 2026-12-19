@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +20,8 @@ const (
 	RegistrarKeyEnv = "PHONE_ROUTER_REGISTRAR_API_KEY"
 	// EgressProxyEnv may supply the opt-in HTTP CONNECT egress proxy URL.
 	EgressProxyEnv = "PHONE_ROUTER_EGRESS_PROXY"
+	// EgressProxyFileMaxBytes bounds the optional egressProxyFile contents.
+	EgressProxyFileMaxBytes = 4096
 	// RedactedToken replaces secrets in every rendered configuration.
 	RedactedToken = "[REDACTED]"
 
@@ -61,10 +64,11 @@ func (s Service) EffectiveProtocol() string {
 
 // ResolverConfig tunes the compliant local DNS resolver mode.
 type ResolverConfig struct {
-	Listen   string `json:"listen"`
-	Suffix   string `json:"suffix"`
-	Upstream string `json:"upstream"`
-	Answer   string `json:"answer,omitempty"`
+	Listen      string `json:"listen"`
+	Suffix      string `json:"suffix"`
+	Upstream    string `json:"upstream,omitempty"`
+	UpstreamDoH string `json:"upstreamDoH,omitempty"`
+	Answer      string `json:"answer,omitempty"`
 }
 
 // RegistrarConfig configures the publisher's local DNS interception and
@@ -79,15 +83,17 @@ type RegistrarConfig struct {
 
 // Config is the validated runtime configuration for the gadget agent.
 type Config struct {
-	DirectoryURL string           `json:"directoryUrl"`
-	GadgetID     string           `json:"gadgetId"`
-	TokenFile    string           `json:"tokenFile,omitempty"`
-	Registrar    *RegistrarConfig `json:"registrar,omitempty"`
-	EgressProxy  string           `json:"egressProxy,omitempty"`
-	NoProxy      string           `json:"-"`
-	Services     []Service        `json:"services"`
-	Resolver     *ResolverConfig  `json:"resolver,omitempty"`
-	Token        Token            `json:"-"`
+	DirectoryURL    string           `json:"directoryUrl"`
+	GadgetID        string           `json:"gadgetId"`
+	TokenFile       string           `json:"tokenFile,omitempty"`
+	Registrar       *RegistrarConfig `json:"registrar,omitempty"`
+	EgressProxy     string           `json:"egressProxy,omitempty"`
+	EgressProxyFile string           `json:"egressProxyFile,omitempty"`
+	NoProxy         string           `json:"noProxy,omitempty"`
+	Services        []Service        `json:"services"`
+	Resolver        *ResolverConfig  `json:"resolver,omitempty"`
+	Token           Token            `json:"-"`
+	Warnings        []string         `json:"-"`
 }
 
 type redactedRegistrar struct {
@@ -99,14 +105,16 @@ type redactedRegistrar struct {
 }
 
 type redactedConfig struct {
-	DirectoryURL string             `json:"directoryUrl"`
-	GadgetID     string             `json:"gadgetId"`
-	TokenFile    string             `json:"tokenFile,omitempty"`
-	Registrar    *redactedRegistrar `json:"registrar,omitempty"`
-	EgressProxy  string             `json:"egressProxy,omitempty"`
-	Token        string             `json:"token"`
-	Services     []Service          `json:"services"`
-	Resolver     *ResolverConfig    `json:"resolver,omitempty"`
+	DirectoryURL    string             `json:"directoryUrl"`
+	GadgetID        string             `json:"gadgetId"`
+	TokenFile       string             `json:"tokenFile,omitempty"`
+	Registrar       *redactedRegistrar `json:"registrar,omitempty"`
+	EgressProxy     string             `json:"egressProxy,omitempty"`
+	EgressProxyFile string             `json:"egressProxyFile,omitempty"`
+	NoProxy         string             `json:"noProxy,omitempty"`
+	Token           string             `json:"token"`
+	Services        []Service          `json:"services"`
+	Resolver        *ResolverConfig    `json:"resolver,omitempty"`
 }
 
 // RedactedJSON renders the configuration with the token replaced by a marker.
@@ -122,14 +130,16 @@ func (c Config) RedactedJSON() ([]byte, error) {
 		}
 	}
 	view := redactedConfig{
-		DirectoryURL: c.DirectoryURL,
-		GadgetID:     c.GadgetID,
-		TokenFile:    c.TokenFile,
-		Registrar:    registrar,
-		EgressProxy:  egressproxy.Redact(c.EgressProxy),
-		Token:        RedactedToken,
-		Services:     c.Services,
-		Resolver:     c.Resolver,
+		DirectoryURL:    c.DirectoryURL,
+		GadgetID:        c.GadgetID,
+		TokenFile:       c.TokenFile,
+		Registrar:       registrar,
+		EgressProxy:     egressproxy.Redact(c.EgressProxy),
+		EgressProxyFile: c.EgressProxyFile,
+		NoProxy:         c.NoProxy,
+		Token:           RedactedToken,
+		Services:        c.Services,
+		Resolver:        c.Resolver,
 	}
 	rendered, err := json.MarshalIndent(view, "", "  ")
 	if err != nil {
@@ -155,12 +165,30 @@ func Load(path string, getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("parse config %s: %w", path, err)
 	}
+	if cfg.EgressProxy != "" && cfg.EgressProxyFile != "" {
+		return Config{}, fmt.Errorf(
+			"invalid config %s: set only one of egressProxy or egressProxyFile", path)
+	}
 	if envProxy := getenv(EgressProxyEnv); envProxy != "" {
 		cfg.EgressProxy = envProxy
+	} else if cfg.EgressProxyFile != "" {
+		proxyValue, warning, err := loadEgressProxyFile(filepath.Dir(path), cfg.EgressProxyFile)
+		if err != nil {
+			return Config{}, fmt.Errorf("invalid config %s: %w", path, err)
+		}
+		cfg.EgressProxy = proxyValue
+		if warning != "" {
+			cfg.Warnings = append(cfg.Warnings, warning)
+		}
+	} else if cfg.EgressProxy != "" {
+		if warning := inlineEgressProxyWarning(path, cfg.EgressProxy); warning != "" {
+			cfg.Warnings = append(cfg.Warnings, warning)
+		}
 	}
-	cfg.NoProxy = getenv("NO_PROXY")
-	if cfg.NoProxy == "" {
-		cfg.NoProxy = getenv("no_proxy")
+	if envNoProxy := getenv("NO_PROXY"); envNoProxy != "" {
+		cfg.NoProxy = envNoProxy
+	} else if lowerNoProxy := getenv("no_proxy"); lowerNoProxy != "" {
+		cfg.NoProxy = lowerNoProxy
 	}
 	if err := cfg.validate(); err != nil {
 		return Config{}, fmt.Errorf("invalid config %s: %w", path, err)
@@ -172,6 +200,73 @@ func Load(path string, getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("invalid config %s: %w", path, err)
 	}
 	return cfg, nil
+}
+
+func loadEgressProxyFile(configDir, configured string) (string, string, error) {
+	path, err := egressProxyFilePath(configDir, configured)
+	if err != nil {
+		return "", "", fmt.Errorf("invalid egressProxyFile: %w", err)
+	}
+	data, err := readLimited(path, EgressProxyFileMaxBytes)
+	if err != nil {
+		return "", "", fmt.Errorf("read egressProxyFile %s: %w", configured, err)
+	}
+	value := strings.TrimRight(string(data), "\r\n")
+	if strings.TrimSpace(value) != value || value == "" {
+		return "", "", errors.New("egressProxyFile must contain one non-empty proxy URL without surrounding whitespace")
+	}
+	warning := ""
+	if info, err := os.Stat(path); err == nil {
+		if permissions := info.Mode().Perm(); permissions&0o077 != 0 {
+			warning = fmt.Sprintf(
+				"egressProxyFile %s has permissions %04o; restrict the file to 0600",
+				configured,
+				permissions)
+		}
+	}
+	return value, warning, nil
+}
+
+func egressProxyFilePath(configDir, configured string) (string, error) {
+	if strings.TrimSpace(configured) == "" {
+		return "", errors.New("egressProxyFile must not be blank")
+	}
+	if strings.ContainsRune(configured, 0) {
+		return "", errors.New("egressProxyFile must not contain a NUL byte")
+	}
+	if configured == "~" || strings.HasPrefix(configured, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("resolve egressProxyFile home directory: %w", err)
+		}
+		if configured == "~" {
+			return home, nil
+		}
+		return filepath.Join(home, configured[2:]), nil
+	}
+	if filepath.IsAbs(configured) {
+		return configured, nil
+	}
+	return filepath.Join(configDir, configured), nil
+}
+
+func inlineEgressProxyWarning(configPath, proxyURL string) string {
+	parsed, err := url.Parse(proxyURL)
+	if err != nil || parsed.User == nil {
+		return ""
+	}
+	warning := "egressProxy contains credentials in the config file; prefer " +
+		EgressProxyEnv + " or egressProxyFile with permissions 0600"
+	if info, err := os.Stat(configPath); err == nil {
+		if permissions := info.Mode().Perm(); permissions&0o077 != 0 {
+			warning = fmt.Sprintf(
+				"%s; config file %s has permissions %04o and must be restricted to 0600",
+				warning,
+				configPath,
+				permissions)
+		}
+	}
+	return warning
 }
 
 func (c *Config) resolveToken(configDir string, getenv func(string) string) error {

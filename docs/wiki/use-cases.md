@@ -40,8 +40,8 @@ below and the full repeated-provider setup loop.
 | [02-resolve-connect](../use-cases/02-resolve-connect/README.md) | Client DNS asks resolver; resolver asks B via ngrok; B requests an on-demand lease from the publisher via ngrok; publisher spins it up if needed and returns the URL; B reports URL to resolver; HTTP flows client to resolver through lease to publisher and origin. |
 | [03-switching-endpoint-leases](../use-cases/03-switching-endpoint-leases/README.md) | Repeat loop: publisher starts gen `n+1`, registers at B, B publishes to resolver, resolver probes through gen `n+1`; failure red chain resolver to ngrok to B to ngrok to publisher repeats step 1, success step 4 switches data and old gen `n` drains and retires. |
 | [04-provider-setup](../use-cases/04-provider-setup/README.md) | Setup loop for Pinggy, Cloudflare Quick, localhost.run, Serveo, Tailscale serve, zrok, and external ngrok on A. |
-| [05-egress-proxy](../use-cases/05-egress-proxy/README.md) | Proxy-only VM: resolver lease probe and local-proxy share one opt-in HTTP CONNECT dialer through the egress proxy to the Pinggy lease; credentials never logged, `NO_PROXY` respected, fail closed (decision 0163). |
-| [06-repackaging-stream-migration](../use-cases/06-repackaging-stream-migration/README.md) | In-place repackaging of roles/configs/schema, dual-run publish and probe while legacy routes keep serving, switch new connections only while old streams drain, then retire with rollback kept until verification (decision 0161). |
+| [05-repackaging-stream-migration](../use-cases/05-repackaging-stream-migration/README.md) | In-place repackaging of roles/configs/schema, dual-run publish and probe while legacy routes keep serving, switch new connections only while old streams drain, then retire with rollback kept until verification (decision 0161). |
+| [06-egress-proxy](../use-cases/06-egress-proxy/README.md) | Proxy-only VM: resolver lease probe, local-proxy and optional DoH share one opt-in HTTP CONNECT dialer through the egress proxy; credential guidance, loopback/`NO_PROXY` bypass, IPv6, 2xx/auth, half-close, opt-in `--rewrite-host`, fail closed (decisions 0163/0164). |
 
 ## Implementation
 
@@ -92,21 +92,28 @@ Use case 3 step 3's resolver probe and failure repeat is implemented in #338
 directory lookup only after probing its exact public endpoint lease
 (bearer-free/redirect-free HEAD for http(s), TCP connect for tcp/host:port),
 discard failed candidates, re-request the lookup up to a bounded 3 attempts
-with 2 s probes, and fail closed when every probe fails; an unexpired cached
-generation keeps answering while a replacement probe fails. See
-[resolver](resolver.md).
+with a 4 s per-attempt probe timeout adapted to the remaining query budget
+and a 5 s positive probe cache per service/endpoint/generation, and fail
+closed when every probe fails; an unexpired cached generation keeps answering
+while a replacement probe fails. See [resolver](resolver.md).
 
 Egress proxy support is implemented in #354 (decision 0163): optional explicit
-opt-in `egressProxy` config or `PHONE_ROUTER_EGRESS_PROXY` selects one shared
-`agent/egressproxy` HTTP CONNECT dialer used by both the resolver lease probe
-(including local-proxy probing) and local-proxy forwarding. Credentials stay in
-memory, are redacted from `--print-config` and never appear in errors or logs;
-`NO_PROXY` bypasses matching targets; rejected or malformed CONNECT responses
+opt-in `egressProxy`/`egressProxyFile` or `PHONE_ROUTER_EGRESS_PROXY` selects
+one shared `agent/egressproxy` HTTP CONNECT dialer used by the resolver lease
+probe (including local-proxy probing), local-proxy forwarding and optional
+resolver DoH (`upstreamDoH`). Credentials stay in memory, come from env or a
+recommended 0600 file (inline config and wide permissions warn without
+secrets), are redacted from `--print-config` and never appear in errors or
+logs; `noProxy`/`NO_PROXY` and loopback targets bypass; proxy hostnames use
+dual-stack Happy Eyeballs with IPv6 literal support; any `2xx` CONNECT is
+accepted with sanitized `407` auth challenge; malformed or rejected responses
 fail closed (SERVFAIL for DNS probes, closed connection for local-proxy); when
 unset the direct dial behavior is unchanged. Plain HTTP clients forwarded to
-an `https` endpoint lease carry the endpoint authority as upstream `Host`, so
-real tunnel edges such as Pinggy route the request (decision 0164).
-Public-name upstream DNS over DoH through the proxy remains follow-up work.
+an `https` endpoint lease preserve `Host` by default for virtual-host origins;
+`--rewrite-host` opts in to sending the endpoint authority so tunnel edges
+such as Pinggy route the request, and absolute-form/HTTP/1.0/no-Host edge
+cases are handled (decision 0164). An opt-in live smoke runs only with
+`PHONE_ROUTER_LIVE_EGRESS_PROXY` set; use case 6 has per-step SVG diagrams.
 
 TLS naming is decided in #339 (decision 0158): one operator-owned public DNS
 domain `D` is the namespace for both local-DNS names, directory names
@@ -119,7 +126,7 @@ provisioning, loading and TLS termination are follow-up implementation work;
 current proxy raw passthrough (decision 0151) is unchanged.
 
 Repackaging and stream migration is designed in #340 (decision 0161), use case
-6 in [docs/use-cases](../use-cases/06-repackaging-stream-migration/README.md):
+5 in [docs/use-cases](../use-cases/05-repackaging-stream-migration/README.md):
 one Android app and one Go binary are repackaged in place via additive config
 and schema (`registrar`/`onDemand`/`resolver` blocks, `published_names`, no
 wiped data). Migration is per service and make-before-break: legacy routes

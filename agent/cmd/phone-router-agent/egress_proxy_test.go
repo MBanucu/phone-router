@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -142,5 +143,34 @@ func TestRunLocalProxyForwardsThroughEgressConnectProxy(t *testing.T) {
 		if strings.Contains(stdout.String(), secret) || strings.Contains(stderr.String(), secret) {
 			t.Fatalf("local-proxy output leaked %q", secret)
 		}
+	}
+}
+
+func TestRunPrintConfigEmitsEgressProxyWarningsWithoutSecrets(t *testing.T) {
+	dir := t.TempDir()
+	configPath := writeCLIFile(t, dir, "agent.json", `{
+  "directoryUrl": "https://router.example.test",
+  "gadgetId": "resolver-c",
+  "egressProxy": "http://inline-user:inline-secret@proxy.example.test:3128",
+  "services": [{"name": "herdr", "localPort": 7681, "provider": "cloudflare-quick"}]
+}`)
+	if err := os.Chmod(configPath, 0o644); err != nil {
+		t.Fatalf("chmod config: %v", err)
+	}
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"--config", configPath, "--print-config"}, egressProxyEnv(""), &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("run exit code = %d, want 0; stderr: %s", code, stderr.String())
+	}
+	combined := stdout.String() + stderr.String()
+	for _, secret := range []string{"inline-user", "inline-secret", cliToken} {
+		if strings.Contains(combined, secret) {
+			t.Fatalf("output leaked %q:\nstdout: %s\nstderr: %s", secret, stdout.String(), stderr.String())
+		}
+	}
+	if !strings.Contains(stderr.String(), "warning:") ||
+		!strings.Contains(stderr.String(), "PHONE_ROUTER_EGRESS_PROXY") ||
+		!strings.Contains(stderr.String(), "egressProxyFile") {
+		t.Fatalf("stderr = %q, want credential guidance warning", stderr.String())
 	}
 }

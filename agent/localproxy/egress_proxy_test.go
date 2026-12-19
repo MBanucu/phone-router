@@ -309,6 +309,16 @@ func TestLocalProxyHTTPSSupportsAbsoluteFormAndHTTP10(t *testing.T) {
 		server.Close()
 		listener.Close()
 	})
+	proxy, err := fakeconnect.New(func(target string) (net.Conn, error) {
+		if target != "lease.example.test:443" {
+			t.Errorf("CONNECT target = %q, want lease.example.test:443", target)
+		}
+		return net.Dial("tcp", listener.Addr().String())
+	}, nil)
+	if err != nil {
+		t.Fatalf("start fake proxy: %v", err)
+	}
+	t.Cleanup(proxy.Close)
 	resolver := &fakeResolver{lookups: map[string]resolve.Lookup{
 		"demo.dir": healthyLookup("demo.dir", "https://lease.example.test"),
 	}}
@@ -316,6 +326,7 @@ func TestLocalProxyHTTPSSupportsAbsoluteFormAndHTTP10(t *testing.T) {
 		Suffix:      ".dir",
 		Services:    map[string]bool{"demo": true},
 		Resolver:    resolver,
+		EgressProxy: "http://" + proxy.Listener.Addr().String(),
 		RootCAs:     roots,
 		RewriteHost: true,
 	})
@@ -344,13 +355,16 @@ func TestLocalProxyHTTPSSupportsAbsoluteFormAndHTTP10(t *testing.T) {
 		}
 	}
 	mutex.Lock()
-	defer mutex.Unlock()
 	if len(requests) != 2 {
+		mutex.Unlock()
 		t.Fatalf("upstream requests = %v, want two", requests)
 	}
 	if requests[0] != "lease.example.test /abs?q=1" || requests[1] != "lease.example.test /ten" {
-		t.Fatalf("upstream requests = %v, want endpoint Host and origin-form targets", requests)
+		got := append([]string(nil), requests...)
+		mutex.Unlock()
+		t.Fatalf("upstream requests = %v, want endpoint Host and origin-form targets", got)
 	}
+	mutex.Unlock()
 
 	// HTTP/1.0 without Host and without absolute-form must fail closed.
 	connection, err := net.DialTimeout("tcp", proxyAddress, time.Second)

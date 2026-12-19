@@ -2,9 +2,12 @@ package resolver
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -18,8 +21,9 @@ import (
 const (
 	// DefaultCacheTTL is how long a directory lookup is reused before refresh.
 	DefaultCacheTTL = 30 * time.Second
-	// DefaultQueryTimeout bounds one directory lookup triggered by DNS.
-	DefaultQueryTimeout = 5 * time.Second
+	// DefaultQueryTimeout bounds one directory lookup triggered by DNS,
+	// including up to DefaultLeaseAttempts endpoint probes.
+	DefaultQueryTimeout = 12 * time.Second
 	// DefaultForwardTimeout bounds one upstream DNS exchange.
 	DefaultForwardTimeout = 2 * time.Second
 
@@ -39,6 +43,7 @@ type Options struct {
 	Now            func() time.Time
 	LookupFunc     LookupFunc
 	ProbeFunc      resolve.ProbeFunc
+	DoHRootCAs     *x509.CertPool
 	OnListening    func(address string)
 	OnWarning      func(message string)
 }
@@ -59,6 +64,8 @@ type Server struct {
 	listen         string
 	suffixLabels   []string
 	upstream       string
+	upstreamDoH    string
+	dohClient      *http.Client
 	answerIP       net.IP
 	answerType     dnswire.Type
 	lookup         LookupFunc
@@ -97,17 +104,35 @@ func New(cfg config.Config, opts Options) (*Server, error) {
 		}
 		lookupFunc = client.LookupContext
 	}
+	var dialContext func(context.Context, string, string) (net.Conn, error)
+	if cfg.EgressProxy != "" {
+		egressDialer, err := egressproxy.NewDialer(cfg.EgressProxy, cfg.NoProxy, 0)
+		if err != nil {
+			return nil, fmt.Errorf("egress proxy: %w", err)
+		}
+		dialContext = egressDialer.DialContext
+	}
 	probe := opts.ProbeFunc
 	if probe == nil {
-		var dialContext func(context.Context, string, string) (net.Conn, error)
-		if cfg.EgressProxy != "" {
-			egressDialer, err := egressproxy.NewDialer(cfg.EgressProxy, cfg.NoProxy, 0)
-			if err != nil {
-				return nil, fmt.Errorf("egress proxy: %w", err)
-			}
-			dialContext = egressDialer.DialContext
-		}
 		probe = resolve.NewProberWithDialer(nil, dialContext).ProbeEndpoint
+	}
+	var dohClient *http.Client
+	if cfg.Resolver.UpstreamDoH != "" {
+		if dialContext == nil {
+			dialer := &net.Dialer{}
+			dialContext = dialer.DialContext
+		}
+		transport := &http.Transport{
+			Proxy:             nil,
+			DisableKeepAlives: true,
+			MaxIdleConns:      1,
+			DialContext:       dialContext,
+			TLSClientConfig: &tls.Config{
+				MinVersion: tls.VersionTLS12,
+				RootCAs:    opts.DoHRootCAs,
+			},
+		}
+		dohClient = &http.Client{Transport: transport}
 	}
 	leaseResolver, err := resolve.NewLeaseResolver(
 		resolve.LeaseSourceFunc(lookupFunc),
@@ -140,6 +165,8 @@ func New(cfg config.Config, opts Options) (*Server, error) {
 		listen:         cfg.Resolver.Listen,
 		suffixLabels:   strings.Split(strings.ToLower(cfg.Resolver.Suffix), "."),
 		upstream:       cfg.Resolver.Upstream,
+		upstreamDoH:    cfg.Resolver.UpstreamDoH,
+		dohClient:      dohClient,
 		answerIP:       answerIP,
 		answerType:     answerType,
 		lookup:         leaseResolver.LookupContext,

@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"io"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -111,7 +112,7 @@ func (s *Server) handle(client net.Conn) {
 	if responseFn != nil {
 		raw = responseFn(request)
 	}
-	if !strings.Contains(raw, " 200 ") {
+	if !connectSucceeded(raw) {
 		_, _ = io.WriteString(client, raw)
 		return
 	}
@@ -132,11 +133,30 @@ func (s *Server) handle(client net.Conn) {
 	done := make(chan struct{}, 2)
 	go func() {
 		_, _ = io.Copy(upstream, reader)
+		closeWrite(upstream)
 		done <- struct{}{}
 	}()
 	go func() {
 		_, _ = io.Copy(client, upstream)
+		closeWrite(client)
 		done <- struct{}{}
 	}()
 	<-done
+	<-done
+}
+
+func connectSucceeded(raw string) bool {
+	line, _, _ := strings.Cut(raw, "\n")
+	fields := strings.Fields(line)
+	if len(fields) < 2 || !strings.HasPrefix(fields[0], "HTTP/") || len(fields[1]) != 3 {
+		return false
+	}
+	status, err := strconv.Atoi(fields[1])
+	return err == nil && status >= 200 && status <= 299
+}
+
+func closeWrite(connection net.Conn) {
+	if halfCloser, ok := connection.(interface{ CloseWrite() error }); ok {
+		_ = halfCloser.CloseWrite()
+	}
 }

@@ -131,22 +131,31 @@ so the supervised run cannot pick a different file.
 ### Optional egress proxy for resolver probe and local-proxy
 
 When direct egress is blocked but HTTP CONNECT is allowed, opt in with
-`egressProxy` in the config (or `PHONE_ROUTER_EGRESS_PROXY`, which overrides):
+`egressProxy` in the config, `egressProxyFile`, or `PHONE_ROUTER_EGRESS_PROXY`
+(env wins, then file, then inline; inline and file together fail):
 
 ```json
-"egressProxy": "http://proxy-user:proxy-pass@proxy.example:3128"
+"egressProxyFile": "egress-proxy.url",
+"noProxy": "localhost, .internal.example"
 ```
 
-Only `http`/`https` proxy origins are accepted; credentials come from URL
-userinfo in the env or config file, are rendered `[REDACTED]` by
-`--print-config`, and never appear in logs or errors. The same HTTP CONNECT
-dialer is used by the resolver lease probe and local-proxy forwarding;
-`NO_PROXY`/`no_proxy` bypasses matching names, suffixes, ports, IPs and
-CIDRs; malformed/rejected proxy responses fail closed (SERVFAIL/closed
-connection). For plain HTTP clients sent to an HTTPS lease, local-proxy
-rewrites the upstream `Host` to the endpoint authority so tunnel edges such
-as Pinggy route it instead of closing the connection. Unset keeps direct
-dialing unchanged; public-name DoH through the proxy is not included yet.
+Prefer the environment or `egressProxyFile` set to mode 0600. Inline config
+credentials and group/world-readable proxy/config files print a
+credential-free warning; `--print-config` renders userinfo as `[REDACTED]` and
+never logs credentials. Only `http`/`https` proxy origins are accepted; proxy
+hostnames use dual-stack Happy Eyeballs and bracketed IPv6 literals work.
+Explicit `noProxy` plus `NO_PROXY`/`no_proxy` override bypass matching names,
+suffixes, ports, IPs and CIDRs; loopback targets bypass by default. The same
+dialer is used by the resolver lease probe, local-proxy forwarding and
+optional resolver DoH (`resolver.upstreamDoH`, https URL with a path). CONNECT
+accepts any `2xx`; `407` reports a sanitized auth challenge; malformed or
+rejected responses fail closed (SERVFAIL/closed connection). Endpoint probes
+use a 4 s adaptive timeout and a 5 s positive cache. Plain HTTP clients sent
+to an HTTPS lease keep the client `Host` by default for virtual-host origins;
+pass `local-proxy --rewrite-host` when a tunnel edge such as Pinggy needs the
+endpoint authority in `Host`. Unset keeps direct dialing unchanged. Opt-in
+live smoke: set `PHONE_ROUTER_LIVE_EGRESS_PROXY` and run
+`go test ./egressproxy -run TestLiveEgressProxySmoke -v` from `agent/`.
 
 ### Optional virtual registrar interception
 

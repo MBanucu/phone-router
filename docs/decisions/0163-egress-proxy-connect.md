@@ -1,6 +1,6 @@
 ---
 title: "Egress proxy CONNECT support for resolver probe and local-proxy (#354)"
-description: "Add an explicit opt-in egressProxy config/env HTTP CONNECT dialer shared by resolver lease probing and local-proxy forwarding, with credentials never logged, NO_PROXY bypass and fail-closed errors."
+description: "Add an explicit opt-in egressProxy/egressProxyFile/env HTTP CONNECT dialer shared by resolver lease probing, local-proxy forwarding and optional resolver DoH, with credential guidance, loopback/NO_PROXY bypass, IPv6, 2xx/auth handling, half-close and fail-closed errors."
 status: accepted
 date: 2026-12-19
 tags: [agent, resolver, local-proxy, egress, proxy, connect, security]
@@ -12,41 +12,63 @@ type: decision
 ## Decision
 
 - Add explicit opt-in `egressProxy` config (proxy URL string, for example
-  `http://user:pass@proxy.example:3128`) and `PHONE_ROUTER_EGRESS_PROXY`
-  environment override. The environment value wins when non-empty; with
-  neither set, resolver probing and local-proxy keep direct dialing unchanged.
-  Only `http`/`https` proxy origins without path/query/fragment are accepted;
-  invalid config fails validation fail-closed.
-- Proxy credentials are URL userinfo supplied through the environment or the
-  config file, never argv. `--print-config` renders userinfo as `[REDACTED]`,
-  keeping scheme/host/port, and config/dial/proxy errors and runtime logs
-  never include the URL userinfo, credentials or `Proxy-Authorization`
-  header.
+  `http://user:pass@proxy.example:3128`), `egressProxyFile` (path resolved
+  like `tokenFile`, max 4 KiB) and `PHONE_ROUTER_EGRESS_PROXY` environment
+  override. The environment value wins when non-empty, then the file, then
+  inline `egressProxy`; setting both inline and file fails validation. With
+  none set, resolver probing, local-proxy and DoH keep direct dialing
+  unchanged. Only `http`/`https` proxy origins without path/query/fragment
+  are accepted; invalid config fails validation fail-closed.
+- Proxy credentials are URL userinfo supplied through the environment,
+  `egressProxyFile` or the config file, never argv. Inline credentials in the
+  config file and group/world-readable `egressProxyFile`/config files emit a
+  credential-free warning recommending `PHONE_ROUTER_EGRESS_PROXY` or a 0600
+  file; CLI commands print warnings to stderr. `--print-config` renders
+  userinfo as `[REDACTED]`, keeps `egressProxyFile`/`noProxy`, and
+  config/dial/proxy errors and runtime logs never include the URL userinfo,
+  credentials or `Proxy-Authorization` header.
 - Add `agent/egressproxy.Dialer` as the one shared HTTP CONNECT dialer:
-  dial the proxy over TCP (TLS for `https://` proxies), send
+  dial the proxy over TCP (TLS for `https://` proxies) with dual-stack Happy
+  Eyeballs and canonicalized bracketed IPv6/IPv4 literals, send
   `CONNECT host:port HTTP/1.1` with `Host` and optional Basic
-  `Proxy-Authorization`, require a bounded `200` response (bounded header line,
-  total header bytes and header count), preserve any buffered tunnel bytes and
-  clear handshake deadlines before relaying. Non-`200`, malformed, oversized
-  or failed-connect responses fail closed with credential-free errors.
-- Respect `NO_PROXY` (falling back to lowercase `no_proxy`) captured at config
-  load: comma-separated exact/suffix names (including `.example` and
-  `*.example` forms), optional `:port`, IP addresses, CIDR ranges and `*`
-  bypass CONNECT and dial directly; matching is case-insensitive and trailing
-  dots are ignored.
+  `Proxy-Authorization`, accept any bounded `2xx` response, parse a
+  `Proxy-Authenticate` challenge for `407` into a bounded sanitized
+  credential-free error, preserve buffered tunnel bytes, clear handshake
+  deadlines and delegate half-close (`CloseWrite`/`CloseRead`) before/while
+  relaying. Non-`2xx`, malformed, oversized or failed-connect responses fail
+  closed with credential-free errors.
+- Respect explicit `noProxy` config plus `NO_PROXY`/`no_proxy` environment
+  override captured at config load: comma-separated exact/suffix names
+  (including `.example` and `*.example` forms), optional `:port`, IP
+  addresses, CIDR ranges and `*` bypass CONNECT and dial directly; matching
+  is case-insensitive and trailing dots are ignored. Loopback targets
+  (`localhost`, `*.localhost`, `127.0.0.0/8`, `::1`) always bypass the proxy
+  by default so local traffic never hits it.
 - Wire the shared dialer into both resolver paths:
   - `resolve.NewProberWithDialer` feeds `ProbeEndpoint` TCP connects and
     HTTP(S) HEAD probes through the dialer, and `resolver.New` uses it when
     `egressProxy` is set, so directory-name DNS probes go through CONNECT and
     failed proxies return `ErrProbeFailed`/SERVFAIL after bounded attempts.
+    Endpoint probes have a 4 s per-attempt timeout adapted to the remaining
+    query budget across bounded attempts, the resolver default query budget
+    rises to 12 s (local-proxy lookup budget matches), and successful probes
+    are cached for 5 s per service/endpoint/generation so repeated
+    local-proxy connections do not repeat CONNECT+TLS+HEAD.
   - `localproxy.NewServer` uses the same dialer for its lease probe and for
     `dialUpstream` forwarding, wired from the CLI config; failed or missing
     proxy responses close the client connection before any origin bytes flow
     (including local-proxy TLS wrapping over the tunneled connection).
-- Directory lookup continues using existing HTTPS proxy environment behavior;
-  resolver non-directory upstream DNS stays direct UDP for now. DoH through
-  the egress proxy for public names is a separate follow-up and is not
-  claimed here.
+- Directory lookup continues using existing HTTPS proxy environment behavior.
+  Resolver non-directory upstream DNS stays direct UDP unless
+  `resolver.upstreamDoH` is set: an `https` DoH URL with a path (loopback
+  `http` allowed for tests, no userinfo/query/fragment) makes the resolver
+  POST `application/dns-message` through the same explicit egress dialer,
+  require HTTP 200 and validate the bounded DNS response before relaying;
+  malformed/oversized/failed DoH replies return SERVFAIL.
+- Add opt-in live smoke `TestLiveEgressProxySmoke` (skipped unless
+  `PHONE_ROUTER_LIVE_EGRESS_PROXY` is set; `PHONE_ROUTER_LIVE_EGRESS_TARGET`
+  overrides the default `example.com:443`) that performs a real CONNECT plus
+  TLS handshake; CI stays hermetic.
 
 ## Rationale
 
@@ -68,24 +90,31 @@ secrets from landing in logs or diagnostics.
   two paths drifting.
 - Passing credentials as CLI flags or logging the proxy URL:
   exposes secrets in process listings and logs.
-- Requiring SOCKS support or a DoH resolver in this change: the observed
-  sandbox allows HTTP CONNECT only, and public-name DoH has separate protocol
-  and configuration design work.
+- Requiring SOCKS support: the observed sandbox allows HTTP CONNECT only.
+- Leaving public-name DNS on direct UDP in proxy-only environments: optional
+  `upstreamDoH` reuses the same dialer and DNS wire validation with minimal
+  new surface, so it is implemented here rather than deferred.
+- Rewriting the upstream Host unconditionally: it breaks virtual-host
+  origins and is now explicit `--rewrite-host` opt-in (decision 0164).
 
 ## Scope
 
 Production code and tests: `agent/egressproxy`, `agent/config`,
 `agent/resolve`, `agent/resolver`, `agent/localproxy`,
-`agent/cmd/phone-router-agent`, fake CONNECT test fixture; docs use case 5 and
-wiki. No Android app, ngrok/domain, live phone setup, tunnel provider or public
-name DNS change.
+`agent/cmd/phone-router-agent`, fake CONNECT test fixture; docs use case 6
+with per-step diagrams and wiki. No Android app, ngrok/domain, live phone
+setup, tunnel provider or public name DNS change.
 
 ## Verification
 
 TDD red first: new `egressproxy` package tests failed with
 `no non-test Go files`, config tests failed on undefined `EgressProxy` /
 `EgressProxyEnv`, and resolve/localproxy/resolver wiring tests failed on
-missing dialer/config fields. Green: focused Go tests for fake-CONNECT
-tunneling, Basic auth, credential-free failures, malformed/oversized
-responses, `NO_PROXY`, resolver probe and local-proxy forwarding pass; full Go
-suite and docs checks are recorded in the PR body.
+missing dialer/config fields. Review follow-up red: undefined `Warnings`,
+`UpstreamDoH`, `RewriteHost`, `CloseWrite`/`CloseRead`; `2xx` status rejected;
+407 lacked auth challenge; loopback hit the proxy; IPv6 was not canonical;
+probe cache missed and timeout cap stayed at 100 ms; virtual-host Host rewrite
+and absolute-form/HTTP/1.0 requests failed. Green: full `go test ./...`,
+focused config/resolve/localproxy/resolver/egressproxy/cmd tests, docs checks
+and opt-in live smoke (skipped without env) pass; full verification is
+recorded in the PR body.

@@ -22,7 +22,7 @@ import (
 
 const (
 	defaultSniffTimeout   = 5 * time.Second
-	defaultLookupTimeout  = 5 * time.Second
+	defaultLookupTimeout  = 12 * time.Second
 	defaultDialTimeout    = 5 * time.Second
 	defaultMaxConnections = 64
 )
@@ -40,6 +40,7 @@ type Config struct {
 	Resolver       ServiceResolver
 	EgressProxy    string
 	NoProxy        string
+	RewriteHost    bool
 	RootCAs        *x509.CertPool
 	SniffTimeout   time.Duration
 	LookupTimeout  time.Duration
@@ -59,6 +60,7 @@ type Server struct {
 	services       map[string]bool
 	leases         *resolve.LeaseResolver
 	rootCAs        *x509.CertPool
+	rewriteHost    bool
 	sniffTimeout   time.Duration
 	lookupTimeout  time.Duration
 	dialTimeout    time.Duration
@@ -152,6 +154,7 @@ func NewServer(cfg Config) (*Server, error) {
 		services:       services,
 		leases:         leases,
 		rootCAs:        cfg.RootCAs,
+		rewriteHost:    cfg.RewriteHost,
 		sniffTimeout:   sniffTimeout,
 		lookupTimeout:  lookupTimeout,
 		dialTimeout:    dialTimeout,
@@ -338,10 +341,11 @@ func (s *Server) handleConnection(ctx context.Context, client net.Conn) {
 		return
 	}
 	prefix := sniffed.prefix
-	if sniffed.protocol == protocolHTTP && target.scheme == "https" {
-		prefix, err = rewriteHTTPHost(prefix, target.authority)
+	if sniffed.protocol == protocolHTTP {
+		rewriteHost := s.rewriteHost && target.scheme == "https"
+		prefix, err = prepareHTTPRequest(prefix, target.authority, rewriteHost)
 		if err != nil {
-			s.reportError(fmt.Errorf("rewrite %s host: %w", directoryName, err))
+			s.reportError(fmt.Errorf("prepare %s request: %w", directoryName, err))
 			return
 		}
 	}

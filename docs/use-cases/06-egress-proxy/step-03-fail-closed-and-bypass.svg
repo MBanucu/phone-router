@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 400" role="img" aria-labelledby="egress-step3-title">
+  <title id="egress-step3-title">Use case 6, step 3: NO_PROXY and loopback targets bypass the proxy, proxy targets need a 2xx CONNECT, and failures fail closed</title>
+  <style>
+    .svc { fill: #f6f8fa; stroke: #c9d4de; stroke-width: 1.5; }
+    .direct { fill: #e2f2e8; stroke: #177245; stroke-width: 1.5; }
+    .fail { fill: #fbe7e7; stroke: #c62f2f; stroke-width: 1.5; }
+    .connect { fill: #e3edfd; stroke: #1d5fd6; stroke-width: 2; }
+    .arrow-dark { fill: none; stroke: #14202b; stroke-width: 2; }
+    .arrow-blue { fill: none; stroke: #1d5fd6; stroke-width: 2.4; }
+    text { fill: #14202b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; }
+    .b { font-size: 15px; font-weight: 700; }
+    .s { font-size: 12px; }
+    .z { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+  </style>
+  <defs>
+    <marker id="arrow-dark" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#14202b"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1d5fd6"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="400" fill="#f6f8fa"/>
+  <text class="z" x="40" y="44">STEP 3 · BYPASS RULES AND FAIL-CLOSED BOUNDARIES</text>
+
+  <rect class="svc" x="40" y="100" width="250" height="64" rx="9"/>
+  <text class="b" x="165" y="126" text-anchor="middle">NO_PROXY or loopback</text>
+  <text class="s" x="165" y="146" text-anchor="middle">explicit noProxy, env override</text>
+
+  <rect class="direct" x="380" y="100" width="200" height="64" rx="9"/>
+  <text class="b" x="480" y="126" text-anchor="middle">Direct dial</text>
+  <text class="s" x="480" y="146" text-anchor="middle">no proxy touched</text>
+
+  <path class="arrow-dark" d="M290,132 L380,132" marker-end="url(#arrow-dark)"/>
+
+  <rect class="svc" x="40" y="220" width="250" height="64" rx="9"/>
+  <text class="b" x="165" y="246" text-anchor="middle">Proxy target</text>
+  <text class="s" x="165" y="266" text-anchor="middle">hostname, IPv6 or IPv4 literal</text>
+
+  <rect class="connect" x="380" y="220" width="220" height="64" rx="9"/>
+  <text class="b" x="490" y="246" text-anchor="middle">CONNECT tunnel</text>
+  <text class="s" x="490" y="266" text-anchor="middle">DNS Happy Eyeballs, 2xx only</text>
+
+  <rect class="fail" x="690" y="220" width="250" height="64" rx="9"/>
+  <text class="b" x="815" y="246" text-anchor="middle">Malformed or rejected</text>
+  <text class="s" x="815" y="266" text-anchor="middle">SERVFAIL or closed connection</text>
+
+  <path class="arrow-blue" d="M290,252 L380,252" marker-end="url(#arrow-blue)"/>
+  <path class="arrow-dark" d="M600,252 L690,252" marker-end="url(#arrow-dark)"/>
+
+  <text class="s" x="40" y="330">Loopback hosts and 127.0.0.0/8 or ::1 always bypass the proxy by default</text>
+  <text class="s" x="40" y="350">Credentials never appear in errors, logs or --print-config; auth challenge is sanitized</text>
+  <text class="s" x="40" y="370">Public-name DoH forwarding through the same opt-in dialer is configured by upstreamDoH</text>
+</svg>

@@ -76,8 +76,18 @@ func validateResolver(resolver *ResolverConfig) error {
 	if err := validateResolverSuffix(&resolver.Suffix); err != nil {
 		return err
 	}
-	if err := validateResolverUpstream(&resolver.Upstream); err != nil {
-		return err
+	if resolver.Upstream == "" && resolver.UpstreamDoH == "" {
+		return errors.New("upstream or upstreamDoH is required")
+	}
+	if resolver.Upstream != "" {
+		if err := validateResolverUpstream(&resolver.Upstream); err != nil {
+			return err
+		}
+	}
+	if resolver.UpstreamDoH != "" {
+		if err := validateResolverDoH(&resolver.UpstreamDoH); err != nil {
+			return err
+		}
 	}
 	return validateResolverAnswer(&resolver.Answer)
 }
@@ -148,6 +158,44 @@ func validateResolverUpstream(raw *string) error {
 		return fmt.Errorf("upstream %w", err)
 	}
 	*raw = net.JoinHostPort(strings.ToLower(host), port)
+	return nil
+}
+
+func validateResolverDoH(raw *string) error {
+	if strings.TrimSpace(*raw) != *raw || hasUnsafeURLCharacter(*raw) {
+		return errors.New("upstreamDoH must not contain whitespace or control characters")
+	}
+	if len(*raw) > maxDirectoryURLLength {
+		return fmt.Errorf("upstreamDoH must be at most %d characters", maxDirectoryURLLength)
+	}
+	parsed, err := url.Parse(*raw)
+	if err != nil {
+		return errors.New("upstreamDoH must be a valid URL")
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "https" && scheme != "http" {
+		return errors.New("upstreamDoH must use https or http")
+	}
+	if parsed.Opaque != "" || parsed.User != nil || parsed.Host == "" || parsed.Hostname() == "" {
+		return errors.New("upstreamDoH must be a URL without userinfo and with a host")
+	}
+	if parsed.RawQuery != "" || parsed.Fragment != "" {
+		return errors.New("upstreamDoH must not include a query or fragment")
+	}
+	if parsed.Path == "" || parsed.Path == "/" {
+		return errors.New("upstreamDoH must include a DoH path such as /dns-query")
+	}
+	host := parsed.Hostname()
+	if err := validateHost(host); err != nil {
+		return fmt.Errorf("upstreamDoH %w", err)
+	}
+	if err := validatePort(parsed.Port()); err != nil {
+		return fmt.Errorf("upstreamDoH %w", err)
+	}
+	if scheme == "http" && !isLocalHost(host) {
+		return errors.New("upstreamDoH must use https unless the host is loopback, private or local")
+	}
+	*raw = scheme + "://" + strings.ToLower(parsed.Host) + parsed.EscapedPath()
 	return nil
 }
 

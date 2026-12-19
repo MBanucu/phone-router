@@ -54,18 +54,20 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
-- #354 eval/egress-proxy (this branch, decision 0163): adds use case 5 in
-  `docs/use-cases/05-egress-proxy` (README + hand-written SVG) and opt-in
-  `egressProxy` config / `PHONE_ROUTER_EGRESS_PROXY` shared HTTP CONNECT
-  dialer (`agent/egressproxy`) wired into resolver lease probe (DNS and
-  local-proxy probe) plus local-proxy forwarding; URL credentials are
-  redacted from `--print-config` and never logged, `NO_PROXY`/`no_proxy` is
-  respected, malformed/rejected proxy responses fail closed, and fake-CONNECT
-  tests cover config, dialer, probe and forwarding. Live Pinggy validation
-  added plain HTTP->HTTPS upstream `Host` rewrite to the endpoint authority
-  (decision 0164). Directory lookup keeps
-  existing env HTTPS proxy; public-name DoH upstream remains follow-up.
-  Evaluation branch: do not merge to main without Michael.
+- #354 eval/egress-proxy (this branch, decisions 0163/0164): adds use case 6
+  in `docs/use-cases/06-egress-proxy` (README + three hand-written per-step
+  SVGs; repackaging stays use case 5) and opt-in `egressProxy` /
+  `egressProxyFile` / `PHONE_ROUTER_EGRESS_PROXY` shared HTTP CONNECT dialer
+  (`agent/egressproxy`) wired into resolver lease probe (DNS and local-proxy
+  probe), local-proxy forwarding and optional resolver DoH (`upstreamDoH`);
+  review follow-ups add credential env/file guidance and permission warnings,
+  explicit `noProxy` with default loopback bypass, IPv6/Happy Eyeballs,
+  CONNECT `2xx` and sanitized `407` auth challenge, buffered half-close,
+  4 s adaptive probe budget (12 s query/lookup) with 5 s positive probe
+  cache, `--rewrite-host` opt-in with default Host preservation plus
+  absolute-form/HTTP/1.0/no-Host edge handling, opt-in live smoke, and
+  per-step diagrams; credentials redacted, fail-closed errors. Evaluation
+  branch: do not merge to main without Michael.
 - #340 repackaging and stream migration design (this branch, decision 0161):
   adds use case 5 in `docs/use-cases/05-repackaging-stream-migration` (four
   hand-written SVG steps) plus decision 0161: one Android app and one Go

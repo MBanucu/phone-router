@@ -1,4 +1,4 @@
-# Use case 6 — repackaging and stream migration
+# Use case 5 — repackaging and stream migration
 
 The directory network is not a fresh install: the phone already serves live
 services through legacy routes, the directory app and the Go agent. Migration

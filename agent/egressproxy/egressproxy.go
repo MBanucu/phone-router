@@ -26,6 +26,8 @@ const (
 	maxConnectHeaderLines   = 100
 	defaultProxyPortHTTPS   = "443"
 	defaultProxyPortHTTP    = "80"
+	defaultFallbackDelay    = 250 * time.Millisecond
+	maxAuthChallengeBytes   = 128
 	basicAuthPrefix         = "Basic "
 	connectMethod           = "CONNECT"
 	proxyAuthorizationKey   = "Proxy-Authorization"
@@ -50,6 +52,9 @@ func Normalize(raw string) (string, error) {
 	}
 	parsed.Scheme = strings.ToLower(parsed.Scheme)
 	hostname := strings.ToLower(parsed.Hostname())
+	if ip := net.ParseIP(hostname); ip != nil {
+		hostname = ip.String()
+	}
 	port := parsed.Port()
 	host := hostname
 	if strings.Contains(hostname, ":") {
@@ -186,7 +191,7 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 	if err != nil {
 		return nil, err
 	}
-	direct := &net.Dialer{Timeout: d.timeout}
+	direct := &net.Dialer{Timeout: d.timeout, FallbackDelay: defaultFallbackDelay}
 	if d.bypasses(target) {
 		return direct.DialContext(ctx, network, target)
 	}
@@ -216,7 +221,7 @@ func validateTarget(address string) (string, error) {
 }
 
 func (d *Dialer) dialProxy(ctx context.Context, target string) (net.Conn, error) {
-	dialer := &net.Dialer{Timeout: d.timeout}
+	dialer := &net.Dialer{Timeout: d.timeout, FallbackDelay: defaultFallbackDelay}
 	connection, err := dialer.DialContext(ctx, "tcp", d.proxyAddress)
 	if err != nil {
 		return nil, fmt.Errorf("egress proxy dial: %w", err)
@@ -251,12 +256,23 @@ func (d *Dialer) dialProxy(ctx context.Context, target string) (net.Conn, error)
 		return nil, err
 	}
 	reader := bufio.NewReader(proxyConnection)
-	status, err := readConnectResponse(reader)
+	response, err := readConnectResponse(reader)
 	if err != nil {
 		return nil, err
 	}
-	if status != 200 {
-		return nil, fmt.Errorf("egress proxy CONNECT failed with HTTP %d", status)
+	if response.status == 407 {
+		if response.authChallenge != "" {
+			return nil, fmt.Errorf(
+				"egress proxy CONNECT failed with HTTP %d (proxy authentication required: %s)",
+				response.status,
+				response.authChallenge)
+		}
+		return nil, fmt.Errorf(
+			"egress proxy CONNECT failed with HTTP %d (proxy authentication required)",
+			response.status)
+	}
+	if response.status < 200 || response.status > 299 {
+		return nil, fmt.Errorf("egress proxy CONNECT failed with HTTP %d", response.status)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -294,36 +310,62 @@ func writeConnectRequest(writer io.Writer, target, authHeader string) error {
 	return nil
 }
 
-func readConnectResponse(reader *bufio.Reader) (int, error) {
+type connectResponse struct {
+	status        int
+	authChallenge string
+}
+
+func readConnectResponse(reader *bufio.Reader) (connectResponse, error) {
 	line, err := readLimitedHeaderLine(reader)
 	if err != nil {
-		return 0, errors.New("egress proxy CONNECT response is malformed")
+		return connectResponse{}, errors.New("egress proxy CONNECT response is malformed")
 	}
 	fields := strings.Fields(line)
 	if len(fields) < 2 || !strings.HasPrefix(fields[0], proxyHTTPResponsePrefix) || len(fields[1]) != 3 {
-		return 0, errors.New("egress proxy CONNECT response is malformed")
+		return connectResponse{}, errors.New("egress proxy CONNECT response is malformed")
 	}
 	status, err := strconv.Atoi(fields[1])
 	if err != nil || status < 100 || status > 599 {
-		return 0, errors.New("egress proxy CONNECT response is malformed")
+		return connectResponse{}, errors.New("egress proxy CONNECT response is malformed")
 	}
+	result := connectResponse{status: status}
 	total := len(line)
 	for lines := 0; ; lines++ {
 		if lines >= maxConnectHeaderLines {
-			return 0, errors.New("egress proxy response headers are too large")
+			return connectResponse{}, errors.New("egress proxy response headers are too large")
 		}
 		header, err := readLimitedHeaderLine(reader)
 		if err != nil {
-			return 0, errors.New("egress proxy CONNECT response is malformed")
+			return connectResponse{}, errors.New("egress proxy CONNECT response is malformed")
 		}
 		total += len(header)
 		if total > maxConnectHeaderBytes {
-			return 0, errors.New("egress proxy response headers are too large")
+			return connectResponse{}, errors.New("egress proxy response headers are too large")
 		}
-		if strings.TrimRight(header, "\r\n") == "" {
-			return status, nil
+		trimmed := strings.TrimRight(header, "\r\n")
+		if trimmed == "" {
+			return result, nil
+		}
+		if name, value, found := strings.Cut(trimmed, ":"); found &&
+			strings.EqualFold(strings.TrimSpace(name), "Proxy-Authenticate") &&
+			result.authChallenge == "" {
+			result.authChallenge = sanitizeAuthChallenge(strings.TrimSpace(value))
 		}
 	}
+}
+
+func sanitizeAuthChallenge(raw string) string {
+	var builder strings.Builder
+	for _, character := range raw {
+		if character < 0x20 || character == 0x7f {
+			character = ' '
+		}
+		if builder.Len() >= maxAuthChallengeBytes {
+			break
+		}
+		builder.WriteRune(character)
+	}
+	return strings.TrimSpace(builder.String())
 }
 
 func readLimitedHeaderLine(reader *bufio.Reader) (string, error) {
@@ -351,6 +393,20 @@ type bufferedConn struct {
 
 func (c *bufferedConn) Read(buffer []byte) (int, error) {
 	return c.reader.Read(buffer)
+}
+
+func (c *bufferedConn) CloseWrite() error {
+	if closeWriter, ok := c.Conn.(interface{ CloseWrite() error }); ok {
+		return closeWriter.CloseWrite()
+	}
+	return nil
+}
+
+func (c *bufferedConn) CloseRead() error {
+	if closeReader, ok := c.Conn.(interface{ CloseRead() error }); ok {
+		return closeReader.CloseRead()
+	}
+	return nil
 }
 
 type noProxyRule struct {
@@ -419,6 +475,10 @@ func (d *Dialer) bypasses(address string) bool {
 	}
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
 	ip := net.ParseIP(host)
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") ||
+		ip != nil && ip.IsLoopback() {
+		return true
+	}
 	for _, rule := range d.noProxy {
 		if rule.all {
 			return true

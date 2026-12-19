@@ -65,7 +65,7 @@ func runContextWithInput(
 		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] [--print-config]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] resolve <service> [--json] [--probe]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] ssh-proxy <service>")
-		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] local-proxy --listen 127.0.0.1:PORT [--suffix .dir]")
+		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] local-proxy --listen 127.0.0.1:PORT [--suffix .dir] [--rewrite-host]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] daemon [--cache FILE]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] resolver")
 		fmt.Fprintln(stderr, "resolve/ssh-proxy exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 unreachable, 5 auth failed")
@@ -79,7 +79,7 @@ func runContextWithInput(
 			flags.Usage()
 			return exitUsage
 		}
-		cfg, err := config.Load(*configPath, getenv)
+		cfg, err := loadConfig(*configPath, getenv, stderr)
 		if err != nil {
 			fmt.Fprintf(stderr, "error: %v\n", err)
 			return exitError
@@ -103,12 +103,23 @@ func runContextWithInput(
 			return exitUsage
 		}
 	}
-	cfg, err := config.Load(*configPath, getenv)
+	cfg, err := loadConfig(*configPath, getenv, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
 	}
 	return runAgent(ctx, cfg, stdout, stderr)
+}
+
+func loadConfig(path string, getenv func(string) string, stderr io.Writer) (config.Config, error) {
+	cfg, err := config.Load(path, getenv)
+	if err != nil {
+		return config.Config{}, err
+	}
+	for _, warning := range cfg.Warnings {
+		fmt.Fprintf(stderr, "warning: %s\n", warning)
+	}
+	return cfg, nil
 }
 
 func printRedactedConfig(cfg config.Config, stdout, stderr io.Writer) int {
@@ -243,7 +254,7 @@ func runDaemon(
 		flags.Usage()
 		return exitUsage
 	}
-	cfg, err := config.Load(configPath, getenv)
+	cfg, err := loadConfig(configPath, getenv, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
@@ -304,7 +315,7 @@ func runResolver(
 		flags.Usage()
 		return exitUsage
 	}
-	cfg, err := config.Load(configPath, getenv)
+	cfg, err := loadConfig(configPath, getenv, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
@@ -364,7 +375,7 @@ func runResolve(args []string, configPath string, getenv func(string) string, st
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitUsage
 	}
-	cfg, err := config.Load(configPath, getenv)
+	cfg, err := loadConfig(configPath, getenv, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
@@ -403,7 +414,7 @@ func runSSHProxy(
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitUsage
 	}
-	cfg, err := config.Load(configPath, getenv)
+	cfg, err := loadConfig(configPath, getenv, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
@@ -464,8 +475,9 @@ func runLocalProxy(
 	flags.SetOutput(stderr)
 	listen := flags.String("listen", "", "loopback address to listen on (host:port)")
 	suffix := flags.String("suffix", "", "directory name suffix mapped to a service (for example .dir)")
+	rewriteHost := flags.Bool("rewrite-host", false, "rewrite Host to the endpoint authority for plain HTTP to HTTPS leases")
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] local-proxy --listen 127.0.0.1:PORT [--suffix .dir]")
+		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] local-proxy --listen 127.0.0.1:PORT [--suffix .dir] [--rewrite-host]")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -475,7 +487,7 @@ func runLocalProxy(
 		flags.Usage()
 		return exitUsage
 	}
-	cfg, err := config.Load(configPath, getenv)
+	cfg, err := loadConfig(configPath, getenv, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
@@ -496,6 +508,7 @@ func runLocalProxy(
 		Resolver:    resolver,
 		EgressProxy: cfg.EgressProxy,
 		NoProxy:     cfg.NoProxy,
+		RewriteHost: *rewriteHost,
 		OnListen: func(address net.Addr) {
 			fmt.Fprintf(stdout, "local-proxy: listening on %s\n", address.String())
 		},

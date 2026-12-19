@@ -20,9 +20,11 @@ explanations in `README.md` files under one folder per use case.
   rectangle boundaries. Keep labels clear of each other.
 - The use case 4 provider folder covers Pinggy, Cloudflare Quick,
   localhost.run, Serveo, Tailscale serve, zrok, and external ngrok.
-- Use case 6 covers in-place repackaging and per-service stream migration
+- Use case 5 covers in-place repackaging and per-service stream migration
   from legacy routes to directory names with dual-run, drain and rollback
-  (decision 0161).
+  (decision 0161); use case 6 covers the opt-in egress proxy CONNECT dialer,
+  credential guidance, bypass/DoH and opt-in Host rewrite (decisions 0163,
+  0164) with per-step SVG diagrams.
 
 ## Outputs
 - `docs/use-cases/README.md` index and naming summary.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/MBanucu/phone-router/agent/config"
@@ -12,8 +13,9 @@ import (
 const (
 	// DefaultLeaseAttempts bounds directory re-requests after failed endpoint probes.
 	DefaultLeaseAttempts = 3
-	// DefaultEndpointProbeTimeout bounds one direct endpoint lease probe.
-	DefaultEndpointProbeTimeout = 2 * time.Second
+	// DefaultEndpointProbeTimeout bounds one endpoint lease probe attempt
+	// (CONNECT/TLS plus HEAD for proxy-only deployments).
+	DefaultEndpointProbeTimeout = 4 * time.Second
 )
 
 // ErrProbeFailed reports that every fetched endpoint lease failed its direct probe.
@@ -50,6 +52,14 @@ type LeaseResolver struct {
 	attempts     int
 	probeTimeout time.Duration
 	now          func() time.Time
+	mutex        sync.Mutex
+	probeCache   map[leaseProbeCacheKey]time.Time
+}
+
+type leaseProbeCacheKey struct {
+	service    string
+	endpoint   string
+	generation int64
 }
 
 // NewLeaseResolver validates dependencies and builds a probing lease resolver.
@@ -85,6 +95,7 @@ func NewLeaseResolver(
 		attempts:     attempts,
 		probeTimeout: probeTimeout,
 		now:          now,
+		probeCache:   make(map[leaseProbeCacheKey]time.Time),
 	}, nil
 }
 
@@ -110,13 +121,19 @@ func (r *LeaseResolver) LookupContext(ctx context.Context, service string) (Look
 		if err := lookup.Validate(service); err != nil {
 			return Lookup{}, fmt.Errorf("invalid directory lookup: %w", err)
 		}
-		if lookup.ExpiresAt <= r.now().UnixMilli() {
+		now := r.now()
+		if lookup.ExpiresAt <= now.UnixMilli() {
 			return Lookup{}, fmt.Errorf("%w: lookup expired", ErrNotFound)
 		}
-		probeContext, cancel := context.WithTimeout(ctx, r.probeTimeout)
+		if r.probeCached(service, lookup, now) {
+			return lookup, nil
+		}
+		timeout := r.adaptiveTimeout(ctx, r.attempts-attempt+1)
+		probeContext, cancel := context.WithTimeout(ctx, timeout)
 		err = r.probe(probeContext, lookup.Endpoint)
 		cancel()
 		if err == nil {
+			r.storeProbeCache(service, lookup, r.now())
 			return lookup, nil
 		}
 		lastProbe = err
@@ -127,4 +144,74 @@ func (r *LeaseResolver) LookupContext(ctx context.Context, service string) (Look
 		service,
 		r.attempts,
 		boundedDetail(lastProbe.Error()))
+}
+
+func (r *LeaseResolver) adaptiveTimeout(ctx context.Context, attemptsLeft int) time.Duration {
+	timeout := r.probeTimeout
+	if attemptsLeft < 1 {
+		attemptsLeft = 1
+	}
+	if deadline, present := ctx.Deadline(); present {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return 0
+		}
+		share := remaining / time.Duration(attemptsLeft)
+		if share < timeout {
+			timeout = share
+		}
+	}
+	return timeout
+}
+
+func (r *LeaseResolver) probeCached(service string, lookup Lookup, now time.Time) bool {
+	key := leaseProbeCacheKey{
+		service:    service,
+		endpoint:   lookup.Endpoint,
+		generation: lookup.Generation,
+	}
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	expiresAt, found := r.probeCache[key]
+	if !found {
+		return false
+	}
+	if !now.Before(expiresAt) {
+		delete(r.probeCache, key)
+		return false
+	}
+	return true
+}
+
+func (r *LeaseResolver) storeProbeCache(service string, lookup Lookup, now time.Time) {
+	ttl := DefaultPositiveCacheTTL
+	if ttl <= 0 {
+		return
+	}
+	expiresAt := now.Add(ttl)
+	if candidateExpiry := time.UnixMilli(lookup.ExpiresAt); candidateExpiry.Before(expiresAt) {
+		expiresAt = candidateExpiry
+	}
+	if !expiresAt.After(now) {
+		return
+	}
+	key := leaseProbeCacheKey{
+		service:    service,
+		endpoint:   lookup.Endpoint,
+		generation: lookup.Generation,
+	}
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	for existingKey, existingExpiry := range r.probeCache {
+		if !now.Before(existingExpiry) {
+			delete(r.probeCache, existingKey)
+		}
+	}
+	if _, exists := r.probeCache[key]; !exists && len(r.probeCache) >= maxProbeCacheItems {
+		for existingKey := range r.probeCache {
+			delete(r.probeCache, existingKey)
+			break
+		}
+	}
+	r.probeCache[key] = expiresAt
 }

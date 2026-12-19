@@ -54,8 +54,8 @@ to the directory name while existing HTTP/HTTPS/WebSocket/SSE streams drain on
 their old lease/generation, raw TCP/SSH stays on the legacy/`ssh-proxy` path
 until a TCP proxy exists, and the legacy route/token stays as rollback until
 verified drain then retires; live cutover requires Michael's go-ahead and
-never restarts sshd/herdr or moves ngrok (see use case 6 in
-[docs/use-cases](../use-cases/06-repackaging-stream-migration/README.md)).
+never restarts sshd/herdr or moves ngrok (see use case 5 in
+[docs/use-cases](../use-cases/05-repackaging-stream-migration/README.md)).
 
 ## Stack (decided from phone probe, 2026-12-18)
 - App: plain Java 17, **zero external dependencies**, no Gradle, no Kotlin.
@@ -289,7 +289,7 @@ never restarts sshd/herdr or moves ngrok (see use case 6 in
   leaking the bearer token; host key pinning guidance and
   `config/ssh_config.example`; see [ssh](ssh.md).
   SNI/Host local proxy (#330, decision 0151): `agent/localproxy` and
-  `phone-router-agent local-proxy --listen 127.0.0.1:PORT [--suffix .dir]`
+  `phone-router-agent local-proxy --listen 127.0.0.1:PORT [--suffix .dir] [--rewrite-host]`
   bind loopback only, peek each connection for TLS ClientHello SNI or one
   HTTP/1.x Host, normalize the name and optionally strip the suffix to check
   the configured service allowlist, then look up the full normalized
@@ -299,29 +299,35 @@ never restarts sshd/herdr or moves ngrok (see use case 6 in
   any client bytes (bounded 3-attempt failure repeat, failed candidates never
   carry data; decision 0159, #338), and forwards bytes directly to the
   current endpoint lease (TLS->https raw passthrough; HTTP->http raw;
-  HTTP->https verified TLS to the endpoint host with the upstream `Host`
-  rewritten to the endpoint authority so tunnel edges such as Pinggy route
-  it; TLS->http rejected; decision 0164, #354).
+  HTTP->https verified TLS to the endpoint host preserving the client `Host`
+  by default for virtual-host origins, with opt-in `--rewrite-host` sending
+  the endpoint authority so tunnel edges such as Pinggy route it; absolute-
+  form targets become origin-form, HTTP/1.0 with Host works, no-Host requests
+  and TLS->http are rejected; decision 0164, #354).
   Malformed
-  TLS/HTTP, missing/duplicate Host, SNI-less TLS, CONNECT/absolute-form
+  TLS/HTTP, missing/duplicate/mismatched Host, SNI-less TLS, CONNECT
   requests, unknown hosts and oversized heads close fail-closed; defaults are
-  5 s sniff/lookup/dial timeouts and 64 concurrent connections, cancellation
+  5 s sniff/dial timeouts, 12 s lookup timeout and 64 concurrent connections, cancellation
   closes the listener and active connections, and no token reaches endpoints or
   logs. Client-facing TLS names are decided in #339 (decision 0158): owned
   domain `<service>.<D>` / `registrar.<D>`, ACME DNS-01 `*.<D>` certificate;
   when implemented the proxy terminates client TLS for the directory name and
   verifies the endpoint hostname upstream, while current raw passthrough
   stays unchanged until then.
-  Egress proxy (#354, decision 0163): opt-in `egressProxy` config or
-  `PHONE_ROUTER_EGRESS_PROXY` builds one shared `agent/egressproxy` HTTP
-  CONNECT dialer used by resolver lease probes (`resolve.NewProberWithDialer`)
-  and local-proxy probe plus forwarding; credentials are redacted and never
-  logged, `NO_PROXY` bypasses matching targets, and rejected/malformed proxy
-  responses fail closed.
+  Egress proxy (#354, decision 0163): opt-in `egressProxy`/`egressProxyFile`
+  or `PHONE_ROUTER_EGRESS_PROXY` builds one shared `agent/egressproxy` HTTP
+  CONNECT dialer used by resolver lease probes (`resolve.NewProberWithDialer`),
+  local-proxy probe plus forwarding and optional resolver DoH; credentials
+  are redacted and never logged (env/file/0600 guidance warnings), explicit
+  `noProxy` plus `NO_PROXY` and default loopback targets bypass, proxy
+  hostnames use dual-stack Happy Eyeballs and IPv6 literals are canonical,
+  CONNECT accepts `2xx` with sanitized `407` auth challenge, buffered half-
+  close is delegated, probes adapt to query budget and cache success, and
+  rejected/malformed proxy responses fail closed.
   Resolver local DNS (#329, decision 0152): `phone-router-agent resolver`
   reads the optional `resolver` config block (`listen` loopback host:port,
-  required `suffix`, required `upstream` host:port, `answer` IP default
-  `127.0.0.1`; resolver-only configs may omit `services`), answers
+  required `suffix`, `upstream` host:port or `upstreamDoH` URL, `answer` IP
+  default `127.0.0.1`; resolver-only configs may omit `services`), answers
   `<service>.<suffix>` A/AAAA from
   `GET /_resolve/<directory-name>` with a generation/expiry-fenced cache
   (30 s TTL, singleflight, unexpired stale fallback on directory unreachable,
@@ -329,7 +335,8 @@ never restarts sshd/herdr or moves ngrok (see use case 6 in
   lease endpoint before caching it with bounded
   directory failure repeat and keeps an unexpired generation while a
   replacement probe fails (decision 0159, #338), forwards other names to
-  upstream UDP, and fails closed on
+  upstream UDP or validated DoH (`upstreamDoH`) through the egress dialer,
+  and fails closed on
   malformed packets and non-loopback binds; see [resolver](resolver.md).
   Shared DNS wire codec (#335, decision 0154): `agent/dnswire` owns bounded
   question parsing, response/error encoding, upstream response validation and

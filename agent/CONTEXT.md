@@ -13,11 +13,13 @@ resolves services, and supports SSH/daemon/local-DNS resolver helpers.
   unique `services` with `name`, `localPort`, concrete `provider`, optional
   `protocol` (`http` default, `tcp` for Pinggy raw-TCP) and optional
   `onDemand` (defer spawn/register until directory `lease.request`), optional
-  `resolver` (`listen`, `suffix`, `upstream`, `answer` IP; may omit services)
-  or `registrar` (`hostname`, loopback `dnsListen`/`apiListen`, `apiKeyFile`),
-  optional opt-in `egressProxy` HTTP CONNECT URL (env
-  `PHONE_ROUTER_EGRESS_PROXY` overrides; credentials redacted, never logged;
-  `NO_PROXY` respected); token/keys only from env or files, never argv/log.
+  `resolver` (`listen`, `suffix`, `upstream` or `upstreamDoH`, `answer` IP;
+  may omit services) or `registrar` (`hostname`, loopback
+  `dnsListen`/`apiListen`, `apiKeyFile`), optional opt-in `egressProxy` /
+  `egressProxyFile` HTTP CONNECT URL (env `PHONE_ROUTER_EGRESS_PROXY`
+  overrides; prefer env/0600 file with warnings; credentials redacted, never
+  logged; explicit `noProxy` + env and default loopback bypass); token/keys
+  only from env or files, never argv/log.
 - Module: `go.mod` (`go 1.23`), sole dependency github.com/coder/websocket.
 
 ## Process
@@ -34,25 +36,23 @@ resolves services, and supports SSH/daemon/local-DNS resolver helpers.
 - `registrar/`: optional publisher local DNS interception and bearer-key
   register/renew/delete API to `/_publish`; contract `docs/registrar-api.*`.
 - `resolve/`: `/_resolve/<service>` lookup, `ProbeEndpoint` HEAD/TCP with
-  shared-dialer option, `LeaseResolver` probe/repeat, `--probe` cache.
+  shared dialer, `LeaseResolver` adaptive probe/repeat with positive cache.
 - `egressproxy/`: shared fail-closed HTTP CONNECT dialer (Basic auth,
-  credential-free errors, bounded responses, NO_PROXY).
+  credential-free errors, 2xx + sanitized 407, half-close, IPv6, noProxy).
 - `localproxy/`: loopback TLS-SNI/HTTP-Host proxy to a probed current lease;
-  optional shared CONNECT, HTTPS tunnel `Host` = endpoint authority, bounded.
+  optional CONNECT, Host preserved by default (opt-in `--rewrite-host`).
 - `dnswire/`: shared bounded DNS wire codec (query/response/error, upstream validation, TCP framing) for resolver/registrar.
-- `resolver/`: `resolver` local DNS UDP answers `<service>.<suffix>` A/AAAA
-  to the answer IP, probes lease endpoints before caching (bounded failure
-  repeat, unexpired old generation kept), caches by generation/expiry with
-  30 s TTL/stale fallback/404 removal, forwards upstream, fails closed.
+- `resolver/`: local DNS UDP answers `<service>.<suffix>` A/AAAA, probes
+  endpoints before caching (bounded repeat, old generation kept), caches by
+  generation/expiry with 30 s TTL/stale fallback, forwards UDP or validated
+  DoH via the shared dialer, fails closed.
 - `subscriber/`: `daemon` subscribes `/_events` with `since`, applies only
   generation-monotonic changes, writes atomic 0600 token-free cache, ACKs
   after fsync, falls back to pull polling.
-- `sshproxy/`: `ssh-proxy` probes direct TCP candidates and pipes stdio;
-  `backoff/`: shared capped exponential backoff with jitter.
+- `sshproxy/`: `ssh-proxy` probes direct TCP candidates and pipes stdio; `backoff/`: capped backoff with jitter.
 ## Outputs
 - Built binary: `go build ./cmd/phone-router-agent` (CI cross-compiles linux
-  amd64/arm64, `CGO_ENABLED=0`); daemon cache (`$XDG_CACHE_HOME/...`, 0600,
-  no token); logs never print tokens or proxy credentials.
+  amd64/arm64, `CGO_ENABLED=0`); daemon cache 0600 token-free; no secrets logged.
 ## Check
 Run from `agent/`: `test -z "$(gofmt -l .)" && go vet ./... && go test ./...`;
 CI cross-compiles and checks `--print-config` redaction (token/registrar
