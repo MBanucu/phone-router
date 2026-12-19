@@ -1,0 +1,11 @@
+{
+  "directoryUrl": "https://replace-with-your-dev-domain.ngrok-free.app",
+  "gadgetId": "resolver-device-c",
+  "tokenFile": "resolver.token",
+  "resolver": {
+    "listen": "127.0.0.1:5353",
+    "suffix": "dir",
+    "upstream": "1.1.1.1:53",
+    "answer": "127.0.0.1"
+  }
+}

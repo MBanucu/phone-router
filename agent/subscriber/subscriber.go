@@ -78,6 +78,9 @@ func New(cfg config.Config, opts Options) (*Subscriber, error) {
 	if err := cfg.Token.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid agent token: %w", err)
 	}
+	if len(cfg.Services) == 0 {
+		return nil, errors.New("invalid agent config: services are required for daemon mode")
+	}
 	if strings.TrimSpace(opts.CachePath) == "" {
 		return nil, errors.New("cache path is required")
 	}

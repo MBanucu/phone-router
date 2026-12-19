@@ -52,21 +52,31 @@ func (s Service) EffectiveProtocol() string {
 	return s.Protocol
 }
 
+// ResolverConfig tunes the compliant local DNS resolver mode.
+type ResolverConfig struct {
+	Listen   string `json:"listen"`
+	Suffix   string `json:"suffix"`
+	Upstream string `json:"upstream"`
+	Answer   string `json:"answer,omitempty"`
+}
+
 // Config is the validated runtime configuration for the gadget agent.
 type Config struct {
-	DirectoryURL string    `json:"directoryUrl"`
-	GadgetID     string    `json:"gadgetId"`
-	TokenFile    string    `json:"tokenFile,omitempty"`
-	Services     []Service `json:"services"`
-	Token        Token     `json:"-"`
+	DirectoryURL string          `json:"directoryUrl"`
+	GadgetID     string          `json:"gadgetId"`
+	TokenFile    string          `json:"tokenFile,omitempty"`
+	Services     []Service       `json:"services"`
+	Resolver     *ResolverConfig `json:"resolver,omitempty"`
+	Token        Token           `json:"-"`
 }
 
 type redactedConfig struct {
-	DirectoryURL string    `json:"directoryUrl"`
-	GadgetID     string    `json:"gadgetId"`
-	TokenFile    string    `json:"tokenFile,omitempty"`
-	Token        string    `json:"token"`
-	Services     []Service `json:"services"`
+	DirectoryURL string          `json:"directoryUrl"`
+	GadgetID     string          `json:"gadgetId"`
+	TokenFile    string          `json:"tokenFile,omitempty"`
+	Token        string          `json:"token"`
+	Services     []Service       `json:"services"`
+	Resolver     *ResolverConfig `json:"resolver,omitempty"`
 }
 
 // RedactedJSON renders the configuration with the token replaced by a marker.
@@ -77,6 +87,7 @@ func (c Config) RedactedJSON() ([]byte, error) {
 		TokenFile:    c.TokenFile,
 		Token:        RedactedToken,
 		Services:     c.Services,
+		Resolver:     c.Resolver,
 	}
 	rendered, err := json.MarshalIndent(view, "", "  ")
 	if err != nil {

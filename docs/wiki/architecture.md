@@ -8,6 +8,16 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
 
 Step-by-step use-case graphs (B-ngrok setup, publish, on-demand resolve/connect, lease switching, provider setup) live in [use-cases](use-cases.md) and [docs/use-cases](../use-cases/README.md) (decision 0150).
 
+Resolver agent mode + local DNS server (#329, decision 0152): the Go agent
+`resolver` mode binds a loopback-only UDP DNS server for a configured
+`<service>.<suffix>` directory suffix, answers A/AAAA with a configurable
+local answer IP (default `127.0.0.1`), caches `/_resolve` lookups by
+generation and lease expiry, forwards other names to an upstream UDP
+resolver, and fails closed on expiry, 404/revocation, auth/malformed errors
+and unreachable past expiry. See [resolver](resolver.md); the SNI/Host local
+proxy (#330, decision 0151) is separate, and on-demand lease control
+(#331/#332) and TLS naming remain open Epic #327 tasks.
+
 ## Stack (decided from phone probe, 2026-12-18)
 - App: plain Java 17, **zero external dependencies**, no Gradle, no Kotlin.
   Build via vendored termux-apkbuild, same `./build.sh` on phone and CI;
@@ -229,6 +239,15 @@ Step-by-step use-case graphs (B-ngrok setup, publish, on-demand resolve/connect,
   closes the listener and active connections, and no token reaches endpoints or
   logs. Client-facing TLS certificates for `https://<directory-name>` remain a
   separate TLS naming task.
+  Resolver local DNS (#329, decision 0152): `phone-router-agent resolver`
+  reads the optional `resolver` config block (`listen` loopback host:port,
+  required `suffix`, required `upstream` host:port, `answer` IP default
+  `127.0.0.1`; resolver-only configs may omit `services`), answers
+  `<service>.<suffix>` A/AAAA from `GET /_resolve/<service>` with a
+  generation/expiry-fenced cache (30 s TTL, singleflight, unexpired stale
+  fallback on directory unreachable, 404 removes, auth/malformed fail
+  closed), forwards other names to upstream UDP, and fails closed on
+  malformed packets and non-loopback binds; see [resolver](resolver.md).
 - Phone-unreachable behavior (#92, decision 0116): per-service rotation
   deadlines live on the client lifecycle seeded by the last admitted
   `rotateBy`/lease policy, so tunnels keep serving and rotate offline with the

@@ -12,6 +12,7 @@ task list archived in `docs/_archive/`).
 - [protocol](protocol.md) — agent registration, events, ACK handover, auth
 - [tunnels](tunnels.md) — ephemeral tunnel providers, rotation, ngrok role
 - [use-cases](use-cases.md) — per-step architecture diagrams and naming model
+- [resolver](resolver.md) — resolver agent mode, local DNS server, lookup cache and fail-closed lifecycle
 - [health](health.md) — health probe SPI, built-in probes, per-service strategy
 - [shortcuts](shortcuts.md) — local candidate ranking and probing
 - [ssh](ssh.md) — SSH ProxyCommand, candidate rules and pinned host key guide

@@ -18,6 +18,7 @@ import (
 	"github.com/MBanucu/phone-router/agent/config"
 	"github.com/MBanucu/phone-router/agent/localproxy"
 	"github.com/MBanucu/phone-router/agent/resolve"
+	"github.com/MBanucu/phone-router/agent/resolver"
 	"github.com/MBanucu/phone-router/agent/sshproxy"
 	"github.com/MBanucu/phone-router/agent/subscriber"
 )
@@ -65,6 +66,7 @@ func runContextWithInput(
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] ssh-proxy <service>")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] local-proxy --listen 127.0.0.1:PORT [--suffix .dir]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] daemon [--cache FILE]")
+		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] resolver")
 		fmt.Fprintln(stderr, "resolve/ssh-proxy exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 unreachable, 5 auth failed")
 		flags.PrintDefaults()
 	}
@@ -93,6 +95,8 @@ func runContextWithInput(
 			return runLocalProxy(ctx, flags.Args()[1:], *configPath, getenv, stdout, stderr)
 		case "daemon":
 			return runDaemon(ctx, flags.Args()[1:], *configPath, getenv, stdout, stderr)
+		case "resolver":
+			return runResolver(ctx, flags.Args()[1:], *configPath, getenv, stdout, stderr)
 		default:
 			flags.Usage()
 			return exitUsage
@@ -215,6 +219,58 @@ func runDaemon(
 		return exitError
 	}
 	if err := daemon.Run(ctx); err != nil {
+		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+			return exitOK
+		}
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	return exitOK
+}
+
+func runResolver(
+	ctx context.Context,
+	args []string,
+	configPath string,
+	getenv func(string) string,
+	stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("phone-router-agent resolver", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] resolver")
+		flags.PrintDefaults()
+	}
+	if err := flags.Parse(args); err != nil {
+		return exitUsage
+	}
+	if flags.NArg() != 0 {
+		flags.Usage()
+		return exitUsage
+	}
+	cfg, err := config.Load(configPath, getenv)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	server, err := resolver.New(cfg, resolver.Options{
+		OnListening: func(address string) {
+			fmt.Fprintf(
+				stdout,
+				"resolver listening addr=%s suffix=%s upstream=%s answer=%s\n",
+				address,
+				cfg.Resolver.Suffix,
+				cfg.Resolver.Upstream,
+				cfg.Resolver.Answer)
+		},
+		OnWarning: func(message string) {
+			fmt.Fprintf(stderr, "warning: %s\n", message)
+		},
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	if err := server.Run(ctx); err != nil {
 		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
 			return exitOK
 		}

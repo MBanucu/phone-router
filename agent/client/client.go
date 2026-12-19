@@ -140,6 +140,9 @@ func New(cfg config.Config, opts Options) (*Client, error) {
 	if err := cfg.Token.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid agent token: %w", err)
 	}
+	if len(cfg.Services) == 0 {
+		return nil, errors.New("invalid agent config: services are required for live mode")
+	}
 	endpoint, err := agentEndpointURL(cfg.DirectoryURL)
 	if err != nil {
 		return nil, err
