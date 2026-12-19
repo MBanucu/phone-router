@@ -91,8 +91,9 @@ strict JSON and validation.
 
 - Register stores the local registration only after the directory accepts the
   declaration; a directory failure returns `502` and leaves no local state.
-- The default lease is 15 minutes. Renew extends it at the same generation and
-  doubles as the heartbeat.
+- The default lease is one year (31536000 seconds). Renew extends it at the
+  same generation for another year and doubles as the heartbeat. The directory
+  accepts declaration `ttlSeconds` from 1 to 31536000.
 - Delete withdraws the local name and asks the directory to delete the same
   generation; directory failure returns `502` and keeps local state.
 - Expiry removes the local name fail-closed before attempting directory

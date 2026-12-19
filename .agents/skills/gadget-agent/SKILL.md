@@ -187,8 +187,9 @@ The agent answers only that hostname with `127.0.0.1` (other names REFUSED)
 and serves `POST /api/register` `{"name":"site.dir","origin":"127.0.0.1:8080"}`,
 `POST /api/renew` `{"name":"site.dir"}` and `POST /api/delete` `{"name":"site.dir"}` behind `Authorization: Bearer <registrar key>`,
 `Host` equal to the registrar hostname and one exact `application/json`
-content type (optional `charset=utf-8`). Renewal doubles as the 15 min lease
-heartbeat; delete or expiry withdraws it fail-closed. Declarations go to the
+content type (optional `charset=utf-8`). The lease defaults to one year
+(31536000 s); renewal extends it and doubles as the heartbeat; delete or
+expiry withdraws it fail-closed. Declarations go to the
 directory's gadget-bearer `POST /_publish` (`name -> origin:host`, no lease
 stored). The checked HTTP contract is `docs/registrar-api.openapi.json`.
 

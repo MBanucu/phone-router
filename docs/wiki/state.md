@@ -54,6 +54,11 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #403 directory name expiration one year (this branch, decision 0167):
+  Go publisher registrar default lease and declaration `ttlSeconds` are
+  31536000 seconds (365 days), Java `PublishEndpoint` accepts `/_publish`
+  `ttlSeconds` 1..31536000, and the registrar OpenAPI schema, guide, wiki and
+  gadget-agent skill state the one-year default.
 - #377 Epic 11 trust bundle design (this branch, decision 0165): defines the
   signed public trust bundle envelope/payload for `.dir` local CA
   certificates (strict JSON, unpadded base64url payload, `ES256` signature
