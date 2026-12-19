@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -1201,5 +1202,139 @@ func TestRunLocalProxyRequiresLoopbackListenAddress(t *testing.T) {
 	}
 	if strings.Contains(stdout.String(), cliToken) || strings.Contains(stderr.String(), cliToken) {
 		t.Fatal("local-proxy output leaked the token")
+	}
+}
+
+func freeResolverUDPAddress(t *testing.T) string {
+	t.Helper()
+	conn, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("reserve free UDP address: %v", err)
+	}
+	address := conn.LocalAddr().String()
+	if err := conn.Close(); err != nil {
+		t.Fatalf("close reserved UDP socket: %v", err)
+	}
+	return address
+}
+
+func resolverQueryPacket(id uint16, name string) []byte {
+	packet := make([]byte, 12)
+	binary.BigEndian.PutUint16(packet[0:2], id)
+	binary.BigEndian.PutUint16(packet[2:4], 0x0100)
+	binary.BigEndian.PutUint16(packet[4:6], 1)
+	for _, label := range strings.Split(name, ".") {
+		packet = append(packet, byte(len(label)))
+		packet = append(packet, label...)
+	}
+	packet = append(packet, 0)
+	question := make([]byte, 4)
+	binary.BigEndian.PutUint16(question[0:2], 1)
+	binary.BigEndian.PutUint16(question[2:4], 1)
+	return append(packet, question...)
+}
+
+func exchangeResolverQuery(t *testing.T, address string, packet []byte) []byte {
+	t.Helper()
+	conn, err := net.DialTimeout("udp", address, time.Second)
+	if err != nil {
+		t.Fatalf("dial resolver: %v", err)
+	}
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatalf("set resolver deadline: %v", err)
+	}
+	if _, err := conn.Write(packet); err != nil {
+		t.Fatalf("write resolver query: %v", err)
+	}
+	buffer := make([]byte, 512)
+	n, err := conn.Read(buffer)
+	if err != nil {
+		t.Fatalf("read resolver response: %v", err)
+	}
+	return append([]byte(nil), buffer[:n]...)
+}
+
+func TestRunResolverModeAnswersDirectoryNameThroughDirectoryLookup(t *testing.T) {
+	now := time.Now()
+	seen := make(chan seenRequest, 1)
+	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen <- seenRequest{method: r.Method, path: r.URL.Path, auth: r.Header.Get("Authorization")}
+		fmt.Fprint(w, lookupResponse(now, []string{
+			candidateJSON("tunnel", "https://tunnel.example.test", now.Add(10*time.Minute).UnixMilli()),
+		}))
+	}))
+	defer directory.Close()
+	listen := freeResolverUDPAddress(t)
+	dir := t.TempDir()
+	configPath := writeCLIFile(t, dir, "resolver.json", fmt.Sprintf(`{
+  "directoryUrl": %q,
+  "gadgetId": "resolver-c",
+  "resolver": {
+    "listen": %q,
+    "suffix": "dir",
+    "upstream": "127.0.0.1:9"
+  }
+}`, directory.URL, listen))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stdout := &safeBuffer{}
+	stderr := &safeBuffer{}
+	result := make(chan int, 1)
+	go func() {
+		result <- runContext(ctx, []string{"--config", configPath, "resolver"}, tokenEnv, stdout, stderr)
+	}()
+	waitForOutput(t, stdout, "resolver listening")
+
+	response := exchangeResolverQuery(t, listen, resolverQueryPacket(0x4242, "herdr.dir"))
+	if len(response) < 12 {
+		t.Fatalf("resolver response length = %d, want at least 12", len(response))
+	}
+	if binary.BigEndian.Uint16(response[0:2]) != 0x4242 {
+		t.Fatalf("resolver response id = %#x, want 0x4242", binary.BigEndian.Uint16(response[0:2]))
+	}
+	if binary.BigEndian.Uint16(response[6:8]) != 1 {
+		t.Fatalf("resolver answer count = %d, want 1; response: %x", binary.BigEndian.Uint16(response[6:8]), response)
+	}
+	if !bytes.Contains(response, []byte{127, 0, 0, 1}) {
+		t.Fatalf("resolver response does not answer 127.0.0.1: %x", response)
+	}
+	request := <-seen
+	if request.method != http.MethodGet || request.path != "/_resolve/herdr" {
+		t.Errorf("directory request = %+v, want GET /_resolve/herdr", request)
+	}
+	if request.auth != "Bearer "+cliToken {
+		t.Errorf("directory Authorization = %q, want bearer token", request.auth)
+	}
+
+	cancel()
+	select {
+	case code := <-result:
+		if code != 0 {
+			t.Fatalf("run exit code = %d, want 0; stderr: %s", code, stderr.String())
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("resolver did not stop after cancellation")
+	}
+	if strings.Contains(stdout.String(), cliToken) || strings.Contains(stderr.String(), cliToken) {
+		t.Fatal("resolver output leaked the token")
+	}
+}
+
+func TestRunResolverModeFailsClosedWithoutResolverConfig(t *testing.T) {
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, "https://router.example.test")
+	var stdout, stderr bytes.Buffer
+
+	code := runContext(context.Background(), []string{"--config", configPath, "resolver"}, tokenEnv, &stdout, &stderr)
+
+	if code != 1 {
+		t.Fatalf("run exit code = %d, want 1; stderr: %s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "resolver") {
+		t.Errorf("stderr = %q, want missing resolver config error", stderr.String())
+	}
+	if strings.Contains(stderr.String(), cliToken) {
+		t.Fatal("resolver error leaked the token")
 	}
 }
