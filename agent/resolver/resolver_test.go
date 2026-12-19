@@ -261,6 +261,170 @@ func startTestServer(t *testing.T, cfg config.Config, opts Options) (*Server, st
 	}
 }
 
+func acceptEndpointProbe(context.Context, string) error {
+	return nil
+}
+
+func TestResolveProbesLeaseAndRepeatsFailedCandidate(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	current := &now
+	var sourceCalls atomic.Int64
+	var probeCalls atomic.Int64
+	var probes []string
+	cfg := resolverConfig(t, "", "dir", "127.0.0.1:1", "127.0.0.9")
+	_, address, _, _ := startTestServer(t, cfg, Options{
+		Now: func() time.Time { return *current },
+		LookupFunc: func(_ context.Context, service string) (resolve.Lookup, error) {
+			call := sourceCalls.Add(1)
+			if call == 1 {
+				lookup := validLookup(*current, service, 1, current.Add(2*time.Minute))
+				lookup.Endpoint = "https://dead.example.test"
+				return lookup, nil
+			}
+			lookup := validLookup(*current, service, 2, current.Add(2*time.Minute))
+			lookup.Endpoint = "https://live.example.test"
+			return lookup, nil
+		},
+		ProbeFunc: func(_ context.Context, endpoint string) error {
+			probeCalls.Add(1)
+			probes = append(probes, endpoint)
+			if endpoint == "https://dead.example.test" {
+				return errors.New("HTTP 503")
+			}
+			return nil
+		},
+	})
+
+	response := decodeResponse(t, exchangeUDP(t, address, queryPacket(1, "herdr.dir", dnsTypeA)))
+	if response.rcode != rcodeNoError || len(response.answers) != 1 ||
+		response.answers[0].addr != "127.0.0.9" {
+		t.Fatalf("response = %+v, want A 127.0.0.9", response)
+	}
+	if sourceCalls.Load() != 2 || probeCalls.Load() != 2 {
+		t.Fatalf("calls source=%d probe=%d, want 2 and 2", sourceCalls.Load(), probeCalls.Load())
+	}
+	if len(probes) != 2 || probes[0] != "https://dead.example.test" ||
+		probes[1] != "https://live.example.test" {
+		t.Fatalf("probes = %v, want failed then accepted endpoint", probes)
+	}
+	cached := decodeResponse(t, exchangeUDP(t, address, queryPacket(2, "herdr.dir", dnsTypeA)))
+	if cached.rcode != rcodeNoError || len(cached.answers) != 1 {
+		t.Fatalf("cached response = %+v, want A answer", cached)
+	}
+	if sourceCalls.Load() != 2 || probeCalls.Load() != 2 {
+		t.Fatalf("cached calls source=%d probe=%d, want no extra lookup/probe",
+			sourceCalls.Load(), probeCalls.Load())
+	}
+}
+
+func TestResolveFailsClosedWhenAllLeaseProbesFail(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	current := &now
+	var sourceCalls atomic.Int64
+	var probeCalls atomic.Int64
+	cfg := resolverConfig(t, "", "dir", "127.0.0.1:1", "127.0.0.9")
+	server, address, _, _ := startTestServer(t, cfg, Options{
+		Now: func() time.Time { return *current },
+		LookupFunc: func(_ context.Context, service string) (resolve.Lookup, error) {
+			sourceCalls.Add(1)
+			lookup := validLookup(*current, service, 1, current.Add(2*time.Minute))
+			lookup.Endpoint = "https://dead.example.test"
+			return lookup, nil
+		},
+		ProbeFunc: func(_ context.Context, _ string) error {
+			probeCalls.Add(1)
+			return errors.New("HTTP 503")
+		},
+	})
+
+	if _, err := server.Resolve(context.Background(), "herdr"); !errors.Is(err, resolve.ErrProbeFailed) {
+		t.Fatalf("Resolve error = %v, want ErrProbeFailed", err)
+	}
+	if sourceCalls.Load() != resolve.DefaultLeaseAttempts ||
+		probeCalls.Load() != resolve.DefaultLeaseAttempts {
+		t.Fatalf("calls source=%d probe=%d, want %d each",
+			sourceCalls.Load(), probeCalls.Load(), resolve.DefaultLeaseAttempts)
+	}
+	response := decodeResponse(t, exchangeUDP(t, address, queryPacket(3, "herdr.dir", dnsTypeA)))
+	if response.rcode != rcodeServFail || len(response.answers) != 0 {
+		t.Fatalf("response = %+v, want SERVFAIL without answers", response)
+	}
+}
+
+func TestResolveKeepsUnexpiredOldGenerationWhenReplacementProbeFails(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	current := &now
+	var sourceCalls atomic.Int64
+	var probeFail atomic.Bool
+	var warnings []string
+	cfg := resolverConfig(t, "", "dir", "127.0.0.1:1", "127.0.0.9")
+	server, err := New(cfg, Options{
+		Now: func() time.Time { return *current },
+		LookupFunc: func(_ context.Context, service string) (resolve.Lookup, error) {
+			call := sourceCalls.Add(1)
+			if call == 1 {
+				lookup := validLookup(*current, service, 1, current.Add(2*time.Minute))
+				lookup.Endpoint = "https://old.example.test"
+				return lookup, nil
+			}
+			lookup := validLookup(*current, service, 2, current.Add(10*time.Minute))
+			lookup.Endpoint = "https://new.example.test"
+			return lookup, nil
+		},
+		ProbeFunc: func(_ context.Context, endpoint string) error {
+			if probeFail.Load() {
+				return errors.New("HTTP 503")
+			}
+			if endpoint != "https://old.example.test" {
+				t.Fatalf("unexpected initial probe endpoint %q", endpoint)
+			}
+			return nil
+		},
+		OnWarning: func(message string) {
+			warnings = append(warnings, message)
+		},
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	first, err := server.Resolve(context.Background(), "herdr")
+	if err != nil || first.Generation != 1 {
+		t.Fatalf("first resolve = %+v, %v; want generation 1", first, err)
+	}
+
+	probeFail.Store(true)
+	*current = current.Add(35 * time.Second) // past cache TTL, before old lease expiry
+	second, err := server.Resolve(context.Background(), "herdr")
+	if err != nil || second.Generation != 1 || second.Endpoint != "https://old.example.test" {
+		t.Fatalf("fallback resolve = %+v, %v; want unexpired generation 1 preserved", second, err)
+	}
+	if sourceCalls.Load() != 1+resolve.DefaultLeaseAttempts {
+		t.Fatalf("source calls = %d, want %d (initial + bounded failed refresh)",
+			sourceCalls.Load(), 1+resolve.DefaultLeaseAttempts)
+	}
+	if len(warnings) == 0 {
+		t.Fatal("no warning recorded when keeping old generation after failed probe")
+	}
+
+	*current = current.Add(2 * time.Minute) // past old lease expiry
+	if _, err := server.Resolve(context.Background(), "herdr"); !errors.Is(err, resolve.ErrProbeFailed) {
+		t.Fatalf("expired resolve error = %v, want ErrProbeFailed fail-closed", err)
+	}
+}
+
+func TestNewRejectsNegativeLeaseProbeOptions(t *testing.T) {
+	cfg := resolverConfig(t, "", "dir", "127.0.0.1:1", "127.0.0.1")
+	cases := []Options{
+		{ProbeFunc: acceptEndpointProbe, LeaseAttempts: -1},
+		{ProbeFunc: acceptEndpointProbe, ProbeTimeout: -time.Second},
+	}
+	for _, opts := range cases {
+		if _, err := New(cfg, opts); err == nil {
+			t.Fatal("New accepted negative lease probe option")
+		}
+	}
+}
+
 func TestServerAnswersDirectoryNameWithConfiguredAddressAndCachesLookup(t *testing.T) {
 	now := time.Now()
 	var calls atomic.Int64
