@@ -25,11 +25,13 @@ public final class SettingsViewModel {
               + " status",
           "# create or edit a route from route JSON",
           "adb shell content call --uri content://dev.mbanucu.phonerouter.control --method"
-              + " create-route --arg herdr --extra route:s:"
-              + EXAMPLE_ROUTE_JSON,
+              + " create-route --arg '"
+              + EXAMPLE_ROUTE_JSON
+              + "'",
           "adb shell content call --uri content://dev.mbanucu.phonerouter.control --method"
-              + " update-route --arg herdr --extra route:s:"
-              + EXAMPLE_ROUTE_JSON,
+              + " update-route --arg '"
+              + EXAMPLE_ROUTE_JSON
+              + "'",
           "# delete a route",
           "adb shell content call --uri content://dev.mbanucu.phonerouter.control --method"
               + " delete-route --arg herdr",

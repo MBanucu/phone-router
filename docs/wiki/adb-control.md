@@ -88,14 +88,14 @@ tokens):
 adb shell content call --uri content://dev.mbanucu.phonerouter.control --method list-routes
 ```
 
-Create or update a route from a complete route JSON object in the `route`
-extra (requires running service; `--arg` is the route name and must match the
-JSON `name`; duplicate name/public-path, unknown enum or missing field
-fail closed with `ok=false` and no write):
+Create or update a route from a complete route JSON object in `--arg`
+(single-quoted because `content call --extra` binding parsing rejects colon
+values such as URLs/JSON; requires running service; duplicate name/public-path,
+unknown enum or missing field fail closed with `ok=false` and no write):
 
 ```sh
-adb shell content call --uri content://dev.mbanucu.phonerouter.control --method create-route --arg herdr --extra route:s:'{"name":"herdr","provider":"termux","protocol":"website","publicPath":"/herdr","upstream":"http://127.0.0.1:7684","auth":"gateway-login","status":"active","tunnelProvider":"pinggy","resolution":"redirect","tunnelOwner":"service","updateMode":"push-pull","handoverMode":"ack-barrier","shortcutMode":"auto","notes":"herdr via ttyd"}'
-adb shell content call --uri content://dev.mbanucu.phonerouter.control --method update-route --arg herdr --extra route:s:'{"name":"herdr","provider":"termux","protocol":"website","publicPath":"/herdr","upstream":"http://127.0.0.1:7684","auth":"gateway-login","status":"active","tunnelProvider":"pinggy","resolution":"redirect","tunnelOwner":"service","updateMode":"push-pull","handoverMode":"ack-barrier","shortcutMode":"auto","notes":"herdr via ttyd"}'
+adb shell content call --uri content://dev.mbanucu.phonerouter.control --method create-route --arg '{"name":"herdr","provider":"termux","protocol":"website","publicPath":"/herdr","upstream":"http://127.0.0.1:7684","auth":"gateway-login","status":"active","tunnelProvider":"pinggy","resolution":"redirect","tunnelOwner":"service","updateMode":"push-pull","handoverMode":"ack-barrier","shortcutMode":"auto","notes":"herdr via ttyd"}'
+adb shell content call --uri content://dev.mbanucu.phonerouter.control --method update-route --arg '{"name":"herdr","provider":"termux","protocol":"website","publicPath":"/herdr","upstream":"http://127.0.0.1:7684","auth":"gateway-login","status":"active","tunnelProvider":"pinggy","resolution":"redirect","tunnelOwner":"service","updateMode":"push-pull","handoverMode":"ack-barrier","shortcutMode":"auto","notes":"herdr via ttyd"}'
 ```
 
 Delete a route by name (requires running service; unknown route is

@@ -23,10 +23,10 @@ shell-only control surface had read-only `list-routes` and no domain setter.
 - `core.control.ShellControl` adds `create-route`, `update-route`,
   `delete-route` and `set-domain`, plus `status.domain` and `list-routes`
   `upstream`/`notes` fields. Route operations require the running directory
-  (same as `list-routes`), accept a complete route JSON object in the
-  `route` extra parsed by `Route.fromJson` (fail closed on missing/unknown
-  fields or invalid enums), and require `--arg` to match the route name when
-  supplied. `set-domain` works while stopped, accepts a host or URL, uses
+  (same as `list-routes`), accept a complete route JSON object in `--arg`
+  parsed by `Route.fromJson` (fail closed on missing/unknown fields or invalid
+  enums; `--extra route:s:` bindings reject colon-containing JSON/URLs), and
+  delete by route name in `--arg`. `set-domain` works while stopped, accepts a host or URL, uses
   `ServerSettings.requiredDirectoryDomain` and returns the normalized lowercase
   host. Blank or malformed domain input, duplicate name/public-path, missing
   routes and unknown deletes fail closed with `ok=false` and no write.

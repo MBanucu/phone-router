@@ -252,11 +252,7 @@ public final class ShellControl {
     if (!operations.isRunning()) {
       return ControlReply.failure(SERVICE_NOT_RUNNING);
     }
-    Route route = parseRoute(extras);
-    String argumentName = optionalText(argument);
-    if (!argumentName.isEmpty() && !argumentName.equals(route.name())) {
-      throw new IllegalArgumentException("route name must match argument: " + argumentName);
-    }
+    Route route = parseRoute(argument);
     return routeSuccess(Objects.requireNonNull(operations.createRoute(route), "route"));
   }
 
@@ -264,11 +260,7 @@ public final class ShellControl {
     if (!operations.isRunning()) {
       return ControlReply.failure(SERVICE_NOT_RUNNING);
     }
-    String name = text(argument, "route name required");
-    Route route = parseRoute(extras);
-    if (!route.name().equals(name)) {
-      throw new IllegalArgumentException("route name must match argument: " + name);
-    }
+    Route route = parseRoute(argument);
     return routeSuccess(Objects.requireNonNull(operations.updateRoute(route), "route"));
   }
 
@@ -290,8 +282,8 @@ public final class ShellControl {
     return ControlReply.success(Map.of("domain", saved));
   }
 
-  private static Route parseRoute(Map<String, String> extras) {
-    String json = text(extras.get("route"), "route JSON required");
+  private static Route parseRoute(String argument) {
+    String json = text(argument, "route JSON required");
     return Route.fromJson(json);
   }
 
@@ -394,10 +386,6 @@ public final class ShellControl {
       throw new IllegalArgumentException(missingMessage);
     }
     return trimmed;
-  }
-
-  private static String optionalText(String value) {
-    return value == null ? "" : value.trim();
   }
 
   private static String errorMessage(RuntimeException error) {
