@@ -24,14 +24,17 @@ live outside the repo in `$HOME/.config/phone-router/` or `~/.ssh/`.
 - `resolver.json.example`: copy to the resolver host (device C) config path;
   no `services` needed. `resolver.listen` is a loopback `host:port`,
   `resolver.suffix` is the required directory suffix (for example `dir` or a
-  domain you own), `resolver.upstream` is the non-directory DNS `host:port`,
-  and `resolver.answer` defaults to `127.0.0.1` for the local proxy.
-- `egress-proxy.json.example`: copy for a proxy-only resolver host (device C);
-  opt-in egress proxy plus `resolver` block. Services reached through
-  `local-proxy` on Pinggy HTTPS tunnel leases must set `"upstreamHostMode":
-  "endpoint"` because Pinggy closes connections with a foreign directory
-  `Host`; default `preserve` keeps virtual-host `Host`. The old `rewriteHost`
-  field was replaced by `upstreamHostMode`.
+  domain you own), `resolver.upstream` is a single non-directory DNS field:
+  either UDP `host:port` or a DoH URL (`https` with a path; plain `http` only
+  on loopback; decision 0163), and `resolver.answer` defaults to `127.0.0.1`
+  for the local proxy.
+- `egress-proxy.json.example`: the single example for a proxy-only resolver
+  host (device C) with `egressProxyFile` (0600, no symlink), config-only
+  `noProxy`, per-service `upstreamHostMode` (`preserve` default, `endpoint`
+  for Pinggy HTTPS tunnel leases; the removed `rewriteHost` field is
+  rejected) and `resolver.upstream` DoH URL; proxy precedence is env > file >
+  inline and credentials stay in env or the referenced file (rules:
+  decisions 0163/0164).
 - `ngrok-agent.conf.example`: copy to
   `~/.config/phone-router/ngrok-agent.conf`; `BASE_URL` is an https origin
   and `DIRECTORY_PORT` defaults to 8787. The ngrok authtoken belongs in

@@ -22,7 +22,11 @@ explanations in `README.md` files under one folder per use case.
   localhost.run, Serveo, Tailscale serve, zrok, and external ngrok.
 - Use case 5 covers in-place repackaging and per-service stream migration
   from legacy routes to directory names with dual-run, drain and rollback
-  (decision 0161).
+  (decision 0161); use case 6 covers the opt-in egress proxy CONNECT dialer,
+  env > file > inline precedence, config-only `noProxy` plus loopback bypass,
+  adaptive probing, single UDP/DoH `upstream`, per-service Host rewrite and
+  `demo`/`demo.dir` identity normalization (decisions 0163, 0164) with
+  per-step SVG diagrams.
 
 ## Outputs
 - `docs/use-cases/README.md` index and naming summary.

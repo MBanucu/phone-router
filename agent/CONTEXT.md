@@ -14,9 +14,13 @@ resolves services, and supports SSH/daemon/local-DNS resolver helpers.
   `protocol` (`http` default, `tcp` for Pinggy raw-TCP), optional
   `onDemand` (defer spawn/register until directory `lease.request`) and
   `upstreamHostMode` (`preserve` default, `endpoint` for Pinggy HTTPS via local-proxy), optional
-  `resolver` (`listen`, `suffix`, `upstream`, `answer` IP; may omit services)
-  or `registrar` (`hostname`, loopback `dnsListen`/`apiListen`, `apiKeyFile`);
-  token/registrar key only from env or `tokenFile`/`apiKeyFile`, never argv/log.
+  `resolver` (`listen`, `suffix`, `upstream` UDP `host:port` or DoH URL,
+  `answer` IP; may omit services) or `registrar` (`hostname`, loopback
+  `dnsListen`/`apiListen`, `apiKeyFile`), optional opt-in
+  `egressProxy`/`egressProxyFile` HTTP CONNECT URL (precedence env > file >
+  inline; env override warns, 0600 file no symlink, credential-free warnings,
+  credentials redacted/never logged, config-only `noProxy` plus loopback
+  bypass); token/keys only from env or files, never argv/log.
 - Module: `go.mod` (`go 1.23`), sole dependency github.com/coder/websocket.
 
 ## Process
@@ -33,15 +37,21 @@ resolves services, and supports SSH/daemon/local-DNS resolver helpers.
   local upstream probe, restart backoff, process-group tree kill.
 - `registrar/`: optional publisher local DNS interception and bearer-key
   register/renew/delete API to `/_publish`; contract `docs/registrar-api.*`.
-- `resolve/`: `/_resolve/<service>` lookup, `ProbeEndpoint` HEAD/TCP,
-  `LeaseResolver` probe/failure-repeat, and `--probe` candidates/cache.
-- `localproxy/`: loopback TLS-SNI/HTTP-Host proxy to a probed current
-  `/_resolve/<service>` endpoint lease, bounded and fail-closed.
+- `resolve/`: `/_resolve/<service>` lookup, `ProbeEndpoint` HEAD/TCP with
+  shared dialer, `LeaseResolver` adaptive probe/repeat (up to 3 attempts in
+  5 s, each able to use remaining budget, no positive probe cache);
+  `egressproxy/`: shared fail-closed HTTP CONNECT dialer (Basic auth,
+  credential-free errors, 2xx + sanitized 407, half-close, IPv6, config-only
+  `noProxy`); `localproxy/`: loopback TLS-SNI/HTTP-Host proxy to a probed
+  current lease, accepts `demo` or `demo.dir` with suffix normalization,
+  `upstreamHostMode` (`preserve` default, `endpoint` for Pinggy HTTPS).
 - `dnswire/`: shared bounded DNS wire codec (query/response/error, upstream validation, TCP framing) for resolver/registrar.
 - `resolver/`: `resolver` local DNS UDP answers `<service>.<suffix>` A/AAAA
-  to the answer IP, probes lease endpoints before caching (bounded failure
-  repeat, unexpired old generation kept), caches by generation/expiry with
-  30 s TTL/stale fallback/404 removal, forwards upstream, fails closed.
+  to the answer IP, probes lease endpoints before caching (adaptive repeat,
+  5 s budget, unexpired old generation kept), caches by generation/expiry
+  with 30 s TTL/stale fallback/404 removal, forwards to the single `upstream`
+  field (UDP `host:port` or DoH URL via the shared dialer; DoH fails closed to
+  SERVFAIL, uncached, no query-name logs), fails closed.
 - `subscriber/`: `daemon` subscribes `/_events` with `since`, applies only
   generation-monotonic changes, writes atomic 0600 token-free cache and ACKs
   handovers after fsync, falls back to pull polling.
@@ -56,5 +66,5 @@ resolves services, and supports SSH/daemon/local-DNS resolver helpers.
 ## Check
 Run from `agent/`: `test -z "$(gofmt -l .)" && go vet ./... && go test ./...`;
 CI cross-compiles and checks `--print-config` redaction (including registrar
-`apiKey`); repo root: `scripts/verify-agent-client.sh` and
+`apiKey`/egressProxy); repo root: `scripts/verify-agent-client.sh` and
 `scripts/verify-ssh-proxy.sh`.

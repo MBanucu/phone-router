@@ -34,6 +34,12 @@ in order by that folder's `README.md`.
   publisher, fenced by a generation. B controls admitted agent leases in
   memory (#331) and relays on-demand published-name leases without storing
   their URLs.
+- **Egress proxy**: optional explicit opt-in HTTP CONNECT proxy
+  (`PHONE_ROUTER_EGRESS_PROXY` > `egressProxyFile` > inline `egressProxy`)
+  used by resolver lease probes, local-proxy forwarding and DoH when direct
+  egress is blocked; credentials are never logged, explicit config `noProxy`
+  and loopback targets bypass it, and proxy hostnames use dual-stack Happy
+  Eyeballs (decision 0163).
 
 ## Use cases
 
@@ -63,6 +69,13 @@ in order by that folder's `README.md`.
    and probe a directory name while legacy routes keep serving, switch only
    new connections while old streams drain, then retire with rollback kept
    until verification (decision 0161).
+7. [Use case 6 — Egress proxy for resolver probe and local-proxy](06-egress-proxy/README.md)
+   — on a proxy-only VM, the resolver lease probe and local-proxy share one
+   opt-in HTTP CONNECT dialer through the egress proxy to the endpoint lease,
+   with credentials never logged and config-only `noProxy` plus loopback
+   bypass; resolver `upstream` UDP/DoH choice, per-service `upstreamHostMode`
+   and `demo`/`demo.dir` identity normalization are covered (decisions
+   0163/0164).
 
 ## Validation
 

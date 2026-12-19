@@ -130,10 +130,13 @@ lease:
   `tcp://host:port`/`host:port` uses a TCP connect, and malformed/unsupported
   endpoints fail closed;
 - a failed probe discards that candidate and asks the directory
-  (`/_resolve/<directory-name>`) again, up to 3 attempts by default
-  (`LeaseAttempts`, `Attempts`), each probe bounded by 2 s
-  (`ProbeTimeout`) within the caller context; all failed attempts return
-  `ErrProbeFailed` with no lease;
+  (`/_resolve/<directory-name>`) again, up to 3 attempts in total by default
+  (`LeaseAttempts`, `Attempts`) within a 5 s probe budget. Each attempt may
+  use the remaining budget capped by `ProbeTimeout` (default 5 s), so a slow
+  CONNECT/TLS/HEAD attempt succeeds while fast failures still retry; all
+  failed attempts return `ErrProbeFailed` with no lease;
+- every lookup probes the accepted lease; there is no positive probe cache,
+  so a dead lease is detected immediately instead of being masked;
 - DNS caches and answers only a probed lease; while a replacement probe fails,
   an unexpired cached generation keeps answering with a warning until its
   `expiresAt`, then fails closed as SERVFAIL. Without an unexpired cache, all
@@ -144,6 +147,36 @@ lease:
   attempts close the connection fail-closed, and the existing 5 s lookup
   context bounds the probe/repeat sequence per connection. HTTPS probes honor
   the proxy's configured root pool.
+
+## Egress proxy for probe and forwarding
+
+Optional explicit opt-in `PHONE_ROUTER_EGRESS_PROXY` > `egressProxyFile`
+(`0600`, no symlink) > inline `egressProxy` selects one shared
+`agent/egressproxy` HTTP CONNECT dialer for resolver lease probes,
+local-proxy forwarding and resolver DoH (decision 0163, #354; one example
+`config/egress-proxy.json.example`):
+
+- Env overrides configured fields with a credential-free warning; inline
+  credentials and wide permissions warn on every CLI mode; `--print-config`
+  redacts userinfo and errors never include credentials.
+- `noProxy` is explicit config only (no implicit `NO_PROXY`/`no_proxy` env
+  read) plus default loopback bypass; proxy hostnames use dual-stack Happy
+  Eyeballs and IPv6 literals are canonical.
+- CONNECT accepts bounded `2xx`; `407` reports a sanitized auth challenge;
+  malformed/oversized/non-`2xx` responses fail closed. The tunnel preserves
+  buffered bytes, clears deadlines and delegates half-close.
+- Endpoint probes adapt within the 5 s query/lookup budget (up to 3 attempts,
+  each able to use the remaining time) and every lookup probes the accepted
+  lease with no positive probe cache masking a dead lease.
+- Plain HTTP to an `https` lease preserves client `Host` by default;
+  per-service `upstreamHostMode: "endpoint"` opts in to endpoint-authority
+  `Host` rewriting (absolute-form and HTTP/1.0 edge cases handled; no global
+  CLI flag). Local-proxy services accept `demo` or `demo.dir` and normalize
+  the suffix (`dir`/`.dir` to `.dir`; canonical form is label `demo` with
+  `resolver.suffix`). See decision 0164.
+- Opt-in live smoke runs only with `PHONE_ROUTER_LIVE_EGRESS_PROXY` set
+  (optional `_USER`/`_PASSWORD`): `go test ./egressproxy -run
+  TestLiveEgressProxySmoke -v`.
 
 ## Lookup cache and fail-closed lifecycle
 

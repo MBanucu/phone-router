@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 360" role="img" aria-labelledby="egress-step1-title">
+  <title id="egress-step1-title">Use case 6, step 1: local DNS lease probe uses the shared opt-in HTTP CONNECT dialer through the egress proxy to reach the endpoint lease</title>
+  <style>
+    .svc { fill: #f6f8fa; stroke: #c9d4de; stroke-width: 1.5; }
+    .dialer { fill: #e3edfd; stroke: #1d5fd6; stroke-width: 2; stroke-dasharray: 6 4; }
+    .connect { fill: #e3edfd; stroke: #1d5fd6; stroke-width: 2; }
+    .arrow-blue { fill: none; stroke: #1d5fd6; stroke-width: 2.4; }
+    text { fill: #14202b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; }
+    .b { font-size: 15px; font-weight: 700; }
+    .s { font-size: 12px; }
+    .z { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+  </style>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1d5fd6"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="360" fill="#f6f8fa"/>
+  <text class="z" x="40" y="44">STEP 1 · OPT-IN DIALER CARRIES THE LEASE PROBE</text>
+
+  <rect class="svc" x="40" y="120" width="200" height="70" rx="9"/>
+  <text class="b" x="140" y="148" text-anchor="middle">Local DNS</text>
+  <text class="s" x="140" y="168" text-anchor="middle">lease probe in resolver</text>
+
+  <rect class="dialer" x="300" y="120" width="200" height="70" rx="9"/>
+  <text class="b" x="400" y="148" text-anchor="middle">Shared CONNECT dialer</text>
+  <text class="s" x="400" y="168" text-anchor="middle">probe and local-proxy</text>
+
+  <rect class="connect" x="560" y="120" width="180" height="70" rx="9"/>
+  <text class="b" x="650" y="148" text-anchor="middle">Egress proxy</text>
+  <text class="s" x="650" y="168" text-anchor="middle">HTTP CONNECT</text>
+
+  <rect class="svc" x="800" y="120" width="160" height="70" rx="9"/>
+  <text class="b" x="880" y="148" text-anchor="middle">Pinggy lease</text>
+  <text class="s" x="880" y="168" text-anchor="middle">endpoint URL</text>
+
+  <path class="arrow-blue" d="M240,155 L300,155" marker-end="url(#arrow-blue)"/>
+  <path class="arrow-blue" d="M500,155 L560,155" marker-end="url(#arrow-blue)"/>
+  <path class="arrow-blue" d="M740,155 L800,155" marker-end="url(#arrow-blue)"/>
+
+  <text class="s" x="40" y="240">Opt-in only: PHONE_ROUTER_EGRESS_PROXY > egressProxyFile > egressProxy</text>
+  <text class="s" x="40" y="260">0600 file, no symlinks; credential-free warnings on every CLI mode</text>
+  <text class="s" x="40" y="280">5 s budget, up to 3 adaptive attempts using remaining time; no probe cache</text>
+  <text class="s" x="40" y="300">Service identity accepts demo or demo.dir and normalizes suffix</text>
+  <text class="s" x="40" y="320">Unset egressProxy keeps direct dialing unchanged</text>
+</svg>

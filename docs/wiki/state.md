@@ -54,6 +54,24 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #354 eval/egress-proxy (stacked split PRs; decisions 0163/0164): adds use
+  case 6 in `docs/use-cases/06-egress-proxy` (README + three per-step SVGs;
+  repackaging stays use case 5) and the shared opt-in
+  `agent/egressproxy` HTTP CONNECT dialer selected by
+  `PHONE_ROUTER_EGRESS_PROXY` > `egressProxyFile` (0600, no symlink) > inline
+  `egressProxy` (credentials redacted, credential-free warnings on every CLI
+  mode), wired into resolver lease probe, local-proxy forwarding and resolver
+  DoH. `noProxy` is config-only plus default loopback bypass; CONNECT accepts
+  capped `2xx` with sanitized `407`, buffered half-close and IPv6/Happy
+  Eyeballs; probes adapt within 5 s across up to 3 attempts with no positive
+  probe cache; per-service `upstreamHostMode` only (`preserve` default,
+  `endpoint` for Pinggy HTTPS; global flag removed); local-proxy accepts
+  `demo` or `demo.dir` and
+  normalizes `dir`/`.dir` to `.dir`; `resolver.upstream` accepts UDP
+  `host:port` or a DoH URL that fails closed, is uncached, and logs no query
+  names; opt-in live smoke uses env credentials; single example
+  `config/egress-proxy.json.example`. Evaluation branch: do not merge to main
+  without Michael.
 - #340 repackaging and stream migration design (this branch, decision 0161):
   adds use case 5 in `docs/use-cases/05-repackaging-stream-migration` (four
   hand-written SVG steps) plus decision 0161: one Android app and one Go
@@ -123,7 +141,7 @@ Updated: 2026-12-19. Update at every milestone boundary.
   shared `resolve.LeaseResolver`/`ProbeEndpoint` validates lookups, probes the
   exact public endpoint lease (`HEAD` for http(s) without bearer or redirects,
   TCP connect for tcp/host:port), discards failed candidates and repeats the
-  directory lookup up to 3 attempts with 2 s probe timeout; wired into both
+  directory lookup up to 3 attempts with 2 s probe timeout (later adapted to a 5 s adaptive budget in #354); wired into both
   resolver local DNS mode (caches/answers only probed leases; unexpired old
   generation kept while a replacement probe fails; all-failed SERVFAIL;
   404/revocation still NXDOMAIN) and local-proxy (probe before any client

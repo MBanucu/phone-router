@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 380" role="img" aria-labelledby="egress-step2-title">
+  <title id="egress-step2-title">Use case 6, step 2: lease probe and local-proxy forwarding share the CONNECT tunnel, with Host rewritten only on explicit opt-in for HTTPS tunnel edges</title>
+  <style>
+    .svc { fill: #f6f8fa; stroke: #c9d4de; stroke-width: 1.5; }
+    .dialer { fill: #e3edfd; stroke: #1d5fd6; stroke-width: 2; stroke-dasharray: 6 4; }
+    .connect { fill: #e3edfd; stroke: #1d5fd6; stroke-width: 2; }
+    .arrow-blue { fill: none; stroke: #1d5fd6; stroke-width: 2.4; }
+    text { fill: #14202b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; }
+    .b { font-size: 15px; font-weight: 700; }
+    .s { font-size: 12px; }
+    .z { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+  </style>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1d5fd6"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="380" fill="#f6f8fa"/>
+  <text class="z" x="30" y="44">STEP 2 · PROBE AND FORWARD SHARE ONE TUNNEL</text>
+
+  <rect class="svc" x="30" y="120" width="220" height="70" rx="9"/>
+  <text class="b" x="140" y="148" text-anchor="middle">Probe + local-proxy</text>
+  <text class="s" x="140" y="168" text-anchor="middle">HEAD probe, client bytes</text>
+
+  <rect class="dialer" x="300" y="120" width="200" height="70" rx="9"/>
+  <text class="b" x="400" y="148" text-anchor="middle">Shared CONNECT dialer</text>
+  <text class="s" x="400" y="168" text-anchor="middle">one tunnel implementation</text>
+
+  <rect class="connect" x="550" y="120" width="180" height="70" rx="9"/>
+  <text class="b" x="640" y="148" text-anchor="middle">Egress proxy</text>
+  <text class="s" x="640" y="168" text-anchor="middle">2xx CONNECT only</text>
+
+  <rect class="svc" x="780" y="120" width="190" height="70" rx="9"/>
+  <text class="b" x="875" y="148" text-anchor="middle">TLS endpoint lease</text>
+  <text class="s" x="875" y="168" text-anchor="middle">Pinggy edge to publisher</text>
+
+  <path class="arrow-blue" d="M250,155 L300,155" marker-end="url(#arrow-blue)"/>
+  <path class="arrow-blue" d="M500,155 L550,155" marker-end="url(#arrow-blue)"/>
+  <path class="arrow-blue" d="M730,155 L780,155" marker-end="url(#arrow-blue)"/>
+
+  <text class="s" x="30" y="240">Default: preserve client Host for virtual-host origins; HTTP-to-HTTP also stays unchanged</text>
+  <text class="s" x="30" y="260">Per-service upstreamHostMode endpoint rewrites Host; default preserves Host</text>
+  <text class="s" x="30" y="280">demo and demo.dir normalize to one service; suffix dir normalizes to .dir</text>
+  <text class="s" x="30" y="300">Half-close CloseWrite/CloseRead pass through the buffered tunnel connection</text>
+  <text class="s" x="30" y="320">CONNECT 2xx accepted; 407 reports a sanitized auth challenge; non-2xx fails closed</text>
+  <text class="s" x="30" y="340">Buffered proxy bytes are preserved and handshake deadlines clear before relaying</text>
+</svg>
