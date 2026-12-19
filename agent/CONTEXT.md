@@ -21,8 +21,8 @@ resolves services, and supports SSH/daemon/local-DNS resolver helpers.
 
 ## Process
 - `cmd/phone-router-agent/`: CLI modes live agent (default), `resolve`,
-  `ssh-proxy`, `local-proxy`, `resolver`, `daemon`, `--print-config` (token
-  `[REDACTED]`); exit codes 0 ok, 1 error, 2 usage, 3 not found, 4 unreachable, 5 auth.
+  `ssh-proxy`, `local-proxy`, `resolver`, `daemon`, `ca`, `--print-config`
+  (token `[REDACTED]`); exit codes 0 ok, 1 error, 2 usage, 3 not found, 4 unreachable, 5 auth.
 - `client/`: `/_agent` WSS bearer session, manifest admission, register,
   heartbeat/rotation/supervise orders, reconnect backoff+jitter, per-service
   serialized rotation, lifecycle deadlines, and `lease.request` answering
@@ -48,13 +48,13 @@ resolves services, and supports SSH/daemon/local-DNS resolver helpers.
   generation-monotonic changes, writes atomic 0600 token-free cache and ACKs
   handovers after fsync, falls back to pull polling.
 - `sshproxy/`: `ssh-proxy` probes direct TCP candidates and pipes stdio;
-  `backoff/`: shared capped exponential backoff with jitter.
+  `backoff/`: shared capped exponential backoff with jitter; `localca/`: local
+  `.dir` CA and leaf certs (keys 0600, public bundle only; decision 0166).
 ## Outputs
 - Built binary: `go build ./cmd/phone-router-agent` (CI cross-compiles linux
   amd64/arm64 with `CGO_ENABLED=0`); daemon cache file
   (`$XDG_CACHE_HOME/phone-router/services.json`, mode 0600, no token); logs
-  never print the token.
+  never print tokens or private keys.
 ## Check
 Run from `agent/`: `test -z "$(gofmt -l .)" && go vet ./... && go test ./...`;
-CI cross-compiles and checks `--print-config` redaction (including registrar `apiKey`/egressProxy);
-repo root: `scripts/verify-agent-client.sh` and `scripts/verify-ssh-proxy.sh`.
+CI cross-compiles and checks redaction; repo root: `scripts/verify-agent-client.sh`, `scripts/verify-ssh-proxy.sh`.
