@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 820" role="img" aria-labelledby="quic-step2-title">
+  <title id="quic-step2-title">Use case 7, step 2: the client asks the resolver, the resolver gets the lease from the directory, probes the QUIC listener with a PRQ1 PROBE stream that dials the origin, and falls back to a TCP probe only for transport failures</title>
+  <style>
+    .dev { fill: #ffffff; stroke: #c9d4de; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .svc { fill: #f6f8fa; stroke: #c9d4de; stroke-width: 1.5; }
+    .agent { fill: #ffffff; stroke: #0b6e99; stroke-width: 2; }
+    .quic { fill: #e6f7f1; stroke: #0a7d4f; stroke-width: 2; }
+    .dir { fill: #efe9fd; stroke: #7c3aed; stroke-width: 2; }
+    .path { fill: #fff4e5; stroke: #b56500; stroke-width: 2; }
+    .arrow-ctrl { fill: none; stroke: #7c3aed; stroke-width: 2; }
+    .arrow-quic { fill: none; stroke: #0a7d4f; stroke-width: 2.2; }
+    .arrow-fail { fill: none; stroke: #b56500; stroke-width: 2.2; }
+    text { fill: #14202b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; }
+    .b { font-size: 15px; font-weight: 700; }
+    .s { font-size: 12px; }
+    .z { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+    .tag { font-size: 11px; }
+    .ctrltext { fill: #6d28d9; }
+    .quictext { fill: #0a7d4f; }
+    .failtext { fill: #8a4b00; }
+    .muted { fill: #5a6b7a; }
+  </style>
+  <defs>
+    <marker id="arrow-ctrl" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrow-quic" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0a7d4f"/>
+    </marker>
+    <marker id="arrow-fail" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b56500"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1240" height="820" fill="#f6f8fa"/>
+  <text class="z" x="30" y="30">STEP 2 · RESOLVER PROBES QUIC LEASE WITH TCP FALLBACK</text>
+
+  <rect class="dev" x="20" y="56" width="330" height="660" rx="14"/>
+  <text class="z muted" x="36" y="76">DEVICE C · CLIENT HOST</text>
+  <rect class="svc" x="44" y="96" width="282" height="110" rx="10"/>
+  <text class="b" x="56" y="122">Client browser</text>
+  <text class="s" x="56" y="146">asks demo.dir</text>
+  <text class="s" x="56" y="166">DNS query A</text>
+  <rect class="agent" x="44" y="260" width="282" height="190" rx="10"/>
+  <text class="b" x="56" y="286">Resolver agent</text>
+  <text class="s" x="56" y="310">local DNS · UDP 53</text>
+  <text class="s" x="56" y="330">probes lease, no cache</text>
+  <text class="s" x="56" y="350">QUIC preferred · TCP fallback</text>
+  <text class="s" x="56" y="370">caches 30 s / generation</text>
+  <rect class="agent" x="44" y="540" width="282" height="130" rx="10"/>
+  <text class="b" x="56" y="566">Local-proxy (step 3)</text>
+  <text class="s" x="56" y="590">same probe rules</text>
+  <text class="s" x="56" y="610">forwards client bytes</text>
+  <text class="s" x="56" y="630">QUIC default · TCP fallback</text>
+
+  <rect class="dev" x="440" y="56" width="340" height="320" rx="14"/>
+  <text class="z muted" x="456" y="76">DEVICE B · PHONE</text>
+  <rect class="dir" x="464" y="96" width="292" height="240" rx="10"/>
+  <text class="b" x="480" y="122">Directory on phone</text>
+  <text class="s" x="480" y="146">returns lease gen g</text>
+  <text class="s" x="480" y="166">endpoint TCP fallback</text>
+  <text class="s" x="480" y="186">quic:// candidate</text>
+  <text class="s" x="480" y="206">TTL cache data 30 s</text>
+  <text class="s" x="480" y="226">never proxies data</text>
+
+  <rect class="dev" x="880" y="56" width="340" height="680" rx="14"/>
+  <text class="z muted" x="896" y="76">DEVICE A · PUBLISHER HOST</text>
+  <rect class="agent" x="904" y="96" width="292" height="130" rx="10"/>
+  <text class="b" x="920" y="122">Publisher agent</text>
+  <text class="s" x="920" y="146">generation g</text>
+  <text class="s" x="920" y="166">owns QUIC listener</text>
+  <text class="s" x="920" y="186">relays to origin</text>
+  <rect class="quic" x="904" y="290" width="292" height="150" rx="10"/>
+  <text class="b" x="920" y="316">QUIC listener</text>
+  <text class="s" x="920" y="340">TLS 1.3 · ALPN PRQ1</text>
+  <text class="s" x="920" y="360">PRQ1 PROBE stream</text>
+  <text class="s" x="920" y="380">SNI + header match</text>
+  <text class="s" x="920" y="400">dials origin loopback</text>
+  <rect class="svc" x="904" y="560" width="292" height="120" rx="10"/>
+  <text class="b" x="920" y="586">Origin service</text>
+  <text class="s" x="920" y="610">local HTTP :8080</text>
+  <text class="s" x="920" y="630">accepts connection</text>
+
+  <rect class="path" x="464" y="560" width="372" height="140" rx="10"/>
+  <text class="b" x="480" y="586">TCP/HTTPS fallback lease</text>
+  <text class="s" x="480" y="610">existing provider tunnel</text>
+  <text class="s" x="480" y="630">probe HEAD / or TCP connect</text>
+  <text class="s" x="480" y="650">auto only · before client bytes</text>
+
+  <path class="arrow-ctrl" d="M220,206 L220,260" marker-end="url(#arrow-ctrl)"/>
+  <text class="tag ctrltext" x="232" y="246">1 · DNS A demo.dir</text>
+
+  <path class="arrow-ctrl" d="M140,260 L140,206" marker-end="url(#arrow-ctrl)"/>
+  <text class="tag ctrltext" x="152" y="222">8 · A 127.0.0.1</text>
+
+  <path class="arrow-ctrl" d="M326,300 L464,300" marker-end="url(#arrow-ctrl)"/>
+  <text class="tag ctrltext" x="395" y="280" text-anchor="middle">2 · GET /_resolve</text>
+  <text class="tag ctrltext" x="395" y="296" text-anchor="middle">demo.dir · HTTPS</text>
+
+  <path class="arrow-ctrl" d="M464,320 L400,320 L400,430 L326,430" marker-end="url(#arrow-ctrl)"/>
+  <text class="tag ctrltext" x="388" y="412" text-anchor="end">3 · lease JSON</text>
+  <text class="tag ctrltext" x="388" y="428" text-anchor="end">quic:// + endpoint</text>
+
+  <path class="arrow-quic" d="M326,400 L420,400 L420,500 L860,500 L860,350 L904,350" marker-end="url(#arrow-quic)"/>
+  <text class="tag quictext" x="640" y="468" text-anchor="middle">4 · QUIC handshake + PROBE</text>
+  <text class="tag quictext" x="640" y="484" text-anchor="middle">TLS 1.3 · SNI demo.dir · ALPN PRQ1</text>
+
+  <path class="arrow-quic" d="M1050,440 L1050,560" marker-end="url(#arrow-quic)"/>
+  <text class="tag quictext" x="1050" y="486" text-anchor="middle">5 · PROBE dials</text>
+  <text class="tag quictext" x="1050" y="502" text-anchor="middle">origin :8080</text>
+
+  <path class="arrow-quic" d="M904,620 L880,620 L880,410 L904,410" marker-end="url(#arrow-quic)"/>
+  <text class="tag quictext" x="868" y="510" text-anchor="end">6 · origin accepts</text>
+  <text class="tag quictext" x="868" y="526" text-anchor="end">PROBE 0x00 ok</text>
+
+  <path class="arrow-quic" d="M904,380 L840,380 L840,460 L360,460 L360,440 L326,440" marker-end="url(#arrow-quic)"/>
+  <text class="tag quictext" x="600" y="444" text-anchor="middle">7 · PROBE 0x00 ok</text>
+
+  <path class="arrow-fail" d="M260,450 L390,450 L390,620 L464,620" marker-end="url(#arrow-fail)"/>
+  <text class="tag failtext" x="378" y="568" text-anchor="end">9 · fallback probe</text>
+  <text class="tag failtext" x="378" y="584" text-anchor="end">TCP · before bytes</text>
+
+  <text class="s muted" x="30" y="744">QUIC probe = TLS 1.3 handshake + SNI demo.dir + ALPN phone-router-quic/1 + PRQ1 PROBE stream.</text>
+  <text class="s muted" x="30" y="764">PROBE dials the configured origin loopback port and returns 0x00 or 0x01; no client bytes are sent.</text>
+  <text class="s muted" x="30" y="784">Transport failures try the next QUIC candidate or same-generation TCP fallback within 5 s; TLS/trust failures never fall back.</text>
+  <text class="s muted" x="30" y="804">Resolver caches only probed leases: 404/revocation -&gt; NXDOMAIN, all transports failed -&gt; SERVFAIL.</text>
+</svg>

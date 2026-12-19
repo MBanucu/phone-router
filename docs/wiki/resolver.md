@@ -117,6 +117,21 @@ rejected as an unknown field. Service identity normalization (`demo` or
 `demo.dir` to the same key) applies to the mode too. Example:
 `config/egress-proxy.json.example`.
 
+## QUIC data plane and fallback
+
+Epic 14 (#405, decision 0168, [quic-data-plane](quic-data-plane.md)) makes
+QUIC the preferred transfer between resolver/local-proxy and the publisher
+endpoint lease while keeping the primary `endpoint` as TCP/HTTPS fallback. A
+QUIC binding is an additive `quic://host[:port]` candidate in the same
+generation; clients in `quic.mode=auto` (default) probe QUIC candidates first
+with a PRQ1 PROBE stream, fall back to the same-generation TCP endpoint only
+for transport failures before client bytes, and fail closed with no fallback
+on expired/revoked/stale lookups, malformed input or TLS/trust failures.
+`require` never falls back and `off` keeps existing TCP behavior. A configured
+HTTP CONNECT egress proxy is TCP-only, so QUIC is skipped and TCP fallback is
+used through it in `auto`/`off`; `require` fails closed. Implementation is
+split across #407-#413; current behavior is unchanged by this design task.
+
 ## Endpoint probe and failure repeat
 
 Both resolver surfaces (local DNS mode and `local-proxy`) wrap directory

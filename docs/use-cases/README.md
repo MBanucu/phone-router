@@ -37,6 +37,11 @@ in order by that folder's `README.md`.
   publisher, fenced by a generation. B controls admitted agent leases in
   memory (#331) and relays on-demand published-name leases without storing
   their URLs.
+- **QUIC lease candidate**: additive `quic://host[:port]` entry in the
+  endpoint lease's same-generation `candidates` list, with the existing path
+  kind (`tunnel`, `loopback`, `lan`, `hotspot`, `usb` or `overlay`). The
+  primary `endpoint` stays the TCP/HTTPS fallback; QUIC is preferred when
+  feasible and falls back only before client bytes (decision 0168).
 - **Egress proxy**: optional explicit opt-in HTTP CONNECT proxy used by
   resolver lease probes, local-proxy forwarding and DoH when direct egress is
   blocked (rules: decisions 0163/0164; flow: [use case 6](06-egress-proxy/README.md)).
@@ -73,6 +78,11 @@ in order by that folder's `README.md`.
    — on a proxy-only VM, the resolver lease probe, local-proxy forwarding and
    DoH share one opt-in HTTP CONNECT dialer implementation; each connection
    opens its own tunnel through the egress proxy (decisions 0163/0164).
+8. [Use case 7 — QUIC data plane and fallback rules](07-quic-data-plane/README.md)
+   — the publisher registers an additive `quic://` candidate beside the TCP
+   fallback, the resolver and local-proxy probe and forward PRQ1 streams over
+   QUIC when UDP is feasible, and rotation/fallback/fail-closed boundaries
+   keep streams pinned to their generation (decision 0168).
 
 ## Validation
 
@@ -81,4 +91,6 @@ step folders or READMEs, bad step embedding order, arrows that are not
 single-headed or do not start/end on rectangle boundaries, and overlapping or
 out-of-bounds text labels. CI's quality gates job runs it alongside
 `scripts/verify-ci-gates.sh`. Use case 5's repackaging/stream migration design
-is recorded in decision 0161 and changes no production behavior.
+is recorded in decision 0161 and changes no production behavior. Use case 7's
+QUIC data plane and fallback design is recorded in decision 0168 and also
+changes no production behavior.

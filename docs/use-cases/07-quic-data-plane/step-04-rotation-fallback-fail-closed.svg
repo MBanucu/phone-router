@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 820" role="img" aria-labelledby="quic-step4-title">
+  <title id="quic-step4-title">Use case 7, step 4: generation n+1 QUIC listener takes new streams while generation n drains, with fallback to the same generation TCP endpoint before bytes and fail-closed boundaries for expired leases, TLS errors and post-byte failures</title>
+  <style>
+    .dev { fill: #ffffff; stroke: #c9d4de; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .svc { fill: #f6f8fa; stroke: #c9d4de; stroke-width: 1.5; }
+    .agent { fill: #ffffff; stroke: #0b6e99; stroke-width: 2; }
+    .quic { fill: #e6f7f1; stroke: #0a7d4f; stroke-width: 2; }
+    .quic-old { fill: #eef1f4; stroke: #5a6b7a; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .dir { fill: #efe9fd; stroke: #7c3aed; stroke-width: 2; }
+    .path { fill: #fff4e5; stroke: #b56500; stroke-width: 2; }
+    .fail { fill: #fdecec; stroke: #b91c1c; stroke-width: 2; }
+    .arrow-ctrl { fill: none; stroke: #7c3aed; stroke-width: 2; }
+    .arrow-quic { fill: none; stroke: #0a7d4f; stroke-width: 2.2; }
+    .arrow-old { fill: none; stroke: #5a6b7a; stroke-width: 2; stroke-dasharray: 4 5; }
+    .arrow-fail { fill: none; stroke: #b56500; stroke-width: 2.2; }
+    .arrow-stop { fill: none; stroke: #b91c1c; stroke-width: 2.2; }
+    text { fill: #14202b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; }
+    .b { font-size: 15px; font-weight: 700; }
+    .s { font-size: 12px; }
+    .z { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+    .tag { font-size: 11px; }
+    .ctrltext { fill: #6d28d9; }
+    .quictext { fill: #0a7d4f; }
+    .oldtext { fill: #5a6b7a; }
+    .failtext { fill: #8a4b00; }
+    .stoptext { fill: #b91c1c; }
+    .muted { fill: #5a6b7a; }
+  </style>
+  <defs>
+    <marker id="arrow-ctrl" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrow-quic" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0a7d4f"/>
+    </marker>
+    <marker id="arrow-old" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#5a6b7a"/>
+    </marker>
+    <marker id="arrow-fail" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b56500"/>
+    </marker>
+    <marker id="arrow-stop" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1240" height="820" fill="#f6f8fa"/>
+  <text class="z" x="30" y="30">STEP 4 · ROTATION, FALLBACK BOUNDARIES AND FAIL-CLOSED RULES</text>
+
+  <rect class="dev" x="20" y="56" width="360" height="680" rx="14"/>
+  <text class="z muted" x="36" y="76">DEVICE C · CLIENT HOST</text>
+  <rect class="agent" x="44" y="96" width="312" height="200" rx="10"/>
+  <text class="b" x="56" y="122">Local-proxy</text>
+  <text class="s" x="56" y="146">stops new streams on gen n</text>
+  <text class="s" x="56" y="166">probes gen n+1 before bytes</text>
+  <text class="s" x="56" y="186">opens new QUIC conn gen n+1</text>
+  <text class="s" x="56" y="206">old streams finish on gen n</text>
+  <rect class="path" x="44" y="420" width="312" height="140" rx="10"/>
+  <text class="b" x="56" y="446">TCP/HTTPS fallback</text>
+  <text class="s" x="56" y="470">same generation only</text>
+  <text class="s" x="56" y="490">before client bytes only</text>
+  <text class="s" x="56" y="510">expired or TLS failure: close</text>
+  <rect class="agent" x="44" y="610" width="312" height="120" rx="10"/>
+  <text class="b" x="56" y="636">UDP blocked / egress proxy</text>
+  <text class="s" x="56" y="660">auto: use TCP fallback</text>
+  <text class="s" x="56" y="678">require: fail closed</text>
+  <text class="s" x="56" y="696">off: TCP only</text>
+
+  <rect class="dev" x="440" y="56" width="380" height="260" rx="14"/>
+  <text class="z muted" x="456" y="76">DEVICE B · PHONE</text>
+  <rect class="dir" x="464" y="96" width="332" height="170" rx="10"/>
+  <text class="b" x="480" y="122">Directory on phone</text>
+  <text class="s" x="480" y="146">generation n+1 current</text>
+  <text class="s" x="480" y="166">gen n retires after drain</text>
+  <text class="s" x="480" y="186">returns gen n+1 lease</text>
+
+  <rect class="dev" x="880" y="56" width="340" height="680" rx="14"/>
+  <text class="z muted" x="896" y="76">DEVICE A · PUBLISHER HOST</text>
+  <rect class="quic-old" x="904" y="96" width="292" height="130" rx="10"/>
+  <text class="b" x="920" y="122">QUIC listener gen n</text>
+  <text class="s" x="920" y="146">draining existing streams</text>
+  <text class="s" x="920" y="166">no new streams after switch</text>
+  <rect class="quic" x="904" y="290" width="292" height="140" rx="10"/>
+  <text class="b" x="920" y="316">QUIC listener gen n+1</text>
+  <text class="s" x="920" y="340">new streams after switch</text>
+  <text class="s" x="920" y="360">fresh UDP endpoint/port</text>
+  <rect class="svc" x="904" y="580" width="292" height="120" rx="10"/>
+  <text class="b" x="920" y="606">Origin service</text>
+  <text class="s" x="920" y="630">local HTTP :8080</text>
+  <text class="s" x="920" y="650">serves both gens</text>
+
+  <rect class="fail" x="440" y="480" width="380" height="230" rx="10"/>
+  <text class="b" x="456" y="506">Fail closed · no fallback</text>
+  <text class="s" x="456" y="530">expired / revoked / stale</text>
+  <text class="s" x="456" y="550">malformed lookup/header</text>
+  <text class="s" x="456" y="570">TLS cert/trust/name error</text>
+  <text class="s" x="456" y="590">after client bytes: close</text>
+
+  <path class="arrow-ctrl" d="M464,180 L356,180" marker-end="url(#arrow-ctrl)"/>
+  <text class="tag ctrltext" x="410" y="160" text-anchor="middle">1 · gen n+1 lease</text>
+  <text class="tag ctrltext" x="410" y="176" text-anchor="middle">new quic candidate</text>
+
+  <path class="arrow-quic" d="M356,240 L410,240 L410,340 L860,340 L860,360 L904,360" marker-end="url(#arrow-quic)"/>
+  <text class="tag quictext" x="620" y="318" text-anchor="middle">2 · QUIC probe gen n+1</text>
+  <text class="tag quictext" x="620" y="334" text-anchor="middle">TLS 1.3 + PRQ1 PROBE</text>
+
+  <path class="arrow-quic" d="M356,270 L450,270 L450,410 L904,410" marker-end="url(#arrow-quic)"/>
+  <text class="tag quictext" x="680" y="394" text-anchor="middle">3 · DATA stream gen n+1</text>
+
+  <path class="arrow-old" d="M356,140 L425,140 L425,300 L850,300 L850,150 L904,150" marker-end="url(#arrow-old)"/>
+  <text class="tag oldtext" x="650" y="284" text-anchor="middle">4 · old stream drains gen n</text>
+
+  <path class="arrow-fail" d="M200,296 L200,420" marker-end="url(#arrow-fail)"/>
+  <text class="tag failtext" x="212" y="336">5 · fallback only</text>
+  <text class="tag failtext" x="212" y="352">before client bytes</text>
+
+  <path class="arrow-stop" d="M356,280 L400,280 L400,560 L440,560" marker-end="url(#arrow-stop)"/>
+  <text class="tag stoptext" x="390" y="380" text-anchor="end">6 · expired / TLS: close</text>
+  <text class="tag stoptext" x="390" y="396" text-anchor="end">no fallback</text>
+
+  <path class="arrow-quic" d="M1050,430 L1050,580" marker-end="url(#arrow-quic)"/>
+  <text class="tag quictext" x="1038" y="500" text-anchor="end">7 · stream to origin</text>
+  <text class="tag quictext" x="1038" y="516" text-anchor="end">origin :8080</text>
+
+  <text class="s muted" x="30" y="744">Rotation is make-before-break: new streams use gen n+1 after probe; existing gen n streams stay pinned and drain.</text>
+  <text class="s muted" x="30" y="764">QUIC path migration inside one generation follows client network changes; no 0-RTT and no stream moves between generations.</text>
+  <text class="s muted" x="30" y="784">auto fails over to same-generation TCP before client bytes; require fails closed; off uses TCP only.</text>
+  <text class="s muted" x="30" y="804">Expired/revoked/stale lookups, malformed headers and TLS/trust failures always fail closed; no fallback after bytes.</text>
+</svg>

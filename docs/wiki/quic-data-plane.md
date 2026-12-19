@@ -1,0 +1,91 @@
+# QUIC data plane and fallback rules
+
+Epic 14 (#405) makes QUIC the preferred data-plane transport between the
+resolver/local-proxy on device C and the publisher endpoint lease on device A,
+with the existing TCP/HTTPS endpoint kept as a bounded fallback. Issue #406
+defines the design and fallback rules in
+[decision 0168](../decisions/0168-quic-data-plane-fallback.md); design only,
+with implementation split across #407-#413. The flow is
+[use case 7](../use-cases/07-quic-data-plane/README.md).
+
+## Roles and lease format
+
+- The directory on device B remains a control plane only. It never proxies
+  service bytes, adds no QUIC listener and keeps its HTTP/HTTPS/WSS/SSE
+  control protocol and generation fencing.
+- The publisher on device A runs an optional QUIC v1/TLS 1.3 listener with
+  ALPN `phone-router-quic/1` next to its origin. The TLS certificate names
+  `<service>.<suffix>`: owned-domain ACME from decision 0158, or `.dir` local
+  CA leaf plus trust bundle from decisions 0165 and 0166. The listener relays
+  streams only to the configured origin loopback port.
+- A QUIC lease is an additive `candidates` entry on the existing endpoint
+  record and generation: `quic://host[:port]` with the existing candidate
+  path kind (`tunnel`, `loopback`, `lan`, `hotspot`, `usb` or `overlay`).
+  Port defaults to UDP 443; the address has no path, query, fragment or
+  userinfo. Local kinds keep the existing privacy filtering. The primary
+  `endpoint` stays the required TCP/HTTPS fallback binding.
+- The publisher advertises a QUIC candidate only when its listener is ready
+  and a UDP-capable path exists; otherwise it registers the TCP endpoint
+  only. Existing providers do not declare UDP support today.
+
+## Stream protocol
+
+Each bidirectional QUIC stream starts with a 262-byte-maximum binary header:
+4 ASCII bytes `PRQ1`, a type byte (`0x01` DATA or `0x02` PROBE), a 2-byte
+big-endian service-name length in `1..255`, and the lowercase directory name.
+The publisher requires the header name, TLS SNI and configured directory name
+to match; bad magic, type, length, header or name fails the stream closed.
+
+A PROBE stream asks the publisher to dial the configured origin loopback port
+and returns one status byte (`0x00` established, `0x01` failed). A DATA
+stream then carries opaque client bytes in both directions, preserving
+half-closes and closing the origin connection on reset or cancellation. No
+bearer token is sent to the publisher. 0-RTT is disabled. The local-proxy may
+reuse one probed QUIC connection per service/generation/endpoint and
+multiplex client connections as separate streams, but it still sends a fresh
+PROBE before forwarding any bytes for each new client connection.
+
+## Fallback rules
+
+`quic.mode` is `auto` (default), `off` or `require` for resolver and
+local-proxy. In `auto`, QUIC candidates are probed first in returned candidate
+order; transport failures (UDP blocked, timeout, refused, handshake/ALPN
+failure, stream reset on PROBE or PROBE status `0x01`) try the next QUIC
+candidate, then the primary TCP/HTTPS endpoint with the existing probe rules.
+A 30-second bounded negative transport memory per service/generation/address
+may skip QUIC after a pure UDP failure, capped by lease expiry and cleared on
+generation/network/config change; it is not a positive probe cache.
+
+Fallback to TCP is allowed only before any client bytes are sent. After bytes
+are sent to a DATA stream, a failure closes that client connection and never
+replays the request. Expired/revoked/missing lookups, stale generations,
+malformed lookups or headers, and TLS certificate/name/trust failures fail
+closed with no fallback. `require` never falls back; `off` ignores QUIC.
+Resolver local DNS keeps its probed-lease cache and SERVFAIL/NXDOMAIN rules.
+A configured HTTP CONNECT egress proxy (decisions 0163/0164) is TCP-only:
+clients skip QUIC, use TCP through the proxy in `auto`/`off`, and fail closed
+in `require`; no direct UDP bypass is allowed.
+
+## Rotation and providers
+
+Rotation is make-before-break and generation-fenced (decision 0161). New
+streams and connections use generation `n+1`; existing streams remain pinned
+to their generation `n` QUIC connection and drain until close or the existing
+drain/expiry boundary. No open stream moves between connections or
+generations. QUIC path migration inside one generation is allowed for client
+network changes, with no 0-RTT. Provider selection stays directory-owned;
+only a path whose capability explicitly includes UDP may carry a QUIC
+candidate, and `tailscale-serve` and the other current providers remain
+HTTP/TCP only.
+
+## Configuration and follow-ups
+
+The optional `quic` block carries client `mode` and publisher loopback
+`listen`, certificate and key paths (key mode `0600`, no inline key material).
+The NixOS module exposes the same options, writes paths only and opens no
+public UDP firewall port by default. `--print-config` keeps redacting tokens
+and secrets. Follow-up tasks are #407 (Go QUIC dependency/build), #408
+(publisher QUIC lease), #409 (resolver QUIC client/stream forwarding), #410
+(local-proxy QUIC default with TCP fallback), #411 (QUIC migration across
+lease rotation), #412 (config and NixOS options) and #413 (live `demo.dir`
+verification).

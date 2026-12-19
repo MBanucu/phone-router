@@ -14,6 +14,7 @@ task list archived in `docs/_archive/`).
 - [use-cases](use-cases.md) — per-step architecture diagrams and naming model
 - [resolver](resolver.md) — resolver agent mode, local DNS server, lookup cache and fail-closed lifecycle
 - [trust-bundle](trust-bundle.md) — signed public trust bundle for .dir local CA, pinning, rotation, revocation
+- [quic-data-plane](quic-data-plane.md) — QUIC data plane design, PRQ1 streams, additive quic:// lease candidate and TCP fallback rules
 - [health](health.md) — health probe SPI, built-in probes, per-service strategy
 - [shortcuts](shortcuts.md) — local candidate ranking and probing
 - [ssh](ssh.md) — SSH ProxyCommand, candidate rules and pinned host key guide

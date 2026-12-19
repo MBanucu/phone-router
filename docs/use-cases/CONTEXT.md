@@ -6,7 +6,7 @@ explanations in `README.md` files under one folder per use case.
 ## Inputs
 - Reference (every run): `../BRIEF.md`, `../wiki/architecture.md`,
   `../wiki/tunnels.md`, `../wiki/protocol.md`.
-- Source architecture space: exported architecture notes and issues #333/#339/#340.
+- Source architecture space: exported architecture notes and issues #333/#339/#340/#405.
 - Naming model in `README.md`: origin, publisher, directory, resolver,
   client, directory name, TLS name, endpoint lease; TLS naming follows
   decision 0158 (one owned domain `D`: `<service>.<D>` and
@@ -25,10 +25,12 @@ explanations in `README.md` files under one folder per use case.
 - Use case 5 covers in-place repackaging and per-service stream migration
   from legacy routes to directory names with dual-run, drain and rollback
   (decision 0161); use case 6 covers the opt-in egress proxy CONNECT dialer
-  and per-service Host policy (`upstreamHostMode`) (decisions 0163, 0164)
-  with per-step SVG diagrams that show running services as blocks inside
-  device boundaries and numbered single-headed flow arrows labelled with the
-  message or protocol.
+  and per-service Host policy (`upstreamHostMode`) (decisions 0163, 0164);
+  use case 7 covers the QUIC data plane: additive `quic://` lease candidate,
+  PRQ1 PROBE/DATA streams, TCP fallback before bytes, fail-closed boundaries
+  and rotation drain (decision 0168). All use per-step SVG diagrams that show
+  running services as blocks inside device boundaries and numbered
+  single-headed flow arrows labelled with the message or protocol.
 
 ## Outputs
 - `docs/use-cases/README.md` index and naming summary.
