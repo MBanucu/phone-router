@@ -362,3 +362,30 @@
   response/error encoding, upstream structure validation and TCP framing are
   shared with the registrar in `agent/dnswire` (decision 0154, #335). See
   [resolver](resolver.md).
+- On-demand endpoint lease (#332, decision 0156): `GET /_resolve/<name>` with
+  no unexpired stored endpoint checks the unexpired `published_names` row and,
+  when shortcut mode allows tunnels, asks the owning publisher gadget over
+  its live `/_agent` socket via strict exact-field wire messages:
+  `{"type":"lease.request","requestId","service","deadline"}` ->
+  `{"type":"lease.response","requestId","service","provider","endpoint",
+  "generation","expiresAt"}` or `{"type":"lease.error","requestId","service",
+  "code","reason"}`. `OnDemandLeaseBroker` (`AgentService.leases()`, wired in
+  `RouterHandler`/`ResolutionRoutes`/`AgentEndpoint`) matches
+  requestId+gadget+service+deadline, ignores foreign/mismatched/late replies,
+  fails pending requests on socket close/replacement, bounds resolution at 3 s
+  and does no I/O under its monitor. The directory validates the lease,
+  applies local-address privacy via a synthetic endpoint view (owning
+  gadget/directory token gets full view), audits `resolve`, returns the
+  standard lookup JSON (`issuedAt = now`, `health: healthy`, empty candidates)
+  and never stores/flips endpoints; unknown, expired, refused, offline,
+  malformed or timed-out requests return 404 fail-closed. The Go agent's
+  optional service `"onDemand": true` still manifests/admits but skips eager
+  tunnel spawn and `register`; it handles `lease.request` per service
+  serialized with the rotation lock, reuses a current unexpired endpoint or
+  starts its supervisor bounded by request deadline/rotation timeout, and
+  replies with provider/endpoint/admission generation/endpoint expiry;
+  unconfigured service is `not_found`, disabled/unadmitted/past deadline/
+  tunnel failure/timeout is `unavailable` with fixed reasons, failures retire
+  the attempt and kill its process tree, and no token is logged or sent.
+  Malformed/unknown lease frames close the agent socket 1002. Legacy stored
+  endpoints and non-`onDemand` agent lifecycle are unchanged.

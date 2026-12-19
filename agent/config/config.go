@@ -44,6 +44,7 @@ type Service struct {
 	LocalPort int    `json:"localPort"`
 	Provider  string `json:"provider"`
 	Protocol  string `json:"protocol,omitempty"`
+	OnDemand  bool   `json:"onDemand,omitempty"`
 }
 
 // EffectiveProtocol returns the configured transport protocol, defaulting to HTTP.

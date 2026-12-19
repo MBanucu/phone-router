@@ -62,5 +62,6 @@ token, 5 s timeout, no redirects, 1 MiB cap) and are cached per service:
   upstream cannot stall other names.
 
 The resolver answers the configured local answer IP, not the rotating tunnel
-endpoint; the local proxy (#330), on-demand lease control (#331/#332), and
-TLS naming remain separate sub-issues of Epic #327.
+endpoint; the local proxy (#330) and on-demand publisher lease request (#332,
+decision 0156) are implemented separately, while directory-owned lease control
+(#331) and TLS naming remain separate sub-issues of Epic #327.

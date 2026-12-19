@@ -654,17 +654,25 @@ public final class RouterHandler implements HttpServer.Handler {
     this.rateLimiter = Objects.requireNonNull(rateLimiter, "rateLimiter");
     TokenEndpointAuthorizer authorizer =
         new TokenEndpointAuthorizer(this.authProviders, this.authSelectionConfig);
-    this.resolutionRoutes = new ResolutionRoutes(endpoints, authorizer, routeDao, auditLog);
-    this.redirectRoutes = new RedirectRoutes(endpoints, routeDao, auditLog, authorizer);
-    this.adminAudit = new AdminAudit(auditLog);
     SqliteEventLog eventLog = new SqliteEventLog(required);
     ProviderSelector selector =
         new ProviderSelector(requiredProviders, ProviderQuota.allAvailable(), auditLog);
     this.agentService = new AgentService(endpoints, requiredClock, leaseMillis, selector);
+    SqlitePublishedNameDao publishedNames = new SqlitePublishedNameDao(required);
+    this.resolutionRoutes =
+        new ResolutionRoutes(
+            endpoints,
+            authorizer,
+            routeDao,
+            auditLog,
+            requiredClock,
+            publishedNames,
+            agentService.leases());
+    this.redirectRoutes = new RedirectRoutes(endpoints, routeDao, auditLog, authorizer);
+    this.adminAudit = new AdminAudit(auditLog);
     this.agentEndpoint = new AgentEndpoint(agentService, new TokenGadgetLookup(required));
     this.publishEndpoint =
-        new PublishEndpoint(
-            new SqlitePublishedNameDao(required), new TokenGadgetLookup(required), requiredClock);
+        new PublishEndpoint(publishedNames, new TokenGadgetLookup(required), requiredClock);
     this.handoverCoordinator =
         new HandoverCoordinator(
             endpoints, eventLog, requiredHub, publisher, handoverCommandHook(agentService));

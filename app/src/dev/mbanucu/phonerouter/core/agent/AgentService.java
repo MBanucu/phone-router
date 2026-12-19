@@ -30,6 +30,7 @@ public final class AgentService {
   private final LeaseHeartbeat heartbeat;
   private final LeaseExpiry expiry;
   private final AgentCommandChannel commands;
+  private final OnDemandLeaseBroker leases;
   private final SupervisedMode supervisedMode;
   private final Map<ServiceKey, ProviderStrategy> strategies = new ConcurrentHashMap<>();
   private final Map<String, Long> lastSeenAt = new ConcurrentHashMap<>();
@@ -86,6 +87,7 @@ public final class AgentService {
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
     this.commands = Objects.requireNonNull(commands, "commands");
     this.clock = Objects.requireNonNull(clock, "clock");
+    this.leases = new OnDemandLeaseBroker(clock);
     this.admission = new ManifestAdmission(leaseMillis, clock, leaseIds);
     this.registrar = new EndpointRegistrar(endpoints, clock);
     this.reconciler = new ReconnectReconciler(endpoints, clock);
@@ -124,6 +126,11 @@ public final class AgentService {
 
   public AgentCommandChannel commands() {
     return commands;
+  }
+
+  /** On-demand lease broker bound to live agent sockets; never persists leases. */
+  public OnDemandLeaseBroker leases() {
+    return leases;
   }
 
   /** Sweeps overdue command deadlines and expired tunnel leases at one tick. */

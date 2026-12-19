@@ -63,6 +63,18 @@ Updated: 2026-12-19. Update at every milestone boundary.
   `Content-Type` to one exact `application/json` media type with optional
   `charset=utf-8` (`mime.ParseMediaType`), rejecting prefixes/duplicates as
   415.
+- #332 on-demand endpoint lease (this branch, decision 0156):
+  `GET /_resolve/<published-name>` with no unexpired stored endpoint asks the
+  owning publisher over its live `/_agent` socket (`OnDemandLeaseBroker`,
+  strict `lease.request`/`lease.response`/`lease.error`, 3 s bound),
+  validates shortcut/privacy/expiry, audits `resolve` and relays the standard
+  lookup JSON without persisting endpoints; Go agent optional service
+  `onDemand` skips eager spawn/`register`, lazily reuses or spins up under the
+  rotation lock bounded by deadline, and answers provider/endpoint/admission
+  generation/expiry; failures retire the attempt fail-closed. Tests
+  `OnDemandLeaseTest`, `OnDemandLeaseResolutionTest`,
+  `OnDemandLeaseWiringTest`, Go config/client/CLI tests; legacy stored
+  endpoints unchanged, #331 remains open.
 - #335 DNS wire codec (this branch, decision 0154): shared `agent/dnswire`
   parses/encodes bounded DNS queries, responses, error replies, upstream
   validation and TCP framing and is wired into both `agent/resolver` and
@@ -81,8 +93,8 @@ Updated: 2026-12-19. Update at every milestone boundary.
   `/_resolve` lookup cache with singleflight and unexpired stale fallback,
   upstream forwarding, fail-closed malformed/expired/revoked handling, config
   `resolver` block and example; decision 0152, wiki `resolver.md`; local proxy
-  (#330, decision 0151) is separate, and on-demand lease control (#331/#332)
-  and TLS naming remain open.
+  (#330, decision 0151) is separate; on-demand lease spin-up is #332 below,
+  while directory-owned lease control (#331) and TLS naming remain open.
 - #328 publisher virtual registrar interception (this branch, decision 0153):
   optional Go agent `registrar` config (`hostname`, loopback `dnsListen`/
   `apiListen`, `apiKeyFile`/`PHONE_ROUTER_REGISTRAR_API_KEY` redacted in
@@ -96,8 +108,8 @@ Updated: 2026-12-19. Update at every milestone boundary.
   v8, `PublishedName`/`SqlitePublishedNameDao`, ownership/generation fences,
   tick expiry) and `core.publish.PublishEndpoint` wired in `RouterHandler`
   storing `name -> origin:host` with no endpoint lease. Tests Go
-  config/registrar/CLI wiring + Java DAO/endpoint/RouterHandler; lease
-  ownership (#331) and on-demand spin-up (#332) remain open.
+  config/registrar/CLI wiring + Java DAO/endpoint/RouterHandler; on-demand
+  lease spin-up is #332 above; lease ownership (#331) remains open.
 - #333 use-case graphs (this branch): `docs/use-cases/` holds per-step
   hand-written SVG diagrams and folder READMEs for B-ngrok setup, publish,
   on-demand resolve/connect, lease switching loop and provider setup;

@@ -13,8 +13,10 @@ live outside the repo in `$HOME/.config/phone-router/` or `~/.ssh/`.
 ## Process
 - `agent.json.example`: copy to `~/.config/phone-router/agent.json`; fields
   `directoryUrl`, `gadgetId`, optional `tokenFile`, and non-empty unique
-  `services` with `name`, `localPort`, concrete `provider` and optional
-  `protocol` (`http` default, `tcp` for Pinggy TCP raw-TCP tunnels). Optional
+  `services` with `name`, `localPort`, concrete `provider`, optional
+  `protocol` (`http` default, `tcp` for Pinggy TCP raw-TCP tunnels) and
+  optional `onDemand` bool (defer tunnel spawn/registration until the
+  directory's `/_agent` lease request). Optional
   `registrar` (`hostname`, loopback `dnsListen`/`apiListen`, `apiKeyFile`) runs
   the publisher virtual registrar interception and never embeds the key; keep
   both the agent token and registrar API key in mode 0600 files or

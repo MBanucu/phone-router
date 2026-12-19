@@ -143,12 +143,19 @@ func validLeaseID(value string) bool {
 }
 
 type serverAction struct {
-	stopService string
-	commandID   string
-	service     string
-	command     string
-	deadline    int64
-	providers   []string
+	stopService  string
+	commandID    string
+	service      string
+	command      string
+	deadline     int64
+	providers    []string
+	leaseRequest *leaseRequest
+}
+
+type leaseRequest struct {
+	requestID string
+	service   string
+	deadline  int64
 }
 
 func parseServerFrame(data []byte) (serverAction, error) {
@@ -170,9 +177,128 @@ func parseServerFrame(data []byte) (serverAction, error) {
 		return serverAction{}, serverErr
 	case "command":
 		return parseCommandFrame(data)
+	case "lease.request":
+		return parseLeaseRequest(data)
 	default:
 		return serverAction{}, &ProtocolError{Reason: fmt.Sprintf("unexpected server frame type %q", *probe.Type)}
 	}
+}
+
+type leaseRequestWire struct {
+	Type      *string `json:"type"`
+	RequestID *string `json:"requestId"`
+	Service   *string `json:"service"`
+	Deadline  *int64  `json:"deadline"`
+}
+
+func parseLeaseRequest(data []byte) (serverAction, error) {
+	var wire leaseRequestWire
+	if err := decodeStrict(data, &wire); err != nil {
+		return serverAction{}, &ProtocolError{Reason: fmt.Sprintf("malformed lease request frame: %v", err)}
+	}
+	if wire.Type == nil || *wire.Type != "lease.request" {
+		return serverAction{}, &ProtocolError{Reason: "malformed lease request frame: type must be lease.request"}
+	}
+	if wire.RequestID == nil || !validLeaseID(*wire.RequestID) {
+		return serverAction{}, &ProtocolError{Reason: "malformed lease request frame: invalid requestId"}
+	}
+	if wire.Service == nil {
+		return serverAction{}, &ProtocolError{Reason: "malformed lease request frame: missing service"}
+	}
+	if err := config.ValidateServiceName(*wire.Service); err != nil {
+		return serverAction{}, &ProtocolError{Reason: fmt.Sprintf("malformed lease request frame: %v", err)}
+	}
+	if wire.Deadline == nil || *wire.Deadline <= 0 {
+		return serverAction{}, &ProtocolError{Reason: "malformed lease request frame: deadline must be positive"}
+	}
+	return serverAction{leaseRequest: &leaseRequest{
+		requestID: *wire.RequestID,
+		service:   *wire.Service,
+		deadline:  *wire.Deadline,
+	}}, nil
+}
+
+type leaseResponseFrame struct {
+	Type       string `json:"type"`
+	RequestID  string `json:"requestId"`
+	Service    string `json:"service"`
+	Provider   string `json:"provider"`
+	Endpoint   string `json:"endpoint"`
+	Generation int64  `json:"generation"`
+	ExpiresAt  int64  `json:"expiresAt"`
+}
+
+func encodeLeaseResponse(
+	request leaseRequest,
+	provider string,
+	endpoint string,
+	generation int64,
+	expiresAt int64) ([]byte, error) {
+	if !validLeaseID(request.requestID) || config.ValidateServiceName(request.service) != nil {
+		return nil, errors.New("invalid lease response request")
+	}
+	if !validLeaseID(provider) || provider == "auto" {
+		return nil, errors.New("invalid lease response provider")
+	}
+	if err := tunnel.ValidateAddress(endpoint, "endpoint"); err != nil {
+		return nil, err
+	}
+	if generation < 1 || expiresAt <= 0 {
+		return nil, errors.New("invalid lease response lease fields")
+	}
+	payload, err := json.Marshal(leaseResponseFrame{
+		Type:       "lease.response",
+		RequestID:  request.requestID,
+		Service:    request.service,
+		Provider:   provider,
+		Endpoint:   endpoint,
+		Generation: generation,
+		ExpiresAt:  expiresAt,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("encode lease response: %w", err)
+	}
+	return payload, nil
+}
+
+type leaseErrorFrame struct {
+	Type      string `json:"type"`
+	RequestID string `json:"requestId"`
+	Service   string `json:"service"`
+	Code      string `json:"code"`
+	Reason    string `json:"reason"`
+}
+
+func encodeLeaseError(request leaseRequest, code, reason string) ([]byte, error) {
+	if !validLeaseID(request.requestID) || config.ValidateServiceName(request.service) != nil {
+		return nil, errors.New("invalid lease error request")
+	}
+	if !validLeaseMessageText(code, 64) || !validLeaseMessageText(reason, 256) {
+		return nil, errors.New("invalid lease error fields")
+	}
+	payload, err := json.Marshal(leaseErrorFrame{
+		Type:      "lease.error",
+		RequestID: request.requestID,
+		Service:   request.service,
+		Code:      code,
+		Reason:    reason,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("encode lease error: %w", err)
+	}
+	return payload, nil
+}
+
+func validLeaseMessageText(value string, max int) bool {
+	if strings.TrimSpace(value) == "" || len(value) > max {
+		return false
+	}
+	for index := 0; index < len(value); index++ {
+		if value[index] < 0x20 || value[index] >= 0x7f {
+			return false
+		}
+	}
+	return true
 }
 
 type commandWire struct {

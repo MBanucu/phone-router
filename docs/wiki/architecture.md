@@ -15,8 +15,18 @@ local answer IP (default `127.0.0.1`), caches `/_resolve` lookups by
 generation and lease expiry, forwards other names to an upstream UDP
 resolver, and fails closed on expiry, 404/revocation, auth/malformed errors
 and unreachable past expiry. See [resolver](resolver.md); the SNI/Host local
-proxy (#330, decision 0151) is separate, and on-demand lease control
-(#331/#332) and TLS naming remain open Epic #327 tasks.
+proxy (#330, decision 0151) is separate.
+
+On-demand endpoint lease (#332, decision 0156): resolving a published name
+with no unexpired stored endpoint sends `lease.request` over the owning
+publisher's live `/_agent` socket (3 s bound), and the publisher's optional
+`onDemand` service defers tunnel spawn until asked, reuses a running endpoint
+or starts its supervisor, and answers `lease.response` with provider/endpoint/
+generation/expiry; the directory validates, applies shortcut/privacy rules,
+audits `resolve` and relays the lookup JSON without storing endpoint state.
+Publisher failures or refusals answer `lease.error` and resolve 404 fail-closed.
+Directory-owned lease setup/control (#331) and TLS naming remain open Epic #327
+tasks.
 
 ## Stack (decided from phone probe, 2026-12-18)
 - App: plain Java 17, **zero external dependencies**, no Gradle, no Kotlin.
@@ -177,7 +187,12 @@ proxy (#330, decision 0151) is separate, and on-demand lease control
   `published_names` (`RegistryDatabase` v8, `PublishedName`/
   `SqlitePublishedNameDao`, ownership/generation fencing and tick expiry) via
   `core.publish.PublishEndpoint` wired in `RouterHandler` (no endpoint lease
-  stored; resolver/lease tasks #329-#332 remain). Resolver lookup (#94): `phone-router-agent resolve
+  stored). On-demand resolution (#332, decision 0156) wires the shared
+  `SqlitePublishedNameDao` and `AgentService.leases()` broker into
+  `ResolutionRoutes`: published names without an unexpired stored endpoint
+  request a lease over the owning publisher's `/_agent` socket and relay the
+  validated answer without persisting endpoints; service `onDemand` skips
+  eager tunnel spawn/register until requested. Resolver lookup (#94): `phone-router-agent resolve
   <service> [--json]` loads directory URL and token from the same config/env,
   calls `GET /_resolve/<service>` with a 5 s bounded timeout, no redirects and
   a 1 MiB body cap, validates the lookup JSON fail-closed without echoing

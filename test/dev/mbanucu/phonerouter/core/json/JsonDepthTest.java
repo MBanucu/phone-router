@@ -8,7 +8,27 @@ public final class JsonDepthTest {
     parsesWithinDepthLimit();
     rejectsDeepNestingWithoutStackOverflow();
     reportsPresentFieldsIncludingNull();
+    requireExactFieldsRejectsMissingAndUnexpected();
     System.out.println("PASS JsonDepthTest");
+  }
+
+  private static void requireExactFieldsRejectsMissingAndUnexpected() {
+    JsonObject object = JsonObject.parse("{\"type\":\"lease.request\",\"service\":\"site.dir\"}");
+
+    object.requireExactFields(java.util.Set.of("type", "service"));
+    assertRejects(
+        () -> object.requireExactFields(java.util.Set.of("type", "service", "deadline")),
+        "missing field");
+    assertRejects(() -> object.requireExactFields(java.util.Set.of("type")), "unexpected field");
+  }
+
+  private static void assertRejects(Runnable action, String label) {
+    try {
+      action.run();
+    } catch (IllegalArgumentException expected) {
+      return;
+    }
+    throw new AssertionError("expected requireExactFields rejection for " + label);
   }
 
   private static void reportsPresentFieldsIncludingNull() {
