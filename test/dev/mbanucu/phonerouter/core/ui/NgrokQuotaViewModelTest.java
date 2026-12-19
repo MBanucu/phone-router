@@ -55,10 +55,7 @@ public final class NgrokQuotaViewModelTest {
     assertEquals("TCP not tracked", metrics.get(2).text());
     assertEquals(
         new NgrokQuotaMetric(
-            "Period",
-            "counted locally since 2026-12-01 \u00b7 resets on the 1st (UTC)",
-            "57.55%",
-            5_755),
+            "Period", "since 2026-12-01 \u00b7 resets on the 1st (UTC)", "57.55%", 5_755),
         metrics.get(3));
     assertEquals(0, viewModel.requestPermille());
     assertEquals(0, viewModel.bytePermille());
@@ -227,8 +224,7 @@ public final class NgrokQuotaViewModelTest {
         NgrokQuotaMeter.local(
             new NgrokQuotaSnapshot(1L, 418L), NgrokQuotaMeter.Source.LOCAL_OFFLINE));
     NgrokQuotaMetric localPeriod = viewModel.metrics(NOW).get(3);
-    assertEquals(
-        "counted locally since 2026-12-01 \u00b7 resets on the 1st (UTC)", localPeriod.value());
+    assertEquals("since 2026-12-01 \u00b7 resets on the 1st (UTC)", localPeriod.value());
     assertEquals("57.55%", localPeriod.percent());
     assertEquals("Requests 1 / 20,000 \u00b7 <0.01%", viewModel.metrics(NOW).get(0).text());
     assertEquals("Bytes 418 B / 1 GB \u00b7 <0.01%", viewModel.metrics(NOW).get(1).text());

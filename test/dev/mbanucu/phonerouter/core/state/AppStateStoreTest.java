@@ -43,6 +43,7 @@ public final class AppStateStoreTest {
       detachTokensMakesOperationsUnavailable(directory.resolve("detach.db"));
       gadgetPresencePublishesWithoutEventsAndClearsOnDetach(directory.resolve("presence.db"));
       lifecycleChangesRecordActorBadgesAndAudit(directory.resolve("lifecycle.db"));
+      duplicateLifecycleTransitionsRecordOnce(directory.resolve("duplicate-lifecycle.db"));
       routeRotationRecordsRoutesEventBadgeAndAudit(directory.resolve("route-rotate.db"));
       ngrokTokenUpdatesRecordChangeAndAuditWithoutToken(directory.resolve("ngrok.db"));
       ngrokQuotaErrorRecordsAuditOnChangeWithoutNoise(directory.resolve("ngrok-error.db"));
@@ -343,6 +344,32 @@ public final class AppStateStoreTest {
     assertEquals("leak-rotate", leak.action());
     assertEquals(ChangeActor.ADB, leak.actor());
     assertContains("2", leak.summary());
+  }
+
+  private static void duplicateLifecycleTransitionsRecordOnce(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+
+    fixture.store.directoryStarted(ChangeActor.UI);
+    fixture.store.directoryStarted(ChangeActor.SYSTEM);
+
+    AppStateSnapshot started = fixture.store.snapshot();
+    assertEquals(1, started.recentChanges().size());
+    assertEquals(ChangeActor.UI, started.recentChanges().get(0).actor());
+    assertEquals(1, fixture.auditLog.findAll().size());
+
+    fixture.store.directoryStopped(ChangeActor.UI);
+    fixture.store.directoryStopped(ChangeActor.SYSTEM);
+    assertEquals(2, fixture.store.snapshot().recentChanges().size());
+    assertEquals(2, fixture.auditLog.findAll().size());
+
+    fixture.store.killSwitchEngaged(ChangeActor.UI);
+    fixture.store.directoryReenabled(ChangeActor.SYSTEM);
+    fixture.store.directoryReenabled(ChangeActor.UI);
+    AppStateSnapshot reenabled = fixture.store.snapshot();
+    assertEquals(4, reenabled.recentChanges().size());
+    assertEquals(ChangeActor.SYSTEM, reenabled.recentChanges().get(0).actor());
+    assertEquals("reenable", reenabled.recentChanges().get(0).action());
+    assertEquals(2, fixture.auditLog.findAll().size());
   }
 
   private static void routeRotationRecordsRoutesEventBadgeAndAudit(Path databaseFile) {

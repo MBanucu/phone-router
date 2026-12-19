@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.ui;
 
+import dev.mbanucu.phonerouter.core.ngrok.NgrokAccountUsage;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
@@ -30,6 +31,8 @@ public final class StatusViewModelTest {
     stoppedDirectoryShowsUnavailableHealthAndAttention();
     killSwitchEngagedExplainsStoppedDirectory();
     missingDomainShowsNotConfigured();
+    emptyStateShowsMissingDomainRoutesAndTokenTiles();
+    attentionTargetsMapToDestinationScreens();
     unhealthyExpiredAndMissingRoutesNeedAttention();
     zeroServicesShowsZeroHealthyRoutes();
     routesToneAndCtaReflectHealth();
@@ -97,6 +100,63 @@ public final class StatusViewModelTest {
     StatusView view = viewModel.view(snapshot(true, false, List.of()), NOW);
 
     assertEquals("Domain: not configured", view.domainLine());
+    assertEquals(false, view.domainConfigured());
+  }
+
+  private static void emptyStateShowsMissingDomainRoutesAndTokenTiles() {
+    StatusViewModel viewModel = new StatusViewModel();
+    viewModel.setDirectory("", "127.0.0.1:8787");
+    AppStateSnapshot snapshot =
+        snapshot(true, false, List.of(), List.of(), ProviderQuotaSnapshot.empty(), localNoToken());
+
+    StatusView view = viewModel.view(snapshot, NOW, ZoneOffset.UTC);
+
+    assertEquals(3, view.attentionItems().size());
+    assertContains("Domain not configured", view.attentionText());
+    assertContains("No routes yet", view.attentionText());
+    assertContains("Ngrok token not configured", view.attentionText());
+    assertEquals(StatusAttentionTarget.SETTINGS_DOMAIN, view.attentionItems().get(0).target());
+    assertEquals(StatusAttentionTarget.CREATE_ROUTE, view.attentionItems().get(1).target());
+    assertEquals(StatusAttentionTarget.SETTINGS_NGROK, view.attentionItems().get(2).target());
+    assertEquals(
+        Optional.of(SettingsNavigation.Page.DOMAIN),
+        view.attentionItems().get(0).target().settingsPage());
+    assertEquals(
+        Optional.of(SettingsNavigation.Page.NGROK),
+        view.attentionItems().get(2).target().settingsPage());
+  }
+
+  private static void attentionTargetsMapToDestinationScreens() {
+    StatusViewModel viewModel = new StatusViewModel();
+    viewModel.setDirectory("router.example.test", "127.0.0.1:8787");
+    AppStateSnapshot snapshot =
+        snapshot(
+            true,
+            false,
+            List.of(
+                service("herdr", Optional.of(endpoint("herdr", EndpointHealth.HEALTHY, FUTURE)))),
+            List.of(),
+            ProviderQuotaSnapshot.empty(),
+            localNoToken());
+
+    StatusView view = viewModel.view(snapshot, NOW, ZoneOffset.UTC);
+
+    assertEquals(1, view.attentionItems().size());
+    assertEquals(StatusAttentionTarget.SETTINGS_NGROK, view.attentionItems().get(0).target());
+    assertEquals(
+        true,
+        new StatusAttentionItem(
+                Optional.empty(),
+                Optional.empty(),
+                StatusAttentionTarget.SETTINGS_DANGER,
+                "Kill switch is engaged",
+                "")
+            .target()
+            .equals(StatusAttentionTarget.SETTINGS_DANGER));
+    assertEquals(
+        Optional.of(SettingsNavigation.Page.DANGER),
+        StatusAttentionTarget.SETTINGS_DANGER.settingsPage());
+    assertEquals(Optional.empty(), StatusAttentionTarget.CREATE_ROUTE.settingsPage());
   }
 
   private static void unhealthyExpiredAndMissingRoutesNeedAttention() {
@@ -134,7 +194,7 @@ public final class StatusViewModelTest {
     assertEquals(RouteHealthTone.EMPTY, view.routesTone());
     assertContains("No routes yet", view.routesCta());
     assertContains("Add route", view.routesCta());
-    assertEquals("", view.attentionText());
+    assertContains("No routes yet", view.attentionText());
   }
 
   private static void routesToneAndCtaReflectHealth() {
@@ -222,7 +282,14 @@ public final class StatusViewModelTest {
             List.of(
                 new ProviderQuotaEntry(
                     "cloudflare-quick", 2, Optional.empty(), EndpointHealth.UNHEALTHY)));
-    AppStateSnapshot snapshot = snapshot(true, false, List.of(), List.of(), quota);
+    AppStateSnapshot snapshot =
+        snapshot(
+            true,
+            false,
+            List.of(
+                service("herdr", Optional.of(endpoint("herdr", EndpointHealth.HEALTHY, FUTURE)))),
+            List.of(),
+            quota);
 
     StatusView view = viewModel.view(snapshot, NOW, ZoneOffset.UTC);
 
@@ -298,6 +365,33 @@ public final class StatusViewModelTest {
     assertThrows(
         NullPointerException.class,
         () -> new StatusAttentionItem(Optional.empty(), Optional.empty(), "title", null));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new StatusAttentionItem(
+                Optional.empty(),
+                Optional.empty(),
+                StatusAttentionTarget.ROUTE,
+                "title",
+                "detail"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new StatusAttentionItem(
+                Optional.empty(),
+                Optional.empty(),
+                StatusAttentionTarget.PROVIDER,
+                "title",
+                "detail"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new StatusAttentionItem(
+                Optional.of("route"),
+                Optional.empty(),
+                StatusAttentionTarget.CREATE_ROUTE,
+                "title",
+                "detail"));
     StatusAttentionItem plain =
         new StatusAttentionItem(Optional.empty(), Optional.empty(), "Stopped", "");
     assertEquals("Stopped", plain.text());
@@ -324,19 +418,38 @@ public final class StatusViewModelTest {
       List<ServiceListEntry> entries,
       List<GadgetPresence> presence,
       ProviderQuotaSnapshot quota) {
+    return snapshot(running, killSwitchEngaged, entries, presence, quota, configuredMeter());
+  }
+
+  private static AppStateSnapshot snapshot(
+      boolean running,
+      boolean killSwitchEngaged,
+      List<ServiceListEntry> entries,
+      List<GadgetPresence> presence,
+      ProviderQuotaSnapshot quota,
+      NgrokQuotaMeter meter) {
     return new AppStateSnapshot(
         running,
         killSwitchEngaged,
         false,
         new ServiceListSnapshot(entries),
         quota,
-        NgrokQuotaMeter.local(NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN),
+        meter,
         new TokenManagementView("", Optional.empty(), Optional.empty()),
         List.of(),
         presence,
         List.of(),
         Map.of(),
         0);
+  }
+
+  private static NgrokQuotaMeter configuredMeter() {
+    NgrokAccountUsage usage = new NgrokAccountUsage(0L, 20_000L, 0L, 1_073_741_824L, 0L, 5_000L);
+    return NgrokQuotaMeter.account(usage, NOW, NgrokQuotaMeter.Source.SCOPED_PAT);
+  }
+
+  private static NgrokQuotaMeter localNoToken() {
+    return NgrokQuotaMeter.local(NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN);
   }
 
   private static ServiceListEntry service(String name, Optional<Endpoint> endpoint) {

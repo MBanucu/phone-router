@@ -131,9 +131,19 @@ public final class NavShellWiringTest {
         methodBody(activity, "private void openAttentionTarget(StatusAttentionItem item)");
     assertContains(open, "item.routeName()");
     assertContains(open, "item.providerName()");
+    assertContains(open, "item.target()");
     assertContains(open, "openRouteDetail(");
     assertContains(open, "openProviderDetail(");
-    assertContains(open, "selectScreen(AppScreen.SETTINGS)");
+    assertContains(open, "openSettingsPage(");
+    assertContains(open, "SettingsNavigation.Page.DOMAIN");
+    assertContains(open, "SettingsNavigation.Page.NGROK");
+    assertContains(open, "routesPanel.showCreate()");
+    String openSettings =
+        methodBody(activity, "private void openSettingsPage(SettingsNavigation.Page page)");
+    assertContains(openSettings, "selectScreen(AppScreen.SETTINGS)");
+    assertContains(openSettings, "settingsPanel.showPage(page)");
+    String settingsPanel = read("app/src/dev/mbanucu/phonerouter/SettingsPanel.java");
+    assertContains(settingsPanel, "void showPage(SettingsNavigation.Page page)");
     String providerDetail =
         methodBody(activity, "private void openProviderDetail(String provider)");
     assertContains(providerDetail, "selectScreen(AppScreen.PROVIDERS)");
@@ -143,7 +153,6 @@ public final class NavShellWiringTest {
     assertContains(activity, "openRouteDetail(");
     assertContains(activity, "routesPanel.showDetail(");
     assertContains(refresh, "renderAttentionTiles(status)");
-    String settingsPanel = read("app/src/dev/mbanucu/phonerouter/SettingsPanel.java");
     assertContains(settingsPanel, "listeningView");
     assertContains(settingsPanel, "actions.configuredListenAddress()");
     assertContains(settingsPanel, "\"Listening: \"");
@@ -160,10 +169,14 @@ public final class NavShellWiringTest {
     assertContains(refresh, "ngrokQuotaViewModel.summaryText()");
     assertContains(refresh, "renderQuotaMetrics(now)");
     String row = methodBody(activity, "private View createMetricRow(NgrokQuotaMetric metric)");
-    assertContains(row, "LinearLayout.HORIZONTAL");
+    assertContains(row, "LinearLayout.VERTICAL");
+    assertNotContains(row, "LinearLayout.HORIZONTAL");
     assertContains(row, "metric.text()");
     assertContains(row, "createUsageMeter()");
     assertContains(row, "metric.permille()");
+    String meter = methodBody(activity, "private ProgressBar createUsageMeter()");
+    assertContains(meter, "MATCH_PARENT");
+    assertNotContains(meter, "72");
     String render = methodBody(activity, "private void renderQuotaMetrics(long now)");
     assertContains(render, "ngrokQuotaViewModel.metrics(now)");
     assertContains(render, "createMetricRow(metric)");
@@ -172,18 +185,27 @@ public final class NavShellWiringTest {
 
   private static void domainIsTappableToCopyAndLongPressToOpen(String activity, String refresh) {
     assertContains(activity, "domainView");
+    assertContains(activity, "domainHintView");
     assertContains(activity, "copyDomain()");
     assertContains(activity, "domainView.setOnClickListener(");
     assertContains(activity, "domainView.setOnLongClickListener(");
     assertContains(activity, "Intent.ACTION_VIEW");
     assertContains(refresh, "domainView.setText(status.domainLine())");
+    assertContains(refresh, "domainHintView.setText(");
+    assertContains(refresh, "status.domainConfigured()");
+    assertContains(refresh, "R.string.status_domain_not_configured_hint");
+    String copy = methodBody(activity, "private void copyDomain()");
+    assertContains(copy, "openSettingsPage(SettingsNavigation.Page.DOMAIN)");
     assertContains(activity, "message_domain_copied");
   }
 
   private static void killSwitchIsDemotedBelowRecentEvents(String status) {
     assertTrue(
-        status.indexOf("LinearLayout eventsCard") < status.indexOf("LinearLayout killCard"),
+        status.indexOf("LinearLayout eventsCard") < status.indexOf("statusKillFooter"),
         "Kill switch must be demoted below recent events");
+    assertNotContains(status, "LinearLayout killCard");
+    assertNotContains(status, "status_kill_switch_message");
+    assertNotContains(status, "AppTheme.dangerButton(");
   }
 
   private static void syncedBadgeNamesLastChangeActorAndTime(String activity, String refresh) {
