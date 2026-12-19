@@ -342,4 +342,4 @@ Tests: `StatusViewModelTest`, `NavigationViewModelTest`,
   (opens the PKCE authorization page in the browser and waits for the
   loopback callback, preferring port 18787 and falling back to a free
   loopback port when occupied) and Revoke / clear OAuth (clears app-private
-  tokens and cached quota). Decisions 0133, 0135, 0141 and 0147.
+  tokens and cached quota). Decisions 0133, 0135, 0141 and 0146.
