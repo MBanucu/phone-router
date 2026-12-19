@@ -148,4 +148,10 @@ Green:
   `RouterHandler` + real `/_agent` WebSocket + `lease.response` relay without
   storing; offline publisher 404). `./format.sh --check`,
   `python3 scripts/architecture_check.py` green.
-- Coverage/CI gates re-run before PR and recorded in its body.
+- Coverage/gates: `./test.sh --coverage` -> 195 classes passed, lines
+  89.4% >= 85.0%, branches 75.2% >= 70.0%, methods 93.9%; `./format.sh
+  --check`, `scripts/architecture_check.py`, `scripts/use_case_svgs.py`,
+  `scripts/ci_wiring_check.py`, `scripts/verify-ci-gates.sh`,
+  `scripts/verify-agent-client.sh` and `scripts/test_presence.py
+  origin/main HEAD` green; Go linux amd64/arm64 cross-builds green; wiki
+  lint/links/log-index green. PR #347.
