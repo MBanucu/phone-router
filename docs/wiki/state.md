@@ -69,6 +69,19 @@ Updated: 2026-12-19. Update at every milestone boundary.
   releases; `ci_wiring_check.py` gates workflow pins against the audited
   Node24 action table and `verify-ci-gates.sh` self-tests old setup-go and
   unknown action fixtures.
+- #312 data-preserving install (decision 0145, this branch): `install.sh`
+  verifies the installed APK signer certificate matches the new APK via
+  `apksigner` and refuses a signing mismatch or versionCode downgrade before
+  touching data, warns on release <-> debug switches, backs up app data to
+  `out/backups` before install (debug `adb exec-out run-as` tar; release
+  `adb backup -f ... -noapk` fallback with non-empty `ANDROID BACKUP` header;
+  failed/canceled/empty backup aborts), installs with `adb install -r
+  --no-incremental` (never uninstall/`pm clear`) and verifies
+  `firstInstallTime` is unchanged; `build.sh` keeps both variants on one
+  persistent signing keystore; `scripts/verify-ci-gates.sh`
+  `check_install_script` fake-adb/apksigner/aapt tests cover fresh, debug and
+  release backups, variant warning, mismatch, downgrade, backup failure, wipe
+  detection and ordering; wiki architecture/scripts CONTEXT updated.
 - #284 merge queue readiness and verify shard gating (decision 0142, this
   branch): merge queue activation is blocked because `MBanucu/phone-router`
   is a personal-account public repo; ruleset POST with `merge_queue` returns

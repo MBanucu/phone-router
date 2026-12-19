@@ -528,6 +528,294 @@ EOF
         env PATH="$fakebin:$PATH" "$repo/scripts/verify-release-variant.sh"
 }
 
+check_install_script() {
+    repo=$work/install-repo
+    fakebin=$work/install-bin
+    state=$work/install-state
+    fixture=$work/install-installed.apk
+    mkdir -p "$repo" "$fakebin"
+    cp install.sh "$repo/install.sh"
+    printf 'APK-RELEASE\n' > "$fixture"
+    cat > "$repo/build.sh" <<'EOF'
+#!/bin/sh
+variant=${1:-release}
+mkdir -p out
+case "$variant" in
+    release) printf 'APK-RELEASE\n' > out/phone-router.apk ;;
+    debug) printf 'APK-DEBUG\n' > out/phone-router-debug.apk ;;
+    *) exit 2 ;;
+esac
+printf '%s\n' "$variant" > out/build-variant
+EOF
+    chmod +x "$repo/build.sh"
+    cat > "$fakebin/aapt" <<'EOF'
+#!/bin/sh
+printf "package: name='dev.mbanucu.phonerouter' versionCode='%s' versionName='1.0'\n" "${FAKE_APK_VERSION:-1}"
+EOF
+    cat > "$fakebin/apksigner" <<'EOF'
+#!/bin/sh
+file=
+for arg in "$@"; do
+    file=$arg
+done
+if grep -q 'KEY-B' "$file" 2>/dev/null; then
+    digest=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+else
+    digest=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+fi
+printf 'V3.0 Signer: certificate SHA-256 digest: %s\n' "$digest"
+EOF
+    cat > "$fakebin/adb" <<'EOF'
+#!/bin/sh
+state=${FAKE_ADB_STATE:?}
+if [ "${1:-}" = "-s" ]; then
+    shift 2
+fi
+printf '%s\n' "$*" >> "$state/log"
+cmd=${1:-}
+shift || true
+case "$cmd" in
+    get-state)
+        cat "$state/state" 2>/dev/null || printf 'device\n'
+        ;;
+    shell)
+        sub=${1:-}
+        shift || true
+        case "$sub" in
+            pm)
+                if [ "${1:-}" = path ] && [ -f "$state/installed" ]; then
+                    printf 'package:/data/app/base.apk\n'
+                fi
+                ;;
+            dumpsys)
+                if [ -f "$state/installed" ]; then
+                    flags='HAS_CODE ALLOW_CLEAR_USER_DATA ALLOW_BACKUP'
+                    if [ "$(cat "$state/debuggable" 2>/dev/null || printf '0')" = 1 ]; then
+                        flags="$flags DEBUGGABLE"
+                    fi
+                    printf 'Packages:\n  Package [dev.mbanucu.phonerouter] (abc):\n'
+                    printf '    versionCode=%s minSdk=26 targetSdk=35\n' \
+                        "$(cat "$state/version" 2>/dev/null || printf '1')"
+                    printf '    pkgFlags=[ %s ]\n' "$flags"
+                    printf '      firstInstallTime=%s\n' \
+                        "$(cat "$state/first_install" 2>/dev/null || printf '2026-12-18 00:00:00')"
+                fi
+                ;;
+            am)
+                ;;
+            pidof)
+                printf '4242\n'
+                ;;
+            run-as)
+                pkg=${1:-}
+                if [ "$pkg" = dev.mbanucu.phonerouter ] &&
+                    [ "$(cat "$state/debuggable" 2>/dev/null || printf '0')" = 1 ]; then
+                    exit 0
+                fi
+                printf 'run-as: package not debuggable: %s\n' "$pkg" >&2
+                exit 1
+                ;;
+        esac
+        ;;
+    pull)
+        cp "$state/installed_apk" "${2:?}"
+        ;;
+    exec-out)
+        if [ "${1:-}" = run-as ] &&
+            [ "${2:-}" = dev.mbanucu.phonerouter ] &&
+            [ "$(cat "$state/debuggable" 2>/dev/null || printf '0')" = 1 ]; then
+            tmp=$(mktemp -d "${TMPDIR:-/tmp}/fake-runas.XXXXXX")
+            mkdir -p "$tmp/databases"
+            printf 'db\n' > "$tmp/databases/registry.db"
+            tar -cf - -C "$tmp" databases
+            rm -rf "$tmp"
+            exit 0
+        fi
+        printf 'run-as: package not debuggable\n' >&2
+        exit 1
+        ;;
+    backup)
+        file=
+        while [ "$#" -gt 0 ]; do
+            if [ "$1" = "-f" ]; then
+                file=${2:?}
+                shift 2
+                continue
+            fi
+            shift
+        done
+        mode=$(cat "$state/backup_mode" 2>/dev/null || printf 'success')
+        case "$mode" in
+            success)
+                printf 'ANDROID BACKUP\n5\n1\nnone\npayload\n' > "$file"
+                exit 0
+                ;;
+            empty)
+                : > "$file"
+                exit 0
+                ;;
+            fail)
+                : > "$file"
+                printf 'adb: backup failed\n' >&2
+                exit 1
+                ;;
+        esac
+        ;;
+    install)
+        printf 'Success\n'
+        if [ "$(cat "$state/install_wipe" 2>/dev/null || printf '0')" = 1 ]; then
+            printf '2026-12-19 00:00:00\n' > "$state/first_install"
+        fi
+        : > "$state/installed"
+        ;;
+    uninstall|clear)
+        exit 0
+        ;;
+esac
+EOF
+    chmod +x "$fakebin/aapt" "$fakebin/apksigner" "$fakebin/adb"
+
+    reset_install_state() {
+        rm -rf "$state" "$repo/out/backups"
+        mkdir -p "$state"
+        : > "$state/log"
+        printf '1\n' > "$state/version"
+        printf '2026-12-18 00:00:00\n' > "$state/first_install"
+        printf 'success\n' > "$state/backup_mode"
+        printf '0\n' > "$state/install_wipe"
+        printf '0\n' > "$state/debuggable"
+        printf 'device\n' > "$state/state"
+        cp "$fixture" "$state/installed_apk"
+    }
+
+    run_install() {
+        env PATH="$fakebin:$PATH" FAKE_ADB_STATE="$state" \
+            FAKE_APK_VERSION="${FAKE_APK_VERSION:-1}" \
+            ANDROID_SERIAL=fake-device "$repo/install.sh" "$@"
+    }
+
+    assert_no_destructive_adb() {
+        if grep -Eq 'uninstall|clear' "$state/log"; then
+            bad "$1: install.sh used a destructive adb command: $(tr '\n' ' ' < "$state/log")"
+        fi
+    }
+
+    assert_backup_before_install() {
+        marker=$1
+        backup_line=$(grep -n "^$marker" "$state/log" | head -n1 | cut -d: -f1)
+        install_line=$(grep -n '^install ' "$state/log" | head -n1 | cut -d: -f1)
+        if [ -z "$backup_line" ] || [ -z "$install_line" ] ||
+            [ "$backup_line" -ge "$install_line" ]; then
+            bad "$2: backup did not run before install: $(tr '\n' ' ' < "$state/log")"
+        fi
+    }
+
+    reset_install_state
+    rm -f "$state/installed"
+    expect_ok "install fresh preserves data" run_install debug
+    grep -q '^install -r --no-incremental out/phone-router-debug.apk$' \
+        "$state/log" || bad "install fresh did not use non-incremental -r install"
+    grep -q '^shell am start ' "$state/log" ||
+        bad "install fresh did not launch MainActivity"
+    grep -q '^shell pidof dev.mbanucu.phonerouter$' "$state/log" ||
+        bad "install fresh did not check the process"
+    [ "$(cat "$repo/out/build-variant")" = debug ] ||
+        bad "install fresh built the wrong variant"
+    assert_no_destructive_adb "install fresh"
+
+    reset_install_state
+    : > "$state/installed"
+    printf '1\n' > "$state/debuggable"
+    expect_ok "install debug backs up app data" run_install debug
+    grep -q '^exec-out run-as dev.mbanucu.phonerouter tar ' "$state/log" ||
+        bad "debug install did not create a run-as tar backup"
+    assert_backup_before_install 'exec-out run-as ' "install debug"
+    backup=$(find "$repo/out/backups" -type f 2>/dev/null | head -n1)
+    case "$backup" in
+        *.tar) ;;
+        *) bad "debug install backup is not a .tar: $backup" ;;
+    esac
+    [ -s "$backup" ] && tar -tf "$backup" >/dev/null 2>&1 ||
+        bad "debug install backup is missing or not a tar"
+    assert_no_destructive_adb "install debug"
+
+    reset_install_state
+    : > "$state/installed"
+    expect_ok "install release falls back to adb backup" run_install release
+    grep -q '^backup -f ' "$state/log" ||
+        bad "release install did not use adb backup"
+    assert_backup_before_install 'backup ' "install release"
+    backup=$(find "$repo/out/backups" -type f 2>/dev/null | head -n1)
+    case "$backup" in
+        *.ab) ;;
+        *) bad "release install backup is not a .ab: $backup" ;;
+    esac
+    [ "$(sed -n '1p' "$backup" 2>/dev/null)" = "ANDROID BACKUP" ] ||
+        bad "release install backup has no Android backup header"
+    assert_no_destructive_adb "install release"
+
+    reset_install_state
+    : > "$state/installed"
+    printf '1\n' > "$state/debuggable"
+    expect_ok "install variant switch warns" run_install release
+    grep -qi 'warning.*release' "$work/out" &&
+        grep -qi 'debug' "$work/out" ||
+        bad "variant switch did not warn about debug/release"
+    assert_no_destructive_adb "install variant switch"
+
+    reset_install_state
+    : > "$state/installed"
+    printf 'KEY-B\n' > "$state/installed_apk"
+    expect_fail_contains "install signing mismatch fails" "different signing key" \
+        run_install release
+    if grep -q '^install ' "$state/log"; then
+        bad "install signing mismatch still ran adb install"
+    fi
+    assert_no_destructive_adb "install signing mismatch"
+
+    reset_install_state
+    : > "$state/installed"
+    printf '2\n' > "$state/version"
+    FAKE_APK_VERSION=1 expect_fail_contains "install downgrade fails" "downgrade" \
+        run_install release
+    if grep -q '^install ' "$state/log"; then
+        bad "install downgrade still ran adb install"
+    fi
+    assert_no_destructive_adb "install downgrade"
+
+    reset_install_state
+    : > "$state/installed"
+    printf 'fail\n' > "$state/backup_mode"
+    expect_fail_contains "install failed backup fails" "backup" run_install release
+    if grep -q '^install ' "$state/log"; then
+        bad "install failed backup still ran adb install"
+    fi
+    assert_no_destructive_adb "install failed backup"
+
+    reset_install_state
+    : > "$state/installed"
+    printf 'empty\n' > "$state/backup_mode"
+    expect_fail_contains "install empty backup fails" "backup" run_install release
+    if grep -q '^install ' "$state/log"; then
+        bad "install empty backup still ran adb install"
+    fi
+    assert_no_destructive_adb "install empty backup"
+
+    reset_install_state
+    : > "$state/installed"
+    printf '1\n' > "$state/install_wipe"
+    expect_fail_contains "install detects wiped data" "data may have been wiped" \
+        run_install release
+    grep -q '^install ' "$state/log" ||
+        bad "install data-loss detection did not run install"
+    assert_no_destructive_adb "install data-loss detection"
+
+    if ! grep -q 'KEYSTORE:-$HOME/.android/debug.keystore\|KEYSTORE=\$HOME/.android/debug.keystore' \
+        build.sh; then
+        bad "build.sh does not pin one persistent signing keystore for both variants"
+    fi
+}
+
 check_missing_binary_skips() {
     minbin=$work/minbin
     mkdir -p "$minbin"
@@ -1090,6 +1378,7 @@ check_coverage_history
 check_architecture_gate
 check_format_script
 check_release_variant
+check_install_script
 check_missing_binary_skips
 check_test_presence
 check_verify_java_env
