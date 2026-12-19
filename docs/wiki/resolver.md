@@ -16,7 +16,9 @@ and daemon modes still require them):
 - `suffix`: required directory suffix such as `dir` for development or an
   owned domain `D` in production; normalized lowercase, leading/trailing dots
   removed. TLS naming uses one owned domain for `<service>.<D>` and
-  `registrar.<D>` with ACME DNS-01 wildcard certificates (decision 0158).
+  `registrar.<D>` with ACME DNS-01 wildcard certificates (decision 0158);
+  `.dir` local-CA TLS uses the signed directory trust bundle and bootstrap
+  pins (Epic 11, decision 0165, [trust-bundle](trust-bundle.md)).
 - `upstream`: required single upstream for non-directory names: either a
   UDP DNS `host:port` or an `http(s)://host[:port]/path` DoH URL (see
   below). The removed `upstreamDoH` field is rejected by strict config
@@ -185,7 +187,9 @@ lease control (#331, decision 0157) lives on device B, resolver-side endpoint
 probing and bounded failure repeat (#338, decision 0159) are wired into both
 local DNS mode and `local-proxy`, and TLS naming is decided in #339
 (decision 0158: owned-domain `<service>.<D>` / `registrar.<D>` names, ACME
-DNS-01 wildcard certificates, local proxy termination when implemented).
+DNS-01 wildcard certificates, local proxy termination when implemented);
+`.dir` local-CA TLS trusts and rotates through the signed directory bundle
+and bootstrap pins (decision 0165, [trust-bundle](trust-bundle.md)).
 Per-service migration to this path (dual-run, drain old connections, raw
 TCP/SSH kept on legacy/`ssh-proxy`, rollback until verified drain) is designed
 in #340 (decision 0161), use case 5 in docs/use-cases.

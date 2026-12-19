@@ -12,7 +12,7 @@ rationale and state, never a copy of the code.
   [architecture.md](architecture.md), [protocol.md](protocol.md),
   [tunnels.md](tunnels.md), [health.md](health.md),
   [shortcuts.md](shortcuts.md), [ssh.md](ssh.md),
-  [workflow.md](workflow.md).
+  [trust-bundle.md](trust-bundle.md), [workflow.md](workflow.md).
 - Log shelf: [log.md](log.md) and [log/CONTEXT.md](log/CONTEXT.md).
 
 ## Process

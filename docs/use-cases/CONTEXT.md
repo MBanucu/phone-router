@@ -10,7 +10,9 @@ explanations in `README.md` files under one folder per use case.
 - Naming model in `README.md`: origin, publisher, directory, resolver,
   client, directory name, TLS name, endpoint lease; TLS naming follows
   decision 0158 (one owned domain `D`: `<service>.<D>` and
-  `registrar.<D>`, wildcard ACME DNS-01, no local CA).
+  `registrar.<D>`, wildcard ACME DNS-01, no local CA) and `.dir` local-CA
+  trust follows decision 0165 (signed directory trust bundle with bootstrap
+  pins, rotation and revocation).
 
 ## Process
 - One folder per use case (`NN-slug`), each with a `README.md` embedding its

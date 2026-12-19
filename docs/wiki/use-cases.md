@@ -27,6 +27,9 @@ below and the full repeated-provider setup loop.
   certificates come from ACME DNS-01, with resolver local-proxy TLS
   termination for the directory name and no client local CA (decision 0158;
   certificate provisioning/termination implementation follows separately).
+  `.dir` local-CA TLS uses the directory-provided signed public trust bundle,
+  out-of-band bootstrap pins, monotonic rotation and revocation (Epic 11,
+  decision 0165, [trust-bundle](trust-bundle.md)).
 - **Endpoint lease**: tunnel address created by the publisher, fenced by a
   generation; B controls admitted agent leases in memory and relays on-demand
   published-name leases without storing their URLs.
@@ -115,7 +118,11 @@ wildcard certificate, and the resolver local proxy terminates client TLS for
 the directory name while verifying the endpoint lease hostname upstream.
 `.dir`/`domain-register.com` remain development placeholders. Certificate
 provisioning, loading and TLS termination are follow-up implementation work;
-current proxy raw passthrough (decision 0151) is unchanged.
+current proxy raw passthrough (decision 0151) is unchanged. Epic 11 (#376,
+decision 0165) defines the `.dir` local-CA trust path with a signed public
+bundle served by the directory at `GET /_trust/bundle`, bootstrap key pins,
+rotation and revocation; the private CA key is never distributed by the
+directory (see [trust-bundle](trust-bundle.md)).
 
 Repackaging and stream migration is designed in #340 (decision 0161), use case
 5 in [docs/use-cases](../use-cases/05-repackaging-stream-migration/README.md):

@@ -46,7 +46,12 @@ reporting health. TLS naming is decided in #339 (decision 0158): one
 operator-owned domain `D` names directory `<service>.<D>` and registrar
 `registrar.<D>` with split-horizon DNS and publicly trusted ACME DNS-01
 `*.<D>` certificates; certificate provisioning and local-proxy termination
-remain follow-up work. Resolver probe reporting/failure repeat is implemented
+remain follow-up work. Epic 11 (#376, decision 0165) adds the `.dir`
+local-CA trust path: the directory serves a signed public trust bundle at
+`GET /_trust/bundle`, clients verify it against out-of-band bootstrap key
+pins, and rotation/revocation use monotonic generations and a revoked-CA
+fingerprint deny list; the private CA key is never distributed by the
+directory. See [trust-bundle](trust-bundle.md). Resolver probe reporting/failure repeat is implemented
 in #338 (decision 0159). Repackaging and stream migration is designed in #340
 (decision 0161): same Android app and Go binary with additive config/schema,
 per-service dual-run while legacy routes keep serving, new connections switch

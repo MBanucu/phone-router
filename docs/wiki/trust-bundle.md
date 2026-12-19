@@ -1,0 +1,95 @@
+# Signed trust bundle and bootstrap pinning
+
+Epic 11 (#376) adds the directory-provided signed public trust bundle for
+`.dir` local-CA TLS so `https://demo.dir` can work in a browser after trust
+installation. Issue #377 defines the format, bootstrap pinning, rotation and
+revocation model in [decision 0165](../decisions/0165-trust-bundle-design.md).
+Design only: the directory endpoint (#378), local CA issuance (#379),
+local-proxy TLS termination (#380), NixOS trust-store installation (#381),
+browser trust verification (#382) and rotation/revocation implementation
+(#383) are follow-ups. Current local-proxy TLS behavior remains raw
+passthrough (decision 0151).
+
+## Relation to production TLS naming
+
+[Decision 0158](../decisions/0158-tls-naming.md) keeps one operator-owned
+public DNS domain `D` as the production namespace for `<service>.<D>` and
+`registrar.<D>` with publicly trusted ACME DNS-01 certificates. The trust
+bundle is the explicit `.dir` local-CA trust path for development and demo
+names; it does not replace the owned-domain ACME path. See
+[resolver](resolver.md), [architecture](architecture.md) and
+[use-cases](use-cases.md).
+
+## Trust roles and private-key boundary
+
+- The **issuer** generates the local CA keypair and signs `.dir` leaf
+  certificates. Leaf private keys stay on the local-proxy host.
+- A separate **bundle signing key** (ECDSA P-256, `ES256`) signs the bundle.
+  It is separate from the CA key so a signing-key compromise cannot issue
+  certificates, and its public-key fingerprint is the bootstrap pin.
+- The **directory** serves a pre-signed bundle file from app-private storage
+  at `GET /_trust/bundle` (and `HEAD`), without a bearer token, with
+  `Cache-Control: no-cache` and an `ETag` of the exact envelope bytes.
+  Other methods get 405; an unconfigured bundle gets 404.
+
+**The private certificate authority key must never be distributed by the
+directory.** It stays in protected storage on the issuing device and never
+appears in the bundle, any HTTP response, admin export/import, logs, audit
+entries, errors or config printouts. The directory has no endpoint that
+accepts, returns or proxies the CA private key or the bundle signing private
+key. Bundles contain only public CA certificates, public signing key and
+metadata; bundles with private-key material are rejected.
+
+## Bundle format
+
+The bundle is a strict JSON envelope of at most 64 KiB with unpadded
+base64url fields: `schema` (`phone-router.trust-bundle.v1`), `signer`
+(`algorithm: ES256`, `publicKeySpki` as DER SPKI), `payload` and `signature`.
+The signature is an ECDSA-SHA256 DER signature over the ASCII domain
+separator `phone-router.trust-bundle.v1\n` followed by the exact decoded
+payload bytes.
+
+The signed payload has no unknown fields: `generation` (positive monotonic
+integer), `signerKeyId` (equal to `sha256:<hex>` of the signer DER SPKI),
+`issuedAt`, `notBefore` and `expiresAt` (RFC 3339 UTC, lifetime at most
+24 hours), `cas` (zero to eight public CA certificates with unique `id`,
+certificate fingerprint and PEM), and `revokedCaFingerprints` (zero to 64
+SHA-256 fingerprints). Verifiers require CA basic constraints, `keyCertSign`,
+valid signatures and an unexpired certificate. Leaf certificates use
+`serverAuth`, `.dir` wildcard or per-service names and a maximum 7-day
+lifetime (preferably 24 hours); version 1 has no custom CRL/OCSP field.
+
+## Bootstrap pinning and state
+
+A bootstrap pin is `sha256:<64 lowercase hex>` over the DER SubjectPublicKeyInfo
+of the bundle signing key. Pins live in the non-secret `trust.bootstrapPins`
+client configuration (same setting in the NixOS module); there is no
+trust-on-first-use and a bundle cannot add or change pins. The verifier
+requires the bundle signer fingerprint to match a configured pin in
+constant time, requires `signerKeyId` to match it, then verifies the
+signature. Clients refresh at startup and at least every 5 minutes, require
+a generation strictly higher than the cached one (identical replay is a
+no-op), persist the highest generation and a revoked-CA fingerprint deny
+list, replace the active CA set atomically, and fail closed on invalid,
+mismatched, expired or unreachable-with-expired bundles.
+
+## Rotation and revocation
+
+- **Routine refresh**: same signing key and CAs, higher `generation`, new
+  validity window before `expiresAt`.
+- **Signing-key rotation**: add the new pin to clients out-of-band while
+  keeping the old pin, publish bundles signed by the new key, then remove the
+  old pin and retire the old key. A compromised signing key needs out-of-band
+  pin removal; a signed bundle cannot revoke its own pin.
+- **CA rotation**: issue a new CA with a new `id`, publish a bundle with both
+  CAs during overlap, move new leaves to the new CA, then publish a bundle
+  with only the new CA and the old fingerprint in `revokedCaFingerprints`;
+  old leaf certificates drain within their maximum lifetime.
+- **Revocation**: a CA revocation is a new signed bundle that removes the CA
+  and adds its fingerprint to the deny list. Clients replace the active trust
+  set, never re-trust a revoked fingerprint, and trust-store installers remove
+  the revoked certificate. Leaf revocation relies on short lifetimes and CA
+  rotation; browsers and OS trust stores are updated by their installer.
+
+The full specification, bounds, rationale and rejected alternatives are in
+[decision 0165](../decisions/0165-trust-bundle-design.md).

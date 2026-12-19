@@ -27,9 +27,12 @@ in order by that folder's `README.md`.
 - **TLS name**: directory names and the virtual registrar hostname
   (`registrar.<owned-domain>`) share that owned domain; publicly trusted
   wildcard certificates come from ACME DNS-01, so clients need no local CA
-  (decision 0158). `.dir` and `domain-register.com` in diagrams are
-  development placeholders; certificate provisioning and TLS termination are
-  follow-up implementation tasks.
+  for owned-domain names (decision 0158). `.dir` local-CA TLS uses the
+  directory-provided signed public trust bundle, out-of-band bootstrap pins,
+  rotation and revocation (Epic 11, decision 0165); the private CA key must
+  never be distributed by the directory. `.dir` and `domain-register.com` in
+  diagrams are development placeholders; certificate provisioning and TLS
+  termination are follow-up implementation tasks.
 - **Endpoint lease**: one public (or tailnet) tunnel address created by the
   publisher, fenced by a generation. B controls admitted agent leases in
   memory (#331) and relays on-demand published-name leases without storing
