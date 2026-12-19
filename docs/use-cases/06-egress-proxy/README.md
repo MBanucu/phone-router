@@ -12,25 +12,36 @@ precedence, `noProxy`, adaptive probes, DoH `upstream`) and
 (`upstreamHostMode`, `demo`/`demo.dir` identity). The single config example is
 `config/egress-proxy.json.example`.
 
+Each diagram draws the running services and processes as blocks inside device
+boundaries. Numbered arrows follow the flow in order and name the message or
+protocol on each arrow.
+
 ## Step 1 — Opt-in CONNECT dialer carries the lease probe
 
-![Step 1: local DNS lease probe uses the shared opt-in HTTP CONNECT dialer through the egress proxy to reach the endpoint lease](step-01-opt-in-dialer-probe.svg)
+![Step 1: client browser asks the resolver agent, the resolver agent asks the directory on the phone, and its lease probe dials the endpoint lease through the opt-in egress proxy](step-01-opt-in-dialer-probe.svg)
 
-1. A local DNS query triggers a directory lease lookup and the directory
-   returns the current endpoint lease.
-2. The lease probe hands the endpoint target to the shared HTTP CONNECT
-   dialer when proxy config is set; unset keeps direct dialing unchanged.
+1. The client browser asks the resolver agent over UDP DNS. The resolver agent
+   asks the directory on the phone for `demo.dir` over HTTPS through the
+   environment proxy and receives the current endpoint lease.
+2. The lease probe hands the endpoint target to the shared HTTP CONNECT dialer
+   when proxy config is set. The egress proxy opens its own CONNECT tunnel to
+   the tunnel provider's endpoint lease, which forwards through the publisher
+   agent to the origin service and back. Unset proxy config keeps direct
+   dialing unchanged.
 3. Credentials come from the environment or a `0600` `egressProxyFile`;
    warnings and `--print-config` never print them.
 4. Probes adapt within the 5 s budget with no positive probe cache
    (decision 0163).
 
-## Step 2 — Probe and forward share one tunnel
+## Step 2 — Local-proxy uses the same dialer, not one shared tunnel
 
-![Step 2: lease probe and local-proxy forwarding share the CONNECT tunnel, with Host rewritten only on explicit opt-in for HTTPS tunnel edges](step-02-probe-and-forward.svg)
+![Step 2: local-proxy probes the endpoint lease and forwards client HTTP through the egress proxy, using the same opt-in CONNECT dialer with a separate tunnel for each connection](step-02-probe-and-forward.svg)
 
-1. The egress proxy connects to the endpoint lease; probe HEAD requests and
-   forwarded client bytes share the tunnel path.
+1. Probe and forwarding use the same opt-in CONNECT dialer implementation, but
+   they are separate connections. The probe opens its own CONNECT tunnel
+   through the egress proxy to the endpoint lease, and forwarding opens another
+   CONNECT tunnel for the client HTTP request. Probe traffic and forwarded
+   client bytes do not share one tunnel.
 2. Default forwarding preserves the client `Host` for virtual-host origins.
    Per-service `upstreamHostMode: "endpoint"` sends the endpoint authority as
    upstream `Host` for plain HTTP to HTTPS leases so tunnel edges such as
@@ -43,33 +54,17 @@ precedence, `noProxy`, adaptive probes, DoH `upstream`) and
 
 ## Step 3 — Bypass rules and fail-closed boundaries
 
-![Step 3: explicit noProxy and loopback targets bypass the proxy, proxy targets need a 2xx CONNECT, and failures fail closed](step-03-fail-closed-and-bypass.svg)
+![Step 3: noProxy and loopback targets bypass the proxy, proxy targets need a 2xx CONNECT, failures fail closed, and DoH uses the same dialer](step-03-fail-closed-and-bypass.svg)
 
 1. Explicit config `noProxy` plus the default loopback bypass select direct
    targets (decision 0163).
-2. Failed proxies fail closed: probes return `ErrProbeFailed`/SERVFAIL and
+2. A proxy target needs a bounded `2xx` CONNECT; `407` reports a sanitized auth
+   challenge and non-`2xx`, malformed or oversized responses fail closed.
+3. Failed proxies fail closed: probes return `ErrProbeFailed`/SERVFAIL and
    local-proxy closes the connection before forwarding client bytes.
-3. `resolver.upstream` is either a UDP `host:port` or a DoH URL through the
+4. `resolver.upstream` is either a UDP `host:port` or a DoH URL through the
    same dialer; DoH is uncached and fails closed to SERVFAIL without a
    plaintext fallback (decision 0163).
-4. Opt-in live smoke runs only with `PHONE_ROUTER_LIVE_EGRESS_PROXY` set
+5. Opt-in live smoke runs only with `PHONE_ROUTER_LIVE_EGRESS_PROXY` set
    (decision 0163):
    `PHONE_ROUTER_LIVE_EGRESS_PROXY=... go test ./egressproxy -run TestLiveEgressProxySmoke -v`.
-
-## Evaluation merge criteria
-
-Before the evaluation branch may merge into `main`, all must be true:
-
-- [ ] Stacked split PRs (CONNECT dialer, Host rewrite, DoH, docs) are green in
-      CI and reviewed in order.
-- [ ] Full `go vet ./...` and `go test ./...` pass; opt-in live smoke is
-      recorded separately (not required in CI).
-- [ ] Config surface has one documented precedence (env > file > inline) and
-      one example; warnings and errors contain no credentials.
-- [ ] Local-proxy identity accepts `demo` and `demo.dir` and normalizes suffix;
-      per-service `upstreamHostMode: "endpoint"` is verified live.
-- [ ] Probe attempts stay adaptive within 5 s with no positive probe cache.
-- [ ] Resolver `upstream` DoH/UDP behavior is documented and covered by tests;
-      no plaintext fallback.
-- [ ] Wiki lint, log index, links, architecture and use-case SVG checks pass.
-- [ ] Michael gives explicit approval; nobody merges without it.

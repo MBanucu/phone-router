@@ -71,8 +71,8 @@ in order by that folder's `README.md`.
    until verification (decision 0161).
 7. [Use case 6 — Egress proxy for resolver probe and local-proxy](06-egress-proxy/README.md)
    — on a proxy-only VM, the resolver lease probe, local-proxy forwarding and
-   DoH share one opt-in HTTP CONNECT dialer through the egress proxy
-   (decisions 0163/0164).
+   DoH share one opt-in HTTP CONNECT dialer implementation; each connection
+   opens its own tunnel through the egress proxy (decisions 0163/0164).
 
 ## Validation
 

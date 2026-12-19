@@ -44,7 +44,7 @@ below and the full repeated-provider setup loop.
 | [03-switching-endpoint-leases](../use-cases/03-switching-endpoint-leases/README.md) | Repeat loop: publisher starts gen `n+1`, registers at B, B publishes to resolver, resolver probes through gen `n+1`; failure red chain resolver to ngrok to B to ngrok to publisher repeats step 1, success step 4 switches data and old gen `n` drains and retires. |
 | [04-provider-setup](../use-cases/04-provider-setup/README.md) | Setup loop for Pinggy, Cloudflare Quick, localhost.run, Serveo, Tailscale serve, zrok, and external ngrok on A. |
 | [05-repackaging-stream-migration](../use-cases/05-repackaging-stream-migration/README.md) | In-place repackaging of roles/configs/schema, dual-run publish and probe while legacy routes keep serving, switch new connections only while old streams drain, then retire with rollback kept until verification (decision 0161). |
-| [06-egress-proxy](../use-cases/06-egress-proxy/README.md) | Proxy-only VM: resolver lease probe, local-proxy forwarding and DoH share one opt-in HTTP CONNECT dialer, fail closed (decisions 0163/0164). |
+| [06-egress-proxy](../use-cases/06-egress-proxy/README.md) | Proxy-only VM: resolver lease probe, local-proxy forwarding and DoH share one opt-in HTTP CONNECT dialer; each connection opens its own tunnel and failures fail closed (decisions 0163/0164). |
 
 ## Implementation
 
@@ -102,12 +102,14 @@ generation keeps answering while a replacement probe fails. See
 [resolver](resolver.md).
 
 Egress proxy support is implemented in #354 (decisions 0163/0164): one
-shared opt-in `agent/egressproxy` HTTP CONNECT dialer serves resolver lease
-probes, local-proxy forwarding and resolver DoH. Config precedence, `noProxy`,
-adaptive probing, the single UDP/DoH `upstream`, per-service
-`upstreamHostMode` and `demo`/`demo.dir` identity are defined in the
-decisions; the flow is
-[use case 6](../use-cases/06-egress-proxy/README.md) and the single config
+shared opt-in `agent/egressproxy` HTTP CONNECT dialer implementation serves
+resolver lease probes, local-proxy forwarding and resolver DoH, and each
+probe or forwarding connection opens its own CONNECT tunnel. Config
+precedence, `noProxy`, adaptive probing, the single UDP/DoH `upstream`,
+per-service `upstreamHostMode` and `demo`/`demo.dir` identity are defined in
+the decisions; the flow is
+[use case 6](../use-cases/06-egress-proxy/README.md) with running services as
+blocks in device boundaries and numbered flow arrows, and the single config
 example is `config/egress-proxy.json.example`.
 
 TLS naming is decided in #339 (decision 0158): one operator-owned public DNS
