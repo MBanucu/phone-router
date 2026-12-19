@@ -75,8 +75,8 @@ Directory-owned lease setup/control is implemented in #331 (decision 0157):
 catalog and generation fencing on device B, arms admission providers/templates,
 schedules directory-controlled rotation, retires draining generations on ACK,
 and fails closed on expiry/revoke/handover/shutdown. Go agents execute armed
-templates/providers, keep the local allowlist and report health; resolver
-resolver probe reporting/failure repeat is implemented in #338 below.
+templates/providers, keep the local allowlist and report health; resolver probe
+reporting/failure repeat is implemented in #338 below.
 
 Use case 3 step 3's resolver probe and failure repeat is implemented in #338
 (decision 0159): both the local DNS resolver and `local-proxy` accept a

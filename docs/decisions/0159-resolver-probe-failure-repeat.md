@@ -22,7 +22,7 @@ type: decision
     the directory lookup again ("failure repeat") up to a bounded attempt
     count (default 3, configurable `LeaseAttempts`/`Attempts`);
   - after all attempts fail return `ErrProbeFailed` with bounded detail;
-    probe timeout defaults to 2 s (`LeaseProbeTimeout`/`ProbeTimeout`) and is
+    probe timeout defaults to 2 s (`ProbeTimeout`) and is
     derived from the caller context so cancellation and slow peers are
     bounded.
 - Add `resolve.(*Prober).ProbeEndpoint(ctx, endpoint)`:
