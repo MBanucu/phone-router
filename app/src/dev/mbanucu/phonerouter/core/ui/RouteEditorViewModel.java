@@ -1,6 +1,7 @@
 package dev.mbanucu.phonerouter.core.ui;
 
 import dev.mbanucu.phonerouter.core.registry.Route;
+import dev.mbanucu.phonerouter.core.registry.RouteConflicts;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import java.util.ArrayList;
 import java.util.List;
@@ -132,12 +133,9 @@ public final class RouteEditorViewModel {
       if (!editingName.get().equals(route.name())) {
         conflicts.add("route name must match path: " + editingName.get());
       }
-    } else if (routes.findByName(route.name()).isPresent()) {
-      conflicts.add("route already exists: " + route.name());
-    }
-    Optional<Route> pathOwner = routes.findByPublicPath(route.publicPath());
-    if (pathOwner.isPresent() && !pathOwner.get().name().equals(route.name())) {
-      conflicts.add("publicPath already in use: " + route.publicPath());
+      RouteConflicts.publicPathConflict(routes, route).ifPresent(conflicts::add);
+    } else {
+      RouteConflicts.createConflict(routes, route).ifPresent(conflicts::add);
     }
     return conflicts;
   }

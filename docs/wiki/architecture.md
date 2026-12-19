@@ -316,10 +316,15 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   `ShellControlProvider` (exported `content://dev.mbanucu.phonerouter.control`
   with `android.permission.DUMP` and a `Binder.getCallingUid` shell/root
   check) delegates to Android-free `core.control.ShellControl` for status,
-  list, gadget create/revoke, directory-token rotate, start/stop, leak-rotate
-  and kill-switch on/off; operations reuse `RouterService` shared state and
+  list, list-routes, route create/update/delete, domain set, gadget
+  create/revoke, directory-token rotate, start/stop, leak-rotate and
+  kill-switch on/off; operations reuse `RouterService` shared state and
   results come back as string extras with plaintext tokens only in adb
-  result extras and never logged. `RouterService` is also exported with
+  result extras and never logged. Route CRUD reuses shared `RouteConflicts`
+  and `RouterHandler` persistence; `set-domain` shares
+  `RouterService.saveDirectoryDomain` with Settings and records
+  actor-tagged `create-route`/`update-route`/`delete-route`/`set-domain`
+  audit/events (decision 0148). `RouterService` is also exported with
   `android.permission.DUMP` so shell can cold-start or re-enable it via
   `am start-foreground-service` (Android 12+ blocks background FGS starts
   from the app). Shared `core.state.AppStateStore` (#269) replaced the earlier
@@ -393,7 +398,10 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   next tick; per-route rotation (`RouterService.rotateRoute`,
   `RouterHandler.rotateService`) rotates a managed tunnel or orders agent
   `rotate-now` and records a `rotate-route` audit/event/badge (also exposed to
-  adb as `rotate`; `list-routes` lists route config JSON). Covered by
+  adb as `rotate`; `list-routes` lists route config JSON with `upstream` and
+  `notes`; adb `create-route`/`update-route`/`delete-route` reuse the same
+  `RouteConflicts` rules and `RouteEditorViewModel`/admin/normalize checks,
+  decision 0148). Covered by
   `RouteFormValidatorTest`, `RouteTemplatesTest`,
   `RouteEditorViewModelTest`, `RouteEditorWiringTest`, `RouteUiWiringTest`,
   `RoutesScreenWiringTest`, `RouteRotationTest` and `ShellControlTest`.

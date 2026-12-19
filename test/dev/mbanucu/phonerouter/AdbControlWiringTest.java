@@ -81,7 +81,8 @@ public final class AdbControlWiringTest {
     assertContains(source, "RouterService.createRoute(ChangeActor.ADB, route)");
     assertContains(source, "RouterService.updateRoute(ChangeActor.ADB, route)");
     assertContains(source, "RouterService.deleteRoute(ChangeActor.ADB, name)");
-    assertContains(source, "RouterService.saveDirectoryDomain(providerContext(), ChangeActor.ADB, domain)");
+    assertContains(
+        source, "RouterService.saveDirectoryDomain(providerContext(), ChangeActor.ADB, domain)");
     assertContains(source, "RouterService.directoryDomain(providerContext())");
     assertContains(source, "ServiceListEntry::route");
     int guard = source.indexOf("ShellCaller.requireShellOrRoot(Binder.getCallingUid())");
@@ -104,10 +105,14 @@ public final class AdbControlWiringTest {
     assertContains(source, "STORE.updateServices(catalog.snapshot());");
     assertContains(source, "STORE.updateQuota(catalog.snapshot());");
     assertContains(source, "public static Optional<IssuedGadgetToken> createGadgetToken(");
-    assertContains(source, "public static Optional<Route> createRoute(ChangeActor actor, Route route)");
-    assertContains(source, "public static Optional<Route> updateRoute(ChangeActor actor, Route route)");
-    assertContains(source, "public static Optional<Boolean> deleteRoute(ChangeActor actor, String name)");
-    assertContains(source, "public static String saveDirectoryDomain(Context context, ChangeActor actor");
+    assertContains(
+        source, "public static Optional<Route> createRoute(ChangeActor actor, Route route)");
+    assertContains(
+        source, "public static Optional<Route> updateRoute(ChangeActor actor, Route route)");
+    assertContains(
+        source, "public static Optional<Boolean> deleteRoute(ChangeActor actor, String name)");
+    assertContains(
+        source, "public static String saveDirectoryDomain(Context context, ChangeActor actor");
     assertContains(source, "public static String directoryDomain(Context context)");
     assertContains(source, "STORE.routeCreated(actor, created);");
     assertContains(source, "STORE.directoryDomainSaved(actor, domain);");
@@ -152,8 +157,7 @@ public final class AdbControlWiringTest {
     assertContains(wiki, base + "create-route --arg herdr --extra route:s:");
     assertContains(wiki, base + "update-route --arg herdr --extra route:s:");
     assertContains(wiki, base + "delete-route --arg herdr");
-    assertContains(
-        wiki, base + "set-domain --arg t-shirt-selected-stingily.ngrok-free.dev");
+    assertContains(wiki, base + "set-domain --arg t-shirt-selected-stingily.ngrok-free.dev");
     assertContains(wiki, base + "rotate --extra route:s:herdr");
     assertContains(wiki, base + "create-gadget --arg laptop-agent --extra provider:s:nixos");
     assertContains(wiki, base + "revoke-gadget --arg laptop-agent");

@@ -54,6 +54,16 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #321 live setup restore + adb route/domain CRUD (decision 0148, this
+  branch): restores the #108 live phone setup (directory :8787, ngrok
+  `t-shirt-selected-stingily.ngrok-free.dev`, ttyd `:7684` basic auth,
+  `phone-herdr` gadget/Go agent pinggy, `herdr` `/herdr` gateway-login route);
+  adds shell-only `create-route`/`update-route`/`delete-route`/`set-domain`
+  reusing `RouteConflicts`/`RouterHandler` persistence and
+  `RouterService.saveDirectoryDomain`, actor-tagged audit/change events and
+  `status.domain` + `list-routes` upstream/notes; verified public domain
+  `/_health`, unauthenticated `/herdr` 404, login redirect, Status OAuth quota
+  and screenshot without restarting sshd/herdr or ngrok.
 - #315 OAuth Connect visible state and loopback fallback (decision 0146, this
   branch): live failure was callback bind on occupied port 18787 (stale
   adb forward in the shared network namespace), not discovery/jsDelivr/client

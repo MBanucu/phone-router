@@ -251,7 +251,8 @@ scroll reset. State comes from Android-free `SettingsNavigation`,
   checked disabled platform switch because the foreground service requires it.
 - ADB control surface subpage: explains the shell-uid guard and UI/adb parity,
   shows monospaced selectable examples from `SettingsViewModel.adbCommands()`
-  using the real `content://dev.mbanucu.phonerouter.control` `content call`
+  (including route create/update/delete and `set-domain`) using the real
+  `content://dev.mbanucu.phonerouter.control` `content call`
   commands, and `Copy commands` copies them to the clipboard.
 - Ngrok account usage subpage keeps the quota-source spinner
   (Auto/OAuth/Scoped PAT/Local counting), Save action, OAuth status text,

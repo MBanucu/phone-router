@@ -4,6 +4,7 @@ import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
 import dev.mbanucu.phonerouter.core.registry.Route;
+import dev.mbanucu.phonerouter.core.registry.RouteConflicts;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import java.util.Collections;
 import java.util.List;
@@ -114,18 +115,12 @@ public final class AdminRoutes implements HttpServer.Handler {
   }
 
   private Optional<Response> conflictFor(Route route) {
-    if (routes.findByName(route.name()).isPresent()) {
-      return Optional.of(Response.text(409, "route already exists: " + route.name()));
-    }
-    return publicPathConflict(route);
+    return RouteConflicts.createConflict(routes, route).map(message -> Response.text(409, message));
   }
 
   private Optional<Response> publicPathConflict(Route route) {
-    Optional<Route> owner = routes.findByPublicPath(route.publicPath());
-    if (owner.isPresent() && !owner.get().name().equals(route.name())) {
-      return Optional.of(Response.text(409, "publicPath already in use: " + route.publicPath()));
-    }
-    return Optional.empty();
+    return RouteConflicts.publicPathConflict(routes, route)
+        .map(message -> Response.text(409, message));
   }
 
   private static Response methodNotAllowed() {

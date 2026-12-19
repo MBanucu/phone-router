@@ -157,9 +157,7 @@ public final class SettingsViewModelTest {
     assertContains(commands, base + "create-route --arg herdr --extra route:s:");
     assertContains(commands, base + "update-route --arg herdr --extra route:s:");
     assertContains(commands, base + "delete-route --arg herdr");
-    assertContains(
-        commands,
-        base + "set-domain --arg t-shirt-selected-stingily.ngrok-free.dev");
+    assertContains(commands, base + "set-domain --arg t-shirt-selected-stingily.ngrok-free.dev");
     assertContains(commands, base + "create-gadget --arg laptop-agent --extra provider:s:nixos");
     assertContains(commands, base + "rotate --extra route:s:herdr");
     assertContains(commands, base + "rotate-directory-token");

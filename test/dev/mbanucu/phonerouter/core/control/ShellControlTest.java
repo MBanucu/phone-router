@@ -179,15 +179,13 @@ public final class ShellControlTest {
     assertEquals(0, operations.routeCreateCalls);
 
     ControlReply mismatch =
-        control.execute(
-            ShellControl.CREATE_ROUTE, "other", Map.of("route", route.toJson()));
+        control.execute(ShellControl.CREATE_ROUTE, "other", Map.of("route", route.toJson()));
     assertEquals(false, mismatch.ok());
-    assertContains("match", mismatch.field("error").orElseThrow());
+    assertContains(mismatch.field("error").orElseThrow(), "match");
     assertEquals(0, operations.routeCreateCalls);
 
     ControlReply created =
-        control.execute(
-            ShellControl.CREATE_ROUTE, " herdr ", Map.of("route", route.toJson()));
+        control.execute(ShellControl.CREATE_ROUTE, " herdr ", Map.of("route", route.toJson()));
     assertEquals(true, created.ok());
     assertEquals("herdr", created.field("name").orElseThrow());
     assertContains(created.field("route").orElseThrow(), "\"name\":\"herdr\"");
@@ -196,8 +194,7 @@ public final class ShellControlTest {
 
     operations.running = false;
     ControlReply stopped =
-        control.execute(
-            ShellControl.CREATE_ROUTE, "herdr", Map.of("route", route.toJson()));
+        control.execute(ShellControl.CREATE_ROUTE, "herdr", Map.of("route", route.toJson()));
     assertEquals(false, stopped.ok());
     assertEquals(1, operations.routeCreateCalls);
   }
@@ -212,15 +209,13 @@ public final class ShellControlTest {
     assertEquals(0, operations.routeUpdateCalls);
 
     ControlReply mismatch =
-        control.execute(
-            ShellControl.UPDATE_ROUTE, "other", Map.of("route", route.toJson()));
+        control.execute(ShellControl.UPDATE_ROUTE, "other", Map.of("route", route.toJson()));
     assertEquals(false, mismatch.ok());
-    assertContains("match", mismatch.field("error").orElseThrow());
+    assertContains(mismatch.field("error").orElseThrow(), "match");
     assertEquals(0, operations.routeUpdateCalls);
 
     ControlReply updated =
-        control.execute(
-            ShellControl.UPDATE_ROUTE, " herdr ", Map.of("route", route.toJson()));
+        control.execute(ShellControl.UPDATE_ROUTE, " herdr ", Map.of("route", route.toJson()));
     assertEquals(true, updated.ok());
     assertEquals("herdr", updated.field("name").orElseThrow());
     assertContains(updated.field("route").orElseThrow(), "\"name\":\"herdr\"");
@@ -229,8 +224,7 @@ public final class ShellControlTest {
 
     operations.running = false;
     ControlReply stopped =
-        control.execute(
-            ShellControl.UPDATE_ROUTE, "herdr", Map.of("route", route.toJson()));
+        control.execute(ShellControl.UPDATE_ROUTE, "herdr", Map.of("route", route.toJson()));
     assertEquals(false, stopped.ok());
     assertEquals(1, operations.routeUpdateCalls);
   }
@@ -252,7 +246,7 @@ public final class ShellControlTest {
     operations.routeDeleteResult = false;
     ControlReply unknown = control.execute(ShellControl.DELETE_ROUTE, "missing", Map.of());
     assertEquals(false, unknown.ok());
-    assertContains("unknown", unknown.field("error").orElseThrow());
+    assertContains(unknown.field("error").orElseThrow(), "unknown");
 
     operations.running = false;
     ControlReply stopped = control.execute(ShellControl.DELETE_ROUTE, "herdr", Map.of());
@@ -268,8 +262,7 @@ public final class ShellControlTest {
     assertEquals(false, blank.ok());
     assertEquals(0, operations.setDomainCalls);
 
-    ControlReply invalid =
-        control.execute(ShellControl.SET_DOMAIN, "http://bad host", Map.of());
+    ControlReply invalid = control.execute(ShellControl.SET_DOMAIN, "http://bad host", Map.of());
     assertEquals(false, invalid.ok());
     assertEquals(0, operations.setDomainCalls);
 
@@ -281,11 +274,11 @@ public final class ShellControlTest {
     assertEquals(true, saved.ok());
     assertEquals("t-shirt-selected-stingily.ngrok-free.dev", saved.field("domain").orElseThrow());
     assertEquals(1, operations.setDomainCalls);
-    assertEquals(
-        "t-shirt-selected-stingily.ngrok-free.dev", operations.lastDomain);
+    assertEquals("t-shirt-selected-stingily.ngrok-free.dev", operations.lastDomain);
 
     operations.running = false;
-    ControlReply stopped = control.execute(ShellControl.SET_DOMAIN, "router.example.test", Map.of());
+    ControlReply stopped =
+        control.execute(ShellControl.SET_DOMAIN, "router.example.test", Map.of());
     assertEquals(true, stopped.ok());
     assertEquals(2, operations.setDomainCalls);
   }

@@ -100,9 +100,7 @@ public final class RouterHandlerTest {
 
       assertEquals(true, handler.deleteRoute("herdr"));
       assertThrowsMessage(
-          IllegalArgumentException.class,
-          () -> handler.updateRoute(updated),
-          "not found");
+          IllegalArgumentException.class, () -> handler.updateRoute(updated), "not found");
       assertEquals(false, handler.deleteRoute("herdr"));
       assertEquals(false, routes.findByName("herdr").isPresent());
     } finally {

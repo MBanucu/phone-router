@@ -10,12 +10,32 @@ import java.util.Objects;
  * configuration and confirmed danger-zone actions rendered from shared state.
  */
 public final class SettingsViewModel {
+  private static final String EXAMPLE_ROUTE_JSON =
+      "{\"name\":\"herdr\",\"provider\":\"termux\",\"protocol\":\"website\","
+          + "\"publicPath\":\"/herdr\",\"upstream\":\"http://127.0.0.1:7684\","
+          + "\"auth\":\"gateway-login\",\"status\":\"active\","
+          + "\"tunnelProvider\":\"pinggy\",\"resolution\":\"redirect\","
+          + "\"tunnelOwner\":\"service\",\"updateMode\":\"push-pull\",\"handoverMode\":\"ack-barrier\",\"shortcutMode\":\"auto\",\"notes\":\"herdr"
+          + " via ttyd\"}";
   private static final String ADB_COMMANDS =
       String.join(
           "\n",
           "# status",
           "adb shell content call --uri content://dev.mbanucu.phonerouter.control --method"
               + " status",
+          "# create or edit a route from route JSON",
+          "adb shell content call --uri content://dev.mbanucu.phonerouter.control --method"
+              + " create-route --arg herdr --extra route:s:"
+              + EXAMPLE_ROUTE_JSON,
+          "adb shell content call --uri content://dev.mbanucu.phonerouter.control --method"
+              + " update-route --arg herdr --extra route:s:"
+              + EXAMPLE_ROUTE_JSON,
+          "# delete a route",
+          "adb shell content call --uri content://dev.mbanucu.phonerouter.control --method"
+              + " delete-route --arg herdr",
+          "# set the public directory domain",
+          "adb shell content call --uri content://dev.mbanucu.phonerouter.control --method"
+              + " set-domain --arg t-shirt-selected-stingily.ngrok-free.dev",
           "# create a gadget token (no UI)",
           "adb shell content call --uri content://dev.mbanucu.phonerouter.control --method"
               + " create-gadget --arg laptop-agent --extra provider:s:nixos",

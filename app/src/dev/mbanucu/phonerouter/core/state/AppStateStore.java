@@ -9,6 +9,7 @@ import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
 import dev.mbanucu.phonerouter.core.registry.Provider;
+import dev.mbanucu.phonerouter.core.registry.Route;
 import dev.mbanucu.phonerouter.core.ui.ProviderQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.ui.ServiceListSnapshot;
 import dev.mbanucu.phonerouter.core.ui.TokenManagementView;
@@ -368,6 +369,58 @@ public final class AppStateStore {
       running = true;
     }
     recordChange(actor, AppScreen.STATUS, "reenable", "kill switch re-enabled");
+  }
+
+  /** Records a created route for UI or adb callers with actor-tagged audit and Routes badge. */
+  public void routeCreated(ChangeActor actor, Route route) {
+    Objects.requireNonNull(route, "route");
+    recordRouteMutation(actor, AuditAction.CREATE_ROUTE, route.name(), "route created");
+  }
+
+  /** Records an updated route for UI or adb callers with actor-tagged audit and Routes badge. */
+  public void routeUpdated(ChangeActor actor, Route route) {
+    Objects.requireNonNull(route, "route");
+    recordRouteMutation(actor, AuditAction.UPDATE_ROUTE, route.name(), "route updated");
+  }
+
+  /** Records a deleted route for UI or adb callers with actor-tagged audit and Routes badge. */
+  public void routeDeleted(ChangeActor actor, String routeName) {
+    String name = requireText(routeName, "route name");
+    recordRouteMutation(actor, AuditAction.DELETE_ROUTE, name, "route deleted");
+  }
+
+  /** Records a persisted directory domain change for UI or adb callers. */
+  public void directoryDomainSaved(ChangeActor actor, String domain) {
+    Objects.requireNonNull(actor, "actor");
+    String value = domain == null ? "" : domain.strip();
+    recordAudit(
+        new AuditEntry(
+            clock.getAsLong(),
+            AuditAction.SET_DOMAIN,
+            "directory",
+            actor.wireValue(),
+            0L,
+            value.isEmpty() ? "domain cleared" : "domain set to " + value));
+    recordChange(
+        actor,
+        AppScreen.SETTINGS,
+        AuditAction.SET_DOMAIN.wireValue(),
+        value.isEmpty() ? "domain cleared" : "domain: " + value);
+  }
+
+  private void recordRouteMutation(
+      ChangeActor actor, AuditAction action, String routeName, String reason) {
+    Objects.requireNonNull(actor, "actor");
+    recordAudit(
+        new AuditEntry(clock.getAsLong(), action, routeName, actor.wireValue(), 0L, reason));
+    recordChange(actor, AppScreen.ROUTES, action.wireValue(), routeName + " " + reason);
+  }
+
+  private static String requireText(String value, String fieldName) {
+    if (value == null || value.isBlank()) {
+      throw new IllegalArgumentException(fieldName + " must not be blank");
+    }
+    return value.strip();
   }
 
   /** Records a per-route rotation with the acting caller in audit, events and Route badges. */
