@@ -1,9 +1,14 @@
 package dev.mbanucu.phonerouter.core;
 
 import dev.mbanucu.phonerouter.core.auth.GadgetToken;
+import dev.mbanucu.phonerouter.core.graph.GraphQuota;
+import dev.mbanucu.phonerouter.core.graph.GraphQuotaMetric;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
+import dev.mbanucu.phonerouter.core.json.JsonObject;
 import dev.mbanucu.phonerouter.core.registry.AuthMode;
+import dev.mbanucu.phonerouter.core.registry.Endpoint;
+import dev.mbanucu.phonerouter.core.registry.EndpointHealth;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.HandoverMode;
 import dev.mbanucu.phonerouter.core.registry.Protocol;
@@ -14,6 +19,7 @@ import dev.mbanucu.phonerouter.core.registry.ResolutionMode;
 import dev.mbanucu.phonerouter.core.registry.Route;
 import dev.mbanucu.phonerouter.core.registry.RouteStatus;
 import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
+import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteGadgetDao;
 import dev.mbanucu.phonerouter.core.registry.SqlitePublishedNameDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
@@ -42,6 +48,7 @@ public final class RouterHandlerTest {
     rotateServiceRejectsBlankAndMissingRoutes();
     routeCrudPersistsAndRejectsConflicts();
     publishEndpointWiresGadgetBearerAndPersistsDeclaration();
+    graphEndpointServesDirectoryNetworkGraph();
     System.out.println("PASS RouterHandlerTest");
   }
 
@@ -166,6 +173,78 @@ public final class RouterHandlerTest {
                       Map.of("Authorization", "Bearer publish-token"),
                       new byte[0]))
               .status());
+    } finally {
+      deleteRecursively(directory);
+    }
+  }
+
+  private static void graphEndpointServesDirectoryNetworkGraph() throws Exception {
+    Path directory = Files.createTempDirectory("phone-router-handler-graph-test");
+    try {
+      SqliteCliDatabase database = new SqliteCliDatabase(directory.resolve("registry.db"));
+      for (String statement : RegistrySchema.CREATE_STATEMENTS) {
+        database.execute(statement, Collections.emptyList());
+      }
+      RouterHandler handler = new RouterHandler(database);
+      handler.createRoute(route("herdr", "/herdr", "http://127.0.0.1:7684"));
+      new SqliteGadgetDao(database)
+          .create(new Gadget("nixos-laptop", Provider.NIXOS, Optional.of("hash")));
+      long now = System.currentTimeMillis();
+      new SqliteEndpointDao(database)
+          .flip(
+              new Endpoint(
+                  "herdr",
+                  "nixos-laptop",
+                  TunnelProvider.NGROK_DIRECT,
+                  TunnelOwner.SERVICE,
+                  "https://x.ngrok.app",
+                  1L,
+                  now - 1_000L,
+                  now + 600_000L,
+                  EndpointHealth.HEALTHY,
+                  now + 300_000L,
+                  Optional.empty(),
+                  List.of()));
+      handler.wireGraphQuota(() ->
+          Optional.of(
+              new GraphQuota(
+                  "oauth",
+                  List.of(new GraphQuotaMetric("http_requests", 10L, 20_000L)),
+                  Optional.empty())));
+
+      Response response =
+          handler.handle(new Request("GET", "/_admin/graph", Collections.emptyMap(), new byte[0]));
+
+      assertEquals(200, response.status());
+      assertEquals("application/json; charset=utf-8", response.headers().get("Content-Type"));
+      JsonObject body = JsonObject.parse(new String(response.body(), StandardCharsets.UTF_8));
+      List<String> nodeIds =
+          body.requireObjectList("nodes").stream().map(node -> node.requireString("id")).toList();
+      assertEquals(true, nodeIds.contains("device:phone"));
+      assertEquals(true, nodeIds.contains("gadget:nixos-laptop"));
+      assertEquals(true, nodeIds.contains("route:herdr"));
+      assertEquals(true, nodeIds.contains("service:herdr"));
+      assertEquals(true, nodeIds.contains("lease:herdr:1"));
+      assertEquals(true, nodeIds.contains("provider:ngrok-direct"));
+      assertEquals(true, nodeIds.contains("process:herdr"));
+      List<String> connectionIds =
+          body.requireObjectList("connections").stream()
+              .map(connection -> connection.requireString("id"))
+              .toList();
+      assertEquals(true, connectionIds.contains("conn:agent:nixos-laptop"));
+      assertEquals(true, connectionIds.contains("conn:resolve:herdr"));
+      assertEquals(true, connectionIds.contains("conn:tunnel:herdr:1"));
+      JsonObject tunnel =
+          body.requireObjectList("connections").stream()
+              .filter(connection -> connection.requireString("id").equals("conn:tunnel:herdr:1"))
+              .findFirst()
+              .orElseThrow();
+      JsonObject quota = JsonObject.of(tunnel.optionalObject("quota"));
+      assertEquals("oauth", quota.requireString("source"));
+      Response wrongMethod =
+          handler.handle(new Request("POST", "/_admin/graph", Collections.emptyMap(), new byte[0]));
+      assertEquals(405, wrongMethod.status());
+      assertEquals("GET", wrongMethod.headers().get("Allow"));
     } finally {
       deleteRecursively(directory);
     }

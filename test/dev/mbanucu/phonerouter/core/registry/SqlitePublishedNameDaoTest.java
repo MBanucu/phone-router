@@ -19,6 +19,7 @@ public final class SqlitePublishedNameDaoTest {
       registersRenewsAndDeletesOwnedName(directory.resolve("lifecycle.db"));
       rejectsForeignOwnershipAndStaleGeneration(directory.resolve("fencing.db"));
       expiresStaleDeclarationsAndReleasesOwnership(directory.resolve("expiry.db"));
+      listsAllPublishedNames(directory.resolve("list.db"));
     } finally {
       deleteRecursively(directory);
     }
@@ -87,6 +88,19 @@ public final class SqlitePublishedNameDaoTest {
         names.register("site.dir", "127.0.0.1:9090", "other-agent", 1L, EXPIRES + 60_000L, EXPIRES);
     assertEquals("other-agent", reclaimed.gadget());
     assertEquals("127.0.0.1:9090", reclaimed.origin());
+  }
+
+  private static void listsAllPublishedNames(Path databaseFile) {
+    SqlitePublishedNameDao names = dao(databaseFile);
+    assertEquals(List.of(), names.findAll());
+    names.register("zeta.dir", "127.0.0.1:8081", "laptop-agent", 1L, EXPIRES, NOW);
+    names.register("site.dir", "127.0.0.1:8080", "laptop-agent", 1L, EXPIRES, NOW);
+
+    List<PublishedName> all = names.findAll();
+
+    assertEquals(List.of("site.dir", "zeta.dir"), all.stream().map(PublishedName::name).toList());
+    assertEquals("127.0.0.1:8080", all.get(0).origin());
+    assertEquals("127.0.0.1:8081", all.get(1).origin());
   }
 
   private static SqlitePublishedNameDao dao(Path databaseFile) {

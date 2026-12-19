@@ -9,6 +9,7 @@ task list archived in `docs/_archive/`).
 ## Pages
 - [state](state.md) — checkpoint: done / in-flight / next / blockers
 - [architecture](architecture.md) — directory model, components, stack
+- [graph](graph.md) — directory network graph model, blocks, arrows and `/_admin/graph` API
 - [protocol](protocol.md) — agent registration, events, ACK handover, auth
 - [tunnels](tunnels.md) — ephemeral tunnel providers, rotation, ngrok role
 - [use-cases](use-cases.md) — per-step architecture diagrams and naming model

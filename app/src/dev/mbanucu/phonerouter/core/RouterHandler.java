@@ -46,6 +46,10 @@ import dev.mbanucu.phonerouter.core.events.SqliteEventLog;
 import dev.mbanucu.phonerouter.core.events.SseEndpoint;
 import dev.mbanucu.phonerouter.core.events.SseTicketEndpoint;
 import dev.mbanucu.phonerouter.core.events.SseTicketStore;
+import dev.mbanucu.phonerouter.core.graph.AgentPresence;
+import dev.mbanucu.phonerouter.core.graph.DirectoryNetworkGraph;
+import dev.mbanucu.phonerouter.core.graph.GraphEndpoint;
+import dev.mbanucu.phonerouter.core.graph.GraphQuotaSource;
 import dev.mbanucu.phonerouter.core.handover.HandoverCommandHook;
 import dev.mbanucu.phonerouter.core.handover.HandoverCoordinator;
 import dev.mbanucu.phonerouter.core.handover.HandoverReason;
@@ -104,6 +108,7 @@ import dev.mbanucu.phonerouter.core.webhook.WebhookNotifier;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.LongSupplier;
 import java.util.logging.Logger;
@@ -144,6 +149,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private final ControlPlaneTransportRegistry controlPlaneTransports;
   private final ControlPlaneTransportStrategy controlPlaneStrategy;
   private final ControlPlaneStatusEndpoint controlPlaneStatus;
+  private final GraphEndpoint graphEndpoint;
   private final AuthProviderRegistry authProviders;
   private final AuthSelectionConfig authSelectionConfig;
   private final AuthProviderSelector authSelector;
@@ -155,6 +161,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private final LongSupplier clock;
   private final ControlRecorder controlRecorder;
   private final LeakRotation leakRotation;
+  private volatile GraphQuotaSource graphQuota = GraphQuotaSource.NONE;
 
   public RouterHandler(SqlDatabase database) {
     this(
@@ -698,6 +705,30 @@ public final class RouterHandler implements HttpServer.Handler {
                   gadget, requiredClock.getAsLong() + COMMAND_DEADLINE_MILLIS);
             });
     this.adminGadgets = new AdminGadgets(this.gadgetTokens);
+    SqliteManagedServiceDao managedServiceDao = new SqliteManagedServiceDao(required);
+    this.graphEndpoint =
+        new GraphEndpoint(
+            new DirectoryNetworkGraph(
+                    routeDao,
+                    endpoints,
+                    gadgetDao,
+                    publishedNames,
+                    managedServiceDao,
+                    requiredProviders,
+                    new AgentPresence() {
+                      @Override
+                      public boolean connected(String gadget) {
+                        return agentService.isConnected(gadget);
+                      }
+
+                      @Override
+                      public OptionalLong lastSeen(String gadget) {
+                        return agentService.lastSeen(gadget);
+                      }
+                    },
+                    () -> graphQuota.ngrokQuota(),
+                    requiredClock)
+                ::snapshot);
     this.registryTransfer = new RegistryTransfer(required, publisher);
     ServiceAcl serviceAcl = new GadgetServiceAcl(required);
     this.eventsEndpoint =
@@ -722,7 +753,7 @@ public final class RouterHandler implements HttpServer.Handler {
                 routeDao.findByName(service).map(Route::shortcutMode).orElse(ShortcutMode.AUTO));
     this.tunnelSupervisor.addFailureListener(
         (service, reason) -> alertFailure(service, reason, requiredClock.getAsLong()));
-    this.adminServices = new AdminServices(new SqliteManagedServiceDao(required), tunnelSupervisor);
+    this.adminServices = new AdminServices(managedServiceDao, tunnelSupervisor);
     this.rotationLoop =
         new TunnelRotationLoop(
             tunnelSupervisor,
@@ -956,6 +987,11 @@ public final class RouterHandler implements HttpServer.Handler {
     return routeDao.delete(name);
   }
 
+  /** Supplies the current provider quota reading for the directory network graph API. */
+  public void wireGraphQuota(GraphQuotaSource source) {
+    this.graphQuota = Objects.requireNonNull(source, "source");
+  }
+
   /** Agent protocol services wired into the directory. */
   public AgentService agents() {
     return agentService;
@@ -1138,6 +1174,9 @@ public final class RouterHandler implements HttpServer.Handler {
     }
     if (ControlPlaneStatusEndpoint.PATH.equals(request.path())) {
       return controlPlaneStatus.handle(request);
+    }
+    if (GraphEndpoint.PATH.equals(request.path())) {
+      return graphEndpoint.handle(request);
     }
     if (AgentEndpoint.PATH.equals(request.path())
         && !authSurfaceViable(AuthSurface.AGENT, agentAuthStrategy, request)) {

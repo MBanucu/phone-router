@@ -39,6 +39,12 @@ public final class SqlitePublishedNameDao {
     this.database = Objects.requireNonNull(database, "database");
   }
 
+  public List<PublishedName> findAll() {
+    return database.query(SELECT + " ORDER BY name", List.of()).stream()
+        .map(SqlitePublishedNameDao::nameFrom)
+        .toList();
+  }
+
   public Optional<PublishedName> findByName(String name) {
     List<SqlRow> rows =
         database.query(
