@@ -26,7 +26,9 @@ explanations in `README.md` files under one folder per use case.
   from legacy routes to directory names with dual-run, drain and rollback
   (decision 0161); use case 6 covers the opt-in egress proxy CONNECT dialer
   and per-service Host policy (`upstreamHostMode`) (decisions 0163, 0164)
-  with per-step SVG diagrams.
+  with per-step SVG diagrams that show running services as blocks inside
+  device boundaries and numbered single-headed flow arrows labelled with the
+  message or protocol.
 
 ## Outputs
 - `docs/use-cases/README.md` index and naming summary.

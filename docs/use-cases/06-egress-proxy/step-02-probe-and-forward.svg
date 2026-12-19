@@ -1,47 +1,162 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 380" role="img" aria-labelledby="egress-step2-title">
-  <title id="egress-step2-title">Use case 6, step 2: lease probe and local-proxy forwarding share the CONNECT tunnel, with Host rewritten only on explicit opt-in for HTTPS tunnel edges</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 820" role="img" aria-labelledby="egress-step2-title">
+  <title id="egress-step2-title">Use case 6, step 2: the loopback local-proxy probes the endpoint lease and forwards client HTTP through the egress proxy, using the same opt-in CONNECT dialer with a separate tunnel for each connection</title>
   <style>
+    .dev { fill: #ffffff; stroke: #c9d4de; stroke-width: 1.5; stroke-dasharray: 6 4; }
     .svc { fill: #f6f8fa; stroke: #c9d4de; stroke-width: 1.5; }
-    .dialer { fill: #e3edfd; stroke: #1d5fd6; stroke-width: 2; stroke-dasharray: 6 4; }
-    .connect { fill: #e3edfd; stroke: #1d5fd6; stroke-width: 2; }
-    .arrow-blue { fill: none; stroke: #1d5fd6; stroke-width: 2.4; }
+    .agent { fill: #ffffff; stroke: #0b6e99; stroke-width: 2; }
+    .proxy { fill: #fff4e5; stroke: #b56500; stroke-width: 2; }
+    .dir { fill: #efe9fd; stroke: #7c3aed; stroke-width: 2; }
+    .lease { fill: #e2f4ec; stroke: #0a7d4f; stroke-width: 2; }
+    .arrow-ctrl { fill: none; stroke: #7c3aed; stroke-width: 2; }
+    .arrow-dial { fill: none; stroke: #1d5fd6; stroke-width: 2.2; }
+    .arrow-data { fill: none; stroke: #0a7d4f; stroke-width: 2.2; }
     text { fill: #14202b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; }
     .b { font-size: 15px; font-weight: 700; }
     .s { font-size: 12px; }
     .z { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+    .tag { font-size: 11px; }
+    .ctrltext { fill: #6d28d9; }
+    .dialtext { fill: #1d5fd6; }
+    .datatext { fill: #0a7d4f; }
+    .muted { fill: #5a6b7a; }
   </style>
   <defs>
-    <marker id="arrow-blue" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <marker id="arrow-ctrl" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrow-dial" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0,0 L10,5 L0,10 z" fill="#1d5fd6"/>
     </marker>
+    <marker id="arrow-data" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0a7d4f"/>
+    </marker>
   </defs>
-  <rect x="0" y="0" width="1000" height="380" fill="#f6f8fa"/>
-  <text class="z" x="30" y="44">STEP 2 · PROBE AND FORWARD SHARE ONE TUNNEL</text>
+  <rect x="0" y="0" width="1240" height="820" fill="#f6f8fa"/>
+  <text class="z" x="30" y="30">STEP 2 · LOCAL-PROXY USES THE SAME DIALER, NOT ONE SHARED TUNNEL</text>
 
-  <rect class="svc" x="30" y="120" width="220" height="70" rx="9"/>
-  <text class="b" x="140" y="148" text-anchor="middle">Probe + local-proxy</text>
-  <text class="s" x="140" y="168" text-anchor="middle">HEAD probe, client bytes</text>
+  <rect class="dev" x="20" y="56" width="300" height="660" rx="14"/>
+  <text class="z muted" x="36" y="76">DEVICE C · PROXY-ONLY VM</text>
+  <rect class="agent" x="40" y="96" width="260" height="120" rx="10"/>
+  <text class="b" x="56" y="122">Resolver agent</text>
+  <text class="s" x="56" y="144">local DNS · UDP 53</text>
+  <text class="s" x="56" y="164">running alongside proxy</text>
+  <text class="s" x="56" y="184">shared CONNECT dialer</text>
+  <rect class="svc" x="40" y="290" width="260" height="100" rx="10"/>
+  <text class="b" x="56" y="316">Client browser</text>
+  <text class="s" x="56" y="338">browser / HTTP client</text>
+  <text class="s" x="56" y="358">requests demo.dir</text>
+  <rect class="agent" x="40" y="480" width="260" height="150" rx="10"/>
+  <text class="b" x="56" y="506">Local-proxy</text>
+  <text class="s" x="56" y="528">loopback SNI / Host proxy</text>
+  <text class="s" x="56" y="548">looks up lease, probes it</text>
+  <text class="s" x="56" y="568">forwards client HTTP bytes</text>
+  <text class="s" x="56" y="588">shared CONNECT dialer</text>
 
-  <rect class="dialer" x="300" y="120" width="200" height="70" rx="9"/>
-  <text class="b" x="400" y="148" text-anchor="middle">Shared CONNECT dialer</text>
-  <text class="s" x="400" y="168" text-anchor="middle">one tunnel implementation</text>
+  <rect class="dev" x="440" y="56" width="300" height="170" rx="14"/>
+  <text class="z muted" x="456" y="74">DEVICE B · PHONE</text>
+  <rect class="dir" x="460" y="90" width="260" height="120" rx="10"/>
+  <text class="b" x="476" y="116">Directory on phone</text>
+  <text class="s" x="476" y="138">directory app · :8787</text>
+  <text class="s" x="476" y="158">stores name, not lease</text>
+  <text class="s" x="476" y="178">returns endpoint lease</text>
 
-  <rect class="connect" x="550" y="120" width="180" height="70" rx="9"/>
-  <text class="b" x="640" y="148" text-anchor="middle">Egress proxy</text>
-  <text class="s" x="640" y="168" text-anchor="middle">2xx CONNECT only</text>
+  <rect class="dev" x="440" y="470" width="300" height="210" rx="14"/>
+  <text class="z muted" x="456" y="488">EGRESS PROXY HOST</text>
+  <rect class="proxy" x="460" y="506" width="260" height="140" rx="10"/>
+  <text class="b" x="476" y="532">Egress proxy process</text>
+  <text class="s" x="476" y="554">HTTP CONNECT proxy</text>
+  <text class="s" x="476" y="574">one tunnel per CONNECT</text>
+  <text class="s" x="476" y="594">407 sanitized error</text>
+  <text class="s" x="476" y="614">non-2xx fails closed</text>
 
-  <rect class="svc" x="780" y="120" width="190" height="70" rx="9"/>
-  <text class="b" x="875" y="148" text-anchor="middle">TLS endpoint lease</text>
-  <text class="s" x="875" y="168" text-anchor="middle">Pinggy edge to publisher</text>
+  <rect class="dev" x="860" y="56" width="300" height="440" rx="14"/>
+  <text class="z muted" x="876" y="74">DEVICE A · PUBLISHER HOST</text>
+  <rect class="agent" x="900" y="96" width="220" height="130" rx="10"/>
+  <text class="b" x="916" y="122">Publisher agent</text>
+  <text class="s" x="916" y="144">starts provider program</text>
+  <text class="s" x="916" y="164">gets endpoint lease</text>
+  <text class="s" x="916" y="184">relays lease URL to B</text>
+  <rect class="svc" x="900" y="320" width="220" height="120" rx="10"/>
+  <text class="b" x="916" y="346">Origin service</text>
+  <text class="s" x="916" y="368">local HTTP server</text>
+  <text class="s" x="916" y="388">answers probe/request</text>
+  <text class="s" x="916" y="408">on loopback port</text>
 
-  <path class="arrow-blue" d="M250,155 L300,155" marker-end="url(#arrow-blue)"/>
-  <path class="arrow-blue" d="M500,155 L550,155" marker-end="url(#arrow-blue)"/>
-  <path class="arrow-blue" d="M730,155 L780,155" marker-end="url(#arrow-blue)"/>
+  <rect class="dev" x="860" y="510" width="300" height="190" rx="14"/>
+  <text class="z muted" x="876" y="528">TUNNEL PROVIDER · PUBLIC</text>
+  <rect class="lease" x="900" y="546" width="220" height="130" rx="10"/>
+  <text class="b" x="916" y="572">Tunnel provider</text>
+  <text class="s" x="916" y="594">endpoint lease URL</text>
+  <text class="s" x="916" y="614">Pinggy edge · public</text>
+  <text class="s" x="916" y="634">forwards publisher tunnel</text>
 
-  <text class="s" x="30" y="240">Default: preserve client Host for virtual-host origins; HTTP-to-HTTP also stays unchanged</text>
-  <text class="s" x="30" y="260">Per-service upstreamHostMode endpoint rewrites Host; default preserves Host</text>
-  <text class="s" x="30" y="280">demo and demo.dir normalize to one service; suffix dir normalizes to .dir</text>
-  <text class="s" x="30" y="300">Half-close CloseWrite/CloseRead pass through the buffered tunnel connection</text>
-  <text class="s" x="30" y="320">CONNECT 2xx accepted; 407 reports a sanitized auth challenge; non-2xx fails closed</text>
-  <text class="s" x="30" y="340">Buffered proxy bytes are preserved and handshake deadlines clear before relaying</text>
+  <path class="arrow-ctrl" d="M170,390 L170,480" marker-end="url(#arrow-ctrl)"/>
+  <text class="tag ctrltext" x="184" y="424">1 · GET /</text>
+  <text class="tag ctrltext" x="184" y="438">Host: demo.dir</text>
+
+  <path class="arrow-ctrl" d="M300,495 L430,495 L430,110 L460,110" marker-end="url(#arrow-ctrl)"/>
+  <text class="tag ctrltext" x="460" y="250">2 · GET /_resolve/</text>
+  <text class="tag ctrltext" x="460" y="264">demo.dir · HTTPS</text>
+  <text class="tag ctrltext" x="460" y="278">through env proxy</text>
+
+  <path class="arrow-ctrl" d="M460,140 L415,140 L415,510 L300,510" marker-end="url(#arrow-ctrl)"/>
+  <text class="tag ctrltext" x="460" y="310">3 · 200 lease JSON</text>
+  <text class="tag ctrltext" x="460" y="324">endpoint URL + gen</text>
+
+  <path class="arrow-dial" d="M300,550 L460,550" marker-end="url(#arrow-dial)"/>
+  <text class="tag dialtext" x="380" y="562" text-anchor="middle">4 · CONNECT · probe</text>
+
+  <path class="arrow-dial" d="M720,560 L900,560" marker-end="url(#arrow-dial)"/>
+  <text class="tag dialtext" x="810" y="540" text-anchor="middle">5 · TCP tunnel · probe</text>
+
+  <path class="arrow-data" d="M900,580 L875,580 L875,150 L900,150" marker-end="url(#arrow-data)"/>
+  <text class="tag datatext" x="800" y="200" text-anchor="middle">6 · probe stream</text>
+
+  <path class="arrow-data" d="M940,226 L940,320" marker-end="url(#arrow-data)"/>
+  <text class="tag datatext" x="954" y="246">7 · HEAD / probe</text>
+
+  <path class="arrow-data" d="M980,320 L980,226" marker-end="url(#arrow-data)"/>
+  <text class="tag datatext" x="966" y="290" text-anchor="end">8 · 200 OK</text>
+
+  <path class="arrow-data" d="M1120,180 L1145,180 L1145,610 L1120,610" marker-end="url(#arrow-data)"/>
+  <text class="tag datatext" x="1200" y="300" text-anchor="end">9 · probe bytes</text>
+
+  <path class="arrow-data" d="M900,590 L720,590" marker-end="url(#arrow-data)"/>
+  <text class="tag datatext" x="810" y="577" text-anchor="middle">10 · probe bytes</text>
+
+  <path class="arrow-dial" d="M460,580 L300,580" marker-end="url(#arrow-dial)"/>
+  <text class="tag dialtext" x="380" y="592" text-anchor="middle">11 · probe passed</text>
+
+  <path class="arrow-dial" d="M300,610 L460,610" marker-end="url(#arrow-dial)"/>
+  <text class="tag dialtext" x="380" y="622" text-anchor="middle">12 · forward CONNECT</text>
+
+  <path class="arrow-data" d="M720,610 L900,610" marker-end="url(#arrow-data)"/>
+  <text class="tag datatext" x="810" y="619" text-anchor="middle">13 · HTTP request + Host</text>
+
+  <path class="arrow-data" d="M900,620 L865,620 L865,180 L900,180" marker-end="url(#arrow-data)"/>
+  <text class="tag datatext" x="800" y="300" text-anchor="middle">14 · forward stream</text>
+
+  <path class="arrow-data" d="M1020,226 L1020,320" marker-end="url(#arrow-data)"/>
+  <text class="tag datatext" x="1034" y="280">15 · GET / request</text>
+
+  <path class="arrow-data" d="M1060,320 L1060,226" marker-end="url(#arrow-data)"/>
+  <text class="tag datatext" x="1046" y="306" text-anchor="end">16 · HTTP response</text>
+
+  <path class="arrow-data" d="M1120,200 L1152,200 L1152,650 L1120,650" marker-end="url(#arrow-data)"/>
+  <text class="tag datatext" x="1138" y="460" text-anchor="end">17 · response bytes</text>
+
+  <path class="arrow-data" d="M900,635 L720,635" marker-end="url(#arrow-data)"/>
+  <text class="tag datatext" x="810" y="650" text-anchor="middle">18 · response bytes</text>
+
+  <path class="arrow-dial" d="M460,520 L300,520" marker-end="url(#arrow-dial)"/>
+  <text class="tag dialtext" x="380" y="534" text-anchor="middle">19 · HTTP response</text>
+
+  <path class="arrow-ctrl" d="M230,480 L230,390" marker-end="url(#arrow-ctrl)"/>
+  <text class="tag ctrltext" x="216" y="456" text-anchor="end">20 · HTTP response</text>
+  <text class="tag ctrltext" x="216" y="470" text-anchor="end">to browser</text>
+
+  <text class="s muted" x="30" y="742">Probe and forward share one CONNECT dialer implementation; each CONNECT opens its own tunnel through the egress proxy.</text>
+  <text class="s muted" x="30" y="762">Default upstreamHostMode preserve keeps client Host (demo.dir) for virtual-host origins; HTTP-to-HTTP is unchanged.</text>
+  <text class="s muted" x="30" y="782">Per-service upstreamHostMode endpoint rewrites Host to the endpoint authority for plain HTTP to HTTPS tunnel leases.</text>
+  <text class="s muted" x="30" y="802">Services accept demo or demo.dir and normalize to one identity; CONNECT accepts 2xx only and fails closed otherwise.</text>
 </svg>
