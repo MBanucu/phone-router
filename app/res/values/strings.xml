@@ -9,7 +9,11 @@
     <string name="status_attention_tap_route">Tap to open route detail</string>
     <string name="status_attention_tap_provider">Tap to open provider detail</string>
     <string name="status_attention_tap_settings">Tap to open Settings</string>
+    <string name="status_attention_tap_add_route">Tap to add a route</string>
+    <string name="status_attention_tap_domain">Tap to configure domain</string>
+    <string name="status_attention_tap_ngrok">Tap to configure ngrok token</string>
     <string name="status_domain_hint">Tap to copy · long-press to open</string>
+    <string name="status_domain_not_configured_hint">Tap to configure domain</string>
     <string name="status_kill_switch_title">Kill switch</string>
     <string name="status_kill_switch_message">Stops the directory and withdraws every endpoint immediately.</string>
     <string name="status_recent_events_title">Recent events</string>

@@ -65,6 +65,13 @@ Updated: 2026-12-19. Update at every milestone boundary.
   (occupied preferred port fallback) and `NgrokMcpWiringTest`; live phone
   verified pending, failed state, logcat, fallback-port authorization and
   connected status.
+- #318 Status empty-state sense (decision 0147, this branch):
+  `StatusAttentionTarget` + setup-gap attention tiles for missing domain,
+  routes and ngrok token with Settings/Routes deep links; unconfigured domain
+  hint/tap configures instead of copy; quota rows stack text above full-width
+  bars with single-line local Period text; `AppStateStore` lifecycle
+  transitions are idempotent so duplicate ui/system start events disappear;
+  Status kill switch becomes a muted footer below recent events.
 - #313 coverage trend all-point history (decision 0144, this branch):
   `scripts/coverage_history.py` renders every history point with unique
   `date commit[:7]` x-axis labels, a data-fitted y-axis and an all-points

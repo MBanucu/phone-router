@@ -74,7 +74,7 @@ public final class NgrokQuotaViewModel {
     if (meter.accountUsage().isPresent()) {
       return reset;
     }
-    return "counted locally since " + billingMonth(now).atDay(1) + " \u00b7 " + reset;
+    return "since " + billingMonth(now).atDay(1) + " \u00b7 " + reset;
   }
 
   private static YearMonth billingMonth(long now) {

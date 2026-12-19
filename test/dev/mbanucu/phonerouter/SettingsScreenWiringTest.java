@@ -77,6 +77,8 @@ public final class SettingsScreenWiringTest {
     assertContains(rebuild, "buildDomainPage()");
     assertContains(rebuild, "buildLifecyclePage()");
     assertContains(rebuild, "buildDangerPage()");
+    assertContains(panel, "void showPage(SettingsNavigation.Page page)");
+    assertContains(panel, "navigation.open(page)");
   }
 
   private static void reliabilityShowsBatteryBootRestartAndForegroundNotification()

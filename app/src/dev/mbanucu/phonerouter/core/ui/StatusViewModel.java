@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.ui;
 
+import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.EndpointHealth;
 import dev.mbanucu.phonerouter.core.state.AppChange;
@@ -41,21 +42,22 @@ public final class StatusViewModel {
       throw new IllegalArgumentException("now must not be negative: " + now);
     }
     boolean running = snapshot.running();
+    boolean domainConfigured = !domain.isEmpty();
     RouteHealth routeHealth = routeHealth(snapshot, now, zone);
     String headline = running ? "Directory running" : "Directory stopped";
-    String domainLine = "Domain: " + (domain.isEmpty() ? NOT_CONFIGURED : domain);
+    String domainLine = "Domain: " + (domainConfigured ? domain : NOT_CONFIGURED);
     String health = running ? "/_health ok" : "/_health unavailable";
     String listenLine = "Listening: " + listenAddress + SEPARATOR + health;
     String routesLine = "Routes healthy: " + routeHealth.healthy() + " / " + routeHealth.total();
     RouteHealthTone tone = routeTone(routeHealth);
     String routesCta = routesCta(routeHealth);
     List<StatusAttentionItem> attentionItems =
-        attentionItems(
-            running, snapshot.killSwitchEngaged(), routeHealth.issues(), snapshot.quota());
+        attentionItems(running, snapshot, routeHealth, domainConfigured);
     String attentionText = joinAttention(attentionItems);
     return new StatusView(
         running,
         snapshot.killSwitchEngaged(),
+        domainConfigured,
         headline,
         domainLine,
         listenLine,
@@ -232,14 +234,15 @@ public final class StatusViewModel {
 
   private static List<StatusAttentionItem> attentionItems(
       boolean running,
-      boolean killSwitchEngaged,
-      List<StatusAttentionItem> routeIssues,
-      ProviderQuotaSnapshot quota) {
-    if (killSwitchEngaged) {
+      AppStateSnapshot snapshot,
+      RouteHealth routeHealth,
+      boolean domainConfigured) {
+    if (snapshot.killSwitchEngaged()) {
       return List.of(
           new StatusAttentionItem(
               Optional.empty(),
               Optional.empty(),
+              StatusAttentionTarget.SETTINGS_DANGER,
               "Kill switch is engaged",
               "Re-enable the directory to serve routes."));
     }
@@ -248,19 +251,48 @@ public final class StatusViewModel {
           new StatusAttentionItem(
               Optional.empty(),
               Optional.empty(),
+              StatusAttentionTarget.SETTINGS_LIFECYCLE,
               "Directory is stopped",
               "Start it from Settings to serve routes."));
     }
-    List<StatusAttentionItem> items = new ArrayList<>(routeIssues);
-    for (ProviderQuotaEntry entry : quota.entries()) {
+    List<StatusAttentionItem> items = new ArrayList<>(routeHealth.issues());
+    for (ProviderQuotaEntry entry : snapshot.quota().entries()) {
       if (entry.health() == EndpointHealth.UNHEALTHY) {
         items.add(
             new StatusAttentionItem(
                 Optional.empty(),
                 Optional.of(entry.provider()),
+                StatusAttentionTarget.PROVIDER,
                 entry.provider() + " (provider unhealthy)",
                 "likely cause: provider reports unhealthy; new routes avoid it"));
       }
+    }
+    if (!domainConfigured) {
+      items.add(
+          new StatusAttentionItem(
+              Optional.empty(),
+              Optional.empty(),
+              StatusAttentionTarget.SETTINGS_DOMAIN,
+              "Domain not configured",
+              "Set the ngrok domain in Settings to resolve public routes."));
+    }
+    if (routeHealth.total() == 0) {
+      items.add(
+          new StatusAttentionItem(
+              Optional.empty(),
+              Optional.empty(),
+              StatusAttentionTarget.CREATE_ROUTE,
+              "No routes yet",
+              "Add a route to serve a local service."));
+    }
+    if (snapshot.ngrokQuota().source() == NgrokQuotaMeter.Source.LOCAL_NO_TOKEN) {
+      items.add(
+          new StatusAttentionItem(
+              Optional.empty(),
+              Optional.empty(),
+              StatusAttentionTarget.SETTINGS_NGROK,
+              "Ngrok token not configured",
+              "Connect OAuth or save a scoped PAT in Settings for account quota."));
     }
     return List.copyOf(items);
   }

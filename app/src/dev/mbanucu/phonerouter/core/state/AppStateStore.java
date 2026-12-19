@@ -308,6 +308,9 @@ public final class AppStateStore {
   public void directoryStarted(ChangeActor actor) {
     Objects.requireNonNull(actor, "actor");
     synchronized (lock) {
+      if (running) {
+        return;
+      }
       running = true;
     }
     recordAudit(
@@ -325,6 +328,9 @@ public final class AppStateStore {
   public void directoryStopped(ChangeActor actor) {
     Objects.requireNonNull(actor, "actor");
     synchronized (lock) {
+      if (!running) {
+        return;
+      }
       running = false;
     }
     recordAudit(
@@ -342,6 +348,9 @@ public final class AppStateStore {
   public void killSwitchEngaged(ChangeActor actor) {
     Objects.requireNonNull(actor, "actor");
     synchronized (lock) {
+      if (killSwitchEngaged) {
+        return;
+      }
       running = false;
       killSwitchEngaged = true;
     }
@@ -352,6 +361,9 @@ public final class AppStateStore {
   public void directoryReenabled(ChangeActor actor) {
     Objects.requireNonNull(actor, "actor");
     synchronized (lock) {
+      if (running && !killSwitchEngaged) {
+        return;
+      }
       killSwitchEngaged = false;
       running = true;
     }

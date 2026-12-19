@@ -113,9 +113,13 @@ public final class NgrokMcpWiringTest {
     assertContains(refresh, "renderQuotaMetrics(now);");
     assertContains(render, "ngrokQuotaViewModel.metrics(now)");
     assertContains(render, "createMetricRow(metric)");
+    assertContains(row, "LinearLayout.VERTICAL");
     assertContains(row, "metric.text()");
     assertContains(row, "createUsageMeter()");
     assertContains(row, "meter.setProgress(metric.permille())");
+    String meter = methodBody(activity, "private ProgressBar createUsageMeter()");
+    assertContains(meter, "MATCH_PARENT");
+    assertNotContains(meter, "72");
   }
 
   private static void stringsDocumentExactAdbPushPath() throws IOException {
