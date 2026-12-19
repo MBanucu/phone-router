@@ -11,7 +11,8 @@ knowledge shelves. Code lives outside this folder.
   `DECISIONS.md` (catalog pointer), `CLEAN_CODE.md` (review rules),
   `ssh-proxy.md` (SSH ProxyCommand guide), `registrar-api.md` and
   `registrar-api.openapi.json` (virtual registrar HTTP API contract),
-  `TASKS.md` (pointer only).
+  `on-demand-lease-protocol.md` and `on-demand-lease-protocol.schema.json`
+  (on-demand lease `/_agent` message contract), `TASKS.md` (pointer only).
 
 ## Process
 - `BRIEF.md`, `DECISIONS.md` and `CLEAN_CODE.md` are stable references; edit

@@ -25,6 +25,10 @@ or starts its supervisor, and answers `lease.response` with provider/endpoint/
 generation/expiry; the directory validates, applies shortcut/privacy rules,
 audits `resolve` and relays the lookup JSON without storing endpoint state.
 Publisher failures or refusals answer `lease.error` and resolve 404 fail-closed.
+The exact JSON frames and bounds are frozen in
+[on-demand-lease-protocol.schema.json](../on-demand-lease-protocol.schema.json)
+/ guide [on-demand-lease-protocol.md](../on-demand-lease-protocol.md)
+(decision 0160, #337), enforced by Go and Java contract tests.
 
 Directory-owned lease setup/control (#331, decision 0157): `core.lease` on
 device B owns `LeaseState`/`LeaseStateMachine` (`started -> registered ->

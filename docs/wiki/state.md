@@ -66,6 +66,16 @@ Updated: 2026-12-19. Update at every milestone boundary.
   proxy raw passthrough (#330, decision 0151) is unchanged. Updated
   `docs/use-cases` naming model and READMEs plus wiki architecture/resolver/
   use-cases.
+- #337 on-demand lease protocol messages (this branch, decision 0160): froze
+  the `lease.request`/`lease.response`/`lease.error` `/_agent` JSON frames in
+  `docs/on-demand-lease-protocol.schema.json` plus guide
+  `docs/on-demand-lease-protocol.md` (exact fields, printable bounds,
+  concrete provider allows, positive generation/deadline/expiry, examples,
+  `x-limits`), wired shared production bound constants in Go `agent/client`
+  and Java `LeaseWireValidation`/`OnDemandLeaseError`, and added Go
+  `TestLeaseProtocolSchemaContractMatchesProduction`/live WebSocket
+  lease-response test plus Java `OnDemandLeaseProtocolTest` (strict
+  codecs/broker/live socket) and `OnDemandLeaseProtocolSchemaTest`.
 - #331 lease setup/control owned by directory (this branch, decision 0157):
   Android-free `core.lease` adds `LeaseState`/`LeaseStateMachine`
   (`started -> registered -> published -> probing -> active -> draining ->

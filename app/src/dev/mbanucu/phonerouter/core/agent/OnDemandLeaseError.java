@@ -15,8 +15,8 @@ public record OnDemandLeaseError(String requestId, String service, String code, 
   public OnDemandLeaseError {
     LeaseWireValidation.requireRequestId(requestId);
     LeaseWireValidation.requireService(service);
-    LeaseWireValidation.requireMessageText(code, "code", 64);
-    LeaseWireValidation.requireMessageText(reason, "reason", 256);
+    LeaseWireValidation.requireMessageText(code, "code", LeaseWireValidation.MAX_CODE_BYTES);
+    LeaseWireValidation.requireMessageText(reason, "reason", LeaseWireValidation.MAX_REASON_BYTES);
   }
 
   public String toJson() {

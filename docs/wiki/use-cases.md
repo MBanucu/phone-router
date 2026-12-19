@@ -68,7 +68,11 @@ publisher's live `/_agent` socket; a publisher service with `"onDemand": true`
 lazily spins up or reuses its tunnel and answers `lease.response` with
 provider/endpoint/generation/expiry, while failures answer `lease.error`. The
 directory validates and relays the standard lookup JSON without storing any
-endpoint lease.
+endpoint lease. The `lease.request`/`lease.response`/`lease.error` wire
+contract is frozen in
+[on-demand-lease-protocol.schema.json](../on-demand-lease-protocol.schema.json)
+/ guide [on-demand-lease-protocol.md](../on-demand-lease-protocol.md) and
+checked by Go/Java contract tests (#337, decision 0160).
 
 Directory-owned lease setup/control is implemented in #331 (decision 0157):
 `core.lease.LeaseController` owns the lease state machine, provider template
