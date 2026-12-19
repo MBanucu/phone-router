@@ -1,6 +1,7 @@
 package dev.mbanucu.phonerouter.core.ngrok;
 
 import java.io.IOException;
+import java.net.BindException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Objects;
@@ -31,11 +32,11 @@ public final class NgrokOAuthFlow implements AutoCloseable {
         throw new IllegalStateException("ngrok OAuth flow already in progress");
       }
     }
-    NgrokOAuthCallbackServer server =
-        new NgrokOAuthCallbackServer(callbackPort, client.callbackPath());
+    NgrokOAuthCallbackServer server = openCallbackServer();
     try {
       Optional<OAuthTokens> before = readStored();
-      NgrokOAuthClient.PendingAuthorization authorization = client.beginAuthorization();
+      NgrokOAuthClient.PendingAuthorization authorization =
+          client.beginAuthorization(server.redirectUri());
       Pending pending = new Pending(server, authorization, before);
       synchronized (lock) {
         active = pending;
@@ -44,6 +45,18 @@ public final class NgrokOAuthFlow implements AutoCloseable {
     } catch (IOException | RuntimeException failure) {
       server.close();
       throw failure;
+    }
+  }
+
+  private NgrokOAuthCallbackServer openCallbackServer() throws IOException {
+    if (callbackPort == 0) {
+      return new NgrokOAuthCallbackServer(0, client.callbackPath());
+    }
+    try {
+      return new NgrokOAuthCallbackServer(callbackPort, client.callbackPath());
+    } catch (BindException occupied) {
+      // ngrok accepts any loopback port on the registered callback path; prefer the fixed port.
+      return new NgrokOAuthCallbackServer(0, client.callbackPath());
     }
   }
 

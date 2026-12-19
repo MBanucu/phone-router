@@ -76,6 +76,8 @@ public final class NgrokMcpWiringTest {
     assertContains(panel, "R.string.settings_ngrok_import_hint");
     assertContains(panel, "actions.connectNgrokOAuth()");
     assertContains(panel, "actions.revokeNgrokOAuth()");
+    assertContains(panel, "actions.ngrokOAuthError()");
+    assertContains(panel, "R.string.settings_ngrok_oauth_failed_status");
     assertContains(panel, "ngrokTokenInput.setText(\"\")");
     assertContains(activity, "QuotaSourceSelection");
     assertContains(activity, "ServerSettings.QUOTA_SOURCE_KEY");
@@ -89,6 +91,13 @@ public final class NgrokMcpWiringTest {
     assertContains(connectOAuth, "pending.await(");
     assertContains(connectOAuth, "new NgrokQuotaCacheStore(this).clear()");
     assertContains(connectOAuth, "RouterService.ngrokTokenUpdated(ChangeActor.UI)");
+    assertContains(connectOAuth, "ngrokOAuthError = \"\"");
+    assertContains(connectOAuth, "NgrokFailure.detail(error)");
+    assertContains(connectOAuth, "Log.i(TAG, \"ngrok OAuth");
+    assertContains(connectOAuth, "Log.w(TAG, \"ngrok OAuth failed: ");
+    assertNotContains(connectOAuth, "Log.i(TAG, \"ngrok OAuth authorization");
+    assertContains(activity, "ngrokOAuthError");
+    assertContains(revokeOAuth, "ngrokOAuthError = \"\"");
     assertContains(revokeOAuth, "ngrokOAuthClient.revoke(");
     assertContains(revokeOAuth, "ngrokOAuthTokenStore.clear()");
     assertContains(revokeOAuth, "new NgrokQuotaCacheStore(this).clear()");
@@ -122,6 +131,8 @@ public final class NgrokMcpWiringTest {
     assertContains(strings, "Auto falls back OAuth -&gt; scoped PAT -&gt; local counting");
     assertContains(strings, "no dashboard cookies");
     assertContains(strings, "settings_ngrok_oauth_hint");
+    assertContains(strings, "settings_ngrok_oauth_failed_status");
+    assertContains(strings, "message_ngrok_oauth_failed_detail");
     assertContains(strings, "action_connect_ngrok_oauth");
     assertContains(strings, "action_revoke_ngrok_oauth");
   }
@@ -171,6 +182,9 @@ public final class NgrokMcpWiringTest {
     assertContains(clientMetadata, "\"redirect_uris\"");
     assertContains(clientMetadata, "http://127.0.0.1:18787/oauth/callback");
     assertContains(clientMetadata, "\"token_endpoint_auth_method\": \"none\"");
+    assertContains(
+        oauthClient,
+        "https://cdn.jsdelivr.net/gh/MBanucu/phone-router@main/config/ngrok-oauth-client.json");
     assertContains(oauthClient, "https://mcp.ngrok.com/mcp");
     assertContains(oauthClient, "code_challenge_method");
     assertContains(oauthClient, "S256");

@@ -472,13 +472,21 @@ lifecycle: [0109](../decisions/0109-tunnel-runtime-hardening.md).
   random state + 32-byte S256 verifier, `resource` indicator and browser
   redirect; `NgrokOAuthCallbackServer` listens on `127.0.0.1` only, bounded
   request size/time, exact path, one callback; state/duplicate/error
-  validation happens before exchanging the code. `NgrokOAuthFlow` stores
+  validation happens before exchanging the code. If preferred port 18787 is
+  occupied, `NgrokOAuthFlow` falls back to an OS-assigned loopback port on
+  the same `/oauth/callback` path and `NgrokOAuthClient` carries that
+  actual redirect URI through authorization, callback validation and token
+  exchange (decision 0146; live ngrok accepts alternate loopback ports on the
+  registered path). `NgrokOAuthFlow` stores
   tokens in app-private `NgrokOAuthTokenStore` and rejects credentials changed
   while pending. `OAuthQuotaSource` refreshes within 60 s of expiry or once
   after an MCP 401, rotates refresh tokens, clears on
   `invalid_grant`/`invalid_token`, and rejects credentials changed during
   refresh/fetch so revoke/clear cannot be overwritten. Settings exposes
-  Connect ngrok OAuth and Revoke / clear OAuth in the Settings ngrok subpage;
+  Connect ngrok OAuth and Revoke / clear OAuth in the Settings ngrok subpage
+  with pending/connected/not-connected status and a persistent token-free
+  `OAuth: failed - <reason>` state; `MainActivity` logs `ngrok OAuth` stages
+  and failures without URLs/state/code/tokens (decision 0146);
   revoke calls an advertised
   revocation endpoint if present (ngrok advertises none) and always clears
   stored tokens + quota cache. No dashboard session cookies are sent. Tests

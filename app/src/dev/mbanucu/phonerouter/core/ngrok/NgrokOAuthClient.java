@@ -100,6 +100,11 @@ public final class NgrokOAuthClient {
   }
 
   public PendingAuthorization beginAuthorization() throws IOException {
+    return beginAuthorization(redirectUri);
+  }
+
+  public PendingAuthorization beginAuthorization(String callbackRedirectUri) throws IOException {
+    String actualRedirectUri = requireRedirectUri(callbackRedirectUri);
     NgrokOAuthDiscovery.Metadata discovered = metadata();
     String verifier = randomToken(32);
     String state = randomToken(32);
@@ -107,7 +112,7 @@ public final class NgrokOAuthClient {
     Map<String, String> query = new LinkedHashMap<>();
     query.put("response_type", "code");
     query.put("client_id", clientId);
-    query.put("redirect_uri", redirectUri);
+    query.put("redirect_uri", actualRedirectUri);
     query.put("scope", String.join(" ", REQUIRED_SCOPES));
     query.put("state", state);
     query.put("code_challenge", challenge);
@@ -116,13 +121,14 @@ public final class NgrokOAuthClient {
     String separator = discovered.authorizationEndpoint().contains("?") ? "&" : "?";
     URI authorizationUri =
         URI.create(discovered.authorizationEndpoint() + separator + encodeForm(query));
-    return new PendingAuthorization(authorizationUri, redirectUri, state, verifier, discovered);
+    return new PendingAuthorization(
+        authorizationUri, actualRedirectUri, state, verifier, discovered);
   }
 
   public OAuthTokens completeAuthorization(PendingAuthorization pending, String callbackTarget)
       throws IOException {
     Objects.requireNonNull(pending, "pending");
-    Map<String, String> parameters = parseCallback(redirectUri, callbackTarget);
+    Map<String, String> parameters = parseCallback(pending.redirectUri(), callbackTarget);
     String state = parameters.get("state");
     if (state == null || !constantTimeEquals(pending.state(), state)) {
       throw new IOException("ngrok OAuth callback state mismatch");

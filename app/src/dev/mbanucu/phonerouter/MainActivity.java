@@ -33,6 +33,7 @@ import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.audit.AuditEntry;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
 import dev.mbanucu.phonerouter.core.ngrok.HttpsNgrokOAuthTransport;
+import dev.mbanucu.phonerouter.core.ngrok.NgrokFailure;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokOAuthClient;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokOAuthFlow;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokTokenImporter;
@@ -129,6 +130,7 @@ public final class MainActivity extends Activity {
   private volatile NgrokOAuthFlow activeNgrokOAuthFlow;
   private ExecutorService oauthExecutor;
   private volatile boolean oauthFlowInProgress;
+  private volatile String ngrokOAuthError = "";
   private TokenManagementView tokenManagementView =
       new TokenManagementView("", Optional.empty(), Optional.empty());
   private long lastAnnouncedChangeSequence;
@@ -562,6 +564,11 @@ public final class MainActivity extends Activity {
       }
 
       @Override
+      public String ngrokOAuthError() {
+        return ngrokOAuthError;
+      }
+
+      @Override
       public void connectNgrokOAuth() {
         MainActivity.this.connectNgrokOAuth();
       }
@@ -755,6 +762,8 @@ public final class MainActivity extends Activity {
       return;
     }
     oauthFlowInProgress = true;
+    ngrokOAuthError = "";
+    Log.i(TAG, "ngrok OAuth connect started");
     refreshUi();
     oauthExecutor()
         .execute(() -> {
@@ -765,8 +774,15 @@ public final class MainActivity extends Activity {
                     ngrokOAuthClient, ngrokOAuthTokenStore, NgrokOAuthClient.REDIRECT_PORT);
             activeNgrokOAuthFlow = ngrokOAuthFlow;
             NgrokOAuthFlow.Pending pending = ngrokOAuthFlow.start();
+            Log.i(
+                TAG,
+                "ngrok OAuth callback listener ready on loopback port "
+                    + pending.redirectUri().getPort());
             openOAuthBrowser(pending.authorizationUri());
+            Log.i(TAG, "ngrok OAuth browser opened; waiting for callback");
             pending.await(Duration.ofMinutes(5));
+            Log.i(TAG, "ngrok OAuth callback completed");
+            ngrokOAuthError = "";
             runOnUiThread(() -> {
               new NgrokQuotaCacheStore(this).clear();
               RouterService.ngrokTokenUpdated(ChangeActor.UI);
@@ -774,8 +790,14 @@ public final class MainActivity extends Activity {
               refreshUi();
             });
           } catch (IOException | RuntimeException error) {
+            String reason = NgrokFailure.detail(error);
+            ngrokOAuthError = reason;
+            Log.w(TAG, "ngrok OAuth failed: " + reason);
             runOnUiThread(() -> {
-              showMessage(R.string.message_ngrok_oauth_failed);
+              if (isFinishing() || isDestroyed()) {
+                return;
+              }
+              showMessage(getString(R.string.message_ngrok_oauth_failed_detail, reason));
               refreshUi();
             });
           } finally {
@@ -822,6 +844,8 @@ public final class MainActivity extends Activity {
   }
 
   private void revokeNgrokOAuth() {
+    ngrokOAuthError = "";
+    Log.i(TAG, "ngrok OAuth revoke/clear requested");
     NgrokOAuthFlow active = activeNgrokOAuthFlow;
     if (active != null) {
       active.close();

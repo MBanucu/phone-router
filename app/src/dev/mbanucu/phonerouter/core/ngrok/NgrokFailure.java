@@ -3,7 +3,7 @@ package dev.mbanucu.phonerouter.core.ngrok;
 import java.util.regex.Pattern;
 
 /** Formats bounded, single-line quota failure text with tokens and control characters removed. */
-final class NgrokFailure {
+public final class NgrokFailure {
   private static final int MAX_LENGTH = 240;
   private static final Pattern BEARER = Pattern.compile("(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+");
   private static final Pattern NGROK_TOKEN = Pattern.compile("\\bngrok_[A-Za-z0-9_]{8,}\\b");
@@ -12,7 +12,7 @@ final class NgrokFailure {
 
   private NgrokFailure() {}
 
-  static String detail(Throwable failure) {
+  public static String detail(Throwable failure) {
     String message = failure == null ? "" : failure.getMessage();
     if (message == null || message.isBlank()) {
       return failure == null ? "unknown error" : failure.getClass().getSimpleName();
