@@ -51,6 +51,7 @@ public final class NgrokOAuthTest {
     callbackServerAcceptsLoopbackCallbackAndRejectsWrongPath();
     callbackServerTimesOutBoundedly();
     flowStoresTokensAndFencesConcurrentCredentialChanges();
+    flowFallsBackToFreeLoopbackPortWhenPreferredPortIsOccupied();
     System.out.println("PASS NgrokOAuthTest");
   }
 
@@ -427,6 +428,47 @@ public final class NgrokOAuthTest {
     } finally {
       flow.close();
       executor.shutdownNow();
+    }
+  }
+
+  private static void flowFallsBackToFreeLoopbackPortWhenPreferredPortIsOccupied()
+      throws Exception {
+    try (ServerSocket occupied = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+      int preferredPort = occupied.getLocalPort();
+      FakeOAuthTransport transport = discoveryTransport(true);
+      transport.formResponses.put(
+          TOKEN_ENDPOINT,
+          json(
+              200,
+              Map.of(
+                  "access_token",
+                  ACCESS_TOKEN,
+                  "token_type",
+                  "Bearer",
+                  "expires_in",
+                  900L,
+                  "refresh_token",
+                  REFRESH_TOKEN)));
+      FakeTokenStore store = new FakeTokenStore(Optional.empty());
+      NgrokOAuthFlow flow =
+          new NgrokOAuthFlow(
+              client(transport, "http://127.0.0.1:18787/oauth/callback"), store, preferredPort);
+      ExecutorService executor = Executors.newSingleThreadExecutor();
+      try {
+        NgrokOAuthFlow.Pending pending = flow.start();
+        Map<String, String> query = parseQuery(pending.authorizationUri().getRawQuery());
+        int callbackPort = pending.redirectUri().getPort();
+        assertTrue(callbackPort > 0 && callbackPort != preferredPort);
+        assertEquals(pending.redirectUri().toString(), query.get("redirect_uri"));
+        Future<OAuthTokens> completed = executor.submit(() -> pending.await(Duration.ofSeconds(5)));
+        sendHttpGet(callbackPort, "/oauth/callback?code=fake-code&state=" + query.get("state"));
+        OAuthTokens tokens = completed.get();
+        assertEquals(ACCESS_TOKEN, tokens.accessToken());
+        assertEquals(1, store.saves);
+      } finally {
+        flow.close();
+        executor.shutdownNow();
+      }
     }
   }
 
