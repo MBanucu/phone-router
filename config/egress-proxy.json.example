@@ -15,7 +15,7 @@
   "resolver": {
     "listen": "127.0.0.1:5353",
     "suffix": "dir",
-    "upstream": "1.1.1.1:53",
+    "upstream": "https://cloudflare-dns.com/dns-query",
     "answer": "127.0.0.1"
   }
 }

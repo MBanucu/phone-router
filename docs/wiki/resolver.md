@@ -17,7 +17,10 @@ and daemon modes still require them):
   owned domain `D` in production; normalized lowercase, leading/trailing dots
   removed. TLS naming uses one owned domain for `<service>.<D>` and
   `registrar.<D>` with ACME DNS-01 wildcard certificates (decision 0158).
-- `upstream`: required DNS `host:port` for non-directory names.
+- `upstream`: required single upstream for non-directory names: either a
+  UDP DNS `host:port` or an `http(s)://host[:port]/path` DoH URL (see
+  below). The removed `upstreamDoH` field is rejected by strict config
+  parsing.
 - `answer`: optional IP, default `127.0.0.1`; the IP returned for directory
   names (the handoff point for the local SNI/Host proxy, #330).
 
@@ -33,8 +36,9 @@ new block. Example: `config/resolver.json.example`.
   lowercase directory name (`<service>.<suffix>`) at
   `GET /_resolve/<directory-name>`, after validating the service prefix
   (decision 0162, #341).
-- Names outside the suffix are forwarded over UDP to `upstream` with a 2 s
-  timeout and response ID/QR validation; upstream failure returns SERVFAIL.
+- Names outside the suffix are forwarded to the single `upstream` over UDP
+  or DoH with a 2 s timeout and response ID/QR validation; upstream failure
+  returns SERVFAIL (see the next section).
 - Owned names with invalid service identifiers or directory 404 return
   NXDOMAIN and are never forwarded; non-IN classes get REFUSED; unsupported
   opcodes get NOTIMP; malformed packets get FORMERR or are dropped.
@@ -49,6 +53,42 @@ new block. Example: `config/resolver.json.example`.
   question with validated A/AAAA answers, malformed packets get header-only
   FORMERR or are dropped, and upstream replies are accepted only when the ID,
   QR bit, full section bounds and exact packet length are valid.
+
+## Upstream migration, DoH and failure behavior
+
+Migration (#354, PR #358): one `resolver.upstream` field selects the
+upstream mode. Set it to a DoH URL to use DNS-over-HTTPS, or to
+`host:port` to keep plaintext UDP. The former `upstreamDoH` field is removed:
+configs that still contain it fail to load, and there is no UDP fallback
+from DoH or DoH fallback from UDP. A DoH URL is validated at load: at most
+2048 characters, `https` (plain `http` only for loopback hosts), a host,
+no userinfo, query, fragment, whitespace or control characters, and a path
+other than empty or `/`; scheme and host are normalized lowercase and the
+escaped path is preserved. `config/resolver.json.example` shows UDP and
+`config/egress-proxy.json.example` shows a DoH URL.
+
+DoH forwarding POSTs the DNS wire query with
+`Content-Type: application/dns-message` and `Accept: application/dns-message`
+to the configured URL within the 2 s forward timeout. It uses the shared
+opt-in egress dialer when an egress proxy is configured (direct otherwise),
+uses no environment HTTP proxy, disables keep-alives, and requires TLS 1.2
+or newer with system roots.
+
+Exact failure behavior: DoH succeeds only on HTTP 200 with a response of at
+most 4096 bytes that passes `dnswire` validation (matching ID, QR bit,
+section bounds and exact length). Non-200 status, transport, TLS or timeout
+errors, oversized bodies and invalid responses all fail closed: the client
+gets SERVFAIL, no plaintext UDP retry happens, and one warning is logged
+with the error but without the query name. The UDP path still validates the
+reply ID/QR and returns SERVFAIL on any error.
+
+Privacy and caching: forwarded queries keep query names out of warnings;
+with DoH configured, the query leaves only as an encrypted POST through the
+egress path (the UDP path remains a direct plaintext dial). The resolver
+does not cache forwarded answers for either UDP or DoH, so every
+non-directory query reaches the upstream and upstream TTLs stay
+authoritative. The directory lookup cache below is separate and applies
+only to `<service>.<suffix>` names.
 
 ## Local-proxy upstream Host policy (Pinggy requirement)
 

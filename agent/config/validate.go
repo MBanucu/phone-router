@@ -134,9 +134,12 @@ func validateResolverUpstream(raw *string) error {
 	if strings.TrimSpace(*raw) != *raw || hasUnsafeURLCharacter(*raw) {
 		return errors.New("upstream must not contain whitespace or control characters")
 	}
+	if strings.Contains(*raw, "://") {
+		return validateResolverDoH(raw)
+	}
 	host, port, err := net.SplitHostPort(*raw)
 	if err != nil {
-		return fmt.Errorf("upstream must be host:port: %w", err)
+		return fmt.Errorf("upstream must be host:port or an http(s) DoH URL: %w", err)
 	}
 	if host == "" {
 		return errors.New("upstream host is required")
@@ -148,6 +151,41 @@ func validateResolverUpstream(raw *string) error {
 		return fmt.Errorf("upstream %w", err)
 	}
 	*raw = net.JoinHostPort(strings.ToLower(host), port)
+	return nil
+}
+
+func validateResolverDoH(raw *string) error {
+	if len(*raw) > maxDirectoryURLLength {
+		return fmt.Errorf("upstream must be at most %d characters", maxDirectoryURLLength)
+	}
+	parsed, err := url.Parse(*raw)
+	if err != nil {
+		return errors.New("upstream must be a valid DNS host:port or http(s) DoH URL")
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "https" && scheme != "http" {
+		return errors.New("upstream DoH URL must use https or http")
+	}
+	if parsed.Opaque != "" || parsed.User != nil || parsed.Host == "" || parsed.Hostname() == "" {
+		return errors.New("upstream DoH URL must be a URL without userinfo and with a host")
+	}
+	if parsed.RawQuery != "" || parsed.Fragment != "" {
+		return errors.New("upstream DoH URL must not include a query or fragment")
+	}
+	if parsed.Path == "" || parsed.Path == "/" {
+		return errors.New("upstream DoH URL must include a DoH path such as /dns-query")
+	}
+	host := parsed.Hostname()
+	if err := validateHost(host); err != nil {
+		return fmt.Errorf("upstream DoH URL %w", err)
+	}
+	if err := validatePort(parsed.Port()); err != nil {
+		return fmt.Errorf("upstream DoH URL %w", err)
+	}
+	if scheme == "http" && !isLoopbackHost(host) {
+		return errors.New("upstream DoH URL must use https unless the host is loopback")
+	}
+	*raw = scheme + "://" + strings.ToLower(parsed.Host) + parsed.EscapedPath()
 	return nil
 }
 

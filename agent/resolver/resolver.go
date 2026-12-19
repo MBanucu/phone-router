@@ -2,9 +2,12 @@ package resolver
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -41,6 +44,7 @@ type Options struct {
 	Now            func() time.Time
 	LookupFunc     LookupFunc
 	ProbeFunc      resolve.ProbeFunc
+	DoHRootCAs     *x509.CertPool
 	OnListening    func(address string)
 	OnWarning      func(message string)
 }
@@ -61,6 +65,8 @@ type Server struct {
 	listen         string
 	suffixLabels   []string
 	upstream       string
+	upstreamDoH    bool
+	dohClient      *http.Client
 	answerIP       net.IP
 	answerType     dnswire.Type
 	lookup         LookupFunc
@@ -111,6 +117,25 @@ func New(cfg config.Config, opts Options) (*Server, error) {
 	if probe == nil {
 		probe = resolve.NewProberWithDialer(nil, dialContext).ProbeEndpoint
 	}
+	upstreamDoH := strings.Contains(cfg.Resolver.Upstream, "://")
+	var dohClient *http.Client
+	if upstreamDoH {
+		if dialContext == nil {
+			dialer := &net.Dialer{}
+			dialContext = dialer.DialContext
+		}
+		transport := &http.Transport{
+			Proxy:             nil,
+			DisableKeepAlives: true,
+			MaxIdleConns:      1,
+			DialContext:       dialContext,
+			TLSClientConfig: &tls.Config{
+				MinVersion: tls.VersionTLS12,
+				RootCAs:    opts.DoHRootCAs,
+			},
+		}
+		dohClient = &http.Client{Transport: transport}
+	}
 	leaseResolver, err := resolve.NewLeaseResolver(
 		resolve.LeaseSourceFunc(lookupFunc),
 		probe,
@@ -142,6 +167,8 @@ func New(cfg config.Config, opts Options) (*Server, error) {
 		listen:         cfg.Resolver.Listen,
 		suffixLabels:   strings.Split(strings.ToLower(cfg.Resolver.Suffix), "."),
 		upstream:       cfg.Resolver.Upstream,
+		upstreamDoH:    upstreamDoH,
+		dohClient:      dohClient,
 		answerIP:       answerIP,
 		answerType:     answerType,
 		lookup:         leaseResolver.LookupContext,
