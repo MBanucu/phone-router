@@ -283,3 +283,22 @@ func TestLoadRejectsSymlinkEgressProxyFile(t *testing.T) {
 		t.Errorf("symlink error = %v, want symlink/regular rejection", err)
 	}
 }
+
+func TestLoadAcceptsPerServiceRewriteHost(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "agent.json", `{
+  "directoryUrl": "https://router.example.test",
+  "gadgetId": "resolver-c",
+  "services": [
+    {"name": "demo", "localPort": 7681, "provider": "pinggy", "rewriteHost": true},
+    {"name": "plain", "localPort": 7682, "provider": "pinggy"}
+  ]
+}`)
+	cfg, err := config.Load(path, envWith(nil, testToken))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(cfg.Services) != 2 || !cfg.Services[0].RewriteHost || cfg.Services[1].RewriteHost {
+		t.Fatalf("Services = %+v, want per-service rewriteHost only on demo", cfg.Services)
+	}
+}

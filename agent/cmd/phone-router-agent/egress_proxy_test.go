@@ -176,6 +176,19 @@ func TestRunPrintConfigEmitsEgressProxyWarningsWithoutSecrets(t *testing.T) {
 	}
 }
 
+func TestLocalProxyConfigWiresPerServiceRewriteHost(t *testing.T) {
+	cfg := config.Config{
+		Services: []config.Service{
+			{Name: "demo", RewriteHost: true},
+			{Name: "plain"},
+		},
+	}
+	built := localProxyConfig(cfg, "127.0.0.1:0", ".dir", fakeServiceResolver{}, nil, nil)
+	if !built.ServiceRewriteHost["demo"] || built.ServiceRewriteHost["plain"] {
+		t.Fatalf("ServiceRewriteHost = %v, want only demo from config", built.ServiceRewriteHost)
+	}
+}
+
 func TestAllCLIModesPrintConfigWarningsWithoutSecrets(t *testing.T) {
 	dir := t.TempDir()
 	configPath := writeCLIFile(t, dir, "agent.json", `{

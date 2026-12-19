@@ -47,11 +47,12 @@ const (
 
 // Service is one local service the agent will tunnel and register.
 type Service struct {
-	Name      string `json:"name"`
-	LocalPort int    `json:"localPort"`
-	Provider  string `json:"provider"`
-	Protocol  string `json:"protocol,omitempty"`
-	OnDemand  bool   `json:"onDemand,omitempty"`
+	Name        string `json:"name"`
+	LocalPort   int    `json:"localPort"`
+	Provider    string `json:"provider"`
+	Protocol    string `json:"protocol,omitempty"`
+	OnDemand    bool   `json:"onDemand,omitempty"`
+	RewriteHost bool   `json:"rewriteHost,omitempty"`
 }
 
 // EffectiveProtocol returns the configured transport protocol, defaulting to HTTP.
