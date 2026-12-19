@@ -296,18 +296,19 @@ never restarts sshd/herdr or moves ngrok (see use case 5 in
   directory name at `/_resolve/<directory-name>` with the configured bearer
   token (decision 0162, #341). It rejects expired or mismatched lookups and
   non-`http(s)` origins, probes the accepted endpoint lease before forwarding
-  any client bytes (bounded 3-attempt failure repeat, failed candidates never
+  any client bytes (bounded 2-attempt failure repeat, failed candidates never
   carry data; decision 0159, #338), and forwards bytes directly to the
   current endpoint lease (TLS->https raw passthrough; HTTP->http raw;
   HTTP->https verified TLS to the endpoint host preserving the client `Host`
-  by default for virtual-host origins, with opt-in `--rewrite-host` sending
-  the endpoint authority so tunnel edges such as Pinggy route it; absolute-
-  form targets become origin-form, HTTP/1.0 with Host works, no-Host requests
-  and TLS->http are rejected; decision 0164, #354).
+  by default for virtual-host origins, with per-service config `rewriteHost`
+  or global `--rewrite-host` sending the endpoint authority so tunnel edges
+  such as Pinggy route it; absolute-form targets become origin-form, HTTP/1.0
+  with Host works, no-Host requests and TLS->http are rejected; decision
+  0164, #354).
   Malformed
   TLS/HTTP, missing/duplicate/mismatched Host, SNI-less TLS, CONNECT
   requests, unknown hosts and oversized heads close fail-closed; defaults are
-  5 s sniff/dial timeouts, 12 s lookup timeout and 64 concurrent connections, cancellation
+  5 s sniff/dial timeouts, 5 s lookup timeout and 64 concurrent connections, cancellation
   closes the listener and active connections, and no token reaches endpoints or
   logs. Client-facing TLS names are decided in #339 (decision 0158): owned
   domain `<service>.<D>` / `registrar.<D>`, ACME DNS-01 `*.<D>` certificate;
@@ -322,8 +323,10 @@ never restarts sshd/herdr or moves ngrok (see use case 5 in
   `noProxy` plus `NO_PROXY` and default loopback targets bypass, proxy
   hostnames use dual-stack Happy Eyeballs and IPv6 literals are canonical,
   CONNECT accepts `2xx` with sanitized `407` auth challenge, buffered half-
-  close is delegated, probes adapt to query budget and cache success, and
-  rejected/malformed proxy responses fail closed.
+  close is delegated, probes adapt to a 5 s query budget with no positive
+  probe cache, rejected/malformed proxy responses fail closed, warnings
+  cover every CLI mode, and `config/egress-proxy.json.example` shows the
+  fields.
   Resolver local DNS (#329, decision 0152): `phone-router-agent resolver`
   reads the optional `resolver` config block (`listen` loopback host:port,
   required `suffix`, `upstream` host:port or `upstreamDoH` URL, `answer` IP
@@ -335,8 +338,9 @@ never restarts sshd/herdr or moves ngrok (see use case 5 in
   lease endpoint before caching it with bounded
   directory failure repeat and keeps an unexpired generation while a
   replacement probe fails (decision 0159, #338), forwards other names to
-  upstream UDP or validated DoH (`upstreamDoH`) through the egress dialer,
-  and fails closed on
+  upstream UDP or validated DoH (`upstreamDoH`; DoH primary, configured UDP
+  explicit fallback, uncached, no query names logged) through the egress
+  dialer, and fails closed on
   malformed packets and non-loopback binds; see [resolver](resolver.md).
   Shared DNS wire codec (#335, decision 0154): `agent/dnswire` owns bounded
   question parsing, response/error encoding, upstream response validation and

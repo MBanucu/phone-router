@@ -1,6 +1,6 @@
 ---
 title: "Local-proxy sends endpoint Host header to HTTPS tunnel leases (#354)"
-description: "Opt-in --rewrite-host makes local-proxy send the endpoint authority as upstream Host for plain HTTP to HTTPS tunnel leases, preserving virtual-host origins by default while normalizing absolute-form and handling HTTP/1.0/no-Host edge cases."
+description: "Opt-in per-service rewriteHost config (or global --rewrite-host CLI override) makes local-proxy send the endpoint authority as upstream Host for plain HTTP to HTTPS tunnel leases, preserving virtual-host origins by default while normalizing absolute-form and handling HTTP/1.0/no-Host edge cases."
 status: accepted
 date: 2026-12-19
 tags: [agent, local-proxy, https, host, pinggy, egress]
@@ -21,11 +21,13 @@ missing Host and absolute-form request targets.
 ## Decision
 
 - Default behavior preserves the client `Host` header (including for plain
-  HTTP to HTTPS leases) so virtual-host origins keep working. Passing
-  `--rewrite-host` (`localproxy.Config.RewriteHost`) opts in to replacing the
-  single validated request `Host` header with the endpoint authority before
-  writing the request upstream for HTTP-to-HTTPS forwarding. The authority is
-  the endpoint hostname, with `:port` only when non-default and IPv6 literals
+  HTTP to HTTPS leases) so virtual-host origins keep working. Setting
+  per-service `rewriteHost: true` in the agent config (`config.Service`) or
+  passing the global `--rewrite-host` CLI override
+  (`localproxy.Config.RewriteHost`) opts in to replacing the single validated
+  request `Host` header with the endpoint authority before writing the
+  request upstream for HTTP-to-HTTPS forwarding. The authority is the
+  endpoint hostname, with `:port` only when non-default and IPv6 literals
   bracketed.
 - Absolute-form request targets (`http://name/path`) are converted to
   origin-form and may supply the directory name only when they agree with a
@@ -56,7 +58,8 @@ the request.
   Pinggy edge still rejects the incoming foreign `Host` before that rewrite,
   and it requires provider-specific setup.
 - Rewrite Host unconditionally: breaks virtual-host origins; the feature is
-  now explicit opt-in (`--rewrite-host`) for tunnel edges such as Pinggy.
+  now explicit per-service `rewriteHost` opt-in (with global `--rewrite-host`
+  override) for tunnel edges such as Pinggy.
 - Keep preserving the directory Host and require a tunnel that accepts any
   Host: breaks the live Pinggy use case that this evaluation targets; the
   opt-in covers it without changing the default.
@@ -77,4 +80,7 @@ endpoint Host, and no-Host HTTP/1.0 fails closed. Focused
 `go test ./localproxy` passes, and a live remote Pinggy tunnel with the real
 `local-proxy` binary returned `hello-origin` with HTTP 200 for
 `curl -H 'Host: demo.dir' http://127.0.0.1:PORT/` when `--rewrite-host` was
-used during evaluation.
+used during evaluation. Review follow-up moved the opt-in into per-service
+config (`rewriteHost`); test
+`TestLocalProxyPerServiceRewriteHostConfig` verifies a rewritten service and a
+preserved virtual-host service share one proxy.

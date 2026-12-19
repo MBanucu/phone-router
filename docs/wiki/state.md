@@ -60,13 +60,17 @@ Updated: 2026-12-19. Update at every milestone boundary.
   `egressProxyFile` / `PHONE_ROUTER_EGRESS_PROXY` shared HTTP CONNECT dialer
   (`agent/egressproxy`) wired into resolver lease probe (DNS and local-proxy
   probe), local-proxy forwarding and optional resolver DoH (`upstreamDoH`);
-  review follow-ups add credential env/file guidance and permission warnings,
-  explicit `noProxy` with default loopback bypass, IPv6/Happy Eyeballs,
-  CONNECT `2xx` and sanitized `407` auth challenge, buffered half-close,
-  4 s adaptive probe budget (12 s query/lookup) with 5 s positive probe
-  cache, `--rewrite-host` opt-in with default Host preservation plus
-  absolute-form/HTTP/1.0/no-Host edge handling, opt-in live smoke, and
-  per-step diagrams; credentials redacted, fail-closed errors. Evaluation
+  review follow-ups add credential env/file guidance and permission warnings
+  (env override warning, opened-fd permission checks, symlink rejection,
+  warnings on every CLI mode), explicit `noProxy` with default loopback
+  bypass, IPv6/Happy Eyeballs, CONNECT `2xx` and sanitized `407` auth
+  challenge, buffered half-close, 5 s query/lookup budget across 2 adaptive
+  2.5 s probe attempts with no positive probe cache masking dead leases,
+  per-service `rewriteHost` config (plus global `--rewrite-host`) with default
+  Host preservation plus absolute-form/HTTP/1.0/no-Host edge handling, DoH
+  primary with explicit UDP fallback and no query-name logging, credential
+  env vars for the opt-in live smoke, `config/egress-proxy.json.example`,
+  and per-step diagrams; credentials redacted, fail-closed errors. Evaluation
   branch: do not merge to main without Michael.
 - #340 repackaging and stream migration design (this branch, decision 0161):
   adds use case 5 in `docs/use-cases/05-repackaging-stream-migration` (four

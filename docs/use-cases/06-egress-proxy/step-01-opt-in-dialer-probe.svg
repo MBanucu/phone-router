@@ -39,8 +39,8 @@
   <path class="arrow-blue" d="M740,155 L800,155" marker-end="url(#arrow-blue)"/>
 
   <text class="s" x="40" y="240">Opt-in only: egressProxy or PHONE_ROUTER_EGRESS_PROXY</text>
-  <text class="s" x="40" y="260">Prefer env or egressProxyFile with 0600; --print-config redacts userinfo</text>
-  <text class="s" x="40" y="280">Probe timeout 4 s per attempt, adaptive to remaining query budget and cached on success</text>
+  <text class="s" x="40" y="260">Prefer env or 0600 egressProxyFile (no symlinks); warnings print on all CLI modes</text>
+  <text class="s" x="40" y="280">5 s DNS budget, 2 adaptive 2.5 s probe attempts; every lookup probes (no probe cache)</text>
   <text class="s" x="40" y="300">Directory lookup keeps its existing HTTPS proxy environment path</text>
   <text class="s" x="40" y="320">Unset egressProxy keeps direct dialing unchanged</text>
 </svg>

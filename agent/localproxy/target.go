@@ -100,27 +100,27 @@ func validateSuffix(suffix string) (string, error) {
 	return normalized, nil
 }
 
-func (s *Server) directoryNameForHost(host string) (string, error) {
+func (s *Server) directoryNameForHost(host string) (string, string, error) {
 	service := host
 	if s.suffix != "" {
 		if !strings.HasSuffix(host, s.suffix) {
-			return "", fmt.Errorf("host %q does not match suffix %q", host, s.suffix)
+			return "", "", fmt.Errorf("host %q does not match suffix %q", host, s.suffix)
 		}
 		service = strings.TrimSuffix(host, s.suffix)
 		if service == "" {
-			return "", errors.New("host name has no service label")
+			return "", "", errors.New("host name has no service label")
 		}
 	}
 	if err := config.ValidateServiceName(service); err != nil {
-		return "", fmt.Errorf("host %q does not name a valid service: %w", host, err)
+		return "", "", fmt.Errorf("host %q does not name a valid service: %w", host, err)
 	}
 	if !s.services[service] {
-		return "", fmt.Errorf("service %q is not configured for local proxy", service)
+		return "", "", fmt.Errorf("service %q is not configured for local proxy", service)
 	}
 	if err := config.ValidateServiceName(host); err != nil {
-		return "", fmt.Errorf("host %q does not name a valid directory name: %w", host, err)
+		return "", "", fmt.Errorf("host %q does not name a valid directory name: %w", host, err)
 	}
-	return host, nil
+	return host, service, nil
 }
 
 func endpointTargetForLookup(service string, lookup resolve.Lookup, nowMillis int64) (endpointTarget, error) {

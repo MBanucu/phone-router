@@ -91,29 +91,35 @@ Use case 3 step 3's resolver probe and failure repeat is implemented in #338
 (decision 0159): both the local DNS resolver and `local-proxy` accept a
 directory lookup only after probing its exact public endpoint lease
 (bearer-free/redirect-free HEAD for http(s), TCP connect for tcp/host:port),
-discard failed candidates, re-request the lookup up to a bounded 3 attempts
-with a 4 s per-attempt probe timeout adapted to the remaining query budget
-and a 5 s positive probe cache per service/endpoint/generation, and fail
-closed when every probe fails; an unexpired cached generation keeps answering
-while a replacement probe fails. See [resolver](resolver.md).
+discard failed candidates, re-request the lookup up to a bounded 2 attempts
+with a 2.5 s per-attempt probe timeout adapted to a remaining 5 s query/lookup
+budget, probe every accepted lease (no positive probe cache that could mask a
+dead lease), and fail closed when every probe fails; an unexpired cached
+generation keeps answering while a replacement probe fails. See
+[resolver](resolver.md).
 
 Egress proxy support is implemented in #354 (decision 0163): optional explicit
 opt-in `egressProxy`/`egressProxyFile` or `PHONE_ROUTER_EGRESS_PROXY` selects
 one shared `agent/egressproxy` HTTP CONNECT dialer used by the resolver lease
 probe (including local-proxy probing), local-proxy forwarding and optional
-resolver DoH (`upstreamDoH`). Credentials stay in memory, come from env or a
-recommended 0600 file (inline config and wide permissions warn without
-secrets), are redacted from `--print-config` and never appear in errors or
-logs; `noProxy`/`NO_PROXY` and loopback targets bypass; proxy hostnames use
-dual-stack Happy Eyeballs with IPv6 literal support; any `2xx` CONNECT is
-accepted with sanitized `407` auth challenge; malformed or rejected responses
-fail closed (SERVFAIL for DNS probes, closed connection for local-proxy); when
-unset the direct dial behavior is unchanged. Plain HTTP clients forwarded to
-an `https` endpoint lease preserve `Host` by default for virtual-host origins;
-`--rewrite-host` opts in to sending the endpoint authority so tunnel edges
-such as Pinggy route the request, and absolute-form/HTTP/1.0/no-Host edge
-cases are handled (decision 0164). An opt-in live smoke runs only with
-`PHONE_ROUTER_LIVE_EGRESS_PROXY` set; use case 6 has per-step SVG diagrams.
+resolver DoH (`upstreamDoH`, primary with configured UDP `upstream` as
+explicit fallback, uncached, no query-name logs). Credentials stay in memory,
+come from env or a recommended 0600 file; inline config and wide permissions
+warn without secrets, env overrides warn, opened-fd permission checks and
+symlink rejection apply, warnings reach every CLI mode, and `--print-config`
+redacts userinfo; `noProxy`/`NO_PROXY` and loopback targets bypass; proxy
+hostnames use dual-stack Happy Eyeballs with IPv6 literal support; any `2xx`
+CONNECT is accepted with sanitized `407` auth challenge; malformed or rejected
+responses fail closed (SERVFAIL for DNS probes, closed connection for
+local-proxy); when unset the direct dial behavior is unchanged. Plain HTTP
+clients forwarded to an `https` endpoint lease preserve `Host` by default for
+virtual-host origins; per-service `rewriteHost` config or global
+`--rewrite-host` sends the endpoint authority so tunnel edges such as Pinggy
+route the request, and absolute-form/HTTP/1.0/no-Host edge cases are handled
+(decision 0164). An opt-in live smoke runs only with
+`PHONE_ROUTER_LIVE_EGRESS_PROXY` set (optional user/password env vars); use
+case 6 has per-step SVG diagrams and `config/egress-proxy.json.example`
+shows the config fields.
 
 TLS naming is decided in #339 (decision 0158): one operator-owned public DNS
 domain `D` is the namespace for both local-DNS names, directory names

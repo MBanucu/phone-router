@@ -141,20 +141,29 @@ When direct egress is blocked but HTTP CONNECT is allowed, opt in with
 
 Prefer the environment or `egressProxyFile` set to mode 0600. Inline config
 credentials and group/world-readable proxy/config files print a
-credential-free warning; `--print-config` renders userinfo as `[REDACTED]` and
-never logs credentials. Only `http`/`https` proxy origins are accepted; proxy
-hostnames use dual-stack Happy Eyeballs and bracketed IPv6 literals work.
-Explicit `noProxy` plus `NO_PROXY`/`no_proxy` override bypass matching names,
-suffixes, ports, IPs and CIDRs; loopback targets bypass by default. The same
-dialer is used by the resolver lease probe, local-proxy forwarding and
-optional resolver DoH (`resolver.upstreamDoH`, https URL with a path). CONNECT
-accepts any `2xx`; `407` reports a sanitized auth challenge; malformed or
-rejected responses fail closed (SERVFAIL/closed connection). Endpoint probes
-use a 4 s adaptive timeout and a 5 s positive cache. Plain HTTP clients sent
-to an HTTPS lease keep the client `Host` by default for virtual-host origins;
-pass `local-proxy --rewrite-host` when a tunnel edge such as Pinggy needs the
-endpoint authority in `Host`. Unset keeps direct dialing unchanged. Opt-in
-live smoke: set `PHONE_ROUTER_LIVE_EGRESS_PROXY` and run
+credential-free warning, an env override of configured proxy fields warns,
+permission checks use the opened file descriptor, `egressProxyFile` rejects
+symlinks, and every CLI mode prints warnings. `--print-config` renders
+userinfo as `[REDACTED]` and never logs credentials. Only `http`/`https` proxy
+origins are accepted; proxy hostnames use dual-stack Happy Eyeballs and
+bracketed IPv6 literals work. Explicit `noProxy` plus `NO_PROXY`/`no_proxy`
+override bypass matching names, suffixes, ports, IPs and CIDRs; loopback
+targets bypass by default. The same dialer is used by the resolver lease
+probe, local-proxy forwarding and optional resolver DoH
+(`resolver.upstreamDoH`, https URL with a path; configured UDP `upstream` is
+explicit fallback, DoH-only fails closed, forwarded answers are uncached and
+failure logs omit query names). CONNECT accepts any `2xx`; `407` reports a
+sanitized auth challenge; malformed or rejected responses fail closed
+(SERVFAIL/closed connection). Endpoint probes use a 2.5 s adaptive attempt
+within a 5 s query/lookup budget (2 attempts), and every lease is probed with
+no positive probe cache. Plain HTTP clients sent to an HTTPS lease keep the
+client `Host` by default for virtual-host origins; set per-service
+`rewriteHost: true` in config (or pass global `local-proxy --rewrite-host`)
+when a tunnel edge such as Pinggy needs the endpoint authority in `Host`.
+Unset keeps direct dialing unchanged. Example:
+`config/egress-proxy.json.example`. Opt-in live smoke: set
+`PHONE_ROUTER_LIVE_EGRESS_PROXY` (optional
+`PHONE_ROUTER_LIVE_EGRESS_PROXY_USER`/`_PASSWORD`) and run
 `go test ./egressproxy -run TestLiveEgressProxySmoke -v` from `agent/`.
 
 ### Optional virtual registrar interception

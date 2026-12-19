@@ -59,3 +59,19 @@ func TestLoadAcceptsDoHUpstreamAndRejectsInvalidDoHURL(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadRejectsPlaintextDoHToNonLoopbackHost(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "doh-private.json", `{
+  "directoryUrl": "https://router.example.test",
+  "gadgetId": "resolver-c",
+  "resolver": {
+    "listen": "127.0.0.1:5353",
+    "suffix": "dir",
+    "upstreamDoH": "http://192.168.1.10/dns-query"
+  }
+}`)
+	if _, err := config.Load(path, envWith(nil, testToken)); err == nil {
+		t.Fatal("Load accepted plaintext DoH to a non-loopback host")
+	}
+}

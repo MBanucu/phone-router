@@ -192,8 +192,8 @@ func validateResolverDoH(raw *string) error {
 	if err := validatePort(parsed.Port()); err != nil {
 		return fmt.Errorf("upstreamDoH %w", err)
 	}
-	if scheme == "http" && !isLocalHost(host) {
-		return errors.New("upstreamDoH must use https unless the host is loopback, private or local")
+	if scheme == "http" && !isLoopbackHost(host) {
+		return errors.New("upstreamDoH must use https unless the host is loopback")
 	}
 	*raw = scheme + "://" + strings.ToLower(parsed.Host) + parsed.EscapedPath()
 	return nil

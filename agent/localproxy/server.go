@@ -22,7 +22,7 @@ import (
 
 const (
 	defaultSniffTimeout   = 5 * time.Second
-	defaultLookupTimeout  = 12 * time.Second
+	defaultLookupTimeout  = 5 * time.Second
 	defaultDialTimeout    = 5 * time.Second
 	defaultMaxConnections = 64
 )
@@ -34,44 +34,46 @@ type ServiceResolver interface {
 
 // Config configures one loopback SNI/Host proxy instance.
 type Config struct {
-	ListenAddr     string
-	Suffix         string
-	Services       map[string]bool
-	Resolver       ServiceResolver
-	EgressProxy    string
-	NoProxy        string
-	RewriteHost    bool
-	RootCAs        *x509.CertPool
-	SniffTimeout   time.Duration
-	LookupTimeout  time.Duration
-	DialTimeout    time.Duration
-	ProbeTimeout   time.Duration
-	MaxConnections int
-	LeaseAttempts  int
-	ProbeFunc      resolve.ProbeFunc
-	OnListen       func(net.Addr)
-	OnError        func(error)
+	ListenAddr         string
+	Suffix             string
+	Services           map[string]bool
+	Resolver           ServiceResolver
+	EgressProxy        string
+	NoProxy            string
+	RewriteHost        bool
+	ServiceRewriteHost map[string]bool
+	RootCAs            *x509.CertPool
+	SniffTimeout       time.Duration
+	LookupTimeout      time.Duration
+	DialTimeout        time.Duration
+	ProbeTimeout       time.Duration
+	MaxConnections     int
+	LeaseAttempts      int
+	ProbeFunc          resolve.ProbeFunc
+	OnListen           func(net.Addr)
+	OnError            func(error)
 }
 
 // Server accepts loopback connections and forwards them to endpoint leases.
 type Server struct {
-	listenAddr     string
-	suffix         string
-	services       map[string]bool
-	leases         *resolve.LeaseResolver
-	rootCAs        *x509.CertPool
-	rewriteHost    bool
-	sniffTimeout   time.Duration
-	lookupTimeout  time.Duration
-	dialTimeout    time.Duration
-	dialContext    func(ctx context.Context, network, address string) (net.Conn, error)
-	maxConnections int
-	onListen       func(net.Addr)
-	onError        func(error)
-	slots          chan struct{}
-	activeMutex    sync.Mutex
-	active         map[net.Conn]struct{}
-	now            func() time.Time
+	listenAddr         string
+	suffix             string
+	services           map[string]bool
+	leases             *resolve.LeaseResolver
+	rootCAs            *x509.CertPool
+	rewriteHost        bool
+	serviceRewriteHost map[string]bool
+	sniffTimeout       time.Duration
+	lookupTimeout      time.Duration
+	dialTimeout        time.Duration
+	dialContext        func(ctx context.Context, network, address string) (net.Conn, error)
+	maxConnections     int
+	onListen           func(net.Addr)
+	onError            func(error)
+	slots              chan struct{}
+	activeMutex        sync.Mutex
+	active             map[net.Conn]struct{}
+	now                func() time.Time
 }
 
 // NewServer validates config fail-closed and builds a local proxy server.
@@ -148,23 +150,30 @@ func NewServer(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("local proxy lease resolver: %w", err)
 	}
+	serviceRewriteHost := make(map[string]bool)
+	for name, enabled := range cfg.ServiceRewriteHost {
+		if enabled && services[name] {
+			serviceRewriteHost[name] = true
+		}
+	}
 	return &Server{
-		listenAddr:     cfg.ListenAddr,
-		suffix:         suffix,
-		services:       services,
-		leases:         leases,
-		rootCAs:        cfg.RootCAs,
-		rewriteHost:    cfg.RewriteHost,
-		sniffTimeout:   sniffTimeout,
-		lookupTimeout:  lookupTimeout,
-		dialTimeout:    dialTimeout,
-		dialContext:    dialContext,
-		maxConnections: maxConnections,
-		onListen:       cfg.OnListen,
-		onError:        cfg.OnError,
-		slots:          make(chan struct{}, maxConnections),
-		active:         make(map[net.Conn]struct{}),
-		now:            now,
+		listenAddr:         cfg.ListenAddr,
+		suffix:             suffix,
+		services:           services,
+		leases:             leases,
+		rootCAs:            cfg.RootCAs,
+		rewriteHost:        cfg.RewriteHost,
+		serviceRewriteHost: serviceRewriteHost,
+		sniffTimeout:       sniffTimeout,
+		lookupTimeout:      lookupTimeout,
+		dialTimeout:        dialTimeout,
+		dialContext:        dialContext,
+		maxConnections:     maxConnections,
+		onListen:           cfg.OnListen,
+		onError:            cfg.OnError,
+		slots:              make(chan struct{}, maxConnections),
+		active:             make(map[net.Conn]struct{}),
+		now:                now,
 	}, nil
 }
 
@@ -323,7 +332,7 @@ func (s *Server) handleConnection(ctx context.Context, client net.Conn) {
 		s.reportError(err)
 		return
 	}
-	directoryName, err := s.directoryNameForHost(sniffed.host)
+	directoryName, serviceName, err := s.directoryNameForHost(sniffed.host)
 	if err != nil {
 		s.reportError(err)
 		return
@@ -342,7 +351,7 @@ func (s *Server) handleConnection(ctx context.Context, client net.Conn) {
 	}
 	prefix := sniffed.prefix
 	if sniffed.protocol == protocolHTTP {
-		rewriteHost := s.rewriteHost && target.scheme == "https"
+		rewriteHost := (s.rewriteHost || s.serviceRewriteHost[serviceName]) && target.scheme == "https"
 		prefix, err = prepareHTTPRequest(prefix, target.authority, rewriteHost)
 		if err != nil {
 			s.reportError(fmt.Errorf("prepare %s request: %w", directoryName, err))

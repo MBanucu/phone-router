@@ -17,7 +17,10 @@ and daemon modes still require them):
   owned domain `D` in production; normalized lowercase, leading/trailing dots
   removed. TLS naming uses one owned domain for `<service>.<D>` and
   `registrar.<D>` with ACME DNS-01 wildcard certificates (decision 0158).
-- `upstream`: required DNS `host:port` for non-directory names.
+- `upstream`: DNS `host:port` for non-directory names; required unless
+  `upstreamDoH` is set, and acts as explicit fallback when both are set.
+- `upstreamDoH`: optional DoH URL (`https` with a path; plain `http` only on
+  loopback for tests).
 - `answer`: optional IP, default `127.0.0.1`; the IP returned for directory
   names (the handoff point for the local SNI/Host proxy, #330).
 
@@ -65,10 +68,12 @@ lease:
   `tcp://host:port`/`host:port` uses a TCP connect, and malformed/unsupported
   endpoints fail closed;
 - a failed probe discards that candidate and asks the directory
-  (`/_resolve/<directory-name>`) again, up to 3 attempts by default
-  (`LeaseAttempts`, `Attempts`), each probe bounded by 2 s
+  (`/_resolve/<directory-name>`) again, up to 2 attempts by default
+  (`LeaseAttempts`, `Attempts`), each probe adaptively bounded by 2.5 s
   (`ProbeTimeout`) within the caller context; all failed attempts return
   `ErrProbeFailed` with no lease;
+- every lookup probes the accepted lease; there is no positive probe cache,
+  so a dead lease is detected immediately instead of being masked;
 - DNS caches and answers only a probed lease; while a replacement probe fails,
   an unexpired cached generation keeps answering with a warning until its
   `expiresAt`, then fails closed as SERVFAIL. Without an unexpired cache, all
@@ -97,6 +102,10 @@ local-proxy forwarding and optional resolver DoH (decision 0163, #354):
   credential-free warning recommending env or 0600 files;
 - proxy hostnames resolve with dual-stack Happy Eyeballs; bracketed IPv6 and
   IPv4 literals are accepted and canonicalized;
+- an environment `PHONE_ROUTER_EGRESS_PROXY` override of config
+  `egressProxy`/`egressProxyFile` emits a credential-free warning, permission
+  checks read the opened file descriptor, `egressProxyFile` rejects symlinks
+  and non-regular files, and all CLI modes print config warnings to stderr;
 - explicit `noProxy` config plus `NO_PROXY`/`no_proxy` environment override
   bypasses matching names, suffixes, optional ports, IPs and CIDRs; loopback
   targets (`localhost`, `*.localhost`, `127.0.0.0/8`, `::1`) always bypass
@@ -107,22 +116,30 @@ local-proxy forwarding and optional resolver DoH (decision 0163, #354):
   and fail with `ErrProbeFailed` (SERVFAIL for DNS, closed connection for
   local-proxy), with no client bytes forwarded; the tunnel connection
   preserves buffered bytes, clears deadlines and delegates half-close;
-- endpoint probes use a 4 s per-attempt timeout adapted to the remaining
-  query budget (resolver default query timeout 12 s, local-proxy lookup
-  timeout 12 s) and cache successful probes for 5 s per
-  service/endpoint/generation;
+- endpoint probes use a 2.5 s per-attempt timeout adapted to the remaining
+  query budget (resolver default query timeout 5 s, local-proxy lookup
+  timeout 5 s) across 2 attempts so DNS stays inside common 5 s client
+  timeouts; accepted leases are probed on every lookup with no positive
+  probe cache masking a dead lease;
 - plain HTTP clients forwarded to an `https` endpoint lease preserve the
-  client `Host` by default (virtual-host origins); `local-proxy
-  --rewrite-host` opts in to sending the endpoint authority as upstream
-  `Host` (default port omitted, IPv6 bracketed) so tunnel edges such as Pinggy
-  route the request; absolute-form targets become origin-form, HTTP/1.0 with
-  Host works, and no-Host requests fail closed (decision 0164, #354);
+  client `Host` by default (virtual-host origins); per-service
+  `rewriteHost: true` in the agent config, or the global `local-proxy
+  --rewrite-host` override, opts in to sending the endpoint authority as
+  upstream `Host` (default port omitted, IPv6 bracketed) so tunnel edges such
+  as Pinggy route the request; absolute-form targets become origin-form,
+  HTTP/1.0 with Host works, and no-Host requests fail closed (decision 0164,
+  #354);
 - non-directory upstream DNS stays direct UDP unless `resolver.upstreamDoH`
-  is set: an `https` URL with a path (loopback `http` allowed) POSTs
+  is set: an `https` URL with a path (loopback `http` allowed only) POSTs
   `application/dns-message` through the same explicit dialer, requires HTTP
-  200 and validates the bounded DNS response before relaying (SERVFAIL on
-  failure). Opt-in live smoke: set `PHONE_ROUTER_LIVE_EGRESS_PROXY` and run
-  `go test ./egressproxy -run TestLiveEgressProxySmoke -v` from `agent/`.
+  200 and validates the bounded DNS response before relaying. DoH is primary;
+  a configured UDP `upstream` is an explicit fallback, while DoH-only fails
+  closed to SERVFAIL (no silent plaintext leak). Forwarded answers are not
+  cached in the resolver (upstream TTLs stay authoritative) and failure logs
+  omit query names. Opt-in live smoke: set `PHONE_ROUTER_LIVE_EGRESS_PROXY`
+  (optional `PHONE_ROUTER_LIVE_EGRESS_PROXY_USER`/`_PASSWORD`) and run
+  `go test ./egressproxy -run TestLiveEgressProxySmoke -v` from `agent/`;
+  example config: `config/egress-proxy.json.example`.
 
 ## Lookup cache and fail-closed lifecycle
 

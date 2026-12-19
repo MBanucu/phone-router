@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -212,8 +213,18 @@ func TestLoadWarnsForPlaintextConfigCredentialsAndConflictingFields(t *testing.T
 	if err != nil {
 		t.Fatalf("Load env override: %v", err)
 	}
-	if len(envCfg.Warnings) != 0 {
-		t.Errorf("warnings = %v, want none when env supplies proxy credentials", envCfg.Warnings)
+	if len(envCfg.Warnings) == 0 {
+		t.Fatal("Load with env override returned no warning")
+	}
+	overrideWarning := strings.Join(envCfg.Warnings, "\n")
+	if !strings.Contains(overrideWarning, "PHONE_ROUTER_EGRESS_PROXY") ||
+		!strings.Contains(overrideWarning, "override") {
+		t.Errorf("override warning = %q, want env override notice", overrideWarning)
+	}
+	for _, secret := range []string{"env-user", "env-secret", "inline-user", "inline-secret"} {
+		if strings.Contains(overrideWarning, secret) {
+			t.Fatalf("override warning leaked %q: %s", secret, overrideWarning)
+		}
 	}
 
 	conflictPath := writeFile(t, dir, "conflict.json", `{
@@ -242,5 +253,52 @@ func TestLoadNoProxyEnvironmentOverridesConfig(t *testing.T) {
 	}
 	if cfg.NoProxy != "env.example.test" {
 		t.Errorf("NoProxy = %q, want environment override", cfg.NoProxy)
+	}
+}
+
+func TestLoadRejectsSymlinkEgressProxyFile(t *testing.T) {
+	dir := t.TempDir()
+	target := writeFile(t, dir, "real-proxy.url", "http://proxy.example.test:3128\n")
+	if err := os.Chmod(target, 0o600); err != nil {
+		t.Fatalf("chmod target: %v", err)
+	}
+	link := filepath.Join(dir, "proxy.url")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlink unsupported: %v", err)
+	}
+	configPath := writeFile(t, dir, "agent.json", `{
+  "directoryUrl": "https://router.example.test",
+  "gadgetId": "resolver-c",
+  "egressProxyFile": "proxy.url",
+  "services": [{"name": "herdr", "localPort": 7681, "provider": "cloudflare-quick"}]
+}`)
+	if err := os.Chmod(configPath, 0o600); err != nil {
+		t.Fatalf("chmod config: %v", err)
+	}
+	_, err := config.Load(configPath, envWith(nil, testToken))
+	if err == nil {
+		t.Fatal("Load accepted a symlinked egressProxyFile")
+	}
+	if !strings.Contains(err.Error(), "symlink") && !strings.Contains(err.Error(), "regular") {
+		t.Errorf("symlink error = %v, want symlink/regular rejection", err)
+	}
+}
+
+func TestLoadAcceptsPerServiceRewriteHost(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "agent.json", `{
+  "directoryUrl": "https://router.example.test",
+  "gadgetId": "resolver-c",
+  "services": [
+    {"name": "demo", "localPort": 7681, "provider": "pinggy", "rewriteHost": true},
+    {"name": "plain", "localPort": 7682, "provider": "pinggy"}
+  ]
+}`)
+	cfg, err := config.Load(path, envWith(nil, testToken))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(cfg.Services) != 2 || !cfg.Services[0].RewriteHost || cfg.Services[1].RewriteHost {
+		t.Fatalf("Services = %+v, want per-service rewriteHost only on demo", cfg.Services)
 	}
 }

@@ -383,3 +383,81 @@ func TestLocalProxyHTTPSSupportsAbsoluteFormAndHTTP10(t *testing.T) {
 		t.Fatalf("upstream requests after no-Host request = %v, want still two", requests)
 	}
 }
+
+func TestLocalProxyPerServiceRewriteHostConfig(t *testing.T) {
+	certificate, roots := testCertificate(t, []string{"lease.example.test"})
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen TLS endpoint: %v", err)
+	}
+	var mutex sync.Mutex
+	var hosts []string
+	server := &http.Server{Handler: http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		mutex.Lock()
+		hosts = append(hosts, request.Host)
+		mutex.Unlock()
+		if request.Method == http.MethodHead {
+			writer.WriteHeader(http.StatusNoContent)
+			return
+		}
+		io.WriteString(writer, "host-ok")
+	})}
+	tlsListener := tls.NewListener(listener, &tls.Config{
+		MinVersion:   tls.VersionTLS12,
+		Certificates: []tls.Certificate{certificate},
+	})
+	go server.Serve(tlsListener)
+	t.Cleanup(func() {
+		server.Close()
+		listener.Close()
+	})
+	egressProxy, err := fakeconnect.New(func(target string) (net.Conn, error) {
+		if target != "lease.example.test:443" {
+			t.Errorf("CONNECT target = %q, want lease.example.test:443", target)
+		}
+		return net.Dial("tcp", listener.Addr().String())
+	}, nil)
+	if err != nil {
+		t.Fatalf("start fake proxy: %v", err)
+	}
+	t.Cleanup(egressProxy.Close)
+	resolver := &fakeResolver{lookups: map[string]resolve.Lookup{
+		"demo.dir":  healthyLookup("demo.dir", "https://lease.example.test"),
+		"vhost.dir": healthyLookup("vhost.dir", "https://lease.example.test"),
+	}}
+	_, proxyAddress := startServer(t, Config{
+		Suffix:             ".dir",
+		Services:           map[string]bool{"demo": true, "vhost": true},
+		Resolver:           resolver,
+		RootCAs:            roots,
+		EgressProxy:        "http://" + egressProxy.Listener.Addr().String(),
+		ServiceRewriteHost: map[string]bool{"demo": true},
+	})
+	client := proxyHTTPClient(proxyAddress)
+	for _, service := range []string{"demo", "vhost"} {
+		response, err := client.Get("http://" + service + ".dir/")
+		if err != nil {
+			t.Fatalf("request %s through local proxy: %v", service, err)
+		}
+		io.Copy(io.Discard, response.Body)
+		response.Body.Close()
+	}
+	mutex.Lock()
+	defer mutex.Unlock()
+	want := map[string]string{"demo.dir": "lease.example.test", "vhost.dir": "vhost.dir"}
+	if len(hosts) != 4 {
+		t.Fatalf("endpoint hosts = %v, want HEAD+GET per service", hosts)
+	}
+	foundDemo, foundVhost := false, false
+	for _, host := range hosts {
+		if host == want["demo.dir"] {
+			foundDemo = true
+		}
+		if host == want["vhost.dir"] {
+			foundVhost = true
+		}
+	}
+	if !foundDemo || !foundVhost {
+		t.Fatalf("endpoint hosts = %v, want demo rewritten and vhost preserved", hosts)
+	}
+}

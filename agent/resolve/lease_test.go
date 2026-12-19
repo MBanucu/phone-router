@@ -312,20 +312,22 @@ func TestNewLeaseResolverValidatesDependenciesFailClosed(t *testing.T) {
 	}
 }
 
-func TestLeaseResolverCachesSuccessfulProbeUntilTTLAndInvalidatesOnGeneration(t *testing.T) {
+func TestLeaseResolverProbesEveryLookupSoDeadLeaseIsNotMasked(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
-	var sourceCalls atomic.Int64
 	var probeCalls atomic.Int64
+	probeHealthy := true
 	resolver, err := NewLeaseResolver(
 		LeaseSourceFunc(func(_ context.Context, service string) (Lookup, error) {
-			generation := sourceCalls.Add(1)
-			return probedLookup(service, "https://lease.example.test", generation, now), nil
+			return probedLookup(service, "https://lease.example.test", 7, now), nil
 		}),
 		func(context.Context, string) error {
 			probeCalls.Add(1)
+			if !probeHealthy {
+				return errors.New("probe failed")
+			}
 			return nil
 		},
-		LeaseResolverOptions{Now: func() time.Time { return now }},
+		LeaseResolverOptions{Now: func() time.Time { return now }, Attempts: 1},
 	)
 	if err != nil {
 		t.Fatalf("NewLeaseResolver: %v", err)
@@ -333,45 +335,20 @@ func TestLeaseResolverCachesSuccessfulProbeUntilTTLAndInvalidatesOnGeneration(t 
 	if _, err := resolver.LookupContext(context.Background(), "herdr"); err != nil {
 		t.Fatalf("first LookupContext: %v", err)
 	}
-	if probeCalls.Load() != 1 {
-		t.Fatalf("probe calls = %d, want 1", probeCalls.Load())
-	}
-	// Different generation must probe even inside the cache TTL.
-	if _, err := resolver.LookupContext(context.Background(), "herdr"); err != nil {
-		t.Fatalf("second LookupContext: %v", err)
+	probeHealthy = false
+	_, err = resolver.LookupContext(context.Background(), "herdr")
+	if !errors.Is(err, ErrProbeFailed) {
+		t.Fatalf("second LookupContext error = %v, want ErrProbeFailed for dead lease", err)
 	}
 	if probeCalls.Load() != 2 {
-		t.Fatalf("probe calls after generation change = %d, want 2", probeCalls.Load())
+		t.Fatalf("probe calls = %d, want 2 (no probe cache masking a dead lease)", probeCalls.Load())
 	}
-	// Same generation inside TTL is served from the probe cache.
-	stable, err := NewLeaseResolver(
-		LeaseSourceFunc(func(_ context.Context, service string) (Lookup, error) {
-			return probedLookup(service, "https://lease.example.test", 7, now), nil
-		}),
-		func(context.Context, string) error {
-			probeCalls.Add(1)
-			return nil
-		},
-		LeaseResolverOptions{Now: func() time.Time { return now }},
-	)
-	if err != nil {
-		t.Fatalf("NewLeaseResolver stable: %v", err)
-	}
-	if _, err := stable.LookupContext(context.Background(), "herdr"); err != nil {
-		t.Fatalf("stable first lookup: %v", err)
-	}
-	if _, err := stable.LookupContext(context.Background(), "herdr"); err != nil {
-		t.Fatalf("stable second lookup: %v", err)
-	}
-	if probeCalls.Load() != 3 {
-		t.Fatalf("probe calls with stable endpoint inside TTL = %d, want 3 total", probeCalls.Load())
-	}
-	now = now.Add(6 * time.Second)
-	if _, err := stable.LookupContext(context.Background(), "herdr"); err != nil {
-		t.Fatalf("stable lookup after cache TTL: %v", err)
-	}
-	if probeCalls.Load() != 4 {
-		t.Fatalf("probe calls after cache TTL = %d, want 4 total", probeCalls.Load())
+}
+
+func TestLeaseResolverDefaultBudgetFitsDNSClientTimeout(t *testing.T) {
+	budget := time.Duration(DefaultLeaseAttempts) * DefaultEndpointProbeTimeout
+	if budget > 5*time.Second {
+		t.Fatalf("default lease probe budget = %s, want at most 5s for DNS clients", budget)
 	}
 }
 

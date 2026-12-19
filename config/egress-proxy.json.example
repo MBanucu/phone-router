@@ -1,0 +1,22 @@
+{
+  "directoryUrl": "https://replace-with-your-dev-domain.ngrok-free.app",
+  "gadgetId": "resolver-device-c",
+  "tokenFile": "resolver.token",
+  "egressProxyFile": "egress-proxy.url",
+  "noProxy": "localhost, .internal",
+  "services": [
+    {
+      "name": "demo",
+      "localPort": 7681,
+      "provider": "pinggy",
+      "rewriteHost": true
+    }
+  ],
+  "resolver": {
+    "listen": "127.0.0.1:5353",
+    "suffix": "dir",
+    "upstream": "1.1.1.1:53",
+    "upstreamDoH": "https://cloudflare-dns.com/dns-query",
+    "answer": "127.0.0.1"
+  }
+}

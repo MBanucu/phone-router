@@ -22,8 +22,9 @@ const (
 	// DefaultCacheTTL is how long a directory lookup is reused before refresh.
 	DefaultCacheTTL = 30 * time.Second
 	// DefaultQueryTimeout bounds one directory lookup triggered by DNS,
-	// including up to DefaultLeaseAttempts endpoint probes.
-	DefaultQueryTimeout = 12 * time.Second
+	// including up to DefaultLeaseAttempts endpoint probes, within common
+	// 5 s DNS client timeouts.
+	DefaultQueryTimeout = 5 * time.Second
 	// DefaultForwardTimeout bounds one upstream DNS exchange.
 	DefaultForwardTimeout = 2 * time.Second
 

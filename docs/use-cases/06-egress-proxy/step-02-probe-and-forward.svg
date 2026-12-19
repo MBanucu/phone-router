@@ -39,7 +39,7 @@
   <path class="arrow-blue" d="M730,155 L780,155" marker-end="url(#arrow-blue)"/>
 
   <text class="s" x="30" y="240">Default: preserve client Host for virtual-host origins; HTTP-to-HTTP also stays unchanged</text>
-  <text class="s" x="30" y="260">Opt-in --rewrite-host: plain HTTP to HTTPS lease sends endpoint authority as Host for Pinggy</text>
+  <text class="s" x="30" y="260">Per-service rewriteHost or --rewrite-host sends endpoint authority as Host for Pinggy</text>
   <text class="s" x="30" y="280">Absolute-form request targets become origin-form; HTTP/1.0 without Host fails closed</text>
   <text class="s" x="30" y="300">Half-close CloseWrite/CloseRead pass through the buffered tunnel connection</text>
   <text class="s" x="30" y="320">CONNECT 2xx accepted; 407 reports a sanitized auth challenge; non-2xx fails closed</text>

@@ -18,12 +18,16 @@ type: decision
   inline `egressProxy`; setting both inline and file fails validation. With
   none set, resolver probing, local-proxy and DoH keep direct dialing
   unchanged. Only `http`/`https` proxy origins without path/query/fragment
-  are accepted; invalid config fails validation fail-closed.
+  are accepted; invalid config fails validation fail-closed. When the
+  environment overrides configured `egressProxy`/`egressProxyFile`, a
+  credential-free warning says so.
 - Proxy credentials are URL userinfo supplied through the environment,
   `egressProxyFile` or the config file, never argv. Inline credentials in the
   config file and group/world-readable `egressProxyFile`/config files emit a
   credential-free warning recommending `PHONE_ROUTER_EGRESS_PROXY` or a 0600
-  file; CLI commands print warnings to stderr. `--print-config` renders
+  file; all CLI modes print config warnings to stderr from one loader path.
+  Permission checks use the opened file descriptor, and `egressProxyFile`
+  rejects symlinks and non-regular files before use. `--print-config` renders
   userinfo as `[REDACTED]`, keeps `egressProxyFile`/`noProxy`, and
   config/dial/proxy errors and runtime logs never include the URL userinfo,
   credentials or `Proxy-Authorization` header.
@@ -49,26 +53,34 @@ type: decision
     HTTP(S) HEAD probes through the dialer, and `resolver.New` uses it when
     `egressProxy` is set, so directory-name DNS probes go through CONNECT and
     failed proxies return `ErrProbeFailed`/SERVFAIL after bounded attempts.
-    Endpoint probes have a 4 s per-attempt timeout adapted to the remaining
-    query budget across bounded attempts, the resolver default query budget
-    rises to 12 s (local-proxy lookup budget matches), and successful probes
-    are cached for 5 s per service/endpoint/generation so repeated
-    local-proxy connections do not repeat CONNECT+TLS+HEAD.
+    Endpoint probes use a 2.5 s per-attempt timeout adapted to the remaining
+    query budget across 2 bounded attempts by default, and the resolver query
+    budget and local-proxy lookup budget are 5 s so DNS stays inside common
+    client timeouts. Accepted leases are probed on every lookup (no positive
+    probe cache that could mask a dead lease for 5 s).
   - `localproxy.NewServer` uses the same dialer for its lease probe and for
     `dialUpstream` forwarding, wired from the CLI config; failed or missing
     proxy responses close the client connection before any origin bytes flow
     (including local-proxy TLS wrapping over the tunneled connection).
 - Directory lookup continues using existing HTTPS proxy environment behavior.
   Resolver non-directory upstream DNS stays direct UDP unless
-  `resolver.upstreamDoH` is set: an `https` DoH URL with a path (loopback
-  `http` allowed for tests, no userinfo/query/fragment) makes the resolver
-  POST `application/dns-message` through the same explicit egress dialer,
-  require HTTP 200 and validate the bounded DNS response before relaying;
-  malformed/oversized/failed DoH replies return SERVFAIL.
+  `resolver.upstreamDoH` is set: an `https` DoH URL with a path (plain `http`
+  allowed only on loopback for tests, no userinfo/query/fragment) makes the
+  resolver POST `application/dns-message` through the same explicit egress
+  dialer, require HTTP 200 and validate the bounded DNS response before
+  relaying. DoH is primary; a configured UDP `upstream` is an explicit
+  fallback, while DoH-only deployments fail closed to SERVFAIL instead of
+  silently leaking plaintext DNS. Forwarded answers are not cached in the
+  resolver (upstream TTLs stay authoritative) and failure logs omit query
+  names; malformed/oversized/failed DoH replies return SERVFAIL.
 - Add opt-in live smoke `TestLiveEgressProxySmoke` (skipped unless
-  `PHONE_ROUTER_LIVE_EGRESS_PROXY` is set; `PHONE_ROUTER_LIVE_EGRESS_TARGET`
-  overrides the default `example.com:443`) that performs a real CONNECT plus
-  TLS handshake; CI stays hermetic.
+  `PHONE_ROUTER_LIVE_EGRESS_PROXY` is set; optional
+  `PHONE_ROUTER_LIVE_EGRESS_PROXY_USER`/`_PASSWORD` carry credentials out of
+  the URL string, and `PHONE_ROUTER_LIVE_EGRESS_TARGET` overrides the default
+  `example.com:443`) that performs a real CONNECT plus TLS handshake and
+  ignores ambient `NO_PROXY`; CI stays hermetic.
+- Add `config/egress-proxy.json.example` with `egressProxyFile`, `noProxy`,
+  per-service `rewriteHost` and resolver `upstreamDoH`/`upstream`.
 
 ## Rationale
 
@@ -95,7 +107,8 @@ secrets from landing in logs or diagnostics.
   `upstreamDoH` reuses the same dialer and DNS wire validation with minimal
   new surface, so it is implemented here rather than deferred.
 - Rewriting the upstream Host unconditionally: it breaks virtual-host
-  origins and is now explicit `--rewrite-host` opt-in (decision 0164).
+  origins and is now explicit per-service `rewriteHost` config (or global
+  `--rewrite-host` CLI override) opt-in (decision 0164).
 
 ## Scope
 
@@ -114,7 +127,11 @@ missing dialer/config fields. Review follow-up red: undefined `Warnings`,
 `UpstreamDoH`, `RewriteHost`, `CloseWrite`/`CloseRead`; `2xx` status rejected;
 407 lacked auth challenge; loopback hit the proxy; IPv6 was not canonical;
 probe cache missed and timeout cap stayed at 100 ms; virtual-host Host rewrite
-and absolute-form/HTTP/1.0 requests failed. Green: full `go test ./...`,
+and absolute-form/HTTP/1.0 requests failed. Second-review follow-up red: a
+cached probe masked a dead lease, default budgets were 12 s, DoH did not fall
+back to a configured UDP upstream, per-service `rewriteHost` was unknown,
+symlink `egressProxyFile` was accepted, plaintext DoH to a private host was
+accepted, and env overrides raised no warning. Green: full `go test ./...`,
 focused config/resolve/localproxy/resolver/egressproxy/cmd tests, docs checks
 and opt-in live smoke (skipped without env) pass; full verification is
 recorded in the PR body.

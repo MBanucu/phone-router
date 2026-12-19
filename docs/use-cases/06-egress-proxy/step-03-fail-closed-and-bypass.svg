@@ -50,5 +50,5 @@
 
   <text class="s" x="40" y="330">Loopback hosts and 127.0.0.0/8 or ::1 always bypass the proxy by default</text>
   <text class="s" x="40" y="350">Credentials never appear in errors, logs or --print-config; auth challenge is sanitized</text>
-  <text class="s" x="40" y="370">Public-name DoH forwarding through the same opt-in dialer is configured by upstreamDoH</text>
+  <text class="s" x="40" y="370">DoH via upstreamDoH has explicit UDP fallback, no resolver cache, no query-name logs</text>
 </svg>

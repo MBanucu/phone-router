@@ -47,11 +47,12 @@ const (
 
 // Service is one local service the agent will tunnel and register.
 type Service struct {
-	Name      string `json:"name"`
-	LocalPort int    `json:"localPort"`
-	Provider  string `json:"provider"`
-	Protocol  string `json:"protocol,omitempty"`
-	OnDemand  bool   `json:"onDemand,omitempty"`
+	Name        string `json:"name"`
+	LocalPort   int    `json:"localPort"`
+	Provider    string `json:"provider"`
+	Protocol    string `json:"protocol,omitempty"`
+	OnDemand    bool   `json:"onDemand,omitempty"`
+	RewriteHost bool   `json:"rewriteHost,omitempty"`
 }
 
 // EffectiveProtocol returns the configured transport protocol, defaulting to HTTP.
@@ -157,7 +158,7 @@ func Load(path string, getenv func(string) string) (Config, error) {
 	if strings.TrimSpace(path) == "" {
 		return Config{}, errors.New("config path must not be empty")
 	}
-	data, err := readLimited(path, maxConfigBytes)
+	data, configInfo, err := readLimitedWithInfo(path, maxConfigBytes)
 	if err != nil {
 		return Config{}, fmt.Errorf("read config %s: %w", path, err)
 	}
@@ -170,6 +171,11 @@ func Load(path string, getenv func(string) string) (Config, error) {
 			"invalid config %s: set only one of egressProxy or egressProxyFile", path)
 	}
 	if envProxy := getenv(EgressProxyEnv); envProxy != "" {
+		if cfg.EgressProxy != "" || cfg.EgressProxyFile != "" {
+			cfg.Warnings = append(
+				cfg.Warnings,
+				EgressProxyEnv+" overrides egressProxy or egressProxyFile from config")
+		}
 		cfg.EgressProxy = envProxy
 	} else if cfg.EgressProxyFile != "" {
 		proxyValue, warning, err := loadEgressProxyFile(filepath.Dir(path), cfg.EgressProxyFile)
@@ -181,7 +187,7 @@ func Load(path string, getenv func(string) string) (Config, error) {
 			cfg.Warnings = append(cfg.Warnings, warning)
 		}
 	} else if cfg.EgressProxy != "" {
-		if warning := inlineEgressProxyWarning(path, cfg.EgressProxy); warning != "" {
+		if warning := inlineEgressProxyWarning(path, cfg.EgressProxy, configInfo.Mode().Perm()); warning != "" {
 			cfg.Warnings = append(cfg.Warnings, warning)
 		}
 	}
@@ -207,22 +213,33 @@ func loadEgressProxyFile(configDir, configured string) (string, string, error) {
 	if err != nil {
 		return "", "", fmt.Errorf("invalid egressProxyFile: %w", err)
 	}
-	data, err := readLimited(path, EgressProxyFileMaxBytes)
+	linkInfo, err := os.Lstat(path)
 	if err != nil {
 		return "", "", fmt.Errorf("read egressProxyFile %s: %w", configured, err)
+	}
+	if linkInfo.Mode()&os.ModeSymlink != 0 {
+		return "", "", fmt.Errorf("egressProxyFile %s must not be a symlink", configured)
+	}
+	if !linkInfo.Mode().IsRegular() {
+		return "", "", fmt.Errorf("egressProxyFile %s must be a regular file", configured)
+	}
+	data, info, err := readLimitedWithInfo(path, EgressProxyFileMaxBytes)
+	if err != nil {
+		return "", "", fmt.Errorf("read egressProxyFile %s: %w", configured, err)
+	}
+	if !os.SameFile(linkInfo, info) {
+		return "", "", fmt.Errorf("egressProxyFile %s changed while opening", configured)
 	}
 	value := strings.TrimRight(string(data), "\r\n")
 	if strings.TrimSpace(value) != value || value == "" {
 		return "", "", errors.New("egressProxyFile must contain one non-empty proxy URL without surrounding whitespace")
 	}
 	warning := ""
-	if info, err := os.Stat(path); err == nil {
-		if permissions := info.Mode().Perm(); permissions&0o077 != 0 {
-			warning = fmt.Sprintf(
-				"egressProxyFile %s has permissions %04o; restrict the file to 0600",
-				configured,
-				permissions)
-		}
+	if permissions := info.Mode().Perm(); permissions&0o077 != 0 {
+		warning = fmt.Sprintf(
+			"egressProxyFile %s has permissions %04o; restrict the file to 0600",
+			configured,
+			permissions)
 	}
 	return value, warning, nil
 }
@@ -250,21 +267,19 @@ func egressProxyFilePath(configDir, configured string) (string, error) {
 	return filepath.Join(configDir, configured), nil
 }
 
-func inlineEgressProxyWarning(configPath, proxyURL string) string {
+func inlineEgressProxyWarning(configPath, proxyURL string, permissions os.FileMode) string {
 	parsed, err := url.Parse(proxyURL)
 	if err != nil || parsed.User == nil {
 		return ""
 	}
 	warning := "egressProxy contains credentials in the config file; prefer " +
 		EgressProxyEnv + " or egressProxyFile with permissions 0600"
-	if info, err := os.Stat(configPath); err == nil {
-		if permissions := info.Mode().Perm(); permissions&0o077 != 0 {
-			warning = fmt.Sprintf(
-				"%s; config file %s has permissions %04o and must be restricted to 0600",
-				warning,
-				configPath,
-				permissions)
-		}
+	if permissions&0o077 != 0 {
+		warning = fmt.Sprintf(
+			"%s; config file %s has permissions %04o and must be restricted to 0600",
+			warning,
+			configPath,
+			permissions)
 	}
 	return warning
 }
@@ -374,17 +389,26 @@ func validateToken(raw string) (string, error) {
 }
 
 func readLimited(path string, limit int) ([]byte, error) {
+	data, _, err := readLimitedWithInfo(path, limit)
+	return data, err
+}
+
+func readLimitedWithInfo(path string, limit int) ([]byte, os.FileInfo, error) {
 	file, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, nil, err
+	}
 	data, err := io.ReadAll(io.LimitReader(file, int64(limit)+1))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(data) > limit {
-		return nil, fmt.Errorf("file exceeds %d bytes", limit)
+		return nil, nil, fmt.Errorf("file exceeds %d bytes", limit)
 	}
-	return data, nil
+	return data, info, nil
 }

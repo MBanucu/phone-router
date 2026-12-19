@@ -26,10 +26,13 @@ CONNECT dialer for both outbound paths (decision 0163).
    `0600` permissions. `--print-config` replaces userinfo with `[REDACTED]`,
    and validation/dial errors never echo a URL, username, password or proxy
    authorization header.
-4. Each probe attempt has a 4 s timeout adapted to the remaining DNS query
-   budget across bounded attempts, and a successful probe is cached briefly
-   per service, endpoint and generation so repeated local-proxy connections
-   do not repeat CONNECT + TLS + HEAD.
+4. Each probe attempt uses a 2.5 s timeout adapted to the remaining 5 s DNS
+   query/local-proxy lookup budget across 2 bounded attempts. Every accepted
+   lease is probed on each lookup: there is no positive probe cache that
+   could mask a dead lease. An environment `PHONE_ROUTER_EGRESS_PROXY`
+   override of configured proxy fields warns, permission checks read the
+   opened file, `egressProxyFile` rejects symlinks, and all CLI modes print
+   config warnings.
 5. Unset proxy settings keep the prior direct dial unchanged (explicit
    opt-in).
 
@@ -40,11 +43,12 @@ CONNECT dialer for both outbound paths (decision 0163).
 1. The egress proxy connects out to the Pinggy endpoint lease; probe HEAD
    requests and forwarded client bytes use the same tunnel path.
 2. For a plain HTTP client to an HTTPS lease, default forwarding preserves
-   the client `Host` so virtual-host origins keep working. Passing
-   `--rewrite-host` opts in to sending the endpoint authority as the upstream
-   `Host` (default port omitted, IPv6 bracketed) so tunnel edges such as
-   Pinggy route the request instead of closing the connection (decision
-   0164).
+   the client `Host` so virtual-host origins keep working. Setting
+   per-service `rewriteHost: true` in the config (or passing the global
+   `--rewrite-host` override) opts in to sending the endpoint authority as
+   the upstream `Host` (default port omitted, IPv6 bracketed) so tunnel edges
+   such as Pinggy route the request instead of closing the connection
+   (decision 0164).
 3. Absolute-form request targets are converted to origin-form; HTTP/1.0 with
    a `Host` header works, while a request without any host fails closed.
 4. CONNECT responses accept any `2xx` status; a `407` error includes a
@@ -70,10 +74,15 @@ CONNECT dialer for both outbound paths (decision 0163).
    without forwarding data.
 4. Non-directory public-name DNS can be forwarded over DoH through the same
    opt-in dialer by setting `resolver.upstreamDoH` (https URL with a path,
-   loopback http allowed for tests); without it the resolver keeps direct
-   UDP forwarding.
+   plain http only on loopback). DoH is primary; a configured UDP `upstream`
+   is an explicit fallback, while DoH-only fails closed to SERVFAIL instead
+   of leaking plaintext DNS. Forwarded answers are not cached in the
+   resolver and failure logs omit query names. See
+   `config/egress-proxy.json.example`.
 5. An opt-in live smoke check runs only when
-   `PHONE_ROUTER_LIVE_EGRESS_PROXY` is set:
+   `PHONE_ROUTER_LIVE_EGRESS_PROXY` is set; optional
+   `PHONE_ROUTER_LIVE_EGRESS_PROXY_USER`/`_PASSWORD` keep credentials out of
+   the URL string:
    `PHONE_ROUTER_LIVE_EGRESS_PROXY=... go test ./egressproxy -run TestLiveEgressProxySmoke -v`.
 
 ## Implementation status
@@ -85,6 +94,6 @@ edge cases, malformed and oversized responses, half-close, IPv6/hostname
 dialing, default loopback bypass, `NO_PROXY` bypass and probe/forward
 tunnels; decisions 0163 and 0164. The resolver also supports optional
 `upstreamDoH` forwarding through the same dialer (decision 0163). Local-proxy
-rewrites the upstream `Host` only with `--rewrite-host`, preserving
-virtual-host origins by default. No ngrok, public endpoint, live phone setup
+rewrites the upstream `Host` only with per-service `rewriteHost` config or
+`--rewrite-host`, preserving virtual-host origins by default. No ngrok, public endpoint, live phone setup
 or domain move is involved.

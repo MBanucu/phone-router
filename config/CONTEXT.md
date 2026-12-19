@@ -24,8 +24,13 @@ live outside the repo in `$HOME/.config/phone-router/` or `~/.ssh/`.
 - `resolver.json.example`: copy to the resolver host (device C) config path;
   no `services` needed. `resolver.listen` is a loopback `host:port`,
   `resolver.suffix` is the required directory suffix (for example `dir` or a
-  domain you own), `resolver.upstream` is the non-directory DNS `host:port`,
-  and `resolver.answer` defaults to `127.0.0.1` for the local proxy.
+  domain you own), `resolver.upstream` is the non-directory DNS `host:port`
+  (explicit fallback when `upstreamDoH` is set; plain `http` DoH only on
+  loopback), and `resolver.answer` defaults to `127.0.0.1` for the local
+  proxy.
+- `egress-proxy.json.example`: resolver/local-proxy config with
+  `egressProxyFile` (0600, no symlink), `noProxy`, per-service `rewriteHost`
+  and `resolver.upstreamDoH`; credentials stay in env or the referenced file.
 - `ngrok-agent.conf.example`: copy to
   `~/.config/phone-router/ngrok-agent.conf`; `BASE_URL` is an https origin
   and `DIRECTORY_PORT` defaults to 8787. The ngrok authtoken belongs in

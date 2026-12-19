@@ -9,12 +9,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/MBanucu/phone-router/agent/config"
 	"github.com/MBanucu/phone-router/agent/internal/fakeconnect"
+	"github.com/MBanucu/phone-router/agent/resolve"
 )
 
 func egressProxyEnv(proxyURL string) func(string) string {
@@ -173,4 +175,78 @@ func TestRunPrintConfigEmitsEgressProxyWarningsWithoutSecrets(t *testing.T) {
 		!strings.Contains(stderr.String(), "egressProxyFile") {
 		t.Fatalf("stderr = %q, want credential guidance warning", stderr.String())
 	}
+}
+
+func TestAllCLIModesPrintConfigWarningsWithoutSecrets(t *testing.T) {
+	dir := t.TempDir()
+	configPath := writeCLIFile(t, dir, "agent.json", `{
+  "directoryUrl": "https://router.example.test",
+  "gadgetId": "resolver-c",
+  "egressProxy": "http://inline-user:inline-secret@proxy.example.test:3128",
+  "services": [{"name": "herdr", "localPort": 7681, "provider": "cloudflare-quick"}]
+}`)
+	if err := os.Chmod(configPath, 0o644); err != nil {
+		t.Fatalf("chmod config: %v", err)
+	}
+	resolverConfigPath := writeCLIFile(t, dir, "resolver.json", `{
+  "directoryUrl": "https://router.example.test",
+  "gadgetId": "resolver-c",
+  "egressProxy": "http://inline-user:inline-secret@proxy.example.test:3128",
+  "resolver": {"listen": "127.0.0.1:5353", "suffix": "dir", "upstream": "127.0.0.1:53"}
+}`)
+	if err := os.Chmod(resolverConfigPath, 0o644); err != nil {
+		t.Fatalf("chmod resolver config: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{"print-config", []string{"--config", configPath, "--print-config"}},
+		{"resolve", []string{"--config", configPath, "resolve", "herdr"}},
+		{"ssh-proxy", []string{"--config", configPath, "ssh-proxy", "herdr"}},
+		{"local-proxy", []string{"--config", configPath, "local-proxy", "--listen", "0.0.0.0:8080"}},
+		{"resolver", []string{"--config", resolverConfigPath, "resolver"}},
+		{"daemon", []string{"--config", configPath, "daemon", "--cache", filepath.Join(dir, "cache.json")}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			runContext(ctx, tc.args, egressProxyEnv(""), &stdout, &stderr)
+			if !strings.Contains(stderr.String(), "warning:") ||
+				!strings.Contains(stderr.String(), "PHONE_ROUTER_EGRESS_PROXY") {
+				t.Fatalf("stderr = %q, want config warning on %s", stderr.String(), tc.name)
+			}
+			combined := stdout.String() + stderr.String()
+			for _, secret := range []string{"inline-user", "inline-secret", cliToken} {
+				if strings.Contains(combined, secret) {
+					t.Fatalf("%s output leaked %q: %s", tc.name, secret, combined)
+				}
+			}
+		})
+	}
+}
+
+func TestLocalProxyConfigWiresPerServiceRewriteHost(t *testing.T) {
+	cfg := config.Config{
+		Services: []config.Service{
+			{Name: "demo", RewriteHost: true},
+			{Name: "plain"},
+		},
+	}
+	built := localProxyConfig(cfg, "127.0.0.1:0", ".dir", false, fakeServiceResolver{}, nil, nil)
+	if !built.ServiceRewriteHost["demo"] || built.ServiceRewriteHost["plain"] {
+		t.Fatalf("ServiceRewriteHost = %v, want only demo from config", built.ServiceRewriteHost)
+	}
+	global := localProxyConfig(cfg, "127.0.0.1:0", ".dir", true, fakeServiceResolver{}, nil, nil)
+	if !global.RewriteHost {
+		t.Fatal("global RewriteHost flag was not wired")
+	}
+}
+
+type fakeServiceResolver struct{}
+
+func (fakeServiceResolver) LookupContext(context.Context, string) (resolve.Lookup, error) {
+	return resolve.Lookup{}, nil
 }

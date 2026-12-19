@@ -497,25 +497,13 @@ func runLocalProxy(
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
 	}
-	services := make(map[string]bool, len(cfg.Services))
-	for _, service := range cfg.Services {
-		services[service.Name] = true
-	}
-	server, err := localproxy.NewServer(localproxy.Config{
-		ListenAddr:  *listen,
-		Suffix:      *suffix,
-		Services:    services,
-		Resolver:    resolver,
-		EgressProxy: cfg.EgressProxy,
-		NoProxy:     cfg.NoProxy,
-		RewriteHost: *rewriteHost,
-		OnListen: func(address net.Addr) {
+	server, err := localproxy.NewServer(localProxyConfig(cfg, *listen, *suffix, *rewriteHost, resolver,
+		func(address net.Addr) {
 			fmt.Fprintf(stdout, "local-proxy: listening on %s\n", address.String())
 		},
-		OnError: func(err error) {
+		func(err error) {
 			fmt.Fprintf(stderr, "local-proxy: %v\n", err)
-		},
-	})
+		}))
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
@@ -528,6 +516,35 @@ func runLocalProxy(
 		return exitError
 	}
 	return exitOK
+}
+
+func localProxyConfig(
+	cfg config.Config,
+	listen, suffix string,
+	rewriteHost bool,
+	resolver localproxy.ServiceResolver,
+	onListen func(net.Addr),
+	onError func(error)) localproxy.Config {
+	services := make(map[string]bool, len(cfg.Services))
+	rewriteHostServices := make(map[string]bool)
+	for _, service := range cfg.Services {
+		services[service.Name] = true
+		if service.RewriteHost {
+			rewriteHostServices[service.Name] = true
+		}
+	}
+	return localproxy.Config{
+		ListenAddr:         listen,
+		Suffix:             suffix,
+		Services:           services,
+		Resolver:           resolver,
+		EgressProxy:        cfg.EgressProxy,
+		NoProxy:            cfg.NoProxy,
+		RewriteHost:        rewriteHost,
+		ServiceRewriteHost: rewriteHostServices,
+		OnListen:           onListen,
+		OnError:            onError,
+	}
 }
 
 func writeProbedResolve(lookup resolve.Lookup, jsonOutput bool, stdout, stderr io.Writer) int {

@@ -193,21 +193,36 @@ func (s *Server) directoryNameFor(labels []string) (string, bool, bool) {
 }
 
 func (s *Server) forward(request packetRequest, query dnswire.Query) {
-	var response []byte
-	var err error
-	upstream := s.upstream
-	if s.upstreamDoH != "" {
-		upstream = s.upstreamDoH
-		response, err = s.forwardDoH(request.ctx, request.packet)
-	} else {
-		response, err = s.forwardUDP(request.ctx, request.packet)
-	}
+	response, err := s.forwardUpstream(request.ctx, request.packet)
 	if err != nil {
-		s.warn(fmt.Sprintf("forward %s to %s: %v", query.Name, upstream, err))
+		// Do not log the query name: upstream DNS privacy stays with the operator.
+		s.warn(fmt.Sprintf("forward upstream DNS query failed: %v", err))
 		s.sendResponse(request, query, nil, dnswire.RCodeServFail, false)
 		return
 	}
 	s.writeResponse(request, response)
+}
+
+// forwardUpstream sends one non-directory query to upstreamDoH when configured.
+// A configured UDP upstream is an explicit fallback only when DoH fails;
+// DoH-only deployments fail closed instead of leaking plaintext DNS. Answers
+// are forwarded uncached so upstream TTLs stay authoritative.
+func (s *Server) forwardUpstream(ctx context.Context, packet []byte) ([]byte, error) {
+	if s.upstreamDoH != "" {
+		response, err := s.forwardDoH(ctx, packet)
+		if err == nil {
+			return response, nil
+		}
+		if s.upstream == "" {
+			return nil, err
+		}
+		response, fallbackErr := s.forwardUDP(ctx, packet)
+		if fallbackErr != nil {
+			return nil, fmt.Errorf("DoH failed (%v); UDP fallback failed (%v)", err, fallbackErr)
+		}
+		return response, nil
+	}
+	return s.forwardUDP(ctx, packet)
 }
 
 func (s *Server) forwardUDP(ctx context.Context, packet []byte) ([]byte, error) {

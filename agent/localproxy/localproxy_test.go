@@ -90,6 +90,12 @@ func healthyLookup(service, endpoint string) resolve.Lookup {
 	}
 }
 
+func TestLocalProxyDefaultLookupBudgetFitsClientTimeout(t *testing.T) {
+	if defaultLookupTimeout > 5*time.Second {
+		t.Fatalf("defaultLookupTimeout = %s, want at most 5s", defaultLookupTimeout)
+	}
+}
+
 func startServer(t *testing.T, config Config) (*Server, string) {
 	t.Helper()
 	if config.ListenAddr == "" {
