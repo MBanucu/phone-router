@@ -40,8 +40,14 @@ Termux phone setup is in the [appendix](#appendix-live-termux-phone-example).
 - **Gadget**: a named machine identity (`gadgetId`) with one bearer token; the
   agent owns endpoints for its configured services.
 - **Service**: one local listener on the gadget (`name`, `localPort`,
-  `provider`, optional `protocol`). Service names are unique per gadget and
-  must match the directory route name so local candidates are published.
+  `provider`, optional `protocol`, optional `onDemand`). Service names are
+  unique per gadget and must match the directory route name so local
+  candidates are published. With `onDemand: true` the agent still admits the
+  manifest but defers tunnel spawn/registration until the directory sends a
+  `lease.request` over `/_agent`; it replies `lease.response` with the
+  provider/endpoint/generation/expiry (or `lease.error`, fixed bounded reason)
+  and never sends `register` for that service, so the directory stores no
+  endpoint lease.
 - **Route**: directory record mapping a `publicPath` to a service, with
   `provider`, `protocol`, `auth`, `resolution`, `tunnelProvider`,
   `tunnelOwner`, handover/update/shortcut modes. Route protocol values are
@@ -167,7 +173,12 @@ stored). The checked HTTP contract is `docs/registrar-api.openapi.json`.
   endpoints, heartbeat, receive `rotate-now`/`teardown`/`revoke`/`supervise`
   orders. Frames max 1 MiB; reconnect backoff 1 s to 30 s with jitter; default
   lease 15 min; heartbeats every third of the lease window; commands have a
-  15 s ACK deadline.
+  15 s ACK deadline. Published-name resolution uses strict exact-field
+  `lease.request` (`requestId`, `service`, `deadline`) and receives
+  `lease.response` (`provider`, `endpoint`, `generation`, `expiresAt`) or
+  `lease.error` (`code`, `reason`); on-demand services reuse or start a tunnel
+  under the per-service rotation lock, fail closed on unknown/past-deadline/
+  failure/timeout, and the directory relays without storing endpoint state.
 - **Events WSS** (`GET /_events`, gadget bearer): subscriber daemon watches its
   services with `since` cursors, ACL is per-service, replay log keeps the
   latest 1000 events / 24 h, snapshots reconcile generations.
