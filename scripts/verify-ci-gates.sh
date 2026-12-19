@@ -858,6 +858,20 @@ check_ci_wiring() {
         python3 scripts/ci_wiring_check.py "$repo"
     cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
 
+    sed 's|actions/setup-go@[0-9a-f]\{40\}|actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff|' \
+        "$repo/.github/workflows/quality.yml" > "$repo/.github/workflows/quality.yml.tmp"
+    mv "$repo/.github/workflows/quality.yml.tmp" "$repo/.github/workflows/quality.yml"
+    expect_fail_contains "ci wiring unaudited Node20 setup-go pin" "audited Node24" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/quality.yml "$repo/.github/workflows/quality.yml"
+
+    sed 's|actions/cache@[0-9a-f]\{40\}|example/unaudited-action@0123456789abcdef0123456789abcdef01234567|' \
+        "$repo/.github/workflows/build.yml" > "$repo/.github/workflows/build.yml.tmp"
+    mv "$repo/.github/workflows/build.yml.tmp" "$repo/.github/workflows/build.yml"
+    expect_fail_contains "ci wiring unaudited action repo" "audited Node24" \
+        python3 scripts/ci_wiring_check.py "$repo"
+    cp .github/workflows/build.yml "$repo/.github/workflows/build.yml"
+
     sed 's|python3 scripts/wiki_lint.py|true|' \
         "$repo/.github/workflows/quality.yml" > "$repo/.github/workflows/quality.yml.tmp"
     mv "$repo/.github/workflows/quality.yml.tmp" "$repo/.github/workflows/quality.yml"

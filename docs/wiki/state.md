@@ -54,6 +54,13 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #311 CI actions Node24 (decision 0143, this branch): `actions/setup-go`
+  moves from Node20 v5.6.0 (`40f1582...`) to Node24 v7.1.0
+  (`d8cbb804...`) in `build.yml` `verify` and `quality.yml` `agent` with
+  cache inputs unchanged; all other action pins audited to latest Node24
+  releases; `ci_wiring_check.py` gates workflow pins against the audited
+  Node24 action table and `verify-ci-gates.sh` self-tests old setup-go and
+  unknown action fixtures.
 - #284 merge queue readiness and verify shard gating (decision 0142, this
   branch): merge queue activation is blocked because `MBanucu/phone-router`
   is a personal-account public repo; ruleset POST with `merge_queue` returns

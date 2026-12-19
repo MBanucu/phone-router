@@ -14,7 +14,7 @@ exercise phone-router; no product code.
   contracts), `wiki_log_index.py` (generate/check gitignored log index).
 - Quality gates: `architecture_check.py` (core Android-free),
   `test_presence.py` (same-package substantive test for app/src changes),
-  `ci_wiring_check.py` (pinned workflow actions, verifier wiring/exclusions,
+  `ci_wiring_check.py` (pinned/audited Node24 workflow actions, verifier wiring/exclusions,
   fail-closed docs-only path filter gating and required-check skip notices).
 - Test speed: `test_selector.py` (full/`--only`/`--affected` fail-closed
   selection), `test_compile.py` (content-hash incremental compile cache under
