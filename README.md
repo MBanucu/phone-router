@@ -27,6 +27,8 @@ started; this repo adopts the space's **recommended defaults** (see
 - [docs/BRIEF.md](docs/BRIEF.md) — implementation brief (architecture,
   protocols, rules, acceptance criteria)
 - [docs/DECISIONS.md](docs/DECISIONS.md) — adopted defaults + open questions
+- [docs/NIX_FLAKE.md](docs/NIX_FLAKE.md) — flake outputs and NixOS resolver
+  agent usage
 - GitHub issues — epic → milestone → task split (old list archived in
   [docs/_archive/](docs/_archive/))
 
