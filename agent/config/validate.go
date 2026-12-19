@@ -368,6 +368,15 @@ func validateService(service Service) error {
 	if supported, ok := providerProtocols[service.Provider]; ok && !supported[protocol] {
 		return fmt.Errorf("provider %q does not support %s in the Go agent", service.Provider, protocol)
 	}
+	switch service.UpstreamHostMode {
+	case "", UpstreamHostModePreserve, UpstreamHostModeEndpoint:
+	default:
+		return fmt.Errorf(
+			"upstreamHostMode must be %q or %q: %q",
+			UpstreamHostModePreserve,
+			UpstreamHostModeEndpoint,
+			service.UpstreamHostMode)
+	}
 	return nil
 }
 

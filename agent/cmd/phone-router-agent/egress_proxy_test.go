@@ -176,6 +176,20 @@ func TestRunPrintConfigEmitsEgressProxyWarningsWithoutSecrets(t *testing.T) {
 	}
 }
 
+func TestLocalProxyConfigWiresPerServiceUpstreamHostMode(t *testing.T) {
+	cfg := config.Config{
+		Services: []config.Service{
+			{Name: "demo", UpstreamHostMode: config.UpstreamHostModeEndpoint},
+			{Name: "vhost", UpstreamHostMode: config.UpstreamHostModePreserve},
+			{Name: "plain"},
+		},
+	}
+	built := localProxyConfig(cfg, "127.0.0.1:0", ".dir", fakeServiceResolver{}, nil, nil)
+	if !built.EndpointHostServices["demo"] || built.EndpointHostServices["vhost"] || built.EndpointHostServices["plain"] {
+		t.Fatalf("EndpointHostServices = %v, want only demo from config", built.EndpointHostServices)
+	}
+}
+
 func TestAllCLIModesPrintConfigWarningsWithoutSecrets(t *testing.T) {
 	dir := t.TempDir()
 	configPath := writeCLIFile(t, dir, "agent.json", `{

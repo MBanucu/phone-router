@@ -11,8 +11,9 @@ resolves services, and supports SSH/daemon/local-DNS resolver helpers.
   ~/.config/phone-router/agent.json), validated fail-closed by `config/`:
   `directoryUrl` origin (https unless loopback/private/local), `gadgetId`,
   unique `services` with `name`, `localPort`, concrete `provider`, optional
-  `protocol` (`http` default, `tcp` for Pinggy raw-TCP) and optional
-  `onDemand` (defer spawn/register until directory `lease.request`), optional
+  `protocol` (`http` default, `tcp` for Pinggy raw-TCP), optional
+  `onDemand` (defer spawn/register until directory `lease.request`) and
+  `upstreamHostMode` (`preserve` default, `endpoint` for Pinggy HTTPS via local-proxy), optional
   `resolver` (`listen`, `suffix`, `upstream`, `answer` IP; may omit services)
   or `registrar` (`hostname`, loopback `dnsListen`/`apiListen`, `apiKeyFile`);
   token/registrar key only from env or `tokenFile`/`apiKeyFile`, never argv/log.

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -275,7 +276,8 @@ func parseHTTPHost(data []byte) (string, bool, error) {
 	if len(lines) == 0 {
 		return "", true, errors.New("HTTP request line is missing")
 	}
-	if err := validateHTTPRequestLine(lines[0]); err != nil {
+	requestLine, err := parseHTTPRequestLine(lines[0])
+	if err != nil {
 		return "", true, err
 	}
 	host := ""
@@ -297,32 +299,145 @@ func parseHTTPHost(data []byte) (string, bool, error) {
 			return "", true, err
 		}
 	}
-	if hostCount != 1 {
+	if requestLine.absoluteHost != "" {
+		if host != "" && host != requestLine.absoluteHost {
+			return "", true, errors.New("HTTP Host header does not match absolute-form request target")
+		}
+		if host == "" {
+			host = requestLine.absoluteHost
+		}
+	}
+	if host == "" {
 		return "", true, errors.New("HTTP request is missing a Host header")
 	}
 	return host, true, nil
 }
 
-func validateHTTPRequestLine(line string) error {
+type parsedHTTPRequestLine struct {
+	method       string
+	target       string
+	version      string
+	absoluteHost string
+}
+
+func parseHTTPRequestLine(line string) (parsedHTTPRequestLine, error) {
 	parts := strings.Split(line, " ")
 	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
-		return errors.New("HTTP request line is malformed")
+		return parsedHTTPRequestLine{}, errors.New("HTTP request line is malformed")
 	}
 	if !isToken(parts[0]) || parts[0] == "CONNECT" {
-		return errors.New("HTTP method is not allowed")
+		return parsedHTTPRequestLine{}, errors.New("HTTP method is not allowed")
 	}
-	if !strings.HasPrefix(parts[1], "/") || strings.HasPrefix(parts[1], "//") {
+	if parts[2] != "HTTP/1.1" && parts[2] != "HTTP/1.0" {
+		return parsedHTTPRequestLine{}, errors.New("HTTP version is not supported")
+	}
+	target, absoluteHost, err := parseHTTPRequestTarget(parts[1])
+	if err != nil {
+		return parsedHTTPRequestLine{}, err
+	}
+	return parsedHTTPRequestLine{
+		method:       parts[0],
+		target:       target,
+		version:      parts[2],
+		absoluteHost: absoluteHost,
+	}, nil
+}
+
+func parseHTTPRequestTarget(raw string) (string, string, error) {
+	if strings.HasPrefix(raw, "/") {
+		if strings.HasPrefix(raw, "//") {
+			return "", "", errors.New("HTTP request target must be an origin-form path")
+		}
+		if err := validateOriginTarget(raw); err != nil {
+			return "", "", err
+		}
+		return raw, "", nil
+	}
+	lower := strings.ToLower(raw)
+	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+		return "", "", errors.New("HTTP request target must be an origin-form path or absolute URL")
+	}
+	for index := 0; index < len(raw); index++ {
+		if raw[index] <= 0x20 || raw[index] == 0x7f {
+			return "", "", errors.New("HTTP request target contains control characters")
+		}
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.User != nil || parsed.Host == "" || parsed.Hostname() == "" ||
+		parsed.Fragment != "" {
+		return "", "", errors.New("HTTP absolute-form request target is invalid")
+	}
+	host, err := normalizeHostHeader(parsed.Host)
+	if err != nil {
+		return "", "", err
+	}
+	target := parsed.EscapedPath()
+	if target == "" {
+		target = "/"
+	}
+	if parsed.RawQuery != "" {
+		target += "?" + parsed.RawQuery
+	}
+	if err := validateOriginTarget(target); err != nil {
+		return "", "", err
+	}
+	return target, host, nil
+}
+
+func validateOriginTarget(target string) error {
+	if !strings.HasPrefix(target, "/") || strings.HasPrefix(target, "//") {
 		return errors.New("HTTP request target must be an origin-form path")
 	}
-	for index := 0; index < len(parts[1]); index++ {
-		if parts[1][index] <= 0x20 || parts[1][index] == 0x7f {
+	for index := 0; index < len(target); index++ {
+		if target[index] <= 0x20 || target[index] == 0x7f {
 			return errors.New("HTTP request target contains control characters")
 		}
 	}
-	if parts[2] != "HTTP/1.1" && parts[2] != "HTTP/1.0" {
-		return errors.New("HTTP version is not supported")
-	}
 	return nil
+}
+
+func prepareHTTPRequest(prefix []byte, endpointAuthority string) ([]byte, error) {
+	if endpointAuthority != "" && strings.ContainsAny(endpointAuthority, "\r\n") {
+		return nil, errors.New("HTTP endpoint authority is invalid")
+	}
+	terminator := bytes.Index(prefix, []byte("\r\n\r\n"))
+	if terminator < 0 {
+		return nil, errors.New("HTTP request head is incomplete")
+	}
+	lines := bytes.Split(prefix[:terminator], []byte("\r\n"))
+	requestLine, err := parseHTTPRequestLine(string(lines[0]))
+	if err != nil {
+		return nil, err
+	}
+	lines[0] = []byte(requestLine.method + " " + requestLine.target + " " + requestLine.version)
+	hostIndex := -1
+	for index := 1; index < len(lines); index++ {
+		separator := bytes.IndexByte(lines[index], ':')
+		if separator <= 0 {
+			continue
+		}
+		if !strings.EqualFold(string(lines[index][:separator]), "Host") {
+			continue
+		}
+		if hostIndex >= 0 {
+			return nil, errors.New("HTTP request has duplicate Host headers")
+		}
+		hostIndex = index
+	}
+	if endpointAuthority != "" {
+		if hostIndex >= 0 {
+			lines[hostIndex] = []byte("Host: " + endpointAuthority)
+		} else {
+			lines = append(lines, nil)
+			copy(lines[2:], lines[1:])
+			lines[1] = []byte("Host: " + endpointAuthority)
+		}
+	}
+	rewritten := bytes.Join(lines, []byte("\r\n"))
+	result := make([]byte, 0, len(rewritten)+len(prefix)-terminator)
+	result = append(result, rewritten...)
+	result = append(result, prefix[terminator:]...)
+	return result, nil
 }
 
 func parseHTTPHeaderLine(line string) (string, string, error) {

@@ -301,9 +301,13 @@ never restarts sshd/herdr or moves ngrok (see use case 5 in
   any client bytes (bounded 3-attempt failure repeat, failed candidates never
   carry data; decision 0159, #338), and forwards bytes directly to the
   current endpoint lease (TLS->https raw passthrough; HTTP->http raw;
-  HTTP->https verified TLS to the endpoint host; TLS->http rejected).
+  HTTP->https verified TLS to the endpoint host; TLS->http rejected). Plain
+  HTTP to an HTTPS lease preserves the client `Host` by default; per-service
+  config `upstreamHostMode` (`preserve` default or `endpoint`) selects the
+  upstream Host policy, and Pinggy HTTPS tunnel edges require `endpoint`
+  because Pinggy closes connections with a foreign directory `Host` (#361).
   Malformed
-  TLS/HTTP, missing/duplicate Host, SNI-less TLS, CONNECT/absolute-form
+  TLS/HTTP, missing/duplicate/mismatched Host, SNI-less TLS, CONNECT
   requests, unknown hosts and oversized heads close fail-closed; defaults are
   5 s sniff/lookup/dial timeouts and 64 concurrent connections, cancellation
   closes the listener and active connections, and no token reaches endpoints or

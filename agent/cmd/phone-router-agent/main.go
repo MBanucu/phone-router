@@ -527,18 +527,23 @@ func localProxyConfig(
 		suffix = "." + cfg.Resolver.Suffix
 	}
 	services := make(map[string]bool, len(cfg.Services))
+	endpointHostServices := make(map[string]bool)
 	for _, service := range cfg.Services {
 		services[service.Name] = true
+		if service.UpstreamHostMode == config.UpstreamHostModeEndpoint {
+			endpointHostServices[service.Name] = true
+		}
 	}
 	return localproxy.Config{
-		ListenAddr:  listen,
-		Suffix:      suffix,
-		Services:    services,
-		Resolver:    resolver,
-		EgressProxy: cfg.EgressProxy,
-		NoProxy:     cfg.NoProxy,
-		OnListen:    onListen,
-		OnError:     onError,
+		ListenAddr:           listen,
+		Suffix:               suffix,
+		Services:             services,
+		Resolver:             resolver,
+		EgressProxy:          cfg.EgressProxy,
+		NoProxy:              cfg.NoProxy,
+		EndpointHostServices: endpointHostServices,
+		OnListen:             onListen,
+		OnError:              onError,
 	}
 }
 

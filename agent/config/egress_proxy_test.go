@@ -283,3 +283,70 @@ func TestLoadRejectsSymlinkEgressProxyFile(t *testing.T) {
 		t.Errorf("symlink error = %v, want symlink/regular rejection", err)
 	}
 }
+
+func TestLoadAcceptsPerServiceUpstreamHostMode(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "agent.json", `{
+  "directoryUrl": "https://router.example.test",
+  "gadgetId": "resolver-c",
+  "services": [
+    {"name": "demo", "localPort": 7681, "provider": "pinggy", "upstreamHostMode": "endpoint"},
+    {"name": "plain", "localPort": 7682, "provider": "pinggy"},
+    {"name": "vhost", "localPort": 7683, "provider": "pinggy", "upstreamHostMode": "preserve"}
+  ]
+}`)
+	cfg, err := config.Load(path, envWith(nil, testToken))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(cfg.Services) != 3 {
+		t.Fatalf("Services = %+v, want three services", cfg.Services)
+	}
+	if cfg.Services[0].EffectiveUpstreamHostMode() != config.UpstreamHostModeEndpoint {
+		t.Fatalf("demo mode = %q, want endpoint", cfg.Services[0].EffectiveUpstreamHostMode())
+	}
+	if cfg.Services[1].EffectiveUpstreamHostMode() != config.UpstreamHostModePreserve {
+		t.Fatalf("plain mode = %q, want preserve by default", cfg.Services[1].EffectiveUpstreamHostMode())
+	}
+	if cfg.Services[2].EffectiveUpstreamHostMode() != config.UpstreamHostModePreserve {
+		t.Fatalf("vhost mode = %q, want preserve", cfg.Services[2].EffectiveUpstreamHostMode())
+	}
+}
+
+func TestLoadRejectsUnknownUpstreamHostMode(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "agent.json", `{
+  "directoryUrl": "https://router.example.test",
+  "gadgetId": "resolver-c",
+  "services": [
+    {"name": "demo", "localPort": 7681, "provider": "pinggy", "upstreamHostMode": "host"}
+  ]
+}`)
+	_, err := config.Load(path, envWith(nil, testToken))
+	if err == nil {
+		t.Fatal("Load accepted unknown upstreamHostMode")
+	}
+	for _, want := range []string{"upstreamHostMode", config.UpstreamHostModePreserve, config.UpstreamHostModeEndpoint} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %v, want it to mention %q", err, want)
+		}
+	}
+}
+
+func TestLoadRejectsRemovedRewriteHostField(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "agent.json", `{
+  "directoryUrl": "https://router.example.test",
+  "gadgetId": "resolver-c",
+  "services": [
+    {"name": "demo", "localPort": 7681, "provider": "pinggy", "rewriteHost": true}
+  ]
+}`)
+	_, err := config.Load(path, envWith(nil, testToken))
+	if err == nil {
+		t.Fatal("Load accepted the removed rewriteHost field")
+	}
+	if !strings.Contains(err.Error(), "rewriteHost") {
+		t.Errorf("error = %v, want unknown rewriteHost field", err)
+	}
+}
