@@ -266,7 +266,9 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   login.ngrok.com authorization-server metadata, runs public PKCE S256
   authorization through the hosted Client ID Metadata Document
   `config/ngrok-oauth-client.json` and loopback callback
-  `http://127.0.0.1:18787/oauth/callback`, stores access/refresh tokens
+  `http://127.0.0.1:18787/oauth/callback` (preferred; falls back to an
+  OS-assigned loopback port on the same path when 18787 is occupied, decision
+  0146), stores access/refresh tokens
   app-privately in `NgrokOAuthTokenStore`, refreshes within 60 s of expiry or
   on 401 with rotating refresh tokens, clears on `invalid_grant`, fences
   revoke/clear races, and revokes remotely only if advertised. No dashboard
@@ -284,8 +286,9 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   refresh, 1 min retry), logs failure reasons, flushes local counts and shuts
   the executor down on stop/destroy. SettingsPanel's Ngrok account usage
   subpage has the quota-source spinner + Save, Connect ngrok OAuth and
-  Revoke / clear OAuth buttons with status text, a password PAT field/clear
-  button, and documents the exact adb push path
+  Revoke / clear OAuth buttons with status text (pending, connected, not
+  connected, and persistent token-free `OAuth: failed - <reason>`), a
+  password PAT field/clear button, and documents the exact adb push path
   `/sdcard/Android/data/dev.mbanucu.phonerouter/files/ngrok-token`;
   `NgrokTokenStore` imports the file on app start/resume via
   `NgrokTokenImporter`, stores it app-privately, deletes the external file and

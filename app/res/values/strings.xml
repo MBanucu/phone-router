@@ -74,9 +74,11 @@
     <string name="settings_ngrok_oauth_connected_status">OAuth: connected (tokens in app-private storage)</string>
     <string name="settings_ngrok_oauth_missing_status">OAuth: not connected</string>
     <string name="settings_ngrok_oauth_pending_status">OAuth: waiting for browser sign-in...</string>
+    <string name="settings_ngrok_oauth_failed_status">OAuth: failed - %1$s</string>
     <string name="message_ngrok_oauth_connected">Ngrok OAuth connected</string>
     <string name="message_ngrok_oauth_cleared">Ngrok OAuth tokens cleared</string>
     <string name="message_ngrok_oauth_failed">Ngrok OAuth sign-in failed</string>
+    <string name="message_ngrok_oauth_failed_detail">Ngrok OAuth failed: %1$s</string>
     <string name="message_ngrok_oauth_in_progress">Ngrok OAuth sign-in already in progress</string>
     <string name="action_save_quota_source">Save quota source</string>
     <string name="message_quota_source_saved">Quota source saved</string>

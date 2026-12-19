@@ -49,6 +49,8 @@ final class SettingsPanel extends LinearLayout {
 
     boolean ngrokOAuthInProgress();
 
+    String ngrokOAuthError();
+
     void connectNgrokOAuth();
 
     void revokeNgrokOAuth();
@@ -569,12 +571,17 @@ final class SettingsPanel extends LinearLayout {
     clearNgrokTokenButton.setEnabled(view.ngrokTokenSaved());
     boolean oauthConnected = actions.ngrokOAuthConnected();
     boolean oauthInProgress = actions.ngrokOAuthInProgress();
-    ngrokOAuthStatusView.setText(
-        oauthInProgress
-            ? R.string.settings_ngrok_oauth_pending_status
-            : oauthConnected
-                ? R.string.settings_ngrok_oauth_connected_status
-                : R.string.settings_ngrok_oauth_missing_status);
+    String oauthError = actions.ngrokOAuthError();
+    if (oauthInProgress) {
+      ngrokOAuthStatusView.setText(R.string.settings_ngrok_oauth_pending_status);
+    } else if (oauthConnected) {
+      ngrokOAuthStatusView.setText(R.string.settings_ngrok_oauth_connected_status);
+    } else if (oauthError != null && !oauthError.isBlank()) {
+      ngrokOAuthStatusView.setText(
+          getContext().getString(R.string.settings_ngrok_oauth_failed_status, oauthError));
+    } else {
+      ngrokOAuthStatusView.setText(R.string.settings_ngrok_oauth_missing_status);
+    }
     connectNgrokOAuthButton.setEnabled(!oauthConnected && !oauthInProgress);
     revokeNgrokOAuthButton.setEnabled(oauthConnected);
   }

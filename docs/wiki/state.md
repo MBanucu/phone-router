@@ -54,6 +54,17 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #315 OAuth Connect visible state and loopback fallback (decision 0146, this
+  branch): live failure was callback bind on occupied port 18787 (stale
+  adb forward in the shared network namespace), not discovery/jsDelivr/client
+  metadata (verified live). `NgrokOAuthFlow` prefers 18787 and falls back to
+  an OS-assigned loopback port on `BindException`; `NgrokOAuthClient`
+  authorizes/callback-validates/exchanges using the actual pending redirect
+  URI; `MainActivity` keeps a token-free failed status shown in Settings and
+  logs `ngrok OAuth` stages/failures to logcat; tests `NgrokOAuthTest`
+  (occupied preferred port fallback) and `NgrokMcpWiringTest`; live phone
+  verified pending, failed state, logcat, fallback-port authorization and
+  connected status.
 - #313 coverage trend all-point history (decision 0144, this branch):
   `scripts/coverage_history.py` renders every history point with unique
   `date commit[:7]` x-axis labels, a data-fitted y-axis and an all-points
