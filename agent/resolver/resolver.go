@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/MBanucu/phone-router/agent/config"
+	"github.com/MBanucu/phone-router/agent/dnswire"
 	"github.com/MBanucu/phone-router/agent/resolve"
 )
 
@@ -55,7 +56,7 @@ type Server struct {
 	suffixLabels   []string
 	upstream       string
 	answerIP       net.IP
-	answerType     uint16
+	answerType     dnswire.Type
 	lookup         LookupFunc
 	cacheTTL       time.Duration
 	queryTimeout   time.Duration
@@ -137,15 +138,15 @@ func positiveDuration(field string, value, fallback time.Duration) (time.Duratio
 	return value, nil
 }
 
-func resolverAnswer(raw string) (net.IP, uint16, error) {
+func resolverAnswer(raw string) (net.IP, dnswire.Type, error) {
 	ip := net.ParseIP(raw)
 	if ip == nil {
 		return nil, 0, fmt.Errorf("resolver answer must be an IP address: %q", raw)
 	}
 	if ipv4 := ip.To4(); ipv4 != nil {
-		return append(net.IP(nil), ipv4...), dnsTypeA, nil
+		return append(net.IP(nil), ipv4...), dnswire.TypeA, nil
 	}
-	return append(net.IP(nil), ip.To16()...), dnsTypeAAAA, nil
+	return append(net.IP(nil), ip.To16()...), dnswire.TypeAAAA, nil
 }
 
 // Resolve returns the cached or fresh directory lookup for a service name.

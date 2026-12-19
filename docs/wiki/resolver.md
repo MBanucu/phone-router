@@ -36,6 +36,14 @@ new block. Example: `config/resolver.json.example`.
 - UDP listener is loopback-only; at most 64 packet handlers run concurrently
   (drop on overflow); packet buffer is 4096 bytes with 255-byte name and
   20-pointer-jump parse bounds, and per-packet panics are recovered.
+- DNS wire parsing/encoding, error replies, upstream response validation and
+  TCP framing live in the shared `agent/dnswire` codec (decision 0154, #335)
+  used by both `agent/resolver` and `agent/registrar`: queries must be
+  single-question with bounded backward-only compression pointers and no
+  control/NUL/dot bytes in labels, responses re-encode the canonical
+  question with validated A/AAAA answers, malformed packets get header-only
+  FORMERR or are dropped, and upstream replies are accepted only when the ID,
+  QR bit, full section bounds and exact packet length are valid.
 
 ## Lookup cache and fail-closed lifecycle
 

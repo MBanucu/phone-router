@@ -13,10 +13,20 @@ import (
 	"time"
 
 	"github.com/MBanucu/phone-router/agent/config"
+	"github.com/MBanucu/phone-router/agent/dnswire"
 	"github.com/MBanucu/phone-router/agent/resolve"
 )
 
 const testToken = "resolver-secret-token"
+
+const (
+	dnsTypeA      = uint16(dnswire.TypeA)
+	dnsTypeAAAA   = uint16(dnswire.TypeAAAA)
+	rcodeNoError  = uint16(dnswire.RCodeNoError)
+	rcodeFormErr  = uint16(dnswire.RCodeFormErr)
+	rcodeServFail = uint16(dnswire.RCodeServFail)
+	rcodeNXDomain = uint16(dnswire.RCodeNXDomain)
+)
 
 func freeUDPAddress(t *testing.T) string {
 	t.Helper()
@@ -368,16 +378,22 @@ func TestServerForwardsNonDirectoryNamesToUpstream(t *testing.T) {
 				return
 			}
 			query := append([]byte(nil), buffer[:n]...)
-			parsed, err := parseDNSQuery(query)
+			parsed, err := dnswire.ParseQuery(query)
 			if err != nil {
 				continue
 			}
-			answers := []dnsAnswer{{
-				Type: dnsTypeA,
-				TTL:  60,
-				Data: net.IPv4(192, 0, 2, 1).To4(),
-			}}
-			if _, err := upstreamConn.WriteTo(buildDNSResponse(parsed, query, answers, rcodeNoError, false), addr); err != nil {
+			response, err := dnswire.BuildResponse(parsed, dnswire.Response{
+				Answers: []dnswire.Answer{{
+					Type: dnswire.TypeA,
+					TTL:  60,
+					Data: net.IPv4(192, 0, 2, 1).To4(),
+				}},
+				RCode: dnswire.RCodeNoError,
+			})
+			if err != nil {
+				continue
+			}
+			if _, err := upstreamConn.WriteTo(response, addr); err != nil {
 				return
 			}
 		}
@@ -461,6 +477,23 @@ func TestServerReturnsFormErrForMalformedQueryAndKeepsServing(t *testing.T) {
 	valid := decodeResponse(t, exchangeUDP(t, address, queryPacket(0x2223, "herdr.dir", dnsTypeA)))
 	if valid.rcode != rcodeNoError || len(valid.answers) != 1 {
 		t.Fatalf("valid response after malformed query = %+v, want A answer", valid)
+	}
+}
+
+func TestServerRejectsOversizedNameWithFormErr(t *testing.T) {
+	now := time.Now()
+	cfg := resolverConfig(t, "", "dir", "127.0.0.1:1", "127.0.0.1")
+	_, address, _, _ := startTestServer(t, cfg, Options{
+		LookupFunc: func(_ context.Context, service string) (resolve.Lookup, error) {
+			return validLookup(now, service, 1, now.Add(time.Minute)), nil
+		},
+	})
+
+	name := strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." +
+		strings.Repeat("c", 63) + "." + strings.Repeat("d", 62)
+	response := decodeResponse(t, exchangeUDP(t, address, queryPacket(0x3333, name, dnsTypeA)))
+	if response.id != 0x3333 || response.rcode != rcodeFormErr {
+		t.Fatalf("oversized name response = %+v, want id 0x3333 FORMERR", response)
 	}
 }
 

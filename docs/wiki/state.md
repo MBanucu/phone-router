@@ -54,6 +54,11 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #335 DNS wire codec (this branch, decision 0154): shared `agent/dnswire`
+  parses/encodes bounded DNS queries, responses, error replies, upstream
+  validation and TCP framing and is wired into both `agent/resolver` and
+  `agent/registrar`, removing the duplicate resolver wire parser and
+  hardening client/label/pointer/packet bounds; Go unit/wiring tests.
 - #330 SNI/Host local proxy to endpoint lease (this branch): Go agent
   `agent/localproxy` + `phone-router-agent local-proxy --listen
   127.0.0.1:PORT [--suffix .dir]` routes loopback TLS SNI or HTTP Host

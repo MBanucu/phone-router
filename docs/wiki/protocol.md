@@ -353,5 +353,7 @@
   generation/expiry (30 s refresh, concurrent lookup coalescing, unexpired
   stale fallback only for directory unreachable, 404 removes, auth/malformed
   fail closed); malformed packets get FORMERR/drop, invalid/nonexistent names
-  NXDOMAIN, non-IN REFUSED, unsupported opcodes NOTIMP. See
+  NXDOMAIN, non-IN REFUSED, unsupported opcodes NOTIMP. Wire parsing,
+  response/error encoding, upstream structure validation and TCP framing are
+  shared with the registrar in `agent/dnswire` (decision 0154, #335). See
   [resolver](resolver.md).
