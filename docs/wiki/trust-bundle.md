@@ -4,15 +4,18 @@ Epic 11 (#376) adds the directory-provided signed public trust bundle for
 `.dir` local-CA TLS so `https://demo.dir` can work in a browser after trust
 installation. Issue #377 defines the format, bootstrap pinning, rotation and
 revocation model in [decision 0165](../decisions/0165-trust-bundle-design.md).
-Local CA issuance (#379) is implemented; the directory endpoint (#378) and
-browser trust verification (#382) remain separate tasks. NixOS module
-trust-store installation (#381) is implemented and recorded in [decision
-0169](../decisions/0169-nixos-trust-store-installation.md). CA rotation and
-revocation (#383) are implemented in the local CA store and bundle signer
-(decision [0171](../decisions/0171-ca-rotation-revocation.md)). Local-proxy
-TLS termination (#380) is implemented (decision 0172) using the local CA
-files; without local CA leaf files configured, local-proxy TLS behavior
-remains raw passthrough (decision 0151).
+The directory endpoint (#378), local CA issuance (#379), NixOS module
+trust-store installation (#381), local-proxy TLS termination (#380) and CA
+rotation and revocation (#383) are implemented. NixOS module trust-store
+installation is recorded in [decision
+0169](../decisions/0169-nixos-trust-store-installation.md), CA rotation and
+revocation in [decision
+0171](../decisions/0171-ca-rotation-revocation.md) and local-proxy TLS
+termination in [decision
+0172](../decisions/0172-local-proxy-tls-termination.md). Browser trust
+verification (#382) remains a separate task; without local CA leaf files
+configured, local-proxy TLS behavior remains raw passthrough (decision
+0151).
 
 ## Relation to production TLS naming
 
@@ -32,9 +35,16 @@ names; it does not replace the owned-domain ACME path. See
   It is separate from the CA key so a signing-key compromise cannot issue
   certificates, and its public-key fingerprint is the bootstrap pin.
 - The **directory** serves a pre-signed bundle file from app-private storage
-  at `GET /_trust/bundle` (and `HEAD`), without a bearer token, with
-  `Cache-Control: no-cache` and an `ETag` of the exact envelope bytes.
-  Other methods get 405; an unconfigured bundle gets 404.
+  (`files/trust/bundle.json`) at `GET /_trust/bundle` (and `HEAD`), without
+  a bearer token, with `Cache-Control: no-cache` and a quoted `ETag` equal
+  to the SHA-256 hex of the exact envelope bytes; matching `If-None-Match`
+  requests return 304. Other methods get 405; an unconfigured, missing,
+  unreadable, oversized (over 64 KiB), malformed or private-key-bearing
+  bundle gets 404 and is never served. The file is read per request, so a
+  replaced bundle takes effect on the next request. `core.trust.
+  TrustBundleEndpoint` is wired into `RouterHandler` and `RouterService`
+  (`getFilesDir()` + `trust/bundle.json`), and no admin endpoint accepts or
+  returns the bundle.
 
 **The private certificate authority key must never be distributed by the
 directory.** It stays in protected storage on the issuing device and never

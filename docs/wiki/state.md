@@ -114,6 +114,15 @@ Updated: 2026-12-19. Update at every milestone boundary.
   verification (#382) remain follow-ups (NixOS trust install #381 is
   implemented on main, decision 0169; CA rotation/revocation #383 is
   implemented on main, decision 0171).
+- #378 Epic 11 directory trust bundle endpoint (this branch, decision 0165):
+  adds `core.trust.TrustBundleEndpoint` serving the pre-signed bundle file
+  from app-private `files/trust/bundle.json` at `GET|HEAD /_trust/bundle`
+  without a bearer token (`application/json`, `Cache-Control: no-cache`,
+  quoted SHA-256 `ETag`, `If-None-Match` 304), 405 for other methods, 404 for
+  unconfigured/missing/unreadable/oversized/malformed/private-key-bearing
+  bundles, strict public envelope validation without private-key material,
+  wired into `RouterHandler` and `RouterService`; tests
+  `TrustBundleEndpointTest`, `RouterHandlerTest`, `TrustBundleWiringTest`.
 - #377 Epic 11 trust bundle design (this branch, decision 0165): defines the
   signed public trust bundle envelope/payload for `.dir` local CA
   certificates (strict JSON, unpadded base64url payload, `ES256` signature
