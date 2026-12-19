@@ -263,6 +263,9 @@ proxy (#330, decision 0151) is separate, and on-demand lease control
   fallback on directory unreachable, 404 removes, auth/malformed fail
   closed), forwards other names to upstream UDP, and fails closed on
   malformed packets and non-loopback binds; see [resolver](resolver.md).
+  Shared DNS wire codec (#335, decision 0154): `agent/dnswire` owns bounded
+  question parsing, response/error encoding, upstream response validation and
+  TCP framing for both `agent/resolver` and `agent/registrar`.
 - Phone-unreachable behavior (#92, decision 0116): per-service rotation
   deadlines live on the client lifecycle seeded by the last admitted
   `rotateBy`/lease policy, so tunnels keep serving and rotate offline with the

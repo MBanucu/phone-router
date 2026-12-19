@@ -34,12 +34,13 @@ resolves services, and supports SSH/daemon/local-DNS resolver helpers.
   with 500 ms/2 s bounds and generation-keyed cache.
 - `localproxy/`: loopback TLS-SNI/HTTP-Host proxy to the current
   `/_resolve/<service>` endpoint lease, bounded and fail-closed.
+- `dnswire/`: shared bounded DNS wire codec (query/response/error, upstream
+  validation, TCP framing) for resolver/registrar; rejects bad names/pointers/labels.
 - `resolver/`: `resolver` local DNS UDP server answers `<service>.<suffix>`
   A/AAAA to the configured answer IP, caches directory lookups by generation
-  and lease expiry (30 s cache TTL, stale-unexpired fallback only when the
-  directory is unreachable, 404 removes), forwards other names to the
-  upstream UDP resolver, and fails closed on loopback-only listen, malformed
-  packets, expired/revoked names and upstream read/write failures.
+  and lease expiry (30 s TTL, unexpired stale fallback only when directory
+  unreachable, 404 removes), forwards other names upstream, and fails closed
+  on loopback-only listen, malformed packets, expiry/revocation and I/O errors.
 - `subscriber/`: `daemon` subscribes `/_events` with `since`, applies only
   generation-monotonic changes, writes atomic 0600 token-free cache and ACKs
   handovers after fsync, falls back to pull polling.
