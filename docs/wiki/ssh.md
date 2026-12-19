@@ -21,6 +21,16 @@ bearer token goes to candidates or output. Decision 0090.
   `HostKeyAlias` in `~/.ssh/phone_router_known_hosts` (mode 0600). Candidate
   rotation never changes the sshd identity; use `accept-new` only for initial
   enrollment then switch to `yes`; never disable host key checking.
+- Live Termux rollout (2026-12-19, #109, decision 0149): route `ssh-termux`
+  (`/ssh-termux`, `protocol=ssh`, `upstream=127.0.0.1:8022`,
+  `resolution=directory`, `tunnelProvider=pinggy`) and Go agent service
+  `ssh-termux` (`localPort=8022`, `provider=pinggy`, `protocol=tcp`) use a
+  Pinggy TCP endpoint while sshd stays on port 8022 with its existing ed25519
+  host key, pinned as
+  `SHA256:jD1js+MLtqVSiOLb+UFAxu1URPGD9Be5SqNgCR4tcso`. Verified SSH through
+  `ssh-proxy` (route candidates) and directly to the Pinggy TCP endpoint with
+  the pin, plus strict failure on a mismatched key; sshd was not restarted.
+  SSH to NixOS remains open because bore.pub is dead.
 - Full guide: [docs/ssh-proxy.md](../ssh-proxy.md).
 - Tests: `agent/sshproxy/sshproxy_test.go` (fake TCP echo through `Dial` +
   `Pipe`, non-TCP rejection) and `agent/cmd/phone-router-agent/main_test.go`

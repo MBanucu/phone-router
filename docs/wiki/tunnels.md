@@ -356,13 +356,15 @@ lifecycle: [0109](../decisions/0109-tunnel-runtime-hardening.md).
 - `agent/tunnel` spawns one tunnel per configured service after manifest
   admission using argv templates (no shell interpolation) mirroring the Java
   runners: Cloudflare Quick primary, hardened SSH Pinggy HTTP/localhost.run/
-  Serveo, tailscale serve and zrok2. Unsupported providers fail closed at
-  client construction; ports must be 1-65535.
+  Serveo, Pinggy TCP (`protocol: tcp` -> `tcp@free.pinggy.io`), tailscale
+  serve and zrok2. Unsupported providers fail closed at client construction;
+  ports must be 1-65535.
 - Endpoint parsing mirrors the Java domain/host/port/token-boundary rules and
   the parsed address is checked against the server's `requireAddress` grammar.
   Before registering, the supervisor probes `GET http://127.0.0.1:<port>/`
-  (status < 500 healthy, bounded retries); an unhealthy upstream kills the
-  process and retries instead of registering.
+  (status < 500 healthy, bounded retries) for HTTP services, or TCP-connects
+  `127.0.0.1:<port>` for `protocol: tcp` services (decision 0149); an
+  unhealthy upstream kills the process and retries instead of registering.
 - Registration sends `{type:"register", service, provider, endpoint,
   expiresAt, candidates:[]}` on the admitted WSS session; `expiresAt` is the
   provider fixed lifetime (Pinggy 60 min, Serveo 10 min) or 24 h fallback.
@@ -532,8 +534,12 @@ lifecycle: [0109](../decisions/0109-tunnel-runtime-hardening.md).
   repurposed to the Tailscale serve runner and zrok evaluation. Pinggy TCP
   (60-min expiry) and Tailscale serve remain available runners, and
   `phone-router-agent ssh-proxy` (#97, decision 0090) proxies SSH over
-  resolved direct TCP candidates with pinned host keys; keys only. No single
-  remote SSH provider replacement is chosen.
+  resolved direct TCP candidates with pinned host keys; keys only. The Go
+  agent supports Pinggy TCP services via optional `protocol: "tcp"` (#109,
+  decision 0149); live Termux `ssh-termux` (local port 8022) is configured
+  with route `/ssh-termux` and verified through `ssh-proxy` and the Pinggy
+  TCP endpoint with the pinned sshd host key. NixOS SSH is still open: bore is
+  dead and a replacement provider path needs Michael's next go-ahead.
 - One tunnel per service; rotation for expiry/failover only; respect free
   provider terms, no quota evasion.
 - Ngrok dev domain = stable name + control plane only, base URL is config

@@ -27,6 +27,15 @@ var concreteProviders = map[string]bool{
 	"ngrok-direct":     true,
 }
 
+var providerProtocols = map[string]map[string]bool{
+	"cloudflare-quick": {ProtocolHTTP: true},
+	"pinggy":           {ProtocolHTTP: true, ProtocolTCP: true},
+	"localhost-run":    {ProtocolHTTP: true},
+	"serveo":           {ProtocolHTTP: true},
+	"zrok":             {ProtocolHTTP: true},
+	"tailscale-serve":  {ProtocolHTTP: true},
+}
+
 // Validate checks the configuration fields and normalizes DirectoryURL.
 func (c *Config) Validate() error {
 	return c.validate()
@@ -78,6 +87,13 @@ func validateService(service Service) error {
 	}
 	if !concreteProviders[service.Provider] {
 		return fmt.Errorf("provider must be a concrete tunnel provider: %q", service.Provider)
+	}
+	protocol := service.EffectiveProtocol()
+	if protocol != ProtocolHTTP && protocol != ProtocolTCP {
+		return fmt.Errorf("protocol must be %q or %q: %q", ProtocolHTTP, ProtocolTCP, service.Protocol)
+	}
+	if supported, ok := providerProtocols[service.Provider]; ok && !supported[protocol] {
+		return fmt.Errorf("provider %q does not support %s in the Go agent", service.Provider, protocol)
 	}
 	return nil
 }

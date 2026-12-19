@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/MBanucu/phone-router/agent/config"
 )
 
 const defaultEndpointLifetime = 24 * time.Hour
@@ -19,7 +21,16 @@ type providerSpec struct {
 	command  func(localPort int, knownHostsPath string) []string
 }
 
-func specFor(provider string) (providerSpec, error) {
+func specFor(provider, protocol string) (providerSpec, error) {
+	if protocol == "" {
+		protocol = config.ProtocolHTTP
+	}
+	if protocol != config.ProtocolHTTP && protocol != config.ProtocolTCP {
+		return providerSpec{}, fmt.Errorf("protocol %q is not supported by the Go agent", protocol)
+	}
+	if protocol == config.ProtocolTCP && provider != "pinggy" {
+		return providerSpec{}, fmt.Errorf("provider %q does not support tcp in the Go agent", provider)
+	}
 	switch provider {
 	case "cloudflare-quick":
 		return providerSpec{
@@ -32,10 +43,14 @@ func specFor(provider string) (providerSpec, error) {
 			},
 		}, nil
 	case "pinggy":
+		destination := "free.pinggy.io"
+		if protocol == config.ProtocolTCP {
+			destination = "tcp@free.pinggy.io"
+		}
 		return sshSpec(provider, 60*time.Minute, func(localPort int) []string {
 			return []string{
 				"-p", "443", "-T", "-o", "BatchMode=yes",
-				"-R0:localhost:" + strconv.Itoa(localPort), "free.pinggy.io",
+				"-R0:localhost:" + strconv.Itoa(localPort), destination,
 			}
 		}), nil
 	case "localhost-run":
@@ -100,13 +115,21 @@ func sshOptions(knownHostsPath string) []string {
 	}
 }
 
-// Command builds the provider's argv slice without a shell so configured ports
-// and paths are passed as literal arguments. Mirrors the Java runners.
+// Command builds the provider's HTTP argv slice without a shell so configured
+// ports and paths are passed as literal arguments. Mirrors the Java runners.
 func Command(provider string, localPort int, knownHostsPath string) ([]string, error) {
+	return CommandForProtocol(provider, config.ProtocolHTTP, localPort, knownHostsPath)
+}
+
+// CommandForProtocol builds the provider's argv slice for an HTTP or TCP transport.
+func CommandForProtocol(
+	provider, protocol string,
+	localPort int,
+	knownHostsPath string) ([]string, error) {
 	if err := validateLocalPort(localPort); err != nil {
 		return nil, err
 	}
-	spec, err := specFor(provider)
+	spec, err := specFor(provider, protocol)
 	if err != nil {
 		return nil, err
 	}

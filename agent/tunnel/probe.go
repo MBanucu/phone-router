@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"time"
 
 	"github.com/MBanucu/phone-router/agent/backoff"
+	"github.com/MBanucu/phone-router/agent/config"
 )
 
 var localProbeClient = &http.Client{
@@ -44,11 +46,37 @@ func ProbeLocalUpstream(ctx context.Context, localPort int, timeout time.Duratio
 	return nil
 }
 
-func verifyLocalUpstream(ctx context.Context, localPort int, options Options) error {
+// ProbeLocalTCPUpstream checks that a raw TCP local service accepts a
+// connection before its tunnel endpoint is registered.
+func ProbeLocalTCPUpstream(ctx context.Context, localPort int, timeout time.Duration) error {
+	if err := validateLocalPort(localPort); err != nil {
+		return err
+	}
+	if timeout <= 0 {
+		return fmt.Errorf("probe timeout must be positive: %s", timeout)
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	dialer := &net.Dialer{}
+	connection, err := dialer.DialContext(
+		probeCtx, "tcp", fmt.Sprintf("127.0.0.1:%d", localPort))
+	if err != nil {
+		return fmt.Errorf("probe local TCP upstream on port %d: %w", localPort, err)
+	}
+	return connection.Close()
+}
+
+func verifyLocalUpstream(ctx context.Context, service config.Service, options Options) error {
 	probe := options.LocalProbe
 	if probe == nil {
-		probe = func(ctx context.Context, port int) error {
-			return ProbeLocalUpstream(ctx, port, options.ProbeTimeout)
+		if service.EffectiveProtocol() == config.ProtocolTCP {
+			probe = func(ctx context.Context, port int) error {
+				return ProbeLocalTCPUpstream(ctx, port, options.ProbeTimeout)
+			}
+		} else {
+			probe = func(ctx context.Context, port int) error {
+				return ProbeLocalUpstream(ctx, port, options.ProbeTimeout)
+			}
 		}
 	}
 	var lastError error
@@ -58,14 +86,14 @@ func verifyLocalUpstream(ctx context.Context, localPort int, options Options) er
 				return err
 			}
 		}
-		if err := probe(ctx, localPort); err == nil {
+		if err := probe(ctx, service.LocalPort); err == nil {
 			return nil
 		} else {
 			lastError = err
 		}
 	}
 	if lastError == nil {
-		return fmt.Errorf("local upstream on port %d is unhealthy", localPort)
+		return fmt.Errorf("local upstream on port %d is unhealthy", service.LocalPort)
 	}
 	return lastError
 }

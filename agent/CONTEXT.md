@@ -10,8 +10,9 @@ resolves services, and supports SSH/daemon helpers.
 - Config: JSON file selected by `--config` (default
   ~/.config/phone-router/agent.json), validated fail-closed by `config/`:
   `directoryUrl` origin (https unless loopback/private/local), `gadgetId`,
-  unique `services` with `name`, `localPort` and concrete `provider`; token
-  only from `PHONE_ROUTER_AGENT_TOKEN` or `tokenFile`, never argv/log.
+  unique `services` with `name`, `localPort`, concrete `provider` and
+  optional `protocol` (`http` default, `tcp` for Pinggy raw-TCP services);
+  token only from `PHONE_ROUTER_AGENT_TOKEN` or `tokenFile`, never argv/log.
 - Module: `go.mod` (`go 1.23`), sole dependency github.com/coder/websocket.
 
 ## Process
