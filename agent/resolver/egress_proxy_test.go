@@ -9,15 +9,18 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"io"
 	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/MBanucu/phone-router/agent/config"
+	"github.com/MBanucu/phone-router/agent/dnswire"
 	"github.com/MBanucu/phone-router/agent/internal/fakeconnect"
 	"github.com/MBanucu/phone-router/agent/resolve"
 )
@@ -171,4 +174,89 @@ func testDoHCertificate(t *testing.T, names []string) (tls.Certificate, *x509.Ce
 	roots := x509.NewCertPool()
 	roots.AddCert(parsed)
 	return certificate, roots
+}
+
+func TestResolverForwardsPublicNameThroughEgressProxyDoH(t *testing.T) {
+	certificate, roots := testDoHCertificate(t, []string{"doh.example.test"})
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen DoH origin: %v", err)
+	}
+	var mutex sync.Mutex
+	var contentTypes []string
+	server := &http.Server{Handler: http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodPost || request.URL.Path != "/dns-query" {
+			http.Error(writer, "bad DoH request", http.StatusBadRequest)
+			return
+		}
+		body, err := io.ReadAll(request.Body)
+		if err != nil {
+			http.Error(writer, "read body", http.StatusBadRequest)
+			return
+		}
+		query, err := dnswire.ParseQuery(body)
+		if err != nil {
+			http.Error(writer, "bad query", http.StatusBadRequest)
+			return
+		}
+		mutex.Lock()
+		contentTypes = append(contentTypes, request.Header.Get("Content-Type"))
+		mutex.Unlock()
+		response, err := dnswire.BuildResponse(query, dnswire.Response{
+			Answers: []dnswire.Answer{{
+				Type: dnswire.TypeA,
+				TTL:  60,
+				Data: net.ParseIP("192.0.2.7").To4(),
+			}},
+			RecursionAvailable: true,
+		})
+		if err != nil {
+			http.Error(writer, "build response", http.StatusInternalServerError)
+			return
+		}
+		writer.Header().Set("Content-Type", "application/dns-message")
+		writer.Write(response)
+	})}
+	tlsListener := tls.NewListener(listener, &tls.Config{
+		MinVersion:   tls.VersionTLS12,
+		Certificates: []tls.Certificate{certificate},
+	})
+	go server.Serve(tlsListener)
+	t.Cleanup(func() {
+		server.Close()
+		listener.Close()
+	})
+	proxy, err := fakeconnect.New(func(target string) (net.Conn, error) {
+		if target != "doh.example.test:443" {
+			t.Errorf("CONNECT target = %q, want doh.example.test:443", target)
+		}
+		return net.Dial("tcp", listener.Addr().String())
+	}, nil)
+	if err != nil {
+		t.Fatalf("start fake proxy: %v", err)
+	}
+	t.Cleanup(proxy.Close)
+	cfg := resolverConfig(t, "", "dir", "127.0.0.1:1", "127.0.0.1")
+	cfg.Resolver.Upstream = "https://doh.example.test/dns-query"
+	cfg.EgressProxy = "http://proxyuser:proxysecret@" + proxy.Listener.Addr().String()
+	_, address, _, _ := startTestServer(t, cfg, Options{
+		LookupFunc: func(context.Context, string) (resolve.Lookup, error) {
+			t.Fatal("directory lookup must not be used for a public name")
+			return resolve.Lookup{}, nil
+		},
+		DoHRootCAs: roots,
+	})
+	response := decodeResponse(t, exchangeUDP(t, address, queryPacket(0x6262, "public.example.com", dnsTypeA)))
+	if response.rcode != 0 || len(response.answers) != 1 || response.answers[0].addr != "192.0.2.7" {
+		t.Fatalf("DoH response = %+v, want rcode 0 and A 192.0.2.7", response)
+	}
+	requests := proxy.Requests()
+	if len(requests) != 1 || requests[0].Target != "doh.example.test:443" {
+		t.Fatalf("proxy requests = %+v, want one CONNECT to doh.example.test:443", requests)
+	}
+	mutex.Lock()
+	defer mutex.Unlock()
+	if len(contentTypes) != 1 || contentTypes[0] != "application/dns-message" {
+		t.Fatalf("DoH content types = %v, want application/dns-message", contentTypes)
+	}
 }

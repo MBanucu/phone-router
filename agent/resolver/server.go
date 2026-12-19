@@ -1,10 +1,13 @@
 package resolver
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"strings"
 	"time"
 
@@ -190,13 +193,25 @@ func (s *Server) directoryNameFor(labels []string) (string, bool, bool) {
 }
 
 func (s *Server) forward(request packetRequest, query dnswire.Query) {
-	response, err := s.forwardUDP(request.ctx, request.packet)
+	response, err := s.forwardUpstream(request.ctx, request.packet)
 	if err != nil {
-		s.warn(fmt.Sprintf("forward %s to %s: %v", query.Name, s.upstream, err))
+		// Do not log the query name: upstream DNS privacy stays with the operator.
+		s.warn(fmt.Sprintf("forward upstream DNS query failed: %v", err))
 		s.sendResponse(request, query, nil, dnswire.RCodeServFail, false)
 		return
 	}
 	s.writeResponse(request, response)
+}
+
+// forwardUpstream sends one non-directory query to the single configured
+// upstream: UDP host:port, or a DoH URL through the shared dialer. DoH
+// failures fail closed instead of leaking plaintext DNS, and answers are not
+// cached so upstream TTLs stay authoritative.
+func (s *Server) forwardUpstream(ctx context.Context, packet []byte) ([]byte, error) {
+	if s.upstreamDoH {
+		return s.forwardDoH(ctx, packet)
+	}
+	return s.forwardUDP(ctx, packet)
 }
 
 func (s *Server) forwardUDP(ctx context.Context, packet []byte) ([]byte, error) {
@@ -229,6 +244,36 @@ func (s *Server) forwardUDP(ctx context.Context, packet []byte) ([]byte, error) 
 		return nil, err
 	}
 	return append([]byte(nil), response[:n]...), nil
+}
+
+func (s *Server) forwardDoH(ctx context.Context, packet []byte) ([]byte, error) {
+	dohCtx, cancel := context.WithTimeout(ctx, s.forwardTimeout)
+	defer cancel()
+	request, err := http.NewRequestWithContext(dohCtx, http.MethodPost, s.upstream, bytes.NewReader(packet))
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Content-Type", "application/dns-message")
+	request.Header.Set("Accept", "application/dns-message")
+	response, err := s.dohClient.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("DoH upstream returned HTTP %d", response.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, dnswire.MaxPacketSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > dnswire.MaxPacketSize {
+		return nil, errors.New("DoH response exceeds the resolver buffer")
+	}
+	if err := dnswire.ValidateResponse(packet, body); err != nil {
+		return nil, err
+	}
+	return append([]byte(nil), body...), nil
 }
 
 func (s *Server) writeResponse(request packetRequest, response []byte) {
