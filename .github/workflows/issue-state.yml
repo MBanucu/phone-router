@@ -62,7 +62,9 @@ jobs:
           case "$EVENT" in
             push)
               issue=$(printf '%s' "$REF" | sed -nE 's|^task/([0-9]+)-.*|\1|p')
-              [ -n "$issue" ] && set_status "$issue" "status:in-progress"
+              if [ -n "$issue" ]; then
+                set_status "$issue" "status:in-progress"
+              fi
               ;;
             pull_request)
               for issue in $(issues_from_pr_body); do
