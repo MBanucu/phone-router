@@ -334,6 +334,72 @@ func TestLocalProbeHealthyStatusBelow500(t *testing.T) {
 	}
 }
 
+func TestLocalTCPProbeAcceptsSSHLikeListenerAndRejectsClosedPort(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer listener.Close()
+	go func() {
+		for {
+			connection, acceptErr := listener.Accept()
+			if acceptErr != nil {
+				return
+			}
+			connection.Close()
+		}
+	}()
+	port := listener.Addr().(*net.TCPAddr).Port
+	if err := tunnel.ProbeLocalTCPUpstream(context.Background(), port, 200*time.Millisecond); err != nil {
+		t.Fatalf("ProbeLocalTCPUpstream rejected raw TCP listener: %v", err)
+	}
+	if err := tunnel.ProbeLocalTCPUpstream(context.Background(), closedPort(t), 200*time.Millisecond); err == nil {
+		t.Fatal("ProbeLocalTCPUpstream accepted a closed port")
+	}
+}
+
+func TestSupervisorTCPProtocolProbesTCPAndEmitsTCPEndpoint(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer listener.Close()
+	go func() {
+		for {
+			connection, acceptErr := listener.Accept()
+			if acceptErr != nil {
+				return
+			}
+			connection.Close()
+		}
+	}()
+	port := listener.Addr().(*net.TCPAddr).Port
+	script := writeScript(t, "printf 'tcp://ssh-termux.pinggy.link:1234\\nexec sleep 300\\n'")
+	service := config.Service{
+		Name:      "ssh-termux",
+		LocalPort: port,
+		Provider:  "pinggy",
+		Protocol:  "tcp",
+	}
+	endpoints := make(chan tunnel.Endpoint, 1)
+	supervisor, err := tunnel.NewSupervisor(service, testOptions(script), tunnel.Callbacks{
+		OnEndpoint: func(_ context.Context, endpoint tunnel.Endpoint) {
+			endpoints <- endpoint
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewSupervisor returned error: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	supervisor.Start(ctx)
+	endpoint := waitEndpoint(t, endpoints)
+	if endpoint.Address != "tcp://ssh-termux.pinggy.link:1234" {
+		t.Fatalf("endpoint = %+v", endpoint)
+	}
+	supervisor.Stop()
+}
+
 func TestCallbacksAreOptional(t *testing.T) {
 	port := upstreamPort(t)
 	script := writeScript(t, "printf 'https://optional.trycloudflare.com\\nexec sleep 300\\n'")

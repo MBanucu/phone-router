@@ -70,6 +70,48 @@ func TestLoadAcceptsValidConfigWithEnvToken(t *testing.T) {
 	}
 }
 
+func TestLoadAcceptsPinggyTCPServiceAndRejectsUnsupportedProtocols(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "agent.json", `{
+  "directoryUrl": "https://router.example.test",
+  "gadgetId": "termux",
+  "services": [
+    {"name": "herdr", "localPort": 7684, "provider": "pinggy"},
+    {"name": "ssh-termux", "localPort": 8022, "provider": "pinggy", "protocol": "tcp"}
+  ]
+}`)
+	cfg, err := config.Load(path, envWithToken(testToken))
+	if err != nil {
+		t.Fatalf("Load returned error: %v", err)
+	}
+	if cfg.Services[1].Name != "ssh-termux" || cfg.Services[1].Protocol != "tcp" {
+		t.Errorf("tcp service = %+v", cfg.Services[1])
+	}
+	redacted, err := cfg.RedactedJSON()
+	if err != nil {
+		t.Fatalf("RedactedJSON returned error: %v", err)
+	}
+	if !strings.Contains(string(redacted), `"protocol": "tcp"`) {
+		t.Errorf("redacted config is missing protocol:\n%s", redacted)
+	}
+
+	invalid := []struct {
+		name    string
+		service string
+	}{
+		{"unknown protocol", `{"name":"ssh","localPort":22,"provider":"pinggy","protocol":"udp"}`},
+		{"tcp on http-only provider", `{"name":"ssh","localPort":22,"provider":"cloudflare-quick","protocol":"tcp"}`},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			badPath := writeFile(t, dir, "bad.json", `{"directoryUrl":"https://router.example.test","gadgetId":"termux","services":[`+tc.service+`]}`)
+			if _, err := config.Load(badPath, envWithToken(testToken)); err == nil {
+				t.Fatal("Load unexpectedly accepted unsupported protocol")
+			}
+		})
+	}
+}
+
 func TestLoadAcceptsTokenFromRelativeTokenFile(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "agent.token", testToken+"\n")

@@ -67,6 +67,41 @@ func TestCommandMirrorsJavaProviderTemplatesWithoutShell(t *testing.T) {
 	}
 }
 
+func TestCommandForProtocolUsesPinggyTCPDestination(t *testing.T) {
+	knownHosts := "/tmp/phone-router/known_hosts"
+	command, err := tunnel.CommandForProtocol("pinggy", "tcp", 8022, knownHosts)
+	if err != nil {
+		t.Fatalf("CommandForProtocol returned error: %v", err)
+	}
+	if got := command[len(command)-1]; got != "tcp@free.pinggy.io" {
+		t.Fatalf("pinggy tcp destination = %q, want tcp@free.pinggy.io", got)
+	}
+	if !contains(command, "-R0:localhost:8022") {
+		t.Fatalf("command = %#v, want forward to localhost:8022", command)
+	}
+	for _, test := range []struct {
+		provider string
+		protocol string
+	}{
+		{"cloudflare-quick", "tcp"},
+		{"pinggy", "udp"},
+		{"pinggy", "made-up"},
+	} {
+		if _, err := tunnel.CommandForProtocol(test.provider, test.protocol, 8022, knownHosts); err == nil {
+			t.Errorf("CommandForProtocol(%q, %q) unexpectedly succeeded", test.provider, test.protocol)
+		}
+	}
+}
+
+func contains(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
+
 func TestCommandRejectsUnsupportedProviderAndBadPort(t *testing.T) {
 	for _, provider := range []string{"auto", "bore", "tailscale-funnel", "ngrok-direct", "made-up"} {
 		if _, err := tunnel.Command(provider, 8080, "/tmp/known_hosts"); err == nil {
