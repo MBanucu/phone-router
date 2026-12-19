@@ -396,9 +396,9 @@ func validateOriginTarget(target string) error {
 	return nil
 }
 
-func prepareHTTPRequest(prefix []byte, authority string, rewriteHost bool) ([]byte, error) {
-	if rewriteHost && (authority == "" || strings.ContainsAny(authority, "\r\n")) {
-		return nil, errors.New("HTTP host authority is invalid")
+func prepareHTTPRequest(prefix []byte, endpointAuthority string) ([]byte, error) {
+	if endpointAuthority != "" && strings.ContainsAny(endpointAuthority, "\r\n") {
+		return nil, errors.New("HTTP endpoint authority is invalid")
 	}
 	terminator := bytes.Index(prefix, []byte("\r\n\r\n"))
 	if terminator < 0 {
@@ -424,13 +424,13 @@ func prepareHTTPRequest(prefix []byte, authority string, rewriteHost bool) ([]by
 		}
 		hostIndex = index
 	}
-	if rewriteHost {
+	if endpointAuthority != "" {
 		if hostIndex >= 0 {
-			lines[hostIndex] = []byte("Host: " + authority)
+			lines[hostIndex] = []byte("Host: " + endpointAuthority)
 		} else {
 			lines = append(lines, nil)
 			copy(lines[2:], lines[1:])
-			lines[1] = []byte("Host: " + authority)
+			lines[1] = []byte("Host: " + endpointAuthority)
 		}
 	}
 	rewritten := bytes.Join(lines, []byte("\r\n"))

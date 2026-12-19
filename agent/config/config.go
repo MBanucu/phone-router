@@ -43,16 +43,22 @@ const (
 	ProtocolHTTP = "http"
 	// ProtocolTCP selects a raw TCP tunnel and TCP local upstream probe.
 	ProtocolTCP = "tcp"
+
+	// UpstreamHostModePreserve keeps the client Host header unchanged upstream.
+	UpstreamHostModePreserve = "preserve"
+	// UpstreamHostModeEndpoint sends the endpoint authority as upstream Host
+	// for plain HTTP clients forwarded to HTTPS tunnel leases.
+	UpstreamHostModeEndpoint = "endpoint"
 )
 
 // Service is one local service the agent will tunnel and register.
 type Service struct {
-	Name        string `json:"name"`
-	LocalPort   int    `json:"localPort"`
-	Provider    string `json:"provider"`
-	Protocol    string `json:"protocol,omitempty"`
-	OnDemand    bool   `json:"onDemand,omitempty"`
-	RewriteHost bool   `json:"rewriteHost,omitempty"`
+	Name             string `json:"name"`
+	LocalPort        int    `json:"localPort"`
+	Provider         string `json:"provider"`
+	Protocol         string `json:"protocol,omitempty"`
+	OnDemand         bool   `json:"onDemand,omitempty"`
+	UpstreamHostMode string `json:"upstreamHostMode,omitempty"`
 }
 
 // EffectiveProtocol returns the configured transport protocol, defaulting to HTTP.
@@ -61,6 +67,15 @@ func (s Service) EffectiveProtocol() string {
 		return ProtocolHTTP
 	}
 	return s.Protocol
+}
+
+// EffectiveUpstreamHostMode returns the configured upstream Host policy,
+// defaulting to preserving the client Host header.
+func (s Service) EffectiveUpstreamHostMode() string {
+	if s.UpstreamHostMode == "" {
+		return UpstreamHostModePreserve
+	}
+	return s.UpstreamHostMode
 }
 
 // ResolverConfig tunes the compliant local DNS resolver mode.
