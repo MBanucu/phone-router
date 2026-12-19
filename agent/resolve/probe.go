@@ -2,6 +2,8 @@ package resolve
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -82,6 +84,12 @@ type Prober struct {
 
 // NewProber builds a prober with bounded default timeouts and cache TTLs.
 func NewProber() *Prober {
+	return NewProberWithRootCAs(nil)
+}
+
+// NewProberWithRootCAs builds a prober whose HTTPS probes trust roots instead
+// of only the system pool (nil keeps the system pool).
+func NewProberWithRootCAs(roots *x509.CertPool) *Prober {
 	prober := &Prober{
 		settings: probeSettings{
 			perCandidateTimeout: DefaultPerCandidateTimeout,
@@ -94,20 +102,89 @@ func NewProber() *Prober {
 	}
 	dialer := &net.Dialer{}
 	prober.dialContext = dialer.DialContext
-	prober.client = &http.Client{
-		Transport: &http.Transport{
-			// Candidate probes must not inherit proxy environment settings or reuse sockets.
-			Proxy:             nil,
-			DisableKeepAlives: true,
-			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-				return prober.dialContext(ctx, network, address)
-			},
+	transport := &http.Transport{
+		// Candidate probes must not inherit proxy environment settings or reuse sockets.
+		Proxy:             nil,
+		DisableKeepAlives: true,
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			return prober.dialContext(ctx, network, address)
 		},
+	}
+	if roots != nil {
+		transport.TLSClientConfig = &tls.Config{
+			MinVersion: tls.VersionTLS12,
+			RootCAs:    roots,
+		}
+	}
+	prober.client = &http.Client{
+		Transport: transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
 	return prober
+}
+
+// ProbeEndpoint probes one endpoint lease address directly without bearer
+// credentials or redirects. http(s) endpoints use a HEAD request (status < 500
+// is reachable); tcp://host:port and host:port endpoints use a TCP connect.
+func (p *Prober) ProbeEndpoint(ctx context.Context, endpoint string) error {
+	if ctx == nil {
+		return errors.New("probe context must not be nil")
+	}
+	if endpoint == "" || strings.TrimSpace(endpoint) != endpoint ||
+		strings.ContainsAny(endpoint, " \t\r\n") {
+		return errors.New("endpoint address is invalid")
+	}
+	lower := strings.ToLower(endpoint)
+	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
+		ok, detail := p.probeHTTPHead(ctx, endpoint)
+		if !ok {
+			return probeDetailError(detail)
+		}
+		return nil
+	}
+	if strings.HasPrefix(lower, "tcp://") {
+		target, err := endpointTCPTarget(endpoint)
+		if err != nil {
+			return err
+		}
+		ok, detail := p.probeTCP(ctx, target)
+		if !ok {
+			return probeDetailError(detail)
+		}
+		return nil
+	}
+	if strings.Contains(endpoint, "://") {
+		return errors.New("endpoint scheme must be http, https or tcp")
+	}
+	ok, detail := p.probeTCP(ctx, endpoint)
+	if !ok {
+		return probeDetailError(detail)
+	}
+	return nil
+}
+
+func probeDetailError(detail string) error {
+	if detail == "" {
+		detail = "probe failed"
+	}
+	return errors.New(boundedDetail(detail))
+}
+
+func endpointTCPTarget(endpoint string) (string, error) {
+	parsed, err := url.Parse(endpoint)
+	if err != nil || !strings.EqualFold(parsed.Scheme, "tcp") ||
+		parsed.Opaque != "" || parsed.User != nil || parsed.Host == "" ||
+		parsed.Hostname() == "" || parsed.Path != "" || parsed.RawQuery != "" ||
+		parsed.Fragment != "" {
+		return "", errors.New("endpoint TCP address must be tcp://host:port")
+	}
+	port := parsed.Port()
+	if port == "" || validatePort(port) != nil {
+		return "", errors.New("endpoint TCP address requires a valid port")
+	}
+	return net.JoinHostPort(parsed.Hostname(), port), nil
 }
 
 // Probe walks the candidates in the exact directory-returned rank order and

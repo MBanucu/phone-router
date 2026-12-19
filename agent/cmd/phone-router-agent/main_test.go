@@ -1257,12 +1257,14 @@ func exchangeResolverQuery(t *testing.T, address string, packet []byte) []byte {
 
 func TestRunResolverModeAnswersDirectoryNameThroughDirectoryLookup(t *testing.T) {
 	now := time.Now()
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer endpoint.Close()
 	seen := make(chan seenRequest, 1)
 	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen <- seenRequest{method: r.Method, path: r.URL.Path, auth: r.Header.Get("Authorization")}
-		fmt.Fprint(w, lookupResponse(now, []string{
-			candidateJSON("tunnel", "https://tunnel.example.test", now.Add(10*time.Minute).UnixMilli()),
-		}))
+		fmt.Fprint(w, lookupResponseWithEndpoint(now, endpoint.URL))
 	}))
 	defer directory.Close()
 	listen := freeResolverUDPAddress(t)

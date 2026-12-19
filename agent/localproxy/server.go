@@ -41,7 +41,10 @@ type Config struct {
 	SniffTimeout   time.Duration
 	LookupTimeout  time.Duration
 	DialTimeout    time.Duration
+	ProbeTimeout   time.Duration
 	MaxConnections int
+	LeaseAttempts  int
+	ProbeFunc      resolve.ProbeFunc
 	OnListen       func(net.Addr)
 	OnError        func(error)
 }
@@ -51,7 +54,7 @@ type Server struct {
 	listenAddr     string
 	suffix         string
 	services       map[string]bool
-	resolver       ServiceResolver
+	leases         *resolve.LeaseResolver
 	rootCAs        *x509.CertPool
 	sniffTimeout   time.Duration
 	lookupTimeout  time.Duration
@@ -112,11 +115,27 @@ func NewServer(cfg Config) (*Server, error) {
 	if maxConnections < 0 {
 		return nil, errors.New("local proxy max connections must be positive")
 	}
+	now := time.Now
+	probe := cfg.ProbeFunc
+	if probe == nil {
+		probe = resolve.NewProberWithRootCAs(cfg.RootCAs).ProbeEndpoint
+	}
+	leases, err := resolve.NewLeaseResolver(
+		cfg.Resolver,
+		probe,
+		resolve.LeaseResolverOptions{
+			Attempts:     cfg.LeaseAttempts,
+			ProbeTimeout: cfg.ProbeTimeout,
+			Now:          now,
+		})
+	if err != nil {
+		return nil, fmt.Errorf("local proxy lease resolver: %w", err)
+	}
 	return &Server{
 		listenAddr:     cfg.ListenAddr,
 		suffix:         suffix,
 		services:       services,
-		resolver:       cfg.Resolver,
+		leases:         leases,
 		rootCAs:        cfg.RootCAs,
 		sniffTimeout:   sniffTimeout,
 		lookupTimeout:  lookupTimeout,
@@ -126,7 +145,7 @@ func NewServer(cfg Config) (*Server, error) {
 		onError:        cfg.OnError,
 		slots:          make(chan struct{}, maxConnections),
 		active:         make(map[net.Conn]struct{}),
-		now:            time.Now,
+		now:            now,
 	}, nil
 }
 
@@ -291,7 +310,7 @@ func (s *Server) handleConnection(ctx context.Context, client net.Conn) {
 		return
 	}
 	lookupContext, cancel := context.WithTimeout(ctx, s.lookupTimeout)
-	lookup, err := s.resolver.LookupContext(lookupContext, service)
+	lookup, err := s.leases.LookupContext(lookupContext, service)
 	cancel()
 	if err != nil {
 		s.reportError(fmt.Errorf("resolve %s: %w", service, err))

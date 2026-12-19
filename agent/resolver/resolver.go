@@ -33,8 +33,11 @@ type Options struct {
 	CacheTTL       time.Duration
 	QueryTimeout   time.Duration
 	ForwardTimeout time.Duration
+	LeaseAttempts  int
+	ProbeTimeout   time.Duration
 	Now            func() time.Time
 	LookupFunc     LookupFunc
+	ProbeFunc      resolve.ProbeFunc
 	OnListening    func(address string)
 	OnWarning      func(message string)
 }
@@ -81,13 +84,32 @@ func New(cfg config.Config, opts Options) (*Server, error) {
 	if cfg.Resolver == nil {
 		return nil, errors.New("resolver config is required")
 	}
-	lookup := opts.LookupFunc
-	if lookup == nil {
+	now := opts.Now
+	if now == nil {
+		now = time.Now
+	}
+	lookupFunc := opts.LookupFunc
+	if lookupFunc == nil {
 		client, err := resolve.NewClient(cfg.DirectoryURL, string(cfg.Token), resolve.DefaultTimeout)
 		if err != nil {
 			return nil, err
 		}
-		lookup = client.LookupContext
+		lookupFunc = client.LookupContext
+	}
+	probe := opts.ProbeFunc
+	if probe == nil {
+		probe = resolve.NewProber().ProbeEndpoint
+	}
+	leaseResolver, err := resolve.NewLeaseResolver(
+		resolve.LeaseSourceFunc(lookupFunc),
+		probe,
+		resolve.LeaseResolverOptions{
+			Attempts:     opts.LeaseAttempts,
+			ProbeTimeout: opts.ProbeTimeout,
+			Now:          now,
+		})
+	if err != nil {
+		return nil, fmt.Errorf("lease resolver: %w", err)
 	}
 	cacheTTL, err := positiveDuration("cache TTL", opts.CacheTTL, DefaultCacheTTL)
 	if err != nil {
@@ -105,17 +127,13 @@ func New(cfg config.Config, opts Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	now := opts.Now
-	if now == nil {
-		now = time.Now
-	}
 	return &Server{
 		listen:         cfg.Resolver.Listen,
 		suffixLabels:   strings.Split(strings.ToLower(cfg.Resolver.Suffix), "."),
 		upstream:       cfg.Resolver.Upstream,
 		answerIP:       answerIP,
 		answerType:     answerType,
-		lookup:         lookup,
+		lookup:         leaseResolver.LookupContext,
 		cacheTTL:       cacheTTL,
 		queryTimeout:   queryTimeout,
 		forwardTimeout: forwardTimeout,
@@ -166,6 +184,7 @@ func (s *Server) Resolve(ctx context.Context, service string) (resolve.Lookup, e
 	if err != nil {
 		return s.lookupFailure(service, cached, err)
 	}
+	now = s.now()
 	if err := lookup.Validate(service); err != nil {
 		return resolve.Lookup{}, fmt.Errorf("invalid directory lookup: %w", err)
 	}
@@ -179,7 +198,6 @@ type cachedLookupState struct {
 	lookup  resolve.Lookup
 	present bool
 	fresh   bool
-	now     time.Time
 }
 
 func (s *Server) cachedLookup(service string, now time.Time) cachedLookupState {
@@ -187,14 +205,13 @@ func (s *Server) cachedLookup(service string, now time.Time) cachedLookupState {
 	defer s.mu.Unlock()
 	entry, found := s.cache[service]
 	if !found {
-		return cachedLookupState{now: now}
+		return cachedLookupState{}
 	}
 	unexpired := entry.lookup.ExpiresAt > now.UnixMilli()
 	return cachedLookupState{
 		lookup:  cloneLookup(entry.lookup),
 		present: true,
 		fresh:   unexpired && now.Before(entry.fetchedAt.Add(s.cacheTTL)),
-		now:     now,
 	}
 }
 
@@ -206,10 +223,11 @@ func (s *Server) lookupFailure(
 		s.forget(service)
 		return resolve.Lookup{}, err
 	}
-	unexpired := cached.present && cached.lookup.ExpiresAt > cached.now.UnixMilli()
-	if errors.Is(err, resolve.ErrUnreachable) && unexpired {
+	unexpired := cached.present && cached.lookup.ExpiresAt > s.now().UnixMilli()
+	probeFailed := errors.Is(err, resolve.ErrProbeFailed)
+	if (errors.Is(err, resolve.ErrUnreachable) || probeFailed) && unexpired {
 		s.warn(fmt.Sprintf(
-			"directory unreachable for %s; serving cached generation %d until expiry: %v",
+			"lookup failed for %s; serving cached generation %d until expiry: %v",
 			service,
 			cached.lookup.Generation,
 			err))

@@ -231,6 +231,9 @@ func startTestServer(t *testing.T, cfg config.Config, opts Options) (*Server, st
 	t.Helper()
 	listening := make(chan string, 1)
 	opts.OnListening = func(address string) { listening <- address }
+	if opts.ProbeFunc == nil {
+		opts.ProbeFunc = acceptEndpointProbe
+	}
 	server, err := New(cfg, opts)
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -686,6 +689,7 @@ func TestResolveCacheIsGenerationMonotonicAndExpiresFailClosed(t *testing.T) {
 	server, err := New(cfg, Options{
 		Now:        func() time.Time { return *current },
 		LookupFunc: lookup,
+		ProbeFunc:  acceptEndpointProbe,
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -733,7 +737,8 @@ func TestResolveRemovesCachedServiceOnNotFound(t *testing.T) {
 	var missing atomic.Bool
 	cfg := resolverConfig(t, "", "dir", "127.0.0.1:1", "127.0.0.1")
 	server, err := New(cfg, Options{
-		Now: func() time.Time { return *current },
+		Now:       func() time.Time { return *current },
+		ProbeFunc: acceptEndpointProbe,
 		LookupFunc: func(_ context.Context, service string) (resolve.Lookup, error) {
 			calls.Add(1)
 			if missing.Load() {
@@ -769,7 +774,8 @@ func TestResolveCoalescesConcurrentLookupsForSameService(t *testing.T) {
 	var calls atomic.Int64
 	cfg := resolverConfig(t, "", "dir", "127.0.0.1:1", "127.0.0.1")
 	server, err := New(cfg, Options{
-		Now: func() time.Time { return now },
+		Now:       func() time.Time { return now },
+		ProbeFunc: acceptEndpointProbe,
 		LookupFunc: func(_ context.Context, service string) (resolve.Lookup, error) {
 			if calls.Add(1) == 1 {
 				close(started)
