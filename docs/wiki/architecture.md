@@ -14,6 +14,25 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   debuggable); `./build.sh debug` generates a manifest with
   `android:debuggable="true"` and builds `out/phone-router-debug.apk` for
   `adb run-as`. `./install.sh [release|debug]` installs the matching APK.
+  `build.sh` keeps both variants on one persistent signing identity
+  (`KEYSTORE` defaults to `$HOME/.android/debug.keystore`; apkbuild lazily
+  creates it when absent and build.sh pins the existing path once present).
+  Updating an existing install fails closed instead of risking data (#312,
+  decision 0145):
+  `install.sh` compares the installed APK's SHA-256 signer certificate via
+  `apksigner` with the new APK and refuses a different signing key or a
+  versionCode downgrade, warns on release <-> debug switches, stops the app
+  and backs up app data first to `out/backups/<package>-<variant>-<UTC
+  stamp>-<pid>.tar` via `adb exec-out run-as` when debuggable or `.ab` via
+  `adb backup -f <file> -noapk <package>` (phone confirmation) for release and
+  requires a valid non-empty backup; any backup failure/cancel aborts before
+  install. It installs only with `adb install -r --no-incremental` (never
+  uninstall/`pm clear`), then fails naming the backup if `firstInstallTime`
+  changed (possible wipe) before starting `MainActivity` and checking
+  `pidof`. Backups under git-ignored `out/` may contain secrets; fresh
+  installs skip backup/signature/downgrade preflight.
+  `scripts/verify-ci-gates.sh` `check_install_script` fake-driver tests cover
+  these paths.
 - Test runner speed (#303, decision 0139): `./test.sh` runs `*Test.java` mains
   in one Java process through `test/dev/mbanucu/phonerouter/TestRunner.java`
   (reflection `main` invocation) after `scripts/test_isolation_audit.py`

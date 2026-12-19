@@ -13,6 +13,16 @@ here=$(cd "$(dirname "$0")" && pwd)
 cd "$here"
 mkdir -p out
 
+# Release and debug must share one persistent signing key so updating an
+# existing install never needs a data-wiping uninstall.
+if [ -z "${KEYSTORE:-}" ]; then
+    KEYSTORE=$HOME/.android/debug.keystore
+fi
+export KEYSTORE
+export KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD:-android}
+export KEY_ALIAS=${KEY_ALIAS:-androiddebugkey}
+export KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}
+
 manifest=app/AndroidManifest.xml
 apk=out/phone-router.apk
 if [ "$variant" = debug ]; then

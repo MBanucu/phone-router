@@ -33,7 +33,8 @@ exercise phone-router; no product code.
   `verify-smoke.sh` runs the Epic 7 loopback flow through the Java
   `SmokeVerify` fixture, Go agent with fake tunnel, Go subscriber daemon and
   loopback dummy HTTP service. `verify-ci-gates.sh` self-tests gates with
-  good/bad inputs. Verify scripts and fixtures use bounded condition waits
+  good/bad inputs, including `check_install_script` for `install.sh`
+  same-signing/downgrade/backup/wipe checks with fake adb/apksigner/aapt. Verify scripts and fixtures use bounded condition waits
   with named poll intervals, not fixed numeric sleeps; `verify-coverage-trend`
   uses a deterministic JaCoCo fixture while `verify-coverage` keeps the real
   `./test.sh --coverage` gate (decisions 0129/0139, gated by
