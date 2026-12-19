@@ -4,7 +4,10 @@ import dev.mbanucu.phonerouter.core.registry.RegistryValidation;
 
 /** Shared fail-closed validation for on-demand lease wire strings. */
 final class LeaseWireValidation {
-  private static final int MAX_IDENTIFIER_BYTES = 256;
+  static final int MAX_IDENTIFIER_BYTES = 256;
+  static final int MAX_SERVICE_BYTES = 253;
+  static final int MAX_CODE_BYTES = 64;
+  static final int MAX_REASON_BYTES = 256;
 
   private LeaseWireValidation() {}
 

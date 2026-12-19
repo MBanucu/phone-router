@@ -404,4 +404,10 @@
   tunnel failure/timeout is `unavailable` with fixed reasons, failures retire
   the attempt and kill its process tree, and no token is logged or sent.
   Malformed/unknown lease frames close the agent socket 1002. Legacy stored
-  endpoints and non-`onDemand` agent lifecycle are unchanged.
+  endpoints and non-`onDemand` agent lifecycle are unchanged. The message
+  contract is frozen in
+  [on-demand-lease-protocol.schema.json](../on-demand-lease-protocol.schema.json)
+  with guide [on-demand-lease-protocol.md](../on-demand-lease-protocol.md)
+  (decision 0160, #337); Go `TestLeaseProtocolSchemaContractMatchesProduction`
+  and Java `OnDemandLeaseProtocolSchemaTest` check the documented examples and
+  bounds against production codecs.

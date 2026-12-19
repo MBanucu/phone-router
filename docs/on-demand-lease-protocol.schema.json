@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://phone-router.local/schemas/on-demand-lease-protocol.schema.json",
+  "title": "Phone Router on-demand lease protocol messages",
+  "description": "Strict JSON text frames exchanged on the authenticated gadget /_agent WebSocket for use case 2 (resolve and connect on demand): the directory asks the owning publisher for an endpoint lease and the publisher answers with a lease URL or a fail-closed error. No endpoint lease is stored by the directory.",
+  "oneOf": [
+    { "$ref": "#/$defs/leaseRequest" },
+    { "$ref": "#/$defs/leaseResponse" },
+    { "$ref": "#/$defs/leaseError" }
+  ],
+  "x-limits": {
+    "maxIdentifierBytes": 256,
+    "maxServiceBytes": 253,
+    "maxCodeBytes": 64,
+    "maxReasonBytes": 256,
+    "minGeneration": 1,
+    "minDeadline": 1,
+    "minExpiresAt": 1
+  },
+  "examples": [
+    {
+      "type": "lease.request",
+      "requestId": "req-1",
+      "service": "site.dir",
+      "deadline": 1700000003000
+    },
+    {
+      "type": "lease.response",
+      "requestId": "req-1",
+      "service": "site.dir",
+      "provider": "cloudflare-quick",
+      "endpoint": "https://site.trycloudflare.com",
+      "generation": 1,
+      "expiresAt": 1700000900000
+    },
+    {
+      "type": "lease.error",
+      "requestId": "req-1",
+      "service": "site.dir",
+      "code": "unavailable",
+      "reason": "lease not running"
+    }
+  ],
+  "$defs": {
+    "leaseRequest": {
+      "title": "lease.request",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "requestId", "service", "deadline"],
+      "properties": {
+        "type": { "const": "lease.request" },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[\\x21-\\x7e]+$",
+          "description": "Correlation id chosen by the directory; printable ASCII without whitespace or control characters."
+        },
+        "service": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253,
+          "pattern": "^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$",
+          "description": "Published directory name requested from its owning publisher."
+        },
+        "deadline": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Epoch milliseconds after which the directory no longer waits for an answer."
+        }
+      }
+    },
+    "leaseResponse": {
+      "title": "lease.response",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "requestId",
+        "service",
+        "provider",
+        "endpoint",
+        "generation",
+        "expiresAt"
+      ],
+      "properties": {
+        "type": { "const": "lease.response" },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[\\x21-\\x7e]+$"
+        },
+        "service": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253,
+          "pattern": "^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$"
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "cloudflare-quick",
+            "pinggy",
+            "localhost-run",
+            "serveo",
+            "bore",
+            "zrok",
+            "tailscale-funnel",
+            "tailscale-serve",
+            "ngrok-direct"
+          ],
+          "description": "Concrete tunnel provider; auto is rejected."
+        },
+        "endpoint": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Validated endpoint address: http(s)://host[:port], tcp://host:port or host:port with no whitespace/control/CR/LF."
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Admission generation fencing this lease response."
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Epoch milliseconds when the returned endpoint lease expires."
+        }
+      }
+    },
+    "leaseError": {
+      "title": "lease.error",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "requestId", "service", "code", "reason"],
+      "properties": {
+        "type": { "const": "lease.error" },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[\\x21-\\x7e]+$"
+        },
+        "service": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253,
+          "pattern": "^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[\\x20-\\x7e]*[\\x21-\\x7e][\\x20-\\x7e]*$",
+          "description": "Bounded failure code such as not_found or unavailable."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[\\x20-\\x7e]*[\\x21-\\x7e][\\x20-\\x7e]*$",
+          "description": "Bounded human-readable failure reason; never a token or raw upstream error."
+        }
+      }
+    }
+  }
+}

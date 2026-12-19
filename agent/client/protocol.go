@@ -184,8 +184,15 @@ func leaseFromWire(wire leaseWire) (Lease, error) {
 	}, nil
 }
 
+const (
+	maxLeaseIdentifierBytes = 256
+	maxLeaseServiceBytes    = 253
+	maxLeaseCodeBytes       = 64
+	maxLeaseReasonBytes     = 256
+)
+
 func validLeaseID(value string) bool {
-	if strings.TrimSpace(value) == "" || len(value) > 256 {
+	if strings.TrimSpace(value) == "" || len(value) > maxLeaseIdentifierBytes {
 		return false
 	}
 	for index := 0; index < len(value); index++ {
@@ -256,8 +263,8 @@ func parseLeaseRequest(data []byte) (serverAction, error) {
 	if wire.RequestID == nil || !validLeaseID(*wire.RequestID) {
 		return serverAction{}, &ProtocolError{Reason: "malformed lease request frame: invalid requestId"}
 	}
-	if wire.Service == nil {
-		return serverAction{}, &ProtocolError{Reason: "malformed lease request frame: missing service"}
+	if wire.Service == nil || len(*wire.Service) > maxLeaseServiceBytes {
+		return serverAction{}, &ProtocolError{Reason: "malformed lease request frame: invalid service"}
 	}
 	if err := config.ValidateServiceName(*wire.Service); err != nil {
 		return serverAction{}, &ProtocolError{Reason: fmt.Sprintf("malformed lease request frame: %v", err)}
@@ -327,7 +334,8 @@ func encodeLeaseError(request leaseRequest, code, reason string) ([]byte, error)
 	if !validLeaseID(request.requestID) || config.ValidateServiceName(request.service) != nil {
 		return nil, errors.New("invalid lease error request")
 	}
-	if !validLeaseMessageText(code, 64) || !validLeaseMessageText(reason, 256) {
+	if !validLeaseMessageText(code, maxLeaseCodeBytes) ||
+		!validLeaseMessageText(reason, maxLeaseReasonBytes) {
 		return nil, errors.New("invalid lease error fields")
 	}
 	payload, err := json.Marshal(leaseErrorFrame{

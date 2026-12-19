@@ -55,7 +55,10 @@ answers, B has no URL to give the resolver.
 If no lease is already running for that name, the publisher spins up a new
 tunnel on device A; if one is running, it reuses it. Either way it returns the
 lease URL to B via ngrok. B passes it on and does not store it, so the next
-resolve asks the publisher again instead of reading a possibly stale URL.
+resolve asks the publisher again instead of reading a possibly stale URL. The
+exact `lease.request` / `lease.response` / `lease.error` frames are defined in
+[on-demand-lease-protocol.md](../../on-demand-lease-protocol.md) and checked by
+[on-demand-lease-protocol.schema.json](../../on-demand-lease-protocol.schema.json).
 
 ## Step 2.3 — B reports the URL back to the resolver
 
