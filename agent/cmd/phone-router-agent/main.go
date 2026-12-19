@@ -76,6 +76,7 @@ func runContextWithInput(
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] resolver")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] trust install --state-dir DIR [--system-bundle FILE] [--base-bundle FILE]")
 		fmt.Fprintln(stderr, "       phone-router-agent trust sign --ca-dir DIR --signer-key FILE --bundle-file FILE")
+		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] trust verify --name demo.dir [--connect HOST:PORT] [--ca-file FILE] [--state-dir DIR]")
 		fmt.Fprintln(stderr, "       phone-router-agent ca bundle --dir DIR")
 		fmt.Fprintln(stderr, "       phone-router-agent ca issue --dir DIR --name demo.dir")
 		fmt.Fprintln(stderr, "       phone-router-agent ca rotate --dir DIR")
@@ -419,6 +420,8 @@ func runTrust(ctx context.Context, args []string, configPath string, stdout, std
 		return runTrustInstall(ctx, args[1:], configPath, stdout, stderr)
 	case "sign":
 		return runTrustSign(args[1:], stdout, stderr)
+	case "verify":
+		return runTrustVerify(ctx, args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown trust command %q\n", args[0])
 		printTrustUsage(stderr)
@@ -518,9 +521,57 @@ func runTrustSign(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
+func runTrustVerify(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("phone-router-agent trust verify", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	name := flags.String("name", "", "directory name to verify (for example demo.dir)")
+	connect := flags.String("connect", "", "optional host:port to connect to; defaults to <name>:443")
+	caFile := flags.String("ca-file", "/etc/ssl/certs/ca-certificates.crt", "CA bundle used by the browser/system trust store")
+	stateDir := flags.String("state-dir", "", "optional verified trust state directory for active CA and revocation checks")
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, "usage: phone-router-agent trust verify --name demo.dir [--connect HOST:PORT] [--ca-file FILE] [--state-dir DIR]")
+		flags.PrintDefaults()
+	}
+	if err := flags.Parse(args); err != nil {
+		return exitUsage
+	}
+	if flags.NArg() != 0 || strings.TrimSpace(*name) == "" {
+		flags.Usage()
+		return exitUsage
+	}
+	address := strings.TrimSpace(*connect)
+	if address == "" {
+		host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(*name)), ".")
+		address = net.JoinHostPort(host, "443")
+	}
+	result, err := trustbundle.VerifyBrowserTrust(ctx, trustbundle.BrowserVerifyOptions{
+		Name:     *name,
+		Address:  address,
+		CAFile:   *caFile,
+		StateDir: *stateDir,
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	fmt.Fprintf(
+		stdout,
+		"browser trust verified name=%s address=%s issuer=%s leaf=%s expires=%s state=%t\n",
+		result.Name,
+		result.Address,
+		result.IssuerFingerprint,
+		result.LeafFingerprint,
+		result.LeafExpiresAt.Format(time.RFC3339),
+		result.StateChecked)
+	return exitOK
+}
+
+
+
 func printTrustUsage(stderr io.Writer) {
 	fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] trust install --state-dir DIR [--system-bundle FILE] [--base-bundle FILE]")
 	fmt.Fprintln(stderr, "       phone-router-agent trust sign --ca-dir DIR --signer-key FILE --bundle-file FILE")
+	fmt.Fprintln(stderr, "       phone-router-agent trust verify --name demo.dir [--connect HOST:PORT] [--ca-file FILE] [--state-dir DIR]")
 }
 
 func runCA(args []string, stdout, stderr io.Writer) int {
