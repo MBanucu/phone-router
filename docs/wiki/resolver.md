@@ -98,6 +98,11 @@ forwarding (decision 0163, #354):
   responses fail closed: probes repeat/discard and fail with `ErrProbeFailed`
   (SERVFAIL for DNS, closed connection for local-proxy), with no client bytes
   forwarded;
+- plain HTTP clients forwarded to an `https` endpoint lease get the endpoint
+  authority as upstream `Host` (default port omitted, IPv6 bracketed) so
+  tunnel edges such as Pinggy route the request; the probe already uses the
+  endpoint host, while raw TLS passthrough and HTTP-to-HTTP forwarding stay
+  unchanged (decision 0164, #354).
 - non-directory upstream DNS is still direct UDP; DoH through the proxy for
   public names is follow-up work.
 

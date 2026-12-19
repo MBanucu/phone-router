@@ -61,7 +61,9 @@ Updated: 2026-12-19. Update at every milestone boundary.
   local-proxy probe) plus local-proxy forwarding; URL credentials are
   redacted from `--print-config` and never logged, `NO_PROXY`/`no_proxy` is
   respected, malformed/rejected proxy responses fail closed, and fake-CONNECT
-  tests cover config, dialer, probe and forwarding. Directory lookup keeps
+  tests cover config, dialer, probe and forwarding. Live Pinggy validation
+  added plain HTTP->HTTPS upstream `Host` rewrite to the endpoint authority
+  (decision 0164). Directory lookup keeps
   existing env HTTPS proxy; public-name DoH upstream remains follow-up.
   Evaluation branch: do not merge to main without Michael.
 - #340 repackaging and stream migration design (this branch, decision 0161):

@@ -24,7 +24,11 @@ CONNECT dialer for both outbound paths (decision 0163).
    `PHONE_ROUTER_EGRESS_PROXY` environment variable is set; the environment
    overrides the config file.
 5. The egress proxy connects out to the Pinggy lease; probe and forwarded
-   client bytes use the same tunnel path.
+   client bytes use the same tunnel path. For a plain HTTP client to an HTTPS
+   lease, local-proxy sends the endpoint authority as the upstream `Host`
+   (default port omitted) so the Pinggy edge routes the request; otherwise
+   Pinggy closes the connection and the client sees an empty reply
+   (decision 0164).
 6. Pinggy forwards the stream to the publisher agent on the phone, which
    forwards to the local origin service and returns the reply along the same
    path.
@@ -46,7 +50,10 @@ Implemented by `agent/egressproxy`, wired into the resolver lease probe
 (including local-proxy probing) and local-proxy forwarding, with a fake HTTP
 CONNECT fixture covering auth headers, credential-safe failures, malformed and
 oversized responses, `NO_PROXY` bypass and probe/forward tunnels; decision
-0163. Public-name DNS forwarding over the egress proxy (DoH) is still
-follow-up work: the resolver's non-directory upstream remains direct UDP DNS,
-so this use case only fixes directory-name probe and forwarding through the
-lease. No ngrok, public endpoint, live phone setup or domain move is involved.
+0163. Local-proxy also sends the endpoint authority as the upstream `Host`
+for plain HTTP clients to HTTPS leases, so the Pinggy edge routes the request
+instead of closing it (decision 0164, verified live against Pinggy).
+Public-name DNS forwarding over the egress proxy (DoH) is still follow-up
+work: the resolver's non-directory upstream remains direct UDP DNS, so this
+use case only fixes directory-name probe and forwarding through the lease.
+No ngrok, public endpoint, live phone setup or domain move is involved.

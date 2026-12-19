@@ -299,7 +299,9 @@ never restarts sshd/herdr or moves ngrok (see use case 6 in
   any client bytes (bounded 3-attempt failure repeat, failed candidates never
   carry data; decision 0159, #338), and forwards bytes directly to the
   current endpoint lease (TLS->https raw passthrough; HTTP->http raw;
-  HTTP->https verified TLS to the endpoint host; TLS->http rejected).
+  HTTP->https verified TLS to the endpoint host with the upstream `Host`
+  rewritten to the endpoint authority so tunnel edges such as Pinggy route
+  it; TLS->http rejected; decision 0164, #354).
   Malformed
   TLS/HTTP, missing/duplicate Host, SNI-less TLS, CONNECT/absolute-form
   requests, unknown hosts and oversized heads close fail-closed; defaults are

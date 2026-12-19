@@ -103,8 +103,10 @@ opt-in `egressProxy` config or `PHONE_ROUTER_EGRESS_PROXY` selects one shared
 memory, are redacted from `--print-config` and never appear in errors or logs;
 `NO_PROXY` bypasses matching targets; rejected or malformed CONNECT responses
 fail closed (SERVFAIL for DNS probes, closed connection for local-proxy); when
-unset the direct dial behavior is unchanged. Public-name upstream DNS over DoH
-through the proxy remains follow-up work.
+unset the direct dial behavior is unchanged. Plain HTTP clients forwarded to
+an `https` endpoint lease carry the endpoint authority as upstream `Host`, so
+real tunnel edges such as Pinggy route the request (decision 0164).
+Public-name upstream DNS over DoH through the proxy remains follow-up work.
 
 TLS naming is decided in #339 (decision 0158): one operator-owned public DNS
 domain `D` is the namespace for both local-DNS names, directory names

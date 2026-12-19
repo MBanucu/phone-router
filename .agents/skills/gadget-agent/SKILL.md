@@ -143,8 +143,10 @@ userinfo in the env or config file, are rendered `[REDACTED]` by
 dialer is used by the resolver lease probe and local-proxy forwarding;
 `NO_PROXY`/`no_proxy` bypasses matching names, suffixes, ports, IPs and
 CIDRs; malformed/rejected proxy responses fail closed (SERVFAIL/closed
-connection). Unset keeps direct dialing unchanged; public-name DoH through
-the proxy is not included yet.
+connection). For plain HTTP clients sent to an HTTPS lease, local-proxy
+rewrites the upstream `Host` to the endpoint authority so tunnel edges such
+as Pinggy route it instead of closing the connection. Unset keeps direct
+dialing unchanged; public-name DoH through the proxy is not included yet.
 
 ### Optional virtual registrar interception
 

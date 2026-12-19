@@ -337,13 +337,21 @@ func (s *Server) handleConnection(ctx context.Context, client net.Conn) {
 		s.reportError(fmt.Errorf("target %s: %w", directoryName, err))
 		return
 	}
+	prefix := sniffed.prefix
+	if sniffed.protocol == protocolHTTP && target.scheme == "https" {
+		prefix, err = rewriteHTTPHost(prefix, target.authority)
+		if err != nil {
+			s.reportError(fmt.Errorf("rewrite %s host: %w", directoryName, err))
+			return
+		}
+	}
 	upstream, err := s.dialUpstream(ctx, sniffed.protocol, target)
 	if err != nil {
 		s.reportError(fmt.Errorf("dial %s: %w", directoryName, err))
 		return
 	}
 	defer upstream.Close()
-	if err := writeAll(upstream, sniffed.prefix); err != nil {
+	if err := writeAll(upstream, prefix); err != nil {
 		s.reportError(fmt.Errorf("forward %s request: %w", directoryName, err))
 		return
 	}

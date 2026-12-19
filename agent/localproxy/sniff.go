@@ -303,6 +303,37 @@ func parseHTTPHost(data []byte) (string, bool, error) {
 	return host, true, nil
 }
 
+func rewriteHTTPHost(prefix []byte, authority string) ([]byte, error) {
+	if authority == "" || strings.ContainsAny(authority, "\r\n") {
+		return nil, errors.New("HTTP host authority is invalid")
+	}
+	terminator := bytes.Index(prefix, []byte("\r\n\r\n"))
+	if terminator < 0 {
+		return nil, errors.New("HTTP request head is incomplete")
+	}
+	lines := bytes.Split(prefix[:terminator], []byte("\r\n"))
+	replaced := false
+	for index := 1; index < len(lines); index++ {
+		separator := bytes.IndexByte(lines[index], ':')
+		if separator <= 0 {
+			continue
+		}
+		if !strings.EqualFold(string(lines[index][:separator]), "Host") {
+			continue
+		}
+		lines[index] = []byte("Host: " + authority)
+		replaced = true
+	}
+	if !replaced {
+		return nil, errors.New("HTTP request is missing a Host header")
+	}
+	rewritten := bytes.Join(lines, []byte("\r\n"))
+	result := make([]byte, 0, len(rewritten)+len(prefix)-terminator)
+	result = append(result, rewritten...)
+	result = append(result, prefix[terminator:]...)
+	return result, nil
+}
+
 func validateHTTPRequestLine(line string) error {
 	parts := strings.Split(line, " ")
 	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {

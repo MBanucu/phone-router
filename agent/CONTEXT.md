@@ -37,8 +37,8 @@ resolves services, and supports SSH/daemon/local-DNS resolver helpers.
   shared-dialer option, `LeaseResolver` probe/repeat, `--probe` cache.
 - `egressproxy/`: shared fail-closed HTTP CONNECT dialer (Basic auth,
   credential-free errors, bounded responses, NO_PROXY).
-- `localproxy/`: loopback TLS-SNI/HTTP-Host proxy to a probed current lease,
-  probing/forwarding through optional shared CONNECT, bounded, fail-closed.
+- `localproxy/`: loopback TLS-SNI/HTTP-Host proxy to a probed current lease;
+  optional shared CONNECT, HTTPS tunnel `Host` = endpoint authority, bounded.
 - `dnswire/`: shared bounded DNS wire codec (query/response/error, upstream validation, TCP framing) for resolver/registrar.
 - `resolver/`: `resolver` local DNS UDP answers `<service>.<suffix>` A/AAAA
   to the answer IP, probes lease endpoints before caching (bounded failure

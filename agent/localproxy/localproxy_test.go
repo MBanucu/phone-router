@@ -293,8 +293,9 @@ func TestTLSSNIRoutesRawPassthroughToEndpointLease(t *testing.T) {
 }
 
 func TestHTTPSDNSEndpointWrapsTLSForPlainHTTPClient(t *testing.T) {
-	upstream := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.Host != "herdr.dir" {
+	var upstream *httptest.Server
+	upstream = httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Host != strings.TrimPrefix(upstream.URL, "https://") {
 			http.Error(writer, "wrong host", http.StatusBadRequest)
 			return
 		}

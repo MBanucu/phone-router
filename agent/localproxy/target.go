@@ -17,6 +17,7 @@ const maxHostnameLength = 253
 type endpointTarget struct {
 	scheme        string
 	host          string
+	authority     string
 	address       string
 	tlsServerName string
 }
@@ -176,9 +177,20 @@ func parseEndpointURL(raw string) (endpointTarget, error) {
 	return endpointTarget{
 		scheme:        scheme,
 		host:          host,
+		authority:     endpointAuthority(host, scheme, port),
 		address:       net.JoinHostPort(host, port),
 		tlsServerName: host,
 	}, nil
+}
+
+func endpointAuthority(host, scheme, port string) string {
+	if scheme == "https" && port == "443" || scheme == "http" && port == "80" {
+		if strings.Contains(host, ":") {
+			return "[" + host + "]"
+		}
+		return host
+	}
+	return net.JoinHostPort(host, port)
 }
 
 func validatePortText(port string) error {
