@@ -279,6 +279,21 @@ func TestDNSRejectsMalformedQueriesFailClosed(t *testing.T) {
 	}
 }
 
+func TestDNSRejectsControlAndDotBytesInQuestionLabelFailClosed(t *testing.T) {
+	fixture := newFixture(t, registrar.Options{})
+
+	control := dnsQuery(0x1238, testRegistrarHost, typeA)
+	control[13] = 0x01
+	if got := exchangeUDP(t, fixture.dnsAddr, control); rcode(got) != 1 {
+		t.Fatalf("control-byte label rcode = %d, want FORMERR(1)", rcode(got))
+	}
+	dot := dnsQuery(0x1239, testRegistrarHost, typeA)
+	dot[13] = '.'
+	if got := exchangeUDP(t, fixture.dnsAddr, dot); rcode(got) != 1 {
+		t.Fatalf("dot-in-label rcode = %d, want FORMERR(1)", rcode(got))
+	}
+}
+
 func TestRegisterRenewDeleteDriveDeclarerAndLifecycle(t *testing.T) {
 	fixture := newFixture(t, registrar.Options{})
 

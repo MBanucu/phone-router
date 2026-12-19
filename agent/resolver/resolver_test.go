@@ -464,6 +464,23 @@ func TestServerReturnsFormErrForMalformedQueryAndKeepsServing(t *testing.T) {
 	}
 }
 
+func TestServerRejectsOversizedNameWithFormErr(t *testing.T) {
+	now := time.Now()
+	cfg := resolverConfig(t, "", "dir", "127.0.0.1:1", "127.0.0.1")
+	_, address, _, _ := startTestServer(t, cfg, Options{
+		LookupFunc: func(_ context.Context, service string) (resolve.Lookup, error) {
+			return validLookup(now, service, 1, now.Add(time.Minute)), nil
+		},
+	})
+
+	name := strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." +
+		strings.Repeat("c", 63) + "." + strings.Repeat("d", 62)
+	response := decodeResponse(t, exchangeUDP(t, address, queryPacket(0x3333, name, dnsTypeA)))
+	if response.id != 0x3333 || response.rcode != rcodeFormErr {
+		t.Fatalf("oversized name response = %+v, want id 0x3333 FORMERR", response)
+	}
+}
+
 func TestResolveCacheIsGenerationMonotonicAndExpiresFailClosed(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	current := &now
