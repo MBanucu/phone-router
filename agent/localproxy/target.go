@@ -87,17 +87,39 @@ func validateSuffix(suffix string) (string, error) {
 	if suffix == "" {
 		return "", nil
 	}
-	if !strings.HasPrefix(suffix, ".") || len(suffix) < 2 {
-		return "", errors.New("suffix must begin with '.' and name a domain suffix")
+	if strings.TrimSpace(suffix) != suffix {
+		return "", errors.New("suffix must not contain whitespace")
 	}
-	normalized := strings.ToLower(suffix)
-	if strings.HasSuffix(normalized, ".") {
-		return "", errors.New("suffix must not end with '.'")
+	trimmed := strings.TrimSuffix(strings.TrimPrefix(suffix, "."), ".")
+	if trimmed == "" {
+		return "", errors.New("suffix must name a domain suffix")
 	}
-	if _, err := normalizeHostname(strings.TrimPrefix(normalized, ".")); err != nil {
+	normalized := strings.ToLower(trimmed)
+	if _, err := normalizeHostname(normalized); err != nil {
 		return "", fmt.Errorf("suffix: %w", err)
 	}
-	return normalized, nil
+	return "." + normalized, nil
+}
+
+// normalizeConfiguredService accepts either a configured service label (demo)
+// or a full directory name (demo.dir) and returns the label used for lookup
+// allowlisting and per-service options.
+func normalizeConfiguredService(name, suffix string) (string, error) {
+	lowered := strings.ToLower(name)
+	if err := config.ValidateServiceName(lowered); err != nil {
+		return "", err
+	}
+	if suffix == "" || !strings.HasSuffix(lowered, suffix) {
+		return lowered, nil
+	}
+	label := strings.TrimSuffix(lowered, suffix)
+	if label == "" {
+		return "", errors.New("directory name has no service label")
+	}
+	if err := config.ValidateServiceName(label); err != nil {
+		return "", err
+	}
+	return label, nil
 }
 
 func (s *Server) directoryNameForHost(host string) (string, error) {

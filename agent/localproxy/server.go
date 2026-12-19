@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MBanucu/phone-router/agent/config"
 	"github.com/MBanucu/phone-router/agent/egressproxy"
 	"github.com/MBanucu/phone-router/agent/resolve"
 )
@@ -83,22 +82,23 @@ func NewServer(cfg Config) (*Server, error) {
 	if len(cfg.Services) == 0 {
 		return nil, errors.New("local proxy requires at least one configured service")
 	}
-	services := make(map[string]bool, len(cfg.Services))
-	for name := range cfg.Services {
-		if err := config.ValidateServiceName(name); err != nil {
-			return nil, fmt.Errorf("local proxy service %q: %w", name, err)
-		}
-		if !cfg.Services[name] {
-			continue
-		}
-		services[name] = true
-	}
-	if len(services) == 0 {
-		return nil, errors.New("local proxy requires at least one enabled service")
-	}
 	suffix, err := validateSuffix(cfg.Suffix)
 	if err != nil {
 		return nil, err
+	}
+	services := make(map[string]bool, len(cfg.Services))
+	for name := range cfg.Services {
+		if !cfg.Services[name] {
+			continue
+		}
+		normalized, err := normalizeConfiguredService(name, suffix)
+		if err != nil {
+			return nil, fmt.Errorf("local proxy service %q: %w", name, err)
+		}
+		services[normalized] = true
+	}
+	if len(services) == 0 {
+		return nil, errors.New("local proxy requires at least one enabled service")
 	}
 	sniffTimeout, err := positiveDuration("sniff timeout", cfg.SniffTimeout, defaultSniffTimeout)
 	if err != nil {
