@@ -110,10 +110,10 @@ Updated: 2026-12-19. Update at every milestone boundary.
   lease with per-service `upstreamHostMode` endpoint support; raw TLS
   passthrough stays the default when the flag is absent; tests cover local CA
   leaf serving, HTTPS endpoint Host mode, invalid leaves, Host mismatch,
-  config validation and CLI wiring; trust bundle (#378) and browser
-  verification (#382) remain follow-ups (NixOS trust install #381 is
-  implemented on main, decision 0169; CA rotation/revocation #383 is
-  implemented on main, decision 0171).
+  config validation and CLI wiring; browser verification (#382) remains a
+  follow-up; the directory trust bundle endpoint is #378 above; NixOS trust
+  install #381 (decision 0169) and CA rotation/revocation #383 (decision
+  0171) are implemented.
 - #378 Epic 11 directory trust bundle endpoint (this branch, decision 0165):
   adds `core.trust.TrustBundleEndpoint` serving the pre-signed bundle file
   from app-private `files/trust/bundle.json` at `GET|HEAD /_trust/bundle`
@@ -139,9 +139,10 @@ Updated: 2026-12-19. Update at every milestone boundary.
   `agent/localca` creates a local P-256 CA and issues `.dir` leaf server
   certificates with mode 0600 private keys and a public-only trust bundle;
   `phone-router-agent ca bundle|issue` prints only the CA certificate or
-  file paths; tests and wiki updated; PR #393 open waiting CI; trust-bundle
-  endpoint (#378), TLS termination (#380), NixOS trust (#381), browser trust
-  (#382) and rotation/revocation (#383) remain separate.
+  file paths; tests and wiki updated; the directory trust-bundle endpoint
+  is #378 above; NixOS trust installation (#381) and rotation/revocation
+  (#383) are implemented; TLS termination (#380) and browser trust (#382)
+  remain separate.
 - #354 eval/egress-proxy (stacked split PRs; decisions 0163/0164): adds use
   case 6 in `docs/use-cases/06-egress-proxy` (README + per-step SVGs;
   repackaging stays use case 5) and the shared opt-in `agent/egressproxy`

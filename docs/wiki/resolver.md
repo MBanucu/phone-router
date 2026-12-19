@@ -233,7 +233,7 @@ local DNS mode and `local-proxy`, and TLS naming is decided in #339
 DNS-01 wildcard certificates; local-proxy TLS termination for `.dir` local-CA
 leaf files is implemented in #380, decision 0172, while owned-domain ACME
 certificate loading remains future). Signed directory trust-bundle
-distribution and pinning remain #378 (decision 0165,
+distribution is implemented in #378 (decision 0165,
 [trust-bundle](trust-bundle.md)); CA rotation/revocation is implemented in
 decision 0171.
 Per-service migration to this path (dual-run, drain old connections, raw
@@ -250,7 +250,8 @@ permissions, a key/certificate mismatch or an expired CA.
 `phone-router-agent ca bundle --dir DIR` prints only the public CA
 certificate, and `ca issue --dir DIR --name demo.dir` stores a 90-day server
 certificate for one validated `.dir` name. Private keys are never printed or
-sent to the directory; local-proxy TLS termination (#380), NixOS trust
-installation (#381, decision 0169) and CA rotation/revocation (#383, decision
-0171) are implemented separately, while trust-bundle distribution (#378) and
-browser verification (#382) remain separate.
+sent to the directory; the directory trust-bundle endpoint is #378
+([trust-bundle](trust-bundle.md)), local-proxy TLS termination (#380) is
+implemented (decision 0172), NixOS trust installation (#381, decision 0169)
+and CA rotation/revocation (#383, decision 0171) are implemented separately,
+while browser verification (#382) remains separate.
