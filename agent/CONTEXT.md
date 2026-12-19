@@ -20,7 +20,7 @@ One job: one Go binary, `phone-router-agent`, that runs a gadget's tunnels, reso
 
 ## Process
 - `cmd/phone-router-agent/`: CLI modes live agent (default), `resolve`, `ssh-proxy`, `local-proxy`,
-  `resolver`, `daemon`, `ca`, `trust install`, `--print-config` (token `[REDACTED]`); exit 0/1/2/3/4/5.
+  `resolver`, `daemon`, `ca` (`bundle`/`issue`/`rotate`/`revoke`), `trust` (`install`/`sign`), `--print-config` (token `[REDACTED]`); exit 0/1/2/3/4/5.
 - `client/`: `/_agent` WSS bearer session, manifest admission, register,
   heartbeat/rotation/supervise orders, reconnect backoff+jitter, per-service
   serialized rotation, lifecycle deadlines, and `lease.request` answering
@@ -45,11 +45,10 @@ One job: one Go binary, `phone-router-agent`, that runs a gadget's tunnels, reso
 - `subscriber/`: `daemon` subscribes `/_events` with `since`, applies only
   generation-monotonic changes, writes atomic 0600 token-free cache and ACKs
   handovers after fsync, falls back to pull polling.
-- `sshproxy/`: `ssh-proxy` probes direct TCP candidates and pipes stdio;
-  `backoff/`: shared capped exponential backoff with jitter; `localca/`: local
-  `.dir` CA/leaf certs (keys 0600, public bundle only; decision 0166);
-  `trustbundle/`: verify signed bundle against pins, persist generation/revoked
-  state, atomically write active public CA set and combined system bundle (0169).
+- `sshproxy/`: `ssh-proxy` probes direct TCP candidates and pipes stdio; `backoff/`:
+  shared capped exponential backoff with jitter; `localca/`: `.dir` CA/leaf certs and
+  rotation/revocation store (keys 0600; 0166/0171); `trustbundle/`: verify/install
+  signed bundles and sign rotated/revoked ones with a separate ES256 key and generation (0169/0171).
 ## Outputs
 - Built binary: `go build ./cmd/phone-router-agent` (CI cross-compiles linux
   amd64/arm64 with `CGO_ENABLED=0`); daemon cache file

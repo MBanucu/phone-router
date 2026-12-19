@@ -5,10 +5,12 @@ Epic 11 (#376) adds the directory-provided signed public trust bundle for
 installation. Issue #377 defines the format, bootstrap pinning, rotation and
 revocation model in [decision 0165](../decisions/0165-trust-bundle-design.md).
 Local CA issuance (#379) is implemented; the directory endpoint (#378),
-local-proxy TLS termination (#380), browser trust verification (#382) and
-rotation/revocation implementation (#383) remain separate tasks. NixOS module
-trust-store installation (#381) is implemented and recorded in [decision
-0169](../decisions/0169-nixos-trust-store-installation.md). Current
+local-proxy TLS termination (#380) and browser trust verification (#382)
+remain separate tasks. NixOS module trust-store installation (#381) is
+implemented and recorded in [decision
+0169](../decisions/0169-nixos-trust-store-installation.md). CA rotation and
+revocation (#383) are implemented in the local CA store and bundle signer
+(decision [0171](../decisions/0171-ca-rotation-revocation.md)). Current
 local-proxy TLS behavior remains raw passthrough (decision 0151).
 
 ## Relation to production TLS naming
@@ -101,21 +103,39 @@ and `pki/tls/certs/ca-bundle.crt` at the mutable combined bundle seeded from
 
 ## Rotation and revocation
 
+Implemented by decision [0171](../decisions/0171-ca-rotation-revocation.md)
+in the issuing side: `agent/localca` keeps a `ca-state.json` store with active
+CA ids (`dir-local-ca-N`), a monotonic id counter and the permanent revoked
+fingerprint deny list; `agent/trustbundle` signs bundles with a separate
+ES256 key and continues the generation and deny list from the previous
+bundle file.
+
 - **Routine refresh**: same signing key and CAs, higher `generation`, new
-  validity window before `expiresAt`.
+  validity window before `expiresAt`. `phone-router-agent trust sign
+  --ca-dir DIR --signer-key FILE --bundle-file FILE` publishes the next
+  generation from the current CA state with a 24-hour validity window.
 - **Signing-key rotation**: add the new pin to clients out-of-band while
   keeping the old pin, publish bundles signed by the new key, then remove the
-  old pin and retire the old key. A compromised signing key needs out-of-band
-  pin removal; a signed bundle cannot revoke its own pin.
-- **CA rotation**: issue a new CA with a new `id`, publish a bundle with both
-  CAs during overlap, move new leaves to the new CA, then publish a bundle
-  with only the new CA and the old fingerprint in `revokedCaFingerprints`;
-  old leaf certificates drain within their maximum lifetime.
-- **Revocation**: a CA revocation is a new signed bundle that removes the CA
-  and adds its fingerprint to the deny list. Clients replace the active trust
-  set, never re-trust a revoked fingerprint, and trust-store installers remove
-  the revoked certificate. Leaf revocation relies on short lifetimes and CA
-  rotation; browsers and OS trust stores are updated by their installer.
+  old pin and retire the old key. Pointing `trust sign` at a new signing key
+  file publishes the next generation signed by the new key. A compromised
+  signing key needs out-of-band pin removal; a signed bundle cannot revoke
+  its own pin.
+- **CA rotation**: `phone-router-agent ca rotate --dir DIR` creates a new CA
+  with a new `id` (`ca-<id>-cert.pem` and mode `0600` `ca-<id>-key.pem`) and
+  keeps the old CA active during overlap; `ca bundle` prints both CA
+  certificates and `ca issue` signs new leaves with the newest active CA.
+  `phone-router-agent trust sign` then publishes a bundle with both CAs, and
+  after `ca revoke` a bundle with only the new CA and the old fingerprint in
+  `revokedCaFingerprints`; old leaf certificates drain within their maximum
+  lifetime.
+- **Revocation**: `phone-router-agent ca revoke --dir DIR --id ID` removes
+  the active CA, adds its fingerprint permanently to the deny list, and
+  destroys its private key and certificate files. The signed bundle then
+  removes the CA and carries the fingerprint in `revokedCaFingerprints`.
+  Clients replace the active trust set, never re-trust a revoked fingerprint,
+  and trust-store installers remove the revoked certificate. Leaf revocation
+  relies on short lifetimes and CA rotation; browsers and OS trust stores are
+  updated by their installer.
 
 The full specification, bounds, rationale and rejected alternatives are in
 [decision 0165](../decisions/0165-trust-bundle-design.md).

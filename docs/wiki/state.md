@@ -54,6 +54,16 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #383 CA rotation and revocation for the directory trust bundle (this branch,
+  decision 0171): `agent/localca` persists `ca-state.json` with active CA ids
+  (`dir-local-ca-N`), an id counter and a permanent revoked fingerprint deny
+  list; `Rotate()` creates an overlapping new CA and `Revoke(id)` removes a
+  CA, denies its fingerprint and destroys its private key, with `TrustBundlePEM`
+  returning all active CAs and `Issue` signing under the newest; `agent/trustbundle`
+  adds a mode `0600` ES256 signing key and a `Publisher` that continues the
+  generation and deny list from the previous bundle, self-verifies and writes
+  atomically; CLI adds `ca rotate`, `ca revoke` and `trust sign`; Go tests,
+  decision 0171 and wiki updated.
 - #406 Epic 14 QUIC data-plane design (this branch, decision 0168): defines
   the QUIC v1/TLS 1.3 data plane between resolver/local-proxy and publisher
   endpoint leases with an additive same-generation `quic://host[:port]`
