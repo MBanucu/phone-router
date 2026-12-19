@@ -27,7 +27,9 @@ The origin service calls the registrar API for its wanted name. Because the
 publisher is device A's local DNS server, `domain-register.com` resolves to
 the publisher itself. The publisher answers like a registrar and records the
 name locally. The arrow is local to A and single-headed: origin service to
-publisher. No client can use the name yet.
+publisher. No client can use the name yet. The exact API contract is
+[registrar-api.md](../../registrar-api.md) /
+[registrar-api.openapi.json](../../registrar-api.openapi.json).
 
 ## Step 2 — Publisher declares it via ngrok
 

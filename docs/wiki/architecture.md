@@ -164,9 +164,14 @@ proxy (#330, decision 0151) is separate, and on-demand lease control
   configured registrar hostname to `127.0.0.1` (AAAA NODATA, other names
   REFUSED, malformed FORMERR, not recursive) and `POST
   /api/register|renew|delete` with a bearer API key (failed guesses throttled,
-  strict 4 KiB bodies, loopback `host:port` origins) maintains per-name
+  strict 4 KiB bodies, exact application/json media type, loopback
+  `host:port` origins) maintains per-name
   generations and a 15 min lease; expiry withdraws fail-closed, directory
-  failures return 502 without local state. `agent/registrar.HTTPDeclarer`
+  failures return 502 without local state. The API contract is
+  [registrar-api.openapi.json](../registrar-api.openapi.json) with the guide
+  [registrar-api.md](../registrar-api.md) (decision 0155);
+  `TestRegistrarAPISchemaMatchesProduction` drives the live server and checks
+  its responses against the schema. `agent/registrar.HTTPDeclarer`
   sends gadget-bearer `/_publish` declarations with a bounded redirect-free
   client; the directory stores `name -> origin:host` in SQLite
   `published_names` (`RegistryDatabase` v8, `PublishedName`/

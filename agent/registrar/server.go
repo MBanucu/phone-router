@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mime"
 	"net"
 	"net/http"
 	"strconv"
@@ -379,8 +380,7 @@ func (s *Server) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	if !s.authorize(writer, request) {
 		return
 	}
-	contentType := strings.ToLower(strings.TrimSpace(request.Header.Get("Content-Type")))
-	if !strings.HasPrefix(contentType, "application/json") {
+	if !isJSONContentType(request.Header.Values("Content-Type")) {
 		writeJSON(writer, http.StatusUnsupportedMediaType, errorResponse{Error: "unsupported media type"})
 		return
 	}
@@ -626,6 +626,22 @@ func (s *Server) handleDelete(
 	}
 	s.mu.Unlock()
 	writeJSON(writer, http.StatusOK, deleteResponse{Name: name, Deleted: true})
+}
+
+func isJSONContentType(values []string) bool {
+	if len(values) != 1 {
+		return false
+	}
+	mediaType, params, err := mime.ParseMediaType(values[0])
+	if err != nil || !strings.EqualFold(mediaType, "application/json") {
+		return false
+	}
+	for key, value := range params {
+		if !strings.EqualFold(key, "charset") || !strings.EqualFold(value, "utf-8") {
+			return false
+		}
+	}
+	return true
 }
 
 func validHostHeader(host, hostname string) bool {
