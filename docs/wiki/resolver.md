@@ -47,6 +47,36 @@ new block. Example: `config/resolver.json.example`.
   FORMERR or are dropped, and upstream replies are accepted only when the ID,
   QR bit, full section bounds and exact packet length are valid.
 
+## Endpoint probe and failure repeat
+
+Both resolver surfaces (local DNS mode and `local-proxy`) wrap directory
+lookups in `resolve.LeaseResolver` (decision 0159, #338) before accepting a
+lease:
+
+- each lookup is validated (service match, shape, unexpired `expiresAt`)
+  before probing; invalid, expired, 404, auth and malformed lookups fail
+  closed without probing or retrying;
+- the exact `lookup.Endpoint` public lease address is probed, not candidates,
+  fallback or the publisher origin: `http(s)` uses a bearer-free,
+  redirect-free `HEAD` with status <500 reachable (5xx/transport errors fail),
+  `tcp://host:port`/`host:port` uses a TCP connect, and malformed/unsupported
+  endpoints fail closed;
+- a failed probe discards that candidate and asks the directory
+  (`/_resolve/<service>`) again, up to 3 attempts by default
+  (`LeaseAttempts`, `Attempts`), each probe bounded by 2 s
+  (`ProbeTimeout`) within the caller context; all failed attempts return
+  `ErrProbeFailed` with no lease;
+- DNS caches and answers only a probed lease; while a replacement probe fails,
+  an unexpired cached generation keeps answering with a warning until its
+  `expiresAt`, then fails closed as SERVFAIL. Without an unexpired cache, all
+  failed probes return SERVFAIL (404/revocation still removes the cache and
+  returns NXDOMAIN);
+- `local-proxy` probes before forwarding any client bytes and only dials the
+  accepted lease endpoint; failed candidates never receive data, all-failed
+  attempts close the connection fail-closed, and the existing 5 s lookup
+  context bounds the probe/repeat sequence per connection. HTTPS probes honor
+  the proxy's configured root pool.
+
 ## Lookup cache and fail-closed lifecycle
 
 Lookups use the existing `resolve` client (`GET /_resolve/<service>`, bearer
@@ -64,8 +94,10 @@ token, 5 s timeout, no redirects, 1 MiB cap) and are cached per service:
   upstream cannot stall other names.
 
 The resolver answers the configured local answer IP, not the rotating tunnel
-endpoint; the local proxy (#330) and on-demand publisher lease request (#332,
-decision 0156) are implemented separately, directory-owned lease control
-(#331, decision 0157) lives on device B, and TLS naming is decided in #339
+endpoint; the local proxy (#330, decision 0151) and on-demand publisher lease
+request (#332, decision 0156) are implemented separately, directory-owned
+lease control (#331, decision 0157) lives on device B, resolver-side endpoint
+probing and bounded failure repeat (#338, decision 0159) are wired into both
+local DNS mode and `local-proxy`, and TLS naming is decided in #339
 (decision 0158: owned-domain `<service>.<D>` / `registrar.<D>` names, ACME
 DNS-01 wildcard certificates, local proxy termination when implemented).

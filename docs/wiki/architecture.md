@@ -41,8 +41,8 @@ reporting health. TLS naming is decided in #339 (decision 0158): one
 operator-owned domain `D` names directory `<service>.<D>` and registrar
 `registrar.<D>` with split-horizon DNS and publicly trusted ACME DNS-01
 `*.<D>` certificates; certificate provisioning and local-proxy termination
-remain follow-up work. Resolver probe reporting/failure repeat (#338) remains
-open Epic #327 work.
+remain follow-up work. Resolver probe reporting/failure repeat is implemented
+in #338 (decision 0159).
 
 ## Stack (decided from phone probe, 2026-12-18)
 - App: plain Java 17, **zero external dependencies**, no Gradle, no Kotlin.
@@ -281,9 +281,12 @@ open Epic #327 work.
   HTTP/1.x Host, normalize the name and optionally strip the suffix, then
   require the directory name to be a configured service. It looks up
   `/_resolve/<service>` with the configured bearer token, rejects expired or
-  mismatched lookups and non-`http(s)` origins, and forwards bytes directly to
-  the current endpoint lease (TLS->https raw passthrough; HTTP->http raw;
-  HTTP->https verified TLS to the endpoint host; TLS->http rejected). Malformed
+  mismatched lookups and non-`http(s)` origins, probes the accepted endpoint
+  lease before forwarding any client bytes (bounded 3-attempt failure repeat,
+  failed candidates never carry data; decision 0159, #338), and forwards bytes
+  directly to the current endpoint lease (TLS->https raw passthrough;
+  HTTP->http raw; HTTP->https verified TLS to the endpoint host; TLS->http
+  rejected). Malformed
   TLS/HTTP, missing/duplicate Host, SNI-less TLS, CONNECT/absolute-form
   requests, unknown hosts and oversized heads close fail-closed; defaults are
   5 s sniff/lookup/dial timeouts and 64 concurrent connections, cancellation
@@ -300,7 +303,10 @@ open Epic #327 work.
   `<service>.<suffix>` A/AAAA from `GET /_resolve/<service>` with a
   generation/expiry-fenced cache (30 s TTL, singleflight, unexpired stale
   fallback on directory unreachable, 404 removes, auth/malformed fail
-  closed), forwards other names to upstream UDP, and fails closed on
+  closed), probes each lease endpoint before caching it with bounded
+  directory failure repeat and keeps an unexpired generation while a
+  replacement probe fails (decision 0159, #338), forwards other names to
+  upstream UDP, and fails closed on
   malformed packets and non-loopback binds; see [resolver](resolver.md).
   Shared DNS wire codec (#335, decision 0154): `agent/dnswire` owns bounded
   question parsing, response/error encoding, upstream response validation and
