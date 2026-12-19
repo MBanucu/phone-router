@@ -1113,7 +1113,7 @@ func TestRunLocalProxyRoutesHostToEndpointLease(t *testing.T) {
 	directory := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		seen <- seenRequest{method: request.Method, path: request.URL.Path, auth: request.Header.Get("Authorization")}
 		now := time.Now()
-		fmt.Fprintf(writer, `{"service":"herdr","provider":"cloudflare-quick","endpoint":%q,`+
+		fmt.Fprintf(writer, `{"service":"herdr.dir","provider":"cloudflare-quick","endpoint":%q,`+
 			`"generation":7,"issuedAt":%d,"expiresAt":%d,"health":"healthy","candidates":[]}`,
 			upstream.URL, now.UnixMilli(), now.Add(10*time.Minute).UnixMilli())
 	}))
@@ -1161,8 +1161,8 @@ func TestRunLocalProxyRoutesHostToEndpointLease(t *testing.T) {
 	}
 	select {
 	case request := <-seen:
-		if request.method != http.MethodGet || request.path != "/_resolve/herdr" {
-			t.Errorf("directory request = %+v, want GET /_resolve/herdr", request)
+		if request.method != http.MethodGet || request.path != "/_resolve/herdr.dir" {
+			t.Errorf("directory request = %+v, want GET /_resolve/herdr.dir", request)
 		}
 		if request.auth != "Bearer "+cliToken {
 			t.Errorf("directory Authorization = %q, want bearer token", request.auth)
@@ -1264,7 +1264,7 @@ func TestRunResolverModeAnswersDirectoryNameThroughDirectoryLookup(t *testing.T)
 	seen := make(chan seenRequest, 1)
 	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen <- seenRequest{method: r.Method, path: r.URL.Path, auth: r.Header.Get("Authorization")}
-		fmt.Fprint(w, lookupResponseWithEndpoint(now, endpoint.URL))
+		fmt.Fprint(w, lookupResponseWithEndpoint(now, "herdr.dir", endpoint.URL))
 	}))
 	defer directory.Close()
 	listen := freeResolverUDPAddress(t)
@@ -1302,8 +1302,8 @@ func TestRunResolverModeAnswersDirectoryNameThroughDirectoryLookup(t *testing.T)
 		t.Fatalf("resolver response does not answer 127.0.0.1: %x", response)
 	}
 	request := <-seen
-	if request.method != http.MethodGet || request.path != "/_resolve/herdr" {
-		t.Errorf("directory request = %+v, want GET /_resolve/herdr", request)
+	if request.method != http.MethodGet || request.path != "/_resolve/herdr.dir" {
+		t.Errorf("directory request = %+v, want GET /_resolve/herdr.dir", request)
 	}
 	if request.auth != "Bearer "+cliToken {
 		t.Errorf("directory Authorization = %q, want bearer token", request.auth)
@@ -1323,12 +1323,12 @@ func TestRunResolverModeAnswersDirectoryNameThroughDirectoryLookup(t *testing.T)
 	}
 }
 
-func lookupResponseWithEndpoint(now time.Time, endpoint string) string {
+func lookupResponseWithEndpoint(now time.Time, service, endpoint string) string {
 	expiresAt := now.Add(10*time.Minute + 30*time.Second).UnixMilli()
 	return fmt.Sprintf(
-		`{"service":"herdr","provider":"cloudflare-quick","endpoint":%q,`+
+		`{"service":%q,"provider":"cloudflare-quick","endpoint":%q,`+
 			`"generation":7,"issuedAt":%d,"expiresAt":%d,"health":"healthy","candidates":[]}`,
-		endpoint, now.UnixMilli(), expiresAt)
+		service, endpoint, now.UnixMilli(), expiresAt)
 }
 
 func TestRunResolverModeProbesLeaseAndRepeatsLookupAfterFailure(t *testing.T) {
@@ -1349,10 +1349,10 @@ func TestRunResolverModeProbesLeaseAndRepeatsLookupAfterFailure(t *testing.T) {
 	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		call := directoryCalls.Add(1)
 		if call == 1 {
-			fmt.Fprint(w, lookupResponseWithEndpoint(now, dead.URL))
+			fmt.Fprint(w, lookupResponseWithEndpoint(now, "herdr.dir", dead.URL))
 			return
 		}
-		fmt.Fprint(w, lookupResponseWithEndpoint(now, live.URL))
+		fmt.Fprint(w, lookupResponseWithEndpoint(now, "herdr.dir", live.URL))
 	}))
 	defer directory.Close()
 	listen := freeResolverUDPAddress(t)

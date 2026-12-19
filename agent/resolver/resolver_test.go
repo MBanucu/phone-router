@@ -436,8 +436,8 @@ func TestServerAnswersDirectoryNameWithConfiguredAddressAndCachesLookup(t *testi
 		Now: func() time.Time { return now },
 		LookupFunc: func(_ context.Context, service string) (resolve.Lookup, error) {
 			calls.Add(1)
-			if service != "herdr" {
-				t.Errorf("lookup service = %q, want herdr", service)
+			if service != "herdr.dir" {
+				t.Errorf("lookup service = %q, want herdr.dir", service)
 			}
 			return validLookup(now, service, 1, now.Add(2*time.Minute)), nil
 		},
