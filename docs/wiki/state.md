@@ -54,6 +54,26 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #331 lease setup/control owned by directory (this branch, decision 0157):
+  Android-free `core.lease` adds `LeaseState`/`LeaseStateMachine`
+  (`started -> registered -> published -> probing -> active -> draining ->
+  retired`, fail-closed terminal retirement), `ProviderTemplate`/
+  `LeaseProviderCatalog` (allowlisted Go-provider argv templates and
+  lifetimes), and `LeaseController` wired into `AgentService`/`AgentSession`/
+  `RouterHandler`/`RouterService`: manifest admission arms strict optional
+  `providers`/`templates`/`directoryRotation` on the admission lease,
+  registration validates ownership/generation/provider before flipping and
+  drives lifecycle state, heartbeats update health/expiry, the 1 s tick sends
+  one directory-owned `supervise` rotation per due lease, ACKs retire draining
+  generations, and expiry/revocation/handover/shutdown retire fail-closed.
+  Go agent parses armed fields strictly, validates templates against its local
+  allowlist, executes them without a shell, uses armed providers and disables
+  local deadline rotation when directory-owned while still sending heartbeats.
+  Tests `LeaseStateMachineTest`, `LeaseProviderCatalogTest`,
+  `LeaseControllerTest`, `AgentLeaseWiringTest`, `LeaseControlRouterTest`,
+  `LeaseControlServiceWiringTest`, `JsonObjectTest`, Go
+  `template_test.go`/`armed_lease_test.go`; probe reporting/failure repeat
+  (#338) and TLS naming remain open.
 - #336 registrar API schema (this branch, decision 0155): froze the publisher
   registrar HTTP contract in `docs/registrar-api.openapi.json` plus guide
   `docs/registrar-api.md` (register/renew/delete requests, declarations,
@@ -74,7 +94,7 @@ Updated: 2026-12-19. Update at every milestone boundary.
   generation/expiry; failures retire the attempt fail-closed. Tests
   `OnDemandLeaseTest`, `OnDemandLeaseResolutionTest`,
   `OnDemandLeaseWiringTest`, Go config/client/CLI tests; legacy stored
-  endpoints unchanged, #331 remains open.
+  endpoints unchanged; directory-owned lease control is #331 above.
 - #335 DNS wire codec (this branch, decision 0154): shared `agent/dnswire`
   parses/encodes bounded DNS queries, responses, error replies, upstream
   validation and TCP framing and is wired into both `agent/resolver` and
@@ -93,8 +113,8 @@ Updated: 2026-12-19. Update at every milestone boundary.
   `/_resolve` lookup cache with singleflight and unexpired stale fallback,
   upstream forwarding, fail-closed malformed/expired/revoked handling, config
   `resolver` block and example; decision 0152, wiki `resolver.md`; local proxy
-  (#330, decision 0151) is separate; on-demand lease spin-up is #332 below,
-  while directory-owned lease control (#331) and TLS naming remain open.
+  (#330, decision 0151) is separate; on-demand lease spin-up is #332 above,
+  directory-owned lease control is #331 above, and TLS naming remains open.
 - #328 publisher virtual registrar interception (this branch, decision 0153):
   optional Go agent `registrar` config (`hostname`, loopback `dnsListen`/
   `apiListen`, `apiKeyFile`/`PHONE_ROUTER_REGISTRAR_API_KEY` redacted in
@@ -109,7 +129,7 @@ Updated: 2026-12-19. Update at every milestone boundary.
   tick expiry) and `core.publish.PublishEndpoint` wired in `RouterHandler`
   storing `name -> origin:host` with no endpoint lease. Tests Go
   config/registrar/CLI wiring + Java DAO/endpoint/RouterHandler; on-demand
-  lease spin-up is #332 above; lease ownership (#331) remains open.
+  lease spin-up is #332 above and lease control #331 above.
 - #333 use-case graphs (this branch): `docs/use-cases/` holds per-step
   hand-written SVG diagrams and folder READMEs for B-ngrok setup, publish,
   on-demand resolve/connect, lease switching loop and provider setup;

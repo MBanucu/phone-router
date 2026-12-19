@@ -1,12 +1,13 @@
 package dev.mbanucu.phonerouter.core.agent;
 
-import dev.mbanucu.phonerouter.core.json.JsonObject;
+import dev.mbanucu.phonerouter.core.lease.LeaseController;
+import dev.mbanucu.phonerouter.core.lease.LeaseProviderCatalog;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
+import dev.mbanucu.phonerouter.core.registry.EndpointHealth;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
-import dev.mbanucu.phonerouter.core.tunnel.ProviderConstraints;
+import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
 import dev.mbanucu.phonerouter.core.tunnel.ProviderSelector;
 import dev.mbanucu.phonerouter.core.tunnel.ProviderStrategy;
-import dev.mbanucu.phonerouter.core.tunnel.TunnelProtocol;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,8 @@ import java.util.function.Supplier;
 public final class AgentService {
   private static final String PHONE_GADGET = "phone";
 
+  private static final long DEFAULT_COMMAND_DEADLINE_MILLIS = 15_000L;
+
   private final SqliteEndpointDao endpoints;
   private final LongSupplier clock;
   private final ManifestAdmission admission;
@@ -31,6 +34,7 @@ public final class AgentService {
   private final LeaseExpiry expiry;
   private final AgentCommandChannel commands;
   private final OnDemandLeaseBroker leases;
+  private final LeaseController leaseController;
   private final SupervisedMode supervisedMode;
   private final Map<ServiceKey, ProviderStrategy> strategies = new ConcurrentHashMap<>();
   private final Map<String, Long> lastSeenAt = new ConcurrentHashMap<>();
@@ -88,11 +92,22 @@ public final class AgentService {
     this.commands = Objects.requireNonNull(commands, "commands");
     this.clock = Objects.requireNonNull(clock, "clock");
     this.leases = new OnDemandLeaseBroker(clock);
+    if (leaseMillis <= 0) {
+      throw new IllegalArgumentException("leaseMillis must be positive: " + leaseMillis);
+    }
     this.admission = new ManifestAdmission(leaseMillis, clock, leaseIds);
-    this.registrar = new EndpointRegistrar(endpoints, clock);
+    this.registrar = new EndpointRegistrar(endpoints, clock, leaseMillis);
     this.reconciler = new ReconnectReconciler(endpoints, clock);
     this.heartbeat = new LeaseHeartbeat(endpoints, leaseMillis, clock);
     this.expiry = new LeaseExpiry(endpoints, clock);
+    this.leaseController =
+        new LeaseController(
+            commands,
+            selector,
+            LeaseProviderCatalog.builtIn(),
+            clock,
+            leaseMillis,
+            DEFAULT_COMMAND_DEADLINE_MILLIS);
     this.supervisedMode = selector == null ? null : new SupervisedMode(commands, selector, clock);
   }
 
@@ -133,10 +148,62 @@ public final class AgentService {
     return leases;
   }
 
-  /** Sweeps overdue command deadlines and expired tunnel leases at one tick. */
+  /** Directory-owned lease state machine, provider arming and rotation controller. */
+  public LeaseController leaseController() {
+    return leaseController;
+  }
+
+  /** Admits a manifest and lets the directory arm its provider template and lease state. */
+  public AdmissionDecision admit(String gadget, AgentManifest manifest) {
+    long currentGeneration =
+        endpoints.findByService(manifest.service()).map(Endpoint::generation).orElse(0L);
+    AdmissionDecision decision = admission.admit(manifest, currentGeneration);
+    if (decision instanceof LeaseIssued issued) {
+      return leaseController.admit(gadget, manifest, issued);
+    }
+    return decision;
+  }
+
+  /** Records a registered endpoint in the directory-owned lease state machine. */
+  void leaseRegistered(String gadget, Endpoint endpoint) {
+    leaseController.registered(gadget, endpoint, clock.getAsLong());
+  }
+
+  /** Validates registration ownership/provider arms before mutating the registry. */
+  void validateLeaseRegistration(String gadget, String service, TunnelProvider provider) {
+    leaseController.validateRegistration(gadget, service, provider);
+  }
+
+  /** Reconciles an agent reconnect claim with the lease state machine. */
+  void leaseReconciled(String gadget, Endpoint endpoint) {
+    leaseController.reconciled(gadget, endpoint, clock.getAsLong());
+  }
+
+  /** Applies heartbeat health to the directory-owned lease state machine. */
+  void leaseHeartbeat(String gadget, String service, long generation, EndpointHealth health) {
+    leaseController.heartbeat(gadget, service, generation, health, clock.getAsLong());
+  }
+
+  /** Applies a valid command ACK to the lease state machine. */
+  void acknowledge(String gadget, CommandAck ack) {
+    long now = clock.getAsLong();
+    commands
+        .acknowledgeCommand(gadget, ack, now)
+        .ifPresent(command -> leaseController.commandAcknowledged(gadget, command, now));
+  }
+
+  /** Sweeps lease rotation/expiry, overdue command deadlines and expired tunnel leases. */
   public int tick(long now) {
-    commands.escalateOverdue(now);
+    leaseController.tick(now);
+    for (AgentCommand overdue : commands.escalateOverdue(now)) {
+      leaseController.commandEscalated(overdue, now);
+    }
     return expiry.withdrawExpired(now);
+  }
+
+  /** Retires every directory-owned lease on shutdown. */
+  public void shutdown() {
+    leaseController.shutdown(clock.getAsLong());
   }
 
   /**
@@ -214,7 +281,7 @@ public final class AgentService {
 
   /** Remembers the admitted manifest's provider strategy for supervised orders. */
   void rememberStrategy(String gadget, AgentManifest manifest) {
-    strategyFor(manifest)
+    LeaseController.strategyFor(manifest)
         .ifPresent(
             strategy -> strategies.put(new ServiceKey(gadget, manifest.service()), strategy));
   }
@@ -224,6 +291,10 @@ public final class AgentService {
    * wired, no strategy was admitted, or no provider is viable.
    */
   public Optional<AgentCommand> orderSupervise(String gadget, String service, long deadline) {
+    Optional<List<TunnelProvider>> armed = leaseController.providerOrder(gadget, service);
+    if (armed.isPresent() && !armed.get().isEmpty()) {
+      return Optional.of(commands.supervise(gadget, service, armed.get(), deadline));
+    }
     if (supervisedMode == null) {
       return Optional.empty();
     }
@@ -238,22 +309,6 @@ public final class AgentService {
     }
   }
 
-  private static Optional<ProviderStrategy> strategyFor(AgentManifest manifest) {
-    try {
-      ProviderConstraints constraints =
-          ProviderConstraints.fromObject(JsonObject.of(manifest.constraints()));
-      return Optional.of(new ProviderStrategy(manifest.prefer(), constraints));
-    } catch (IllegalArgumentException invalidConstraints) {
-      try {
-        ProviderConstraints defaults =
-            new ProviderConstraints(TunnelProtocol.HTTP, Optional.empty(), false);
-        return Optional.of(new ProviderStrategy(manifest.prefer(), defaults));
-      } catch (IllegalArgumentException invalidPrefer) {
-        return Optional.empty();
-      }
-    }
-  }
-
   /** Orders revoke to every current endpoint service owned by the gadget. */
   public List<AgentCommand> revokeGadget(String gadget, long deadline) {
     List<AgentCommand> ordered = new ArrayList<>();
@@ -262,6 +317,7 @@ public final class AgentService {
         ordered.add(commands.order(gadget, endpoint.service(), CommandType.REVOKE, deadline));
       }
     }
+    leaseController.revokeGadget(gadget, clock.getAsLong());
     return List.copyOf(ordered);
   }
 

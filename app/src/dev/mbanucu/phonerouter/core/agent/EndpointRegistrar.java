@@ -11,23 +11,38 @@ import java.util.function.LongSupplier;
 public final class EndpointRegistrar {
   private final SqliteEndpointDao endpoints;
   private final LongSupplier clock;
+  private final long leaseMillis;
 
   public EndpointRegistrar(SqliteEndpointDao endpoints) {
-    this(endpoints, System::currentTimeMillis);
+    this(endpoints, System::currentTimeMillis, ManifestAdmission.DEFAULT_LEASE_MILLIS);
   }
 
   public EndpointRegistrar(SqliteEndpointDao endpoints, LongSupplier clock) {
+    this(endpoints, clock, ManifestAdmission.DEFAULT_LEASE_MILLIS);
+  }
+
+  public EndpointRegistrar(SqliteEndpointDao endpoints, LongSupplier clock, long leaseMillis) {
     this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
     this.clock = Objects.requireNonNull(clock, "clock");
+    if (leaseMillis <= 0) {
+      throw new IllegalArgumentException("leaseMillis must be positive: " + leaseMillis);
+    }
+    this.leaseMillis = leaseMillis;
   }
 
   public Endpoint register(RegisterEndpointMessage message, AdmittedAgent agent) {
     Objects.requireNonNull(message, "message");
     Objects.requireNonNull(agent, "agent");
-    return endpoints.flip(proposal(message, agent, clock.getAsLong()));
+    long issuedAt = clock.getAsLong();
+    return endpoints.flip(proposal(message, agent, issuedAt, leaseExpiresAt(agent, issuedAt)));
   }
 
   static Endpoint proposal(RegisterEndpointMessage message, AdmittedAgent agent, long issuedAt) {
+    return proposal(message, agent, issuedAt, agent.lease().rotateBy());
+  }
+
+  private static Endpoint proposal(
+      RegisterEndpointMessage message, AdmittedAgent agent, long issuedAt, long leaseExpiresAt) {
     return new Endpoint(
         message.service(),
         agent.gadget(),
@@ -38,8 +53,18 @@ public final class EndpointRegistrar {
         issuedAt,
         message.expiresAt(),
         EndpointHealth.UNKNOWN,
-        agent.lease().rotateBy(),
+        leaseExpiresAt,
         Optional.empty(),
         message.candidates());
+  }
+
+  private long leaseExpiresAt(AdmittedAgent agent, long issuedAt) {
+    long renewed;
+    try {
+      renewed = Math.addExact(issuedAt, leaseMillis);
+    } catch (ArithmeticException overflow) {
+      renewed = Long.MAX_VALUE;
+    }
+    return Math.max(agent.lease().rotateBy(), renewed);
   }
 }

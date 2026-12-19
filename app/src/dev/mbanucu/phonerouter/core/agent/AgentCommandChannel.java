@@ -129,21 +129,29 @@ public final class AgentCommandChannel {
    * names another service, comes from another gadget, or arrives at/after the deadline.
    */
   public boolean acknowledge(String gadget, CommandAck ack, long now) {
+    return acknowledgeCommand(gadget, ack, now).isPresent();
+  }
+
+  /**
+   * Records a valid ACK and returns the command it cleared; empty when the command is unknown,
+   * names another service, comes from another gadget, or arrives at/after the deadline.
+   */
+  public Optional<AgentCommand> acknowledgeCommand(String gadget, CommandAck ack, long now) {
     requireText(gadget, "gadget");
     Objects.requireNonNull(ack, "ack");
     synchronized (pending) {
       PendingCommand entry = pending.get(ack.commandId());
       if (entry == null) {
-        return false;
+        return Optional.empty();
       }
       AgentCommand command = entry.command();
       if (!entry.gadget().equals(gadget)
           || !command.service().equals(ack.service())
           || now >= command.deadline()) {
-        return false;
+        return Optional.empty();
       }
       pending.remove(ack.commandId());
-      return true;
+      return Optional.of(command);
     }
   }
 

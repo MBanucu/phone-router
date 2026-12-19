@@ -25,8 +25,20 @@ or starts its supervisor, and answers `lease.response` with provider/endpoint/
 generation/expiry; the directory validates, applies shortcut/privacy rules,
 audits `resolve` and relays the lookup JSON without storing endpoint state.
 Publisher failures or refusals answer `lease.error` and resolve 404 fail-closed.
-Directory-owned lease setup/control (#331) and TLS naming remain open Epic #327
-tasks.
+
+Directory-owned lease setup/control (#331, decision 0157): `core.lease` on
+device B owns `LeaseState`/`LeaseStateMachine` (`started -> registered ->
+published -> probing -> active -> draining -> retired`, terminal retirement
+from any live state), `LeaseProviderCatalog` armed argv templates matching
+the agents' allowlist, and `LeaseController` (provider selection, admission
+arms `providers`/`templates`/`directoryRotation`, registration/heartbeat
+state, one directory-controlled `supervise` rotation per due lease, ACK
+drain/retire, expiry/revoke/handover/shutdown fail-closed). `AgentService`/
+`AgentSession`/`RouterHandler`/`RouterService` wire it into the live control
+plane; the Go agent executes armed templates/providers and leaves deadline
+rotation to the directory when armed, while keeping the allowlist and
+reporting health. Resolver probe reporting/failure repeat (#338) and TLS
+naming remain open Epic #327 tasks.
 
 ## Stack (decided from phone probe, 2026-12-18)
 - App: plain Java 17, **zero external dependencies**, no Gradle, no Kotlin.

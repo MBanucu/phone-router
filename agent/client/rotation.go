@@ -40,7 +40,7 @@ func (c *Client) rotateService(
 	if err := c.checkCommandDeadline(action); err != nil {
 		return err
 	}
-	providers, err := rotationProviders(action, base.Provider)
+	providers, err := c.rotationProviders(action, base.Provider)
 	if err != nil {
 		return err
 	}
@@ -121,9 +121,15 @@ func (c *Client) checkCommandDeadline(action serverAction) error {
 	return nil
 }
 
-func rotationProviders(action serverAction, configured string) ([]string, error) {
+func (c *Client) rotationProviders(action serverAction, configured string) ([]string, error) {
 	switch action.command {
 	case "", "rotate-now":
+		c.mu.Lock()
+		armed := append([]string(nil), c.armedProviders[action.service]...)
+		c.mu.Unlock()
+		if len(armed) > 0 {
+			return armed, nil
+		}
 		return []string{configured}, nil
 	case "supervise":
 		return append([]string(nil), action.providers...), nil

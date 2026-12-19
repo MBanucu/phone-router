@@ -8,17 +8,19 @@ import (
 
 func (c *Client) leaseTimingFor(lease Lease, now time.Time) leaseTiming {
 	delta, plausible := leaseDelta(lease.RotateBy, now.UnixMilli())
+	timing := leaseTiming{window: defaultLeaseWindow, rotateAfter: defaultLeaseWindow}
 	if c.leaseInterval > 0 {
-		rotateAfter := c.leaseInterval
+		timing = leaseTiming{window: c.leaseInterval, rotateAfter: c.leaseInterval}
 		if plausible {
-			rotateAfter = delta
+			timing.rotateAfter = delta
 		}
-		return leaseTiming{window: c.leaseInterval, rotateAfter: rotateAfter}
+	} else if plausible {
+		timing = leaseTiming{window: delta, rotateAfter: delta}
 	}
-	if plausible {
-		return leaseTiming{window: delta, rotateAfter: delta}
+	if lease.DirectoryRotation {
+		timing.rotateAfter = 0
 	}
-	return leaseTiming{window: defaultLeaseWindow, rotateAfter: defaultLeaseWindow}
+	return timing
 }
 
 // leaseDelta treats a rotateBy in the past or absurdly far in the future as
