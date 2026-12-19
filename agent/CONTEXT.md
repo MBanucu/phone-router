@@ -9,7 +9,7 @@ One job: one Go binary, `phone-router-agent`, that runs a gadget's tunnels, reso
 
 ## Process
 - `cmd/phone-router-agent/`: CLI modes live agent (default), `resolve`, `ssh-proxy`, `local-proxy`,
-  `resolver`, `daemon`, `ssh-hostkey` (`pin`/`verify`/`stage-rotation`/`retire-old`), `ca` (`bundle`/`issue`/`rotate`/`revoke`), `trust` (`install`/`sign`), `--print-config` (token `[REDACTED]`); exit 0/1/2/3/4/5.
+  `resolver`, `daemon`, `ssh-hostkey` (`pin`/`verify`/`stage-rotation`/`retire-old`), `ca` (`bundle`/`issue`/`rotate`/`revoke`), `trust` (`install`/`sign`/`verify`), `--print-config` (token `[REDACTED]`); exit 0/1/2/3/4/5.
 - `client/`: `/_agent` WSS bearer session, manifest admission, register,
   heartbeat/rotation/supervise orders, reconnect backoff+jitter, per-service
   serialized rotation, lifecycle deadlines, and `lease.request` answering
@@ -43,8 +43,8 @@ One job: one Go binary, `phone-router-agent`, that runs a gadget's tunnels, reso
 - `sshproxy/` TCP candidates + stdio; `sshhostkey/`: strict `HostKeyAlias`
   phone-router-ssh pin/rotation (ed25519, SHA256, 0600, atomic, no sshd touch;
   0180); `backoff/` capped backoff+jitter; `localca/` .dir CA/leaf rotation
-  (0600; 0166/0171); `trustbundle/` verify/install/sign bundles (0169/0171).
-
+  (0600; 0166/0171); `trustbundle/` verify/install/sign bundles and browser
+  `trust verify` (0169/0171/0185).
 ## Outputs
 - Built binary: `go build ./cmd/phone-router-agent` (CI cross-compiles linux
   amd64/arm64 `CGO_ENABLED=0`); daemon cache file mode 0600 with no token;

@@ -173,8 +173,26 @@ file from `security.pki.caBundle` (the configured NixOS roots and PKI
 certificates) plus the active directory CA certificates, so NixOS roots stay
 trusted and refreshes do not require a `nixos-rebuild`. A `tmpfiles` rule
 seeds the combined file from `security.pki.caBundle` before services start,
-and the state directory is owned by the agent user. Browsers with their own
-trust stores remain browser trust verification (#382).
+and the state directory is owned by the agent user. Browsers on NixOS use
+this system bundle through NixOS's patched NSS, so Firefox, Chromium and
+QtWebEngine trust the active directory CA set and stop trusting revoked CAs
+on the next refresh. Browsers or systems with their own trust store need the
+same public CA set installed there; see the
+[trust bundle wiki](wiki/trust-bundle.md#browser-trust-and-verification).
+
+Verify browser trust for `https://demo.dir` against the installed CA bundle
+and trust state:
+
+```sh
+phone-router-agent --config /etc/phone-router/agent.json trust verify \
+  --name demo.dir --state-dir /var/lib/phone-router/trust
+```
+
+`trust verify` defaults `--connect` to `demo.dir:443` and `--ca-file` to
+`/etc/ssl/certs/ca-certificates.crt`. It exits 0 when the TLS chain verifies
+against the browser CA bundle and active CA set, and exits 1 fail-closed on
+an untrusted chain, hostname mismatch, missing or revoked CA, expired trust
+state or a leaf outside the active directory CAs.
 
 Check the installer after a rebuild:
 
