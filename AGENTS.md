@@ -26,7 +26,7 @@ at a time; `main` is PR-only, Muse reviews and merges.
 - GitHub issues — epic → milestone → task split (old list archived in
   [docs/_archive/](docs/_archive/))
 - [docs/CLEAN_CODE.md](docs/CLEAN_CODE.md) — clean code review rules
-- `.agents/skills/` — `clean-code-tdd`, `fast-tests`, `production-wiring`, `llm-wiki`, `icm-architect`
+- `.agents/skills/` — `clean-code-tdd`, `fast-tests`, `gadget-agent`, `production-wiring`, `llm-wiki`, `icm-architect`
 
 ## Where to go for task X
 | Task | Go to |
@@ -37,6 +37,7 @@ at a time; `main` is PR-only, Muse reviews and merges.
 | Build, install, stack rules | wiki `architecture.md`; `./build.sh`, `./install.sh` |
 | Write or review code | `docs/CLEAN_CODE.md`; `./format.sh`; wiki `workflow.md` |
 | Make or flip a decision | `docs/DECISIONS.md` (record it in the same PR) |
+| Configure/build/restart Go gadget agent, add service or route | `gadget-agent` skill (`.agents/skills/gadget-agent/SKILL.md`) |
 | Tunnels and providers | wiki `tunnels.md`; never move or start ngrok without Michael |
 | Restructure docs or folders | `icm-architect` skill |
 
