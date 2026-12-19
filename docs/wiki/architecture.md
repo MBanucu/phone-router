@@ -294,7 +294,9 @@ never restarts sshd/herdr or moves ngrok (see use case 5 in
   HTTP/1.x Host, normalize the name and optionally strip the suffix to check
   the configured service allowlist, then look up the full normalized
   directory name at `/_resolve/<directory-name>` with the configured bearer
-  token (decision 0162, #341). It rejects expired or mismatched lookups and
+  token (decision 0162, #341). Configured services accept either the service
+  label (`demo`) or full directory name (`demo.dir`); `--suffix` normalizes
+  `dir` and `.dir` to `.dir` and defaults to `resolver.suffix` when omitted. It rejects expired or mismatched lookups and
   non-`http(s)` origins, probes the accepted endpoint lease before forwarding
   any client bytes (bounded 3-attempt failure repeat, failed candidates never
   carry data; decision 0159, #338), and forwards bytes directly to the
