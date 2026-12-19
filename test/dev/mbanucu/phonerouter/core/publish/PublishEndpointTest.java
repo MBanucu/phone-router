@@ -26,6 +26,7 @@ public final class PublishEndpointTest {
       publishesRenewsAndDeletesWithGadgetOwnership(directory.resolve("lifecycle.db"));
       rejectsBadAuthMethodsBodiesAndConflicts(directory.resolve("validation.db"));
       failsClosedOnMalformedBodiesAndOversize(directory.resolve("bodies.db"));
+      acceptsOneYearTtlAndRejectsTtlAboveMaximum(directory.resolve("ttl.db"));
       prunesExpiredDeclarations(directory.resolve("expiry.db"));
     } finally {
       deleteRecursively(directory);
@@ -176,6 +177,20 @@ public final class PublishEndpointTest {
     assertEquals(413, fixture.handle("POST", oversized, LAPTOP_TOKEN).status());
   }
 
+  private static void acceptsOneYearTtlAndRejectsTtlAboveMaximum(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    Response created =
+        fixture.handle(
+            "POST", registerBody("demo.dir", "127.0.0.1:8080", 1, 31_536_000L), LAPTOP_TOKEN);
+    assertEquals(200, created.status());
+    assertEquals(true, text(created).contains("\"expiresAt\":1731536000000"), "1 year expiry");
+
+    Response tooLong =
+        fixture.handle(
+            "POST", registerBody("long.dir", "127.0.0.1:8080", 1, 31_536_001L), LAPTOP_TOKEN);
+    assertEquals(400, tooLong.status());
+  }
+
   private static void prunesExpiredDeclarations(Path databaseFile) {
     Fixture fixture = fixture(databaseFile);
     assertEquals(
@@ -242,8 +257,12 @@ public final class PublishEndpointTest {
   }
 
   private static void assertEquals(Object expected, Object actual) {
+    assertEquals(expected, actual, "value");
+  }
+
+  private static void assertEquals(Object expected, Object actual, String label) {
     if (expected == null ? actual != null : !expected.equals(actual)) {
-      throw new AssertionError("expected <" + expected + "> but was <" + actual + ">");
+      throw new AssertionError(label + ": expected <" + expected + "> but was <" + actual + ">");
     }
   }
 

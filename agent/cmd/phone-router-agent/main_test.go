@@ -1575,7 +1575,7 @@ func TestRunPublisherRegistrarInterceptsDNSAndPublishesToDirectory(t *testing.T)
 	case publish := <-publishes:
 		if publish["action"] != "register" || publish["name"] != "site.dir" ||
 			publish["origin"] != fmt.Sprintf("127.0.0.1:%d", upstreamPort) ||
-			publish["generation"] != float64(1) || publish["ttlSeconds"] != float64(900) {
+			publish["generation"] != float64(1) || publish["ttlSeconds"] != float64(31536000) {
 			t.Fatalf("publish request = %v", publish)
 		}
 	case <-time.After(2 * time.Second):

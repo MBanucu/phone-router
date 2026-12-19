@@ -77,7 +77,7 @@ func TestRegistrarAPISchemaMatchesProduction(t *testing.T) {
 		t.Fatalf("openapi version = %v, want 3.1.0", got)
 	}
 	if limits := objectField(t, document, "x-limits"); limits["maxBodyBytes"] != float64(4096) ||
-		limits["defaultLeaseSeconds"] != float64(900) ||
+		limits["defaultLeaseSeconds"] != float64(31536000) ||
 		limits["maxActiveNames"] != float64(1024) ||
 		limits["maxRecordedNames"] != float64(4096) ||
 		limits["authFailureBudget"] != float64(4) ||
