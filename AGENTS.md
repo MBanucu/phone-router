@@ -37,7 +37,7 @@ at a time; `main` is PR-only, Muse reviews and merges.
 | Build, install, stack rules | wiki `architecture.md`; `./build.sh`, `./install.sh` |
 | Write or review code | `docs/CLEAN_CODE.md`; `./format.sh`; wiki `workflow.md` |
 | Make or flip a decision | `docs/DECISIONS.md` (record it in the same PR) |
-| Configure/build/restart Go gadget agent, add service or route | `gadget-agent` skill (`.agents/skills/gadget-agent/SKILL.md`) |
+| Set up/configure/supervise/verify Go gadget agent on any host, add service or route | `gadget-agent` skill (`.agents/skills/gadget-agent/SKILL.md`) |
 | Tunnels and providers | wiki `tunnels.md`; never move or start ngrok without Michael |
 | Restructure docs or folders | `icm-architect` skill |
 

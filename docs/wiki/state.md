@@ -54,6 +54,12 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #325 general gadget-agent skill (this branch): `.agents/skills/gadget-agent/SKILL.md`
+  rewritten as a host-agnostic setup guide (directory/gadget/service concepts,
+  config schema and limits, connection-kind catalog HTTP/WS/SSE/TCP/SSH plus
+  directory WSS/SSE/webhook/pull, runnable providers, runit/systemd/launchd
+  supervision, route/resolve/SSH verification) with the live Termux phone
+  setup moved to an appendix; `AGENTS.md` route updated. Docs/tooling only.
 - #109 T7.3 SSH→Termux rollout (partial; decision 0149, this branch): Go
   agent services gain optional `protocol` (`http` default, `tcp` Pinggy
   `tcp@free.pinggy.io`) with TCP local-upstream probe and TCP manifest
