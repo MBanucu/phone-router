@@ -4,11 +4,12 @@ Epic 11 (#376) adds the directory-provided signed public trust bundle for
 `.dir` local-CA TLS so `https://demo.dir` can work in a browser after trust
 installation. Issue #377 defines the format, bootstrap pinning, rotation and
 revocation model in [decision 0165](../decisions/0165-trust-bundle-design.md).
-Design only: the directory endpoint (#378), local CA issuance (#379),
-local-proxy TLS termination (#380), NixOS trust-store installation (#381),
-browser trust verification (#382) and rotation/revocation implementation
-(#383) are follow-ups. Current local-proxy TLS behavior remains raw
-passthrough (decision 0151).
+Local CA issuance (#379) is implemented; the directory endpoint (#378),
+local-proxy TLS termination (#380), browser trust verification (#382) and
+rotation/revocation implementation (#383) remain separate tasks. NixOS module
+trust-store installation (#381) is implemented and recorded in [decision
+0169](../decisions/0169-nixos-trust-store-installation.md). Current
+local-proxy TLS behavior remains raw passthrough (decision 0151).
 
 ## Relation to production TLS naming
 
@@ -72,6 +73,31 @@ a generation strictly higher than the cached one (identical replay is a
 no-op), persist the highest generation and a revoked-CA fingerprint deny
 list, replace the active CA set atomically, and fail closed on invalid,
 mismatched, expired or unreachable-with-expired bundles.
+
+## NixOS trust-store installation
+
+`phone-router-agent trust install` (decision
+[0169](../decisions/0169-nixos-trust-store-installation.md)) fetches the
+signed bundle from `directoryUrl + /_trust/bundle` with no redirects and a
+64 KiB bound, verifies it against the non-secret `trust.bootstrapPins` from
+the agent config, and persists the accepted generation, envelope hash,
+expiry and permanent revoked-CA deny list in mode `0600` `state.json`. It
+atomically replaces `active-ca.pem` with the active public CA set and
+optionally writes a combined system CA bundle from a base bundle plus the
+active directory CAs. Identical replay is a no-op; lower generations,
+changed same-generation content, resurrected revoked CAs, unpinned or
+invalid bundles fail closed without changing an unexpired active set. If the
+accepted bundle is expired and refresh fails, the active directory CA set is
+cleared and only the base system roots remain.
+
+The NixOS module exposes `services.phone-router-agent.trust.enable`,
+`bootstrapPins`, optional `bundleUrl`, `stateDir` (default
+`/var/lib/phone-router/trust`) and `interval` (default `5min`). It writes
+the trust block into `/etc/phone-router/agent.json`, runs the oneshot
+`phone-router-trust.service` and `phone-router-trust.timer` as the agent
+user, and points `ssl/certs/ca-certificates.crt`, `ssl/certs/ca-bundle.crt`
+and `pki/tls/certs/ca-bundle.crt` at the mutable combined bundle seeded from
+`security.pki.caBundle`. See [NIX_FLAKE](../NIX_FLAKE.md).
 
 ## Rotation and revocation
 

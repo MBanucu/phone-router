@@ -131,10 +131,66 @@ the `.dir` domain, and browser DNS-over-HTTPS should be disabled or configured
 to exclude the directory suffix so systemd-resolved is used. TLS termination
 with a locally trusted certificate remains separate follow-up work.
 
+### Directory trust-bundle installation
+
+The directory serves a signed public trust bundle for `.dir` local CA
+certificates at `GET /_trust/bundle`. Enable the module trust installer with
+out-of-band SHA-256 SPKI pins for the bundle signing key (decision 0165):
+
+```nix
+services.phone-router-agent.trust = {
+  enable = true;
+  bootstrapPins = [
+    "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  ];
+  # Optional override; defaults to directoryUrl + /_trust/bundle.
+  bundleUrl = "https://directory.example/_trust/bundle";
+  # Optional defaults below.
+  stateDir = "/var/lib/phone-router/trust";
+  interval = "5min";
+};
+```
+
+When enabled, the module writes the non-secret `trust.bootstrapPins` (and
+optional `trust.bundleUrl`) into `/etc/phone-router/agent.json` and runs the
+oneshot `phone-router-trust.service` as the configured agent user, plus
+`phone-router-trust.timer` on boot and every `trust.interval`. The service
+runs `phone-router-agent trust install`: it fetches the signed bundle with no
+redirects and a 64 KiB bound, verifies the `ES256` signature, pins, validity
+window and CA certificates, keeps the highest generation, expiry and a
+permanent revoked-CA fingerprint deny list in mode `0600` `state.json`, and
+atomically replaces `active-ca.pem` with the active public CA certificates.
+Revoked certificates are removed from the active set; rollback, changed
+same-generation content, resurrected revoked CAs and invalid bundles fail
+closed. If the accepted bundle is expired and refresh fails, directory CAs
+are cleared and only the base system roots remain.
+
+The module points the NixOS system CA bundle paths
+(`/etc/ssl/certs/ca-certificates.crt`, `/etc/ssl/certs/ca-bundle.crt` and
+`/etc/pki/tls/certs/ca-bundle.crt`) at the mutable file
+`/var/lib/phone-router/trust/ca-certificates.crt`. The installer builds that
+file from `security.pki.caBundle` (the configured NixOS roots and PKI
+certificates) plus the active directory CA certificates, so NixOS roots stay
+trusted and refreshes do not require a `nixos-rebuild`. A `tmpfiles` rule
+seeds the combined file from `security.pki.caBundle` before services start,
+and the state directory is owned by the agent user. Browsers with their own
+trust stores remain browser trust verification (#382).
+
+Check the installer after a rebuild:
+
+```sh
+systemctl status phone-router-trust
+journalctl -u phone-router-trust --since "10 min ago"
+openssl x509 -in /var/lib/phone-router/trust/active-ca.pem -noout -subject -fingerprint -sha256
+curl -sS -D - https://demo.dir/
+```
+
 The module enables these systemd services automatically:
 
 - `phone-router-resolver.service` when `resolver` is set;
 - `phone-router-local-proxy.service` when `localProxy` is set;
+- `phone-router-trust.service` and `phone-router-trust.timer` when
+  `trust.enable` is true;
 - `phone-router-agent.service` when `live.enable` is true (the default), which
   requires at least one service entry; set `live.enable = false` for a
   resolver-only host.

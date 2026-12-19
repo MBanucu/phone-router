@@ -15,7 +15,7 @@ One job: one Go binary, `phone-router-agent`, that runs a gadget's tunnels, reso
   (`hostname`, loopback `dnsListen`/`apiListen`, `apiKeyFile`), optional
   opt-in `egressProxy`/`egressProxyFile` HTTP CONNECT URL with config-only
   `noProxy` (decisions 0163/0164), optional non-secret `trust` (`bootstrapPins`,
-  optional `bundleUrl`; decision 0168); token/keys only from env/files, never argv/log.
+  optional `bundleUrl`; decision 0169); token/keys only from env/files, never argv/log.
 - Module: `go.mod` (`go 1.23`), sole dependency github.com/coder/websocket.
 
 ## Process
@@ -49,7 +49,7 @@ One job: one Go binary, `phone-router-agent`, that runs a gadget's tunnels, reso
   `backoff/`: shared capped exponential backoff with jitter; `localca/`: local
   `.dir` CA/leaf certs (keys 0600, public bundle only; decision 0166);
   `trustbundle/`: verify signed bundle against pins, persist generation/revoked
-  state, atomically write active public CA set and combined system bundle (0168).
+  state, atomically write active public CA set and combined system bundle (0169).
 ## Outputs
 - Built binary: `go build ./cmd/phone-router-agent` (CI cross-compiles linux
   amd64/arm64 with `CGO_ENABLED=0`); daemon cache file
