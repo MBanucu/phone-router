@@ -25,6 +25,9 @@ screens and the shell-only adb surface until the screen split lands.
   outside store locks.
 - Mutations are actor-tagged: `createGadgetToken`, `revokeGadget`,
   `rotateDirectoryToken`, directory lifecycle, kill switch and leak rotation.
+  Lifecycle transitions are idempotent: starting an already running or
+  stopping an already stopped directory, or repeating kill/re-enable with no
+  state change, records no duplicate event or audit row (decision 0147).
   Service state refreshes (`updateServices`, `updateQuota`,
   `updateGadgetPresence`, `refreshTokens`, `dismissRevealedGadgetToken`)
   publish state without adding events or badges.

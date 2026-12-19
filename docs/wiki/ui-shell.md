@@ -35,8 +35,10 @@ Audit screens, and #274 the Settings screen. Shared state comes from
 and bind address/port:
 
 - Directory health card: `Directory running` / `Directory stopped`, status dot,
-  `Domain: <configured|not configured>` (tap copies, long-press opens
-  `https://<domain>`), and `Routes healthy: healthy / total` where endpoints
+  `Domain: <configured|not configured>` (configured: tap copies, long-press
+  opens `https://<domain>`; not configured: hint says `Tap to configure
+  domain` and tap/long-press open Settings domain), and
+  `Routes healthy: healthy / total` where endpoints
   count healthy only when present, unexpired and `HEALTHY`. Route health is
   coloured by `RouteHealthTone` (healthy green, partial amber, none red, empty
   amber) with `No routes yet -> Add route` or `Needs attention ->` CTAs; tapping
@@ -48,17 +50,22 @@ and bind address/port:
   title, since-when/cause detail and a tap hint. Route tiles open route
   detail; degraded-provider tiles (`<provider> (provider unhealthy)`) open
   provider detail via `ProvidersPanel.showDetail`; directory stopped/kill
-  switch tiles open Settings; hidden when healthy (decisions 0137, 0140).
+  switch tiles open the Settings lifecycle/danger subpage. While running,
+  setup gaps also appear as tiles: `Domain not configured` (Settings domain),
+  `No routes yet` (Routes create when total is zero) and `Ngrok token not
+  configured` for `LOCAL_NO_TOKEN` (Settings ngrok); hidden when healthy and
+  configured (decisions 0137, 0140, 0147).
 - Ngrok quota meter card (Status only): `core.ui.NgrokQuotaViewModel` renders
   the selected `QuotaSource` chain (`AUTO`: OAuth -> scoped PAT -> local
   counting; Settings can select Auto/OAuth/Scoped PAT/Local). A `Source:` line
   shows account source (`ngrok account (scoped PAT|OAuth) · fetched YYYY-MM-DD
   HH:mm UTC`, or cached/offline/local fallback labels), then `metrics(now)`
-  renders one horizontal row per metric with label, value/limit, percent and
-  its inline bar (no duplicate text block or unlabeled bars): `Requests`,
-  `Bytes`, `TCP` (`not tracked` locally) and `Period` (`resets on the 1st
-  (UTC)`, or `counted locally since YYYY-MM-01 · resets on the 1st (UTC)`) whose
-  bar is the elapsed fraction of the current UTC billing month. A `Status:`
+  renders one stacked row per metric: full label/value/percent text above a
+  full-width bar, never a detached right-floating bar (no duplicate text block
+  or unlabeled bars): `Requests`, `Bytes`, `TCP` (`not tracked` locally) and
+  `Period` (`resets on the 1st (UTC)`, or `since YYYY-MM-01 · resets on the 1st
+  (UTC)` kept on one line) whose bar is the elapsed fraction of the current
+  UTC billing month. A `Status:`
   line shows `within quota|limit reached (...)` and `Fetch error: <bounded
   token-free reason>` appears whenever the last account fetch failed (cleared
   on success; each new failure transition is audited as `ngrok-quota-error`).
@@ -75,9 +82,9 @@ and bind address/port:
   (`synced · adb 20:09` or `synced · no changes yet`); the global change badge
   is humanized (`1 new change on Status`, `3 new changes: 1 on Status, 2 on
   Settings`).
-- Kill switch card is demoted below recent events and compact: the danger
-  action still opens the existing confirmation dialog; re-enable appears only
-  when engaged.
+- Kill switch is a muted text action footer below recent events, not a card
+  or filled danger button; it still opens the existing confirmation dialog and
+  re-enable appears only when engaged (decision 0147).
 
 Live adb sync from #269/#266 is preserved: adb token/start/stop/kill/rotate
 actions update the open screen, tab badge, toast and audit entry without
@@ -335,4 +342,4 @@ Tests: `StatusViewModelTest`, `NavigationViewModelTest`,
   (opens the PKCE authorization page in the browser and waits for the
   loopback callback, preferring port 18787 and falling back to a free
   loopback port when occupied) and Revoke / clear OAuth (clears app-private
-  tokens and cached quota). Decisions 0133, 0135, 0141 and 0146.
+  tokens and cached quota). Decisions 0133, 0135, 0141 and 0147.

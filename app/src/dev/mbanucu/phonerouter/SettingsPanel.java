@@ -133,6 +133,15 @@ final class SettingsPanel extends LinearLayout {
     addView(scroll);
   }
 
+  void showPage(SettingsNavigation.Page page) {
+    Objects.requireNonNull(page, "page");
+    navigation.open(page);
+    scroll.scrollTo(0, 0);
+    if (currentView != null) {
+      rebuildSubpage();
+    }
+  }
+
   void refresh(AppStateSnapshot snapshot) {
     Objects.requireNonNull(snapshot, "snapshot");
     viewModel.setBatteryStatus(actions.batteryStatus());

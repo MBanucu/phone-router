@@ -54,6 +54,7 @@ import dev.mbanucu.phonerouter.core.ui.NgrokQuotaViewModel;
 import dev.mbanucu.phonerouter.core.ui.ProviderAuditEntries;
 import dev.mbanucu.phonerouter.core.ui.RouteEditorViewModel;
 import dev.mbanucu.phonerouter.core.ui.RouteHealthTone;
+import dev.mbanucu.phonerouter.core.ui.SettingsNavigation;
 import dev.mbanucu.phonerouter.core.ui.StatusAttentionItem;
 import dev.mbanucu.phonerouter.core.ui.StatusView;
 import dev.mbanucu.phonerouter.core.ui.StatusViewModel;
@@ -111,6 +112,7 @@ public final class MainActivity extends Activity {
   private TextView titleView;
   private TextView syncedView;
   private TextView domainView;
+  private TextView domainHintView;
   private TextView routesStatusView;
   private TextView statusHeadlineView;
   private TextView directoryDotView;
@@ -122,7 +124,7 @@ public final class MainActivity extends Activity {
   private StatusView currentStatus;
   private TextView changeBadgeView;
   private TextView recentEventsView;
-  private Button killSwitchButton;
+  private TextView killSwitchButton;
   private Button reenableButton;
   private NgrokTokenStore ngrokTokenStore;
   private NgrokOAuthTokenStore ngrokOAuthTokenStore;
@@ -296,11 +298,11 @@ public final class MainActivity extends Activity {
     domainView.setOnClickListener(view -> copyDomain());
     domainView.setOnLongClickListener(view -> openDomain());
     directoryCard.addView(domainView);
-    TextView domainHint =
+    domainHintView =
         AppTheme.text(
             this, getString(R.string.status_domain_hint), 11f, AppTheme.TEXT_MUTED, false);
-    domainHint.setPadding(0, AppTheme.dp(this, 2), 0, 0);
-    directoryCard.addView(domainHint);
+    domainHintView.setPadding(0, AppTheme.dp(this, 2), 0, 0);
+    directoryCard.addView(domainHintView);
     routesStatusView = AppTheme.body(this, "");
     routesStatusView.setPadding(0, AppTheme.dp(this, 8), 0, 0);
     routesStatusView.setClickable(true);
@@ -333,35 +335,24 @@ public final class MainActivity extends Activity {
     eventsCard.addView(recentEventsView);
     content.addView(eventsCard);
 
-    LinearLayout killCard = AppTheme.card(this);
-    killCard.addView(AppTheme.sectionLabel(this, getString(R.string.status_kill_switch_title)));
-    TextView killDescription =
-        AppTheme.text(
-            this, getString(R.string.status_kill_switch_message), 12f, AppTheme.TEXT_MUTED, false);
-    killCard.addView(killDescription);
+    LinearLayout statusKillFooter = new LinearLayout(this);
+    statusKillFooter.setOrientation(LinearLayout.HORIZONTAL);
+    statusKillFooter.setGravity(Gravity.CENTER_VERTICAL);
+    statusKillFooter.setPadding(0, AppTheme.dp(this, 4), 0, AppTheme.dp(this, 12));
     killSwitchButton =
-        AppTheme.dangerButton(
-            this, getString(R.string.action_kill_switch), view -> confirmKillSwitch());
+        AppTheme.text(this, getString(R.string.action_kill_switch), 12f, AppTheme.TEXT_MUTED, true);
+    killSwitchButton.setPadding(
+        0, AppTheme.dp(this, 6), AppTheme.dp(this, 12), AppTheme.dp(this, 6));
+    killSwitchButton.setClickable(true);
+    killSwitchButton.setFocusable(true);
+    killSwitchButton.setOnClickListener(view -> confirmKillSwitch());
+    statusKillFooter.addView(killSwitchButton);
     reenableButton =
         AppTheme.button(
             this, getString(R.string.action_reenable), AppTheme.BUTTON, view -> reenableRouter());
     reenableButton.setVisibility(View.GONE);
-    LinearLayout killActions = new LinearLayout(this);
-    killActions.setOrientation(LinearLayout.HORIZONTAL);
-    int gap = AppTheme.dp(this, 8);
-    LinearLayout.LayoutParams actionParams =
-        new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-    actionParams.topMargin = AppTheme.dp(this, 8);
-    actionParams.rightMargin = gap;
-    killActions.addView(killSwitchButton, actionParams);
-    LinearLayout.LayoutParams reenableParams =
-        new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-    reenableParams.topMargin = AppTheme.dp(this, 8);
-    killActions.addView(reenableButton, reenableParams);
-    killCard.addView(killActions);
-    content.addView(killCard);
+    statusKillFooter.addView(reenableButton);
+    content.addView(statusKillFooter);
     return createScreen(content);
   }
 
@@ -371,8 +362,8 @@ public final class MainActivity extends Activity {
     meter.setProgressTintList(ColorStateList.valueOf(AppTheme.ACCENT));
     meter.setProgressBackgroundTintList(ColorStateList.valueOf(AppTheme.SURFACE_ALT));
     LinearLayout.LayoutParams params =
-        new LinearLayout.LayoutParams(AppTheme.dp(this, 72), AppTheme.dp(this, 8));
-    params.leftMargin = AppTheme.dp(this, 10);
+        new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, AppTheme.dp(this, 8));
+    params.topMargin = AppTheme.dp(this, 4);
     meter.setLayoutParams(params);
     return meter;
   }
@@ -405,13 +396,15 @@ public final class MainActivity extends Activity {
   }
 
   private String attentionHint(StatusAttentionItem item) {
-    if (item.targetsRoute()) {
-      return getString(R.string.status_attention_tap_route);
-    }
-    if (item.targetsProvider()) {
-      return getString(R.string.status_attention_tap_provider);
-    }
-    return getString(R.string.status_attention_tap_settings);
+    return switch (item.target()) {
+      case ROUTE -> getString(R.string.status_attention_tap_route);
+      case PROVIDER -> getString(R.string.status_attention_tap_provider);
+      case CREATE_ROUTE -> getString(R.string.status_attention_tap_add_route);
+      case SETTINGS_DOMAIN -> getString(R.string.status_attention_tap_domain);
+      case SETTINGS_NGROK -> getString(R.string.status_attention_tap_ngrok);
+      case SETTINGS_DANGER, SETTINGS_LIFECYCLE -> getString(R.string.status_attention_tap_settings);
+      case SETTINGS -> getString(R.string.status_attention_tap_settings);
+    };
   }
 
   private void renderQuotaMetrics(long now) {
@@ -423,12 +416,9 @@ public final class MainActivity extends Activity {
 
   private View createMetricRow(NgrokQuotaMetric metric) {
     LinearLayout row = new LinearLayout(this);
-    row.setOrientation(LinearLayout.HORIZONTAL);
-    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setOrientation(LinearLayout.VERTICAL);
     row.setPadding(0, AppTheme.dp(this, 8), 0, 0);
     TextView label = AppTheme.text(this, metric.text(), 12f, AppTheme.TEXT_SECONDARY, false);
-    label.setLayoutParams(
-        new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
     row.addView(label);
     ProgressBar meter = createUsageMeter();
     meter.setProgress(metric.permille());
@@ -1014,6 +1004,10 @@ public final class MainActivity extends Activity {
     statusHeadlineView.setText(status.headline());
     directoryDotView.setTextColor(headlineColor(status));
     domainView.setText(status.domainLine());
+    domainHintView.setText(
+        status.domainConfigured()
+            ? R.string.status_domain_hint
+            : R.string.status_domain_not_configured_hint);
     String routesText =
         status.routesCta().isBlank()
             ? status.routesLine()
@@ -1024,6 +1018,7 @@ public final class MainActivity extends Activity {
     syncedView.setText(statusViewModel.syncedLabel(snapshot, now, ZoneId.systemDefault()));
     boolean killed = snapshot.killSwitchEngaged();
     killSwitchButton.setEnabled(!killed);
+    killSwitchButton.setAlpha(killed ? 0.4f : 1f);
     reenableButton.setEnabled(killed);
     reenableButton.setVisibility(killed ? View.VISIBLE : View.GONE);
     routesPanel.refresh(snapshot, now);
@@ -1068,7 +1063,7 @@ public final class MainActivity extends Activity {
   private void copyDomain() {
     String domain = configuredDomain();
     if (domain.isEmpty()) {
-      showMessage(R.string.message_domain_not_configured);
+      openSettingsPage(SettingsNavigation.Page.DOMAIN);
       return;
     }
     ClipboardManager clipboard = getSystemService(ClipboardManager.class);
@@ -1082,7 +1077,7 @@ public final class MainActivity extends Activity {
   private boolean openDomain() {
     String domain = configuredDomain();
     if (domain.isEmpty()) {
-      showMessage(R.string.message_domain_not_configured);
+      openSettingsPage(SettingsNavigation.Page.DOMAIN);
       return true;
     }
     try {
@@ -1105,7 +1100,22 @@ public final class MainActivity extends Activity {
       openProviderDetail(item.providerName().get());
       return;
     }
+    switch (item.target()) {
+      case CREATE_ROUTE -> {
+        selectScreen(AppScreen.ROUTES);
+        routesPanel.showCreate();
+      }
+      case SETTINGS_DOMAIN -> openSettingsPage(SettingsNavigation.Page.DOMAIN);
+      case SETTINGS_NGROK -> openSettingsPage(SettingsNavigation.Page.NGROK);
+      case SETTINGS_DANGER -> openSettingsPage(SettingsNavigation.Page.DANGER);
+      case SETTINGS_LIFECYCLE -> openSettingsPage(SettingsNavigation.Page.LIFECYCLE);
+      default -> openSettingsPage(SettingsNavigation.Page.LIST);
+    }
+  }
+
+  private void openSettingsPage(SettingsNavigation.Page page) {
     selectScreen(AppScreen.SETTINGS);
+    settingsPanel.showPage(page);
   }
 
   private void openProviderDetail(String provider) {

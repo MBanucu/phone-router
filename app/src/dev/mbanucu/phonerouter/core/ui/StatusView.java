@@ -8,6 +8,7 @@ import java.util.Optional;
 public record StatusView(
     boolean running,
     boolean killSwitchEngaged,
+    boolean domainConfigured,
     String headline,
     String domainLine,
     String listenLine,
