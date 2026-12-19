@@ -42,16 +42,20 @@ type Config struct {
 	// EndpointHostServices selects services that send the endpoint authority
 	// as upstream Host for plain HTTP forwarded to HTTPS tunnel leases.
 	EndpointHostServices map[string]bool
-	RootCAs              *x509.CertPool
-	SniffTimeout         time.Duration
-	LookupTimeout        time.Duration
-	DialTimeout          time.Duration
-	ProbeTimeout         time.Duration
-	MaxConnections       int
-	LeaseAttempts        int
-	ProbeFunc            resolve.ProbeFunc
-	OnListen             func(net.Addr)
-	OnError              func(error)
+	// TLSCertDir enables client TLS termination when set. It names a local CA
+	// directory containing ca-cert.pem and <name>.cert.pem/<name>.key.pem leaf
+	// files.
+	TLSCertDir     string
+	RootCAs        *x509.CertPool
+	SniffTimeout   time.Duration
+	LookupTimeout  time.Duration
+	DialTimeout    time.Duration
+	ProbeTimeout   time.Duration
+	MaxConnections int
+	LeaseAttempts  int
+	ProbeFunc      resolve.ProbeFunc
+	OnListen       func(net.Addr)
+	OnError        func(error)
 }
 
 // Server accepts loopback connections and forwards them to endpoint leases.
@@ -62,6 +66,7 @@ type Server struct {
 	leases               *resolve.LeaseResolver
 	rootCAs              *x509.CertPool
 	endpointHostServices map[string]bool
+	certificates         *certificateStore
 	sniffTimeout         time.Duration
 	lookupTimeout        time.Duration
 	dialTimeout          time.Duration
@@ -123,6 +128,14 @@ func NewServer(cfg Config) (*Server, error) {
 	if maxConnections < 0 {
 		return nil, errors.New("local proxy max connections must be positive")
 	}
+	var certificates *certificateStore
+	if cfg.TLSCertDir != "" {
+		store, err := newCertificateStore(cfg.TLSCertDir)
+		if err != nil {
+			return nil, fmt.Errorf("local proxy TLS certificates: %w", err)
+		}
+		certificates = store
+	}
 	var dialContext func(ctx context.Context, network, address string) (net.Conn, error)
 	if cfg.EgressProxy != "" {
 		egressDialer, err := egressproxy.NewDialer(cfg.EgressProxy, cfg.NoProxy, dialTimeout)
@@ -170,6 +183,7 @@ func NewServer(cfg Config) (*Server, error) {
 		leases:               leases,
 		rootCAs:              cfg.RootCAs,
 		endpointHostServices: endpointHostServices,
+		certificates:         certificates,
 		sniffTimeout:         sniffTimeout,
 		lookupTimeout:        lookupTimeout,
 		dialTimeout:          dialTimeout,
@@ -343,31 +357,142 @@ func (s *Server) handleConnection(ctx context.Context, client net.Conn) {
 		s.reportError(err)
 		return
 	}
-	lookupContext, cancel := context.WithTimeout(ctx, s.lookupTimeout)
-	lookup, err := s.leases.LookupContext(lookupContext, directoryName)
-	cancel()
+	switch {
+	case sniffed.protocol == protocolTLS && s.certificates != nil:
+		s.handleTerminatedTLS(ctx, client, directoryName, serviceName, sniffed.prefix)
+	case sniffed.protocol == protocolHTTP:
+		s.forwardHTTP(ctx, client, directoryName, serviceName, sniffed.prefix)
+	default:
+		s.forwardTLS(ctx, client, directoryName, sniffed.prefix)
+	}
+}
+
+func (s *Server) handleTerminatedTLS(
+	ctx context.Context,
+	client net.Conn,
+	directoryName, serviceName string,
+	clientHello []byte,
+) {
+	terminated, err := s.terminateTLS(ctx, client, directoryName, clientHello)
 	if err != nil {
-		s.reportError(fmt.Errorf("resolve %s: %w", directoryName, err))
+		s.reportError(fmt.Errorf("terminate TLS %s: %w", directoryName, err))
 		return
+	}
+	defer terminated.Close()
+	request, err := s.readTerminatedHTTPRequest(terminated, directoryName)
+	if err != nil {
+		s.reportError(err)
+		return
+	}
+	s.forwardHTTP(ctx, terminated, directoryName, serviceName, request.prefix)
+}
+
+func (s *Server) terminateTLS(
+	ctx context.Context,
+	client net.Conn,
+	directoryName string,
+	clientHello []byte,
+) (*tls.Conn, error) {
+	certificate, err := s.certificates.certificateFor(directoryName, s.now())
+	if err != nil {
+		return nil, err
+	}
+	terminated := tls.Server(&prefixConn{Conn: client, prefix: clientHello}, &tls.Config{
+		MinVersion:   tls.VersionTLS12,
+		Certificates: []tls.Certificate{certificate},
+		NextProtos:   []string{"http/1.1"},
+	})
+	if err := terminated.SetDeadline(time.Now().Add(s.sniffTimeout)); err != nil {
+		return nil, fmt.Errorf("set TLS deadline: %w", err)
+	}
+	handshakeContext, cancel := context.WithTimeout(ctx, s.sniffTimeout)
+	defer cancel()
+	if err := terminated.HandshakeContext(handshakeContext); err != nil {
+		return nil, fmt.Errorf("TLS handshake: %w", err)
+	}
+	if err := terminated.SetDeadline(time.Time{}); err != nil {
+		return nil, fmt.Errorf("clear TLS deadline: %w", err)
+	}
+	return terminated, nil
+}
+
+func (s *Server) readTerminatedHTTPRequest(
+	conn net.Conn,
+	directoryName string,
+) (sniffResult, error) {
+	request, err := sniffConnection(conn, s.sniffTimeout)
+	if err != nil {
+		return sniffResult{}, fmt.Errorf("read decrypted %s request: %w", directoryName, err)
+	}
+	if request.protocol != protocolHTTP {
+		return sniffResult{}, fmt.Errorf("decrypted %s connection is not HTTP", directoryName)
+	}
+	if request.host != directoryName {
+		return sniffResult{}, fmt.Errorf(
+			"decrypted %s request Host %q does not match SNI", directoryName, request.host)
+	}
+	return request, nil
+}
+
+func (s *Server) forwardHTTP(
+	ctx context.Context,
+	client net.Conn,
+	directoryName, serviceName string,
+	prefix []byte,
+) {
+	target, err := s.resolveTarget(ctx, directoryName)
+	if err != nil {
+		s.reportError(err)
+		return
+	}
+	endpointAuthority := ""
+	if s.endpointHostServices[serviceName] && target.scheme == "https" {
+		endpointAuthority = target.authority
+	}
+	prepared, err := prepareHTTPRequest(prefix, endpointAuthority)
+	if err != nil {
+		s.reportError(fmt.Errorf("prepare %s request: %w", directoryName, err))
+		return
+	}
+	s.forward(ctx, client, directoryName, protocolHTTP, target, prepared)
+}
+
+func (s *Server) forwardTLS(
+	ctx context.Context,
+	client net.Conn,
+	directoryName string,
+	prefix []byte,
+) {
+	target, err := s.resolveTarget(ctx, directoryName)
+	if err != nil {
+		s.reportError(err)
+		return
+	}
+	s.forward(ctx, client, directoryName, protocolTLS, target, prefix)
+}
+
+func (s *Server) resolveTarget(ctx context.Context, directoryName string) (endpointTarget, error) {
+	lookupContext, cancel := context.WithTimeout(ctx, s.lookupTimeout)
+	defer cancel()
+	lookup, err := s.leases.LookupContext(lookupContext, directoryName)
+	if err != nil {
+		return endpointTarget{}, fmt.Errorf("resolve %s: %w", directoryName, err)
 	}
 	target, err := endpointTargetForLookup(directoryName, lookup, s.now().UnixMilli())
 	if err != nil {
-		s.reportError(fmt.Errorf("target %s: %w", directoryName, err))
-		return
+		return endpointTarget{}, fmt.Errorf("target %s: %w", directoryName, err)
 	}
-	prefix := sniffed.prefix
-	if sniffed.protocol == protocolHTTP {
-		endpointAuthority := ""
-		if s.endpointHostServices[serviceName] && target.scheme == "https" {
-			endpointAuthority = target.authority
-		}
-		prefix, err = prepareHTTPRequest(prefix, endpointAuthority)
-		if err != nil {
-			s.reportError(fmt.Errorf("prepare %s request: %w", directoryName, err))
-			return
-		}
-	}
-	upstream, err := s.dialUpstream(ctx, sniffed.protocol, target)
+	return target, nil
+}
+
+func (s *Server) forward(
+	ctx context.Context,
+	client net.Conn,
+	directoryName, protocol string,
+	target endpointTarget,
+	prefix []byte,
+) {
+	upstream, err := s.dialUpstream(ctx, protocol, target)
 	if err != nil {
 		s.reportError(fmt.Errorf("dial %s: %w", directoryName, err))
 		return
@@ -381,6 +506,20 @@ func (s *Server) handleConnection(ctx context.Context, client net.Conn) {
 		!errors.Is(err, net.ErrClosed) && !errors.Is(err, io.EOF) {
 		s.reportError(fmt.Errorf("relay %s: %w", directoryName, err))
 	}
+}
+
+type prefixConn struct {
+	net.Conn
+	prefix []byte
+}
+
+func (c *prefixConn) Read(buffer []byte) (int, error) {
+	if len(c.prefix) > 0 {
+		count := copy(buffer, c.prefix)
+		c.prefix = c.prefix[count:]
+		return count, nil
+	}
+	return c.Conn.Read(buffer)
 }
 
 func (s *Server) dialUpstream(ctx context.Context, protocol string, target endpointTarget) (net.Conn, error) {

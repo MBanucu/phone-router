@@ -67,7 +67,7 @@ func runContextWithInput(
 		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] [--print-config]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] resolve <service> [--json] [--probe]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] ssh-proxy <service>")
-		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] local-proxy --listen 127.0.0.1:PORT [--suffix .dir]")
+		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] local-proxy --listen 127.0.0.1:PORT [--suffix .dir] [--tls-cert-dir DIR]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] daemon [--cache FILE]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] resolver")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] trust install --state-dir DIR [--system-bundle FILE] [--base-bundle FILE]")
@@ -755,8 +755,9 @@ func runLocalProxy(
 	flags.SetOutput(stderr)
 	listen := flags.String("listen", "", "loopback address to listen on (host:port)")
 	suffix := flags.String("suffix", "", "directory name suffix mapped to a service (for example .dir; defaults to resolver.suffix)")
+	tlsCertDir := flags.String("tls-cert-dir", "", "local CA directory with ca-cert.pem and <name>.cert.pem/<name>.key.pem leaf files to terminate client TLS")
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] local-proxy --listen 127.0.0.1:PORT [--suffix .dir]")
+		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] local-proxy --listen 127.0.0.1:PORT [--suffix .dir] [--tls-cert-dir DIR]")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -776,7 +777,7 @@ func runLocalProxy(
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
 	}
-	server, err := localproxy.NewServer(localProxyConfig(cfg, *listen, *suffix, resolver,
+	server, err := localproxy.NewServer(localProxyConfig(cfg, *listen, *suffix, *tlsCertDir, resolver,
 		func(address net.Addr) {
 			fmt.Fprintf(stdout, "local-proxy: listening on %s\n", address.String())
 		},
@@ -799,7 +800,7 @@ func runLocalProxy(
 
 func localProxyConfig(
 	cfg config.Config,
-	listen, suffix string,
+	listen, suffix, tlsCertDir string,
 	resolver localproxy.ServiceResolver,
 	onListen func(net.Addr),
 	onError func(error)) localproxy.Config {
@@ -822,6 +823,7 @@ func localProxyConfig(
 		EgressProxy:          cfg.EgressProxy,
 		NoProxy:              cfg.NoProxy,
 		EndpointHostServices: endpointHostServices,
+		TLSCertDir:           tlsCertDir,
 		OnListen:             onListen,
 		OnError:              onError,
 	}

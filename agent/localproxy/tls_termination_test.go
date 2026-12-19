@@ -316,7 +316,7 @@ func TestTLSTerminationRejectsInvalidLeafCertificatesFailClosed(t *testing.T) {
 		},
 	}
 	for _, tc := range cases {
-					t.Run(tc.name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			certDir := t.TempDir()
 			authority := newTestLocalAuthority(t)
 			tc.prepare(t, authority, certDir)
