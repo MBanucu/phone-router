@@ -48,8 +48,10 @@
 - Agent client (#89): the Go agent (`agent/client`) dials `<directoryUrl>/_agent`
   over `wss` (plain `ws` only for loopback/private/local hosts per config)
   with the per-gadget bearer token, sends one `manifest` per configured
-  service (`tunnelOwner: supervised`, `prefer:[provider]`, `constraints:{}`,
-  `upstream: http://127.0.0.1:<localPort>`) and strictly parses the
+  service (`tunnelOwner: supervised`, `prefer:[provider]`, HTTP services
+  `constraints:{}` and `upstream: http://127.0.0.1:<localPort>`, TCP services
+  `protocol:"tcp"` `constraints:{"protocol":"tcp"}` and
+  `upstream: tcp://127.0.0.1:<localPort>`) and strictly parses the
   `admitted`/`lease` reply (`leaseId`, `generation`, `rotateBy`) or refusal
   reason. Error frames, malformed/non-text frames, refusals, close 1002/1003/
   1007/1008/1009/1010/4xxx and HTTP 4xx handshakes (except 408/429) are
@@ -60,6 +62,8 @@
   spawns one provider tunnel per service (argv templates mirroring the Java
   runners, no shell interpolation), parses the endpoint with Java-equivalent
   rules, validates it with the server address rules, probes the local upstream
+  (HTTP `<500` for default services, TCP connect for `protocol: tcp` Pinggy
+  services, decision 0149)
   (HTTP status < 500, bounded retries) before sending the exact
   `{type:"register", service, provider, endpoint, expiresAt, candidates:[]}`
   frame (provider fixed lifetime or 24 h fallback). Tunnel deaths clear the

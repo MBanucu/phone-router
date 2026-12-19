@@ -29,11 +29,27 @@ func (Token) String() string { return RedactedToken }
 // GoString redacts the token for %#v formatting.
 func (Token) GoString() string { return RedactedToken }
 
+const (
+	// ProtocolHTTP is the default tunnel transport protocol.
+	ProtocolHTTP = "http"
+	// ProtocolTCP selects a raw TCP tunnel and TCP local upstream probe.
+	ProtocolTCP = "tcp"
+)
+
 // Service is one local service the agent will tunnel and register.
 type Service struct {
 	Name      string `json:"name"`
 	LocalPort int    `json:"localPort"`
 	Provider  string `json:"provider"`
+	Protocol  string `json:"protocol,omitempty"`
+}
+
+// EffectiveProtocol returns the configured transport protocol, defaulting to HTTP.
+func (s Service) EffectiveProtocol() string {
+	if s.Protocol == "" {
+		return ProtocolHTTP
+	}
+	return s.Protocol
 }
 
 // Config is the validated runtime configuration for the gadget agent.

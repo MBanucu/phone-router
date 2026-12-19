@@ -140,8 +140,9 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
 - Gadget agent/helpers (Epic 5): Go single binary; `coder/websocket` the one
   allowed dependency. Skeleton (#88): `agent/` Go module (`go 1.23`) with a
   strict fail-closed JSON config (`directoryUrl`, `gadgetId`, optional
-  `tokenFile`, non-empty unique `services` with `localPort` and concrete
-  provider), token only from `PHONE_ROUTER_AGENT_TOKEN` or `tokenFile` (never
+  `tokenFile`, non-empty unique `services` with `localPort`, concrete
+  provider and optional `protocol` HTTP default/TCP Pinggy), token only from
+  `PHONE_ROUTER_AGENT_TOKEN` or `tokenFile` (never
   argv/log), and `--print-config` printing `"token": "[REDACTED]"`; CI `agent`
   job runs gofmt/vet/test and linux amd64+arm64 cross-compiles with
   `CGO_ENABLED=0`. Resolver lookup (#94): `phone-router-agent resolve
@@ -174,9 +175,11 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   using argv provider templates mirroring the Java runners (no shell
   interpolation; unsupported providers fail closed), parses and validates the
   endpoint with the server address rules, probes `GET http://127.0.0.1:<port>/`
-  (< 500 healthy) before sending the exact `{type:"register", service,
-  provider, endpoint, expiresAt, candidates:[]}` frame (provider lifetime or
-  24 h fallback), re-registers live endpoints on transport reconnect, and
+  (< 500 healthy) or TCP-connects the local port for `protocol: tcp` services
+  (Pinggy TCP, decision 0149) before sending the exact `{type:"register",
+  service, provider, endpoint, expiresAt, candidates:[]}` frame (provider
+  lifetime or 24 h fallback), re-registers live endpoints on transport
+  reconnect, and
   restarts unexpected tunnel deaths with exponential backoff (1 s→30 s +
   jitter). Each process runs in its own process group; shutdown, terminal
   failures and server `revoke`/`teardown` commands kill the whole process tree

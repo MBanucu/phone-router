@@ -13,8 +13,10 @@ live outside the repo in `$HOME/.config/phone-router/` or `~/.ssh/`.
 ## Process
 - `agent.json.example`: copy to `~/.config/phone-router/agent.json`; fields
   `directoryUrl`, `gadgetId`, optional `tokenFile`, and non-empty unique
-  `services` with `name`, `localPort`, concrete `provider`. Keep the real
-  token in a mode 0600 `tokenFile` or `PHONE_ROUTER_AGENT_TOKEN`, never argv.
+  `services` with `name`, `localPort`, concrete `provider` and optional
+  `protocol` (`http` default, `tcp` for Pinggy TCP raw-TCP tunnels). Keep the
+  real token in a mode 0600 `tokenFile` or `PHONE_ROUTER_AGENT_TOKEN`, never
+  argv.
 - `ngrok-agent.conf.example`: copy to
   `~/.config/phone-router/ngrok-agent.conf`; `BASE_URL` is an https origin
   and `DIRECTORY_PORT` defaults to 8787. The ngrok authtoken belongs in

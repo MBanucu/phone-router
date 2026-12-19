@@ -54,6 +54,18 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #109 T7.3 SSH→Termux rollout (partial; decision 0149, this branch): Go
+  agent services gain optional `protocol` (`http` default, `tcp` Pinggy
+  `tcp@free.pinggy.io`) with TCP local-upstream probe and TCP manifest
+  constraints/upstream; live `phone-herdr` agent config adds `ssh-termux`
+  localPort 8022 `protocol: tcp` and route `ssh-termux` `/ssh-termux`
+  (`ssh`, `upstream=127.0.0.1:8022`, directory, pinggy) without
+  restarting sshd; verified `/_resolve/ssh-termux` Pinggy TCP endpoint,
+  SSH through `ssh-proxy` and direct Pinggy TCP with pinned key
+  `SHA256:jD1js+MLtqVSiOLb+UFAxu1URPGD9Be5SqNgCR4tcso`, and strict failure on
+  wrong pin; NixOS SSH remains open (bore dead, needs next go-ahead).
+  Also adds `.agents/skills/gadget-agent/SKILL.md` and routes it from
+  `AGENTS.md` (#323).
 - #321 live setup restore + adb route/domain CRUD (decision 0148, this
   branch): restores the #108 live phone setup (directory :8787, ngrok
   `t-shirt-selected-stingily.ngrok-free.dev`, ttyd `:7684` basic auth,
@@ -532,9 +544,10 @@ Updated: 2026-12-19. Update at every milestone boundary.
   contracts in flight (this branch).
 
 ## Next
-- Epic 7 (#106) only with Michael's go-ahead per step: smoke script (#107),
-  move ngrok dev domain (#108), SSH to Termux/NixOS (#109), website/app HTTP
-  routes (#110), own-domain DNS TXT/CNAME/zrok/Tailscale/proxy fallback
+- Epic 7 (#106) only with Michael's go-ahead per step: smoke script (#107)
+  and move ngrok dev domain (#108) done; SSH→Termux verified in #109 and
+  SSH→NixOS remains (choose a live replacement for dead bore), website/app
+  HTTP routes (#110), own-domain DNS TXT/CNAME/zrok/Tailscale/proxy fallback
   (#111).
 
 ## Blockers / open

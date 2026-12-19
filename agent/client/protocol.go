@@ -47,13 +47,19 @@ type errorFrameWire struct {
 }
 
 func encodeManifest(service config.Service) ([]byte, error) {
+	constraints := map[string]any{}
+	upstream := fmt.Sprintf("http://127.0.0.1:%d", service.LocalPort)
+	if service.EffectiveProtocol() == config.ProtocolTCP {
+		constraints["protocol"] = config.ProtocolTCP
+		upstream = fmt.Sprintf("tcp://127.0.0.1:%d", service.LocalPort)
+	}
 	payload, err := json.Marshal(manifest{
 		Type:        "manifest",
 		Service:     service.Name,
 		TunnelOwner: "supervised",
 		Prefer:      []string{service.Provider},
-		Constraints: map[string]any{},
-		Upstream:    fmt.Sprintf("http://127.0.0.1:%d", service.LocalPort),
+		Constraints: constraints,
+		Upstream:    upstream,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("encode manifest for %s: %w", service.Name, err)

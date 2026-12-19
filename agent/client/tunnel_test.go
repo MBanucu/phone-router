@@ -303,6 +303,60 @@ func waitRegister(t *testing.T, registers <-chan map[string]any) map[string]any 
 	}
 }
 
+func TestRunDeclaresTCPManifestAndRegistersPinggyTCPEndpoint(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	go func() {
+		for {
+			connection, acceptErr := listener.Accept()
+			if acceptErr != nil {
+				return
+			}
+			connection.Close()
+		}
+	}()
+	port := listener.Addr().(*net.TCPAddr).Port
+	script := writeTunnelScript(t, "printf 'tcp://ssh-termux.pinggy.link:1234\\nexec sleep 300\\n'")
+	registers := make(chan map[string]any, 1)
+	directory := startDirectory(t, nil, func(request *http.Request, conn *websocket.Conn, connection int) {
+		manifest := readManifest(t, conn)
+		constraints, ok := manifest["constraints"].(map[string]any)
+		if !ok || constraints["protocol"] != "tcp" {
+			t.Errorf("manifest constraints = %v, want protocol tcp", manifest["constraints"])
+		}
+		if manifest["upstream"] != fmt.Sprintf("tcp://127.0.0.1:%d", port) {
+			t.Errorf("manifest upstream = %v, want tcp://127.0.0.1:%d", manifest["upstream"], port)
+		}
+		writeJSON(t, conn, leaseReply("lease-tcp", 1))
+		registers <- readRegisterFrame(t, conn)
+		holdConnection(conn)
+	})
+	options := fastOptions(nil)
+	options.Tunnel = tunnelOptions(script)
+	cfg := config.Config{
+		DirectoryURL: directory.server.URL,
+		GadgetID:     "termux",
+		Token:        testToken,
+		Services: []config.Service{
+			{Name: "ssh-termux", LocalPort: port, Provider: "pinggy", Protocol: "tcp"},
+		},
+	}
+	running := startClient(t, cfg, options)
+	register := waitRegister(t, registers)
+	if register["provider"] != "pinggy" {
+		t.Fatalf("register provider = %v, want pinggy", register["provider"])
+	}
+	if register["endpoint"] != "tcp://ssh-termux.pinggy.link:1234" {
+		t.Fatalf("register endpoint = %v, want tcp://ssh-termux.pinggy.link:1234", register["endpoint"])
+	}
+	if err := running.stop(t); err != context.Canceled {
+		t.Fatalf("Run error = %v, want context.Canceled", err)
+	}
+}
+
 func TestRunDoesNotRegisterWhenLocalUpstreamIsUnhealthy(t *testing.T) {
 	port := closedLocalPort(t)
 	script := writeTunnelScript(t, "printf 'https://unhealthy.trycloudflare.com\\nexec sleep 300\\n'")

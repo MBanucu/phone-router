@@ -91,7 +91,7 @@ func NewSupervisor(service config.Service, options Options, callbacks Callbacks)
 	if err := validateLocalPort(service.LocalPort); err != nil {
 		return nil, err
 	}
-	spec, err := specFor(service.Provider)
+	spec, err := specFor(service.Provider, service.EffectiveProtocol())
 	if err != nil {
 		return nil, err
 	}
@@ -295,7 +295,7 @@ func (s *Supervisor) runProcess(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if err := verifyLocalUpstream(ctx, s.service.LocalPort, s.options); err != nil {
+	if err := verifyLocalUpstream(ctx, s.service, s.options); err != nil {
 		return false, fmt.Errorf(
 			"local upstream on port %d is unhealthy: %w", s.service.LocalPort, err)
 	}
