@@ -17,6 +17,7 @@ import (
 	"github.com/MBanucu/phone-router/agent/client"
 	"github.com/MBanucu/phone-router/agent/config"
 	"github.com/MBanucu/phone-router/agent/localproxy"
+	"github.com/MBanucu/phone-router/agent/registrar"
 	"github.com/MBanucu/phone-router/agent/resolve"
 	"github.com/MBanucu/phone-router/agent/resolver"
 	"github.com/MBanucu/phone-router/agent/sshproxy"
@@ -124,6 +125,8 @@ func printRedactedConfig(cfg config.Config, stdout, stderr io.Writer) int {
 }
 
 func runAgent(ctx context.Context, cfg config.Config, stdout, stderr io.Writer) int {
+	agentCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	agent, err := client.New(cfg, client.Options{
 		OnAdmitted: func(service string, lease client.Lease) {
 			fmt.Fprintf(
@@ -156,14 +159,68 @@ func runAgent(ctx context.Context, cfg config.Config, stdout, stderr io.Writer) 
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
 	}
-	if err := agent.Run(ctx); err != nil {
+	registrarServer, err := startRegistrar(agentCtx, cfg, stdout, stderr)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	if registrarServer != nil {
+		defer func() {
+			if err := registrarServer.Close(); err != nil {
+				fmt.Fprintf(stderr, "registrar shutdown error: %v\n", err)
+			}
+		}()
+	}
+	if err := agent.Run(agentCtx); err != nil {
+		cancel()
 		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
 			return exitOK
 		}
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
 	}
+	cancel()
 	return exitOK
+}
+
+func startRegistrar(
+	ctx context.Context,
+	cfg config.Config,
+	stdout, stderr io.Writer) (*registrar.Server, error) {
+	if cfg.Registrar == nil {
+		return nil, nil
+	}
+	declarer, err := registrar.NewHTTPDeclarer(cfg.DirectoryURL, cfg.Token, nil)
+	if err != nil {
+		return nil, err
+	}
+	server, err := registrar.New(
+		registrar.Config{
+			Hostname:  cfg.Registrar.Hostname,
+			DNSListen: cfg.Registrar.DNSListen,
+			APIListen: cfg.Registrar.APIListen,
+			APIKey:    cfg.Registrar.APIKey,
+		},
+		declarer,
+		registrar.Options{
+			OnError: func(err error) {
+				fmt.Fprintf(stderr, "registrar error: %v\n", err)
+			},
+		})
+	if err != nil {
+		return nil, err
+	}
+	if err := server.Start(ctx); err != nil {
+		_ = server.Close()
+		return nil, err
+	}
+	fmt.Fprintf(
+		stdout,
+		"registrar listening dns=%s api=%s host=%s\n",
+		cfg.Registrar.DNSListen,
+		cfg.Registrar.APIListen,
+		cfg.Registrar.Hostname)
+	return server, nil
 }
 
 func runDaemon(

@@ -28,7 +28,8 @@ public final class SqlitePublishedNameDaoTest {
   private static void registersRenewsAndDeletesOwnedName(Path databaseFile) {
     SqlitePublishedNameDao names = dao(databaseFile);
 
-    PublishedName stored = names.register("site.dir", "127.0.0.1:8080", "laptop-agent", 1L, EXPIRES, NOW);
+    PublishedName stored =
+        names.register("site.dir", "127.0.0.1:8080", "laptop-agent", 1L, EXPIRES, NOW);
 
     assertEquals("site.dir", stored.name());
     assertEquals("127.0.0.1:8080", stored.origin());
@@ -65,10 +66,9 @@ public final class SqlitePublishedNameDaoTest {
     assertEquals(false, names.delete("site.dir", "other-agent", 2L));
     assertEquals(false, names.delete("site.dir", "laptop-agent", 1L));
     assertEquals(Optional.empty(), names.renew("site.dir", "other-agent", 2L, EXPIRES, NOW));
+    assertEquals(Optional.empty(), names.renew("site.dir", "laptop-agent", 1L, EXPIRES, NOW));
     assertEquals(
-        Optional.empty(),
-        names.renew("site.dir", "laptop-agent", 1L, EXPIRES, NOW));
-    assertEquals(Optional.of("127.0.0.1:8080"), names.findByName("site.dir").map(PublishedName::origin));
+        Optional.of("127.0.0.1:8080"), names.findByName("site.dir").map(PublishedName::origin));
   }
 
   private static void expiresStaleDeclarationsAndReleasesOwnership(Path databaseFile) {
@@ -77,7 +77,8 @@ public final class SqlitePublishedNameDaoTest {
     names.register("other.dir", "127.0.0.1:8081", "laptop-agent", 1L, EXPIRES, NOW);
 
     assertEquals(0, names.deleteExpired(NOW));
-    assertEquals(Optional.empty(), names.renew("site.dir", "laptop-agent", 1L, EXPIRES + 10_000L, EXPIRES));
+    assertEquals(
+        Optional.empty(), names.renew("site.dir", "laptop-agent", 1L, EXPIRES + 10_000L, EXPIRES));
     assertEquals(2, names.deleteExpired(EXPIRES));
     assertEquals(Optional.empty(), names.findByName("site.dir"));
     assertEquals(Optional.empty(), names.findByName("other.dir"));

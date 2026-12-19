@@ -1,14 +1,14 @@
 package dev.mbanucu.phonerouter.core;
 
+import dev.mbanucu.phonerouter.core.auth.GadgetToken;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
-import dev.mbanucu.phonerouter.core.auth.GadgetToken;
 import dev.mbanucu.phonerouter.core.registry.AuthMode;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
 import dev.mbanucu.phonerouter.core.registry.HandoverMode;
 import dev.mbanucu.phonerouter.core.registry.Protocol;
-import dev.mbanucu.phonerouter.core.registry.PublishedName;
 import dev.mbanucu.phonerouter.core.registry.Provider;
+import dev.mbanucu.phonerouter.core.registry.PublishedName;
 import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
 import dev.mbanucu.phonerouter.core.registry.ResolutionMode;
 import dev.mbanucu.phonerouter.core.registry.Route;
@@ -116,7 +116,7 @@ public final class RouterHandlerTest {
     }
   }
 
-  private static void publishEndpointWiresGadgetBearerAndPersistsDeclaration() throws IOException {
+  private static void publishEndpointWiresGadgetBearerAndPersistsDeclaration() throws Exception {
     Path directory = Files.createTempDirectory("phone-router-handler-publish-test");
     try {
       SqliteCliDatabase database = new SqliteCliDatabase(directory.resolve("registry.db"));
@@ -126,16 +126,17 @@ public final class RouterHandlerTest {
       new SqliteGadgetDao(database)
           .create(
               new Gadget(
-                  "laptop-agent",
-                  Provider.NIXOS,
-                  Optional.of(GadgetToken.hash("publish-token"))));
+                  "laptop-agent", Provider.NIXOS, Optional.of(GadgetToken.hash("publish-token"))));
       RouterHandler handler = new RouterHandler(database);
       String body =
           "{\"action\":\"register\",\"name\":\"site.dir\","
               + "\"origin\":\"127.0.0.1:8080\",\"generation\":1,\"ttlSeconds\":60}";
       Request unauthorized =
           new Request(
-              "POST", "/_publish", Map.of("Content-Type", "application/json"), body.getBytes(StandardCharsets.UTF_8));
+              "POST",
+              "/_publish",
+              Map.of("Content-Type", "application/json"),
+              body.getBytes(StandardCharsets.UTF_8));
       assertEquals(401, handler.handle(unauthorized).status());
 
       Request request =
@@ -155,7 +156,16 @@ public final class RouterHandlerTest {
       PublishedName stored = names.findByName("site.dir").orElseThrow();
       assertEquals("127.0.0.1:8080", stored.origin());
       assertEquals("laptop-agent", stored.gadget());
-      assertEquals(405, handler.handle(new Request("GET", "/_publish", Map.of("Authorization", "Bearer publish-token"), new byte[0])).status());
+      assertEquals(
+          405,
+          handler
+              .handle(
+                  new Request(
+                      "GET",
+                      "/_publish",
+                      Map.of("Authorization", "Bearer publish-token"),
+                      new byte[0]))
+              .status());
     } finally {
       deleteRecursively(directory);
     }

@@ -54,6 +54,7 @@ import dev.mbanucu.phonerouter.core.http.ClientIdentity;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
+import dev.mbanucu.phonerouter.core.publish.PublishEndpoint;
 import dev.mbanucu.phonerouter.core.rate.RateLimitResponse;
 import dev.mbanucu.phonerouter.core.rate.TokenBucketRateLimiter;
 import dev.mbanucu.phonerouter.core.registry.Endpoint;
@@ -65,6 +66,7 @@ import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
 import dev.mbanucu.phonerouter.core.registry.SqliteEndpointDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteGadgetDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteManagedServiceDao;
+import dev.mbanucu.phonerouter.core.registry.SqlitePublishedNameDao;
 import dev.mbanucu.phonerouter.core.registry.SqliteRouteDao;
 import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
 import dev.mbanucu.phonerouter.core.resolution.RedirectRoutes;
@@ -127,6 +129,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private final RedirectRoutes redirectRoutes;
   private final AdminAudit adminAudit;
   private final AgentEndpoint agentEndpoint;
+  private final PublishEndpoint publishEndpoint;
   private final AgentService agentService;
   private final WebhookNotifier webhookNotifier;
   private final EventsEndpoint eventsEndpoint;
@@ -659,6 +662,9 @@ public final class RouterHandler implements HttpServer.Handler {
         new ProviderSelector(requiredProviders, ProviderQuota.allAvailable(), auditLog);
     this.agentService = new AgentService(endpoints, requiredClock, leaseMillis, selector);
     this.agentEndpoint = new AgentEndpoint(agentService, new TokenGadgetLookup(required));
+    this.publishEndpoint =
+        new PublishEndpoint(
+            new SqlitePublishedNameDao(required), new TokenGadgetLookup(required), requiredClock);
     this.handoverCoordinator =
         new HandoverCoordinator(
             endpoints, eventLog, requiredHub, publisher, handoverCommandHook(agentService));
@@ -952,6 +958,7 @@ public final class RouterHandler implements HttpServer.Handler {
     tunnelSupervisor.stopDisallowedTunnels();
     rotationLoop.tick(now);
     agentService.tick(now);
+    publishEndpoint.pruneExpired(now);
   }
 
   /**
@@ -1126,6 +1133,9 @@ public final class RouterHandler implements HttpServer.Handler {
     if (isEventsPath(request.path())
         && !authSurfaceViable(AuthSurface.EVENTS, eventsAuthStrategy, request)) {
       return UnauthorizedResponse.create();
+    }
+    if (PublishEndpoint.PATH.equals(request.path())) {
+      return publishEndpoint.handle(request);
     }
     if (AgentEndpoint.PATH.equals(request.path())) {
       return agentEndpoint.handle(request);

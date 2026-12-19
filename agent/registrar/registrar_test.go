@@ -482,17 +482,21 @@ func TestHTTPDeclarerSendsStrictActionsAndRejectsFailures(t *testing.T) {
 		seen.method = request.Method
 		seen.path = request.URL.Path
 		seen.auth = request.Header.Get("Authorization")
+		body := responseBody
 		if request.URL.Path == "/_publish" && request.Method == "POST" {
 			var fields map[string]any
 			if err := json.NewDecoder(request.Body).Decode(&fields); err != nil {
 				t.Errorf("decode publish request: %v", err)
 			}
 			seen.requests = append(seen.requests, fields)
+			if fields["action"] == "delete" {
+				body = `{"name":"site.dir","deleted":true}`
+			}
 		}
 		writer.Header().Set("Content-Type", "application/json")
 		writer.WriteHeader(status)
 		if status == http.StatusOK && request.Method == "POST" {
-			if _, err := io.WriteString(writer, responseBody); err != nil {
+			if _, err := io.WriteString(writer, body); err != nil {
 				t.Errorf("write response: %v", err)
 			}
 		}

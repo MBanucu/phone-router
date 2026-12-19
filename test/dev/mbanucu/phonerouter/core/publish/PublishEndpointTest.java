@@ -2,8 +2,6 @@ package dev.mbanucu.phonerouter.core.publish;
 
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
-import dev.mbanucu.phonerouter.core.registry.OwnershipConflictException;
-import dev.mbanucu.phonerouter.core.registry.PublishedName;
 import dev.mbanucu.phonerouter.core.registry.RegistrySchema;
 import dev.mbanucu.phonerouter.core.registry.SqlitePublishedNameDao;
 import dev.mbanucu.phonerouter.core.sql.SqliteCliDatabase;
@@ -28,6 +26,7 @@ public final class PublishEndpointTest {
       publishesRenewsAndDeletesWithGadgetOwnership(directory.resolve("lifecycle.db"));
       rejectsBadAuthMethodsBodiesAndConflicts(directory.resolve("validation.db"));
       failsClosedOnMalformedBodiesAndOversize(directory.resolve("bodies.db"));
+      prunesExpiredDeclarations(directory.resolve("expiry.db"));
     } finally {
       deleteRecursively(directory);
     }
@@ -36,7 +35,8 @@ public final class PublishEndpointTest {
 
   private static void publishesRenewsAndDeletesWithGadgetOwnership(Path databaseFile) {
     Fixture fixture = fixture(databaseFile);
-    Response created = fixture.handle("POST", registerBody("site.dir", "127.0.0.1:8080", 1, 60), LAPTOP_TOKEN);
+    Response created =
+        fixture.handle("POST", registerBody("site.dir", "127.0.0.1:8080", 1, 60), LAPTOP_TOKEN);
 
     assertEquals(200, created.status());
     String body = text(created);
@@ -47,11 +47,9 @@ public final class PublishEndpointTest {
     assertEquals(false, body.contains("laptop-token"));
     assertEquals(false, body.contains(LAPTOP_TOKEN));
 
-    Response foreignRenew =
-        fixture.handle("POST", renewBody("site.dir", 1, 60), OTHER_TOKEN);
+    Response foreignRenew = fixture.handle("POST", renewBody("site.dir", 1, 60), OTHER_TOKEN);
     assertEquals(404, foreignRenew.status());
-    Response foreignDelete =
-        fixture.handle("POST", deleteBody("site.dir", 1), OTHER_TOKEN);
+    Response foreignDelete = fixture.handle("POST", deleteBody("site.dir", 1), OTHER_TOKEN);
     assertEquals(404, foreignDelete.status());
 
     fixture.now[0] += 30_000L;
@@ -68,35 +66,126 @@ public final class PublishEndpointTest {
   private static void rejectsBadAuthMethodsBodiesAndConflicts(Path databaseFile) {
     Fixture fixture = fixture(databaseFile);
 
-    assertEquals(401, fixture.handle("POST", registerBody("site.dir", "127.0.0.1:8080", 1, 60), "").status());
-    assertEquals(401, fixture.handle("POST", registerBody("site.dir", "127.0.0.1:8080", 1, 60), "wrong").status());
+    assertEquals(
+        401,
+        fixture.handle("POST", registerBody("site.dir", "127.0.0.1:8080", 1, 60), "").status());
+    assertEquals(
+        401,
+        fixture
+            .handle("POST", registerBody("site.dir", "127.0.0.1:8080", 1, 60), "wrong")
+            .status());
     assertEquals(405, fixture.handle("GET", "", LAPTOP_TOKEN).status());
     assertEquals("POST", fixture.handle("GET", "", LAPTOP_TOKEN).headers().get("Allow"));
     assertEquals(404, fixture.handle("POST", "{}", LAPTOP_TOKEN, "/_publish/extra").status());
-    assertEquals(415, fixture.withContentType("text/plain").handle("POST", registerBody("site.dir", "127.0.0.1:8080", 1, 60), LAPTOP_TOKEN).status());
+    assertEquals(
+        415,
+        fixture
+            .withContentType("text/plain")
+            .handle("POST", registerBody("site.dir", "127.0.0.1:8080", 1, 60), LAPTOP_TOKEN)
+            .status());
 
-    assertEquals(200, fixture.handle("POST", registerBody("site.dir", "127.0.0.1:8080", 1, 60), LAPTOP_TOKEN).status());
-    assertEquals(409, fixture.handle("POST", registerBody("site.dir", "127.0.0.1:8080", 2, 60), OTHER_TOKEN).status());
-    assertEquals(409, fixture.handle("POST", registerBody("site.dir", "127.0.0.1:9090", 1, 60), LAPTOP_TOKEN).status());
-    assertEquals(404, fixture.handle("POST", renewBody("missing.dir", 1, 60), LAPTOP_TOKEN).status());
+    assertEquals(
+        200,
+        fixture
+            .handle("POST", registerBody("site.dir", "127.0.0.1:8080", 1, 60), LAPTOP_TOKEN)
+            .status());
+    assertEquals(
+        409,
+        fixture
+            .handle("POST", registerBody("site.dir", "127.0.0.1:8080", 2, 60), OTHER_TOKEN)
+            .status());
+    assertEquals(
+        409,
+        fixture
+            .handle("POST", registerBody("site.dir", "127.0.0.1:9090", 1, 60), LAPTOP_TOKEN)
+            .status());
+    assertEquals(
+        404, fixture.handle("POST", renewBody("missing.dir", 1, 60), LAPTOP_TOKEN).status());
     assertEquals(404, fixture.handle("POST", deleteBody("missing.dir", 1), LAPTOP_TOKEN).status());
 
-    assertEquals(400, fixture.handle("POST", "{\"action\":\"other\",\"name\":\"site.dir\"}", LAPTOP_TOKEN).status());
-    assertEquals(400, fixture.handle("POST", "{\"action\":\"register\",\"name\":\"bad name\",\"origin\":\"127.0.0.1:8080\",\"generation\":1,\"ttlSeconds\":60}", LAPTOP_TOKEN).status());
-    assertEquals(400, fixture.handle("POST", "{\"action\":\"register\",\"name\":\"site.dir\",\"origin\":\"http://127.0.0.1:8080/x\",\"generation\":1,\"ttlSeconds\":60}", LAPTOP_TOKEN).status());
-    assertEquals(400, fixture.handle("POST", "{\"action\":\"register\",\"name\":\"site.dir\",\"origin\":\"127.0.0.1:8080\",\"generation\":0,\"ttlSeconds\":60}", LAPTOP_TOKEN).status());
-    assertEquals(400, fixture.handle("POST", "{\"action\":\"register\",\"name\":\"site.dir\",\"origin\":\"127.0.0.1:8080\",\"generation\":1,\"ttlSeconds\":0}", LAPTOP_TOKEN).status());
-    assertEquals(400, fixture.handle("POST", "{\"action\":\"renew\",\"name\":\"site.dir\",\"generation\":1,\"ttlSeconds\":60,\"extra\":1}", LAPTOP_TOKEN).status());
+    assertEquals(
+        400,
+        fixture
+            .handle("POST", "{\"action\":\"other\",\"name\":\"site.dir\"}", LAPTOP_TOKEN)
+            .status());
+    assertEquals(
+        400,
+        fixture
+            .handle(
+                "POST",
+                "{\"action\":\"register\",\"name\":\"bad"
+                    + " name\",\"origin\":\"127.0.0.1:8080\",\"generation\":1,\"ttlSeconds\":60}",
+                LAPTOP_TOKEN)
+            .status());
+    assertEquals(
+        400,
+        fixture
+            .handle(
+                "POST",
+                "{\"action\":\"register\",\"name\":\"site.dir\",\"origin\":\"http://127.0.0.1:8080/x\",\"generation\":1,\"ttlSeconds\":60}",
+                LAPTOP_TOKEN)
+            .status());
+    assertEquals(
+        400,
+        fixture
+            .handle(
+                "POST",
+                "{\"action\":\"register\",\"name\":\"site.dir\",\"origin\":\"127.0.0.1:8080\",\"generation\":0,\"ttlSeconds\":60}",
+                LAPTOP_TOKEN)
+            .status());
+    assertEquals(
+        400,
+        fixture
+            .handle(
+                "POST",
+                "{\"action\":\"register\",\"name\":\"site.dir\",\"origin\":\"127.0.0.1:8080\",\"generation\":1,\"ttlSeconds\":0}",
+                LAPTOP_TOKEN)
+            .status());
+    assertEquals(
+        400,
+        fixture
+            .handle(
+                "POST",
+                "{\"action\":\"renew\",\"name\":\"site.dir\",\"generation\":1,\"ttlSeconds\":60,\"extra\":1}",
+                LAPTOP_TOKEN)
+            .status());
   }
 
   private static void failsClosedOnMalformedBodiesAndOversize(Path databaseFile) {
     Fixture fixture = fixture(databaseFile);
     assertEquals(400, fixture.handle("POST", "{", LAPTOP_TOKEN).status());
     assertEquals(400, fixture.handle("POST", "[]", LAPTOP_TOKEN).status());
-    assertEquals(400, fixture.handle("POST", "{\"action\":\"register\",\"name\":\"site.dir\"}", LAPTOP_TOKEN).status());
-    assertEquals(400, fixture.handle("POST", "{\"action\":\"register\",\"name\":\"site.dir\",\"origin\":\"127.0.0.1:8080\",\"generation\":1,\"ttlSeconds\":60} trailing", LAPTOP_TOKEN).status());
-    String oversized = "{\"action\":\"delete\",\"name\":\"site.dir\",\"generation\":1,\"pad\":\"" + "x".repeat(5000) + "\"}";
+    assertEquals(
+        400,
+        fixture
+            .handle("POST", "{\"action\":\"register\",\"name\":\"site.dir\"}", LAPTOP_TOKEN)
+            .status());
+    assertEquals(
+        400,
+        fixture
+            .handle(
+                "POST",
+                "{\"action\":\"register\",\"name\":\"site.dir\",\"origin\":\"127.0.0.1:8080\",\"generation\":1,\"ttlSeconds\":60}"
+                    + " trailing",
+                LAPTOP_TOKEN)
+            .status());
+    String oversized =
+        "{\"action\":\"delete\",\"name\":\"site.dir\",\"generation\":1,\"pad\":\""
+            + "x".repeat(5000)
+            + "\"}";
     assertEquals(413, fixture.handle("POST", oversized, LAPTOP_TOKEN).status());
+  }
+
+  private static void prunesExpiredDeclarations(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    assertEquals(
+        200,
+        fixture
+            .handle("POST", registerBody("site.dir", "127.0.0.1:8080", 1, 1), LAPTOP_TOKEN)
+            .status());
+    fixture.now[0] += 2_000L;
+    assertEquals(1, fixture.endpoint.pruneExpired(fixture.now[0]));
+    assertEquals(404, fixture.handle("POST", renewBody("site.dir", 1, 60), LAPTOP_TOKEN).status());
   }
 
   private static Fixture fixture(Path databaseFile) {
@@ -123,13 +212,25 @@ public final class PublishEndpointTest {
   }
 
   private static String registerBody(String name, String origin, long generation, long ttlSeconds) {
-    return "{\"action\":\"register\",\"name\":\"" + name + "\",\"origin\":\"" + origin
-        + "\",\"generation\":" + generation + ",\"ttlSeconds\":" + ttlSeconds + "}";
+    return "{\"action\":\"register\",\"name\":\""
+        + name
+        + "\",\"origin\":\""
+        + origin
+        + "\",\"generation\":"
+        + generation
+        + ",\"ttlSeconds\":"
+        + ttlSeconds
+        + "}";
   }
 
   private static String renewBody(String name, long generation, long ttlSeconds) {
-    return "{\"action\":\"renew\",\"name\":\"" + name + "\",\"generation\":" + generation
-        + ",\"ttlSeconds\":" + ttlSeconds + "}";
+    return "{\"action\":\"renew\",\"name\":\""
+        + name
+        + "\",\"generation\":"
+        + generation
+        + ",\"ttlSeconds\":"
+        + ttlSeconds
+        + "}";
   }
 
   private static String deleteBody(String name, long generation) {
@@ -139,7 +240,6 @@ public final class PublishEndpointTest {
   private static String text(Response response) {
     return new String(response.body(), StandardCharsets.UTF_8);
   }
-
 
   private static void assertEquals(Object expected, Object actual) {
     if (expected == null ? actual != null : !expected.equals(actual)) {
@@ -183,7 +283,8 @@ public final class PublishEndpointTest {
         headers.put("Authorization", "Bearer " + token);
       }
       headers.put("Content-Type", contentType);
-      return endpoint.handle(new Request(method, path, headers, body.getBytes(StandardCharsets.UTF_8)));
+      return endpoint.handle(
+          new Request(method, path, headers, body.getBytes(StandardCharsets.UTF_8)));
     }
   }
 }

@@ -39,6 +39,89 @@ public final class RegistryValidation {
     return requireHostPort(value, fieldName);
   }
 
+  public static String requireHostname(String value, String fieldName) {
+    requireText(value, fieldName);
+    if (value.length() > 253) {
+      throw new IllegalArgumentException(fieldName + " must be at most 253 characters");
+    }
+    if (value.endsWith(".")) {
+      throw new IllegalArgumentException(fieldName + " must not end with a dot");
+    }
+    for (int index = 0; index < value.length(); index++) {
+      char character = value.charAt(index);
+      boolean allowed =
+          (character >= 'a' && character <= 'z')
+              || (character >= '0' && character <= '9')
+              || character == '-'
+              || character == '.';
+      if (!allowed) {
+        throw new IllegalArgumentException(fieldName + " has an invalid host character");
+      }
+    }
+    String[] labels = value.split("\\.", -1);
+    for (String label : labels) {
+      if (label.isEmpty() || label.length() > 63) {
+        throw new IllegalArgumentException(fieldName + " has an invalid host label");
+      }
+      if (label.startsWith("-") || label.endsWith("-")) {
+        throw new IllegalArgumentException(fieldName + " has a hyphen at a label boundary");
+      }
+    }
+    return value;
+  }
+
+  public static String requireOrigin(String value, String fieldName) {
+    requireText(value, fieldName);
+    rejectUnsafeCharacters(value, fieldName);
+    if (value.contains("://")
+        || value.contains("/")
+        || value.contains("?")
+        || value.contains("#")
+        || value.contains("@")
+        || value.contains("\\")) {
+      throw new IllegalArgumentException(fieldName + " must be a loopback host:port");
+    }
+    HostPort hostPort = split(value, fieldName, value);
+    if (hostPort.port().isEmpty()) {
+      throw new IllegalArgumentException(fieldName + " requires host:port: " + value);
+    }
+    validatePort(hostPort.port().get(), fieldName, value);
+    if (!isLoopbackHost(hostPort.host())) {
+      throw new IllegalArgumentException(fieldName + " must use a loopback host: " + value);
+    }
+    return value;
+  }
+
+  private static boolean isLoopbackHost(String host) {
+    if ("localhost".equals(host)
+        || "127.0.0.1".equals(host)
+        || "[::1]".equals(host)
+        || "[0:0:0:0:0:0:0:1]".equals(host)) {
+      return true;
+    }
+    if (!host.startsWith("127.")) {
+      return false;
+    }
+    String[] parts = host.split("\\.", -1);
+    if (parts.length != 4) {
+      return false;
+    }
+    for (int index = 1; index < parts.length; index++) {
+      if (parts[index].isEmpty() || !parts[index].chars().allMatch(Character::isDigit)) {
+        return false;
+      }
+      try {
+        int octet = Integer.parseInt(parts[index]);
+        if (octet < 0 || octet > 255) {
+          return false;
+        }
+      } catch (NumberFormatException error) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   static <T> T requirePresent(T value, String fieldName) {
     if (value == null) {
       throw new IllegalArgumentException(fieldName + " must not be null");

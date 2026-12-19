@@ -13,7 +13,9 @@ import (
 const (
 	// TokenEnv is the environment variable that may supply the agent token.
 	TokenEnv = "PHONE_ROUTER_AGENT_TOKEN"
-	// RedactedToken replaces the token in every rendered configuration.
+	// RegistrarKeyEnv may supply the virtual registrar API key.
+	RegistrarKeyEnv = "PHONE_ROUTER_REGISTRAR_API_KEY"
+	// RedactedToken replaces secrets in every rendered configuration.
 	RedactedToken = "[REDACTED]"
 
 	maxConfigBytes = 1 << 20
@@ -60,31 +62,62 @@ type ResolverConfig struct {
 	Answer   string `json:"answer,omitempty"`
 }
 
+// RegistrarConfig configures the publisher's local DNS interception and
+// conventional registrar API on device A.
+type RegistrarConfig struct {
+	Hostname   string `json:"hostname"`
+	DNSListen  string `json:"dnsListen"`
+	APIListen  string `json:"apiListen"`
+	APIKeyFile string `json:"apiKeyFile,omitempty"`
+	APIKey     Token  `json:"-"`
+}
+
 // Config is the validated runtime configuration for the gadget agent.
 type Config struct {
-	DirectoryURL string          `json:"directoryUrl"`
-	GadgetID     string          `json:"gadgetId"`
-	TokenFile    string          `json:"tokenFile,omitempty"`
-	Services     []Service       `json:"services"`
-	Resolver     *ResolverConfig `json:"resolver,omitempty"`
-	Token        Token           `json:"-"`
+	DirectoryURL string           `json:"directoryUrl"`
+	GadgetID     string           `json:"gadgetId"`
+	TokenFile    string           `json:"tokenFile,omitempty"`
+	Registrar    *RegistrarConfig `json:"registrar,omitempty"`
+	Services     []Service        `json:"services"`
+	Resolver     *ResolverConfig  `json:"resolver,omitempty"`
+	Token        Token            `json:"-"`
+}
+
+type redactedRegistrar struct {
+	Hostname   string `json:"hostname"`
+	DNSListen  string `json:"dnsListen"`
+	APIListen  string `json:"apiListen"`
+	APIKeyFile string `json:"apiKeyFile,omitempty"`
+	APIKey     string `json:"apiKey"`
 }
 
 type redactedConfig struct {
-	DirectoryURL string          `json:"directoryUrl"`
-	GadgetID     string          `json:"gadgetId"`
-	TokenFile    string          `json:"tokenFile,omitempty"`
-	Token        string          `json:"token"`
-	Services     []Service       `json:"services"`
-	Resolver     *ResolverConfig `json:"resolver,omitempty"`
+	DirectoryURL string             `json:"directoryUrl"`
+	GadgetID     string             `json:"gadgetId"`
+	TokenFile    string             `json:"tokenFile,omitempty"`
+	Registrar    *redactedRegistrar `json:"registrar,omitempty"`
+	Token        string             `json:"token"`
+	Services     []Service          `json:"services"`
+	Resolver     *ResolverConfig    `json:"resolver,omitempty"`
 }
 
 // RedactedJSON renders the configuration with the token replaced by a marker.
 func (c Config) RedactedJSON() ([]byte, error) {
+	var registrar *redactedRegistrar
+	if c.Registrar != nil {
+		registrar = &redactedRegistrar{
+			Hostname:   c.Registrar.Hostname,
+			DNSListen:  c.Registrar.DNSListen,
+			APIListen:  c.Registrar.APIListen,
+			APIKeyFile: c.Registrar.APIKeyFile,
+			APIKey:     RedactedToken,
+		}
+	}
 	view := redactedConfig{
 		DirectoryURL: c.DirectoryURL,
 		GadgetID:     c.GadgetID,
 		TokenFile:    c.TokenFile,
+		Registrar:    registrar,
 		Token:        RedactedToken,
 		Services:     c.Services,
 		Resolver:     c.Resolver,
@@ -119,6 +152,9 @@ func Load(path string, getenv func(string) string) (Config, error) {
 	if err := cfg.resolveToken(filepath.Dir(path), getenv); err != nil {
 		return Config{}, fmt.Errorf("invalid config %s: %w", path, err)
 	}
+	if err := cfg.resolveRegistrarKey(filepath.Dir(path), getenv); err != nil {
+		return Config{}, fmt.Errorf("invalid config %s: %w", path, err)
+	}
 	return cfg, nil
 }
 
@@ -147,6 +183,37 @@ func (c *Config) resolveToken(configDir string, getenv func(string) string) erro
 		return fmt.Errorf("tokenFile %s: %w", c.TokenFile, err)
 	}
 	c.Token = Token(token)
+	return nil
+}
+
+func (c *Config) resolveRegistrarKey(configDir string, getenv func(string) string) error {
+	if c.Registrar == nil {
+		return nil
+	}
+	if envKey := getenv(RegistrarKeyEnv); envKey != "" {
+		key, err := validateToken(envKey)
+		if err != nil {
+			return fmt.Errorf("%s: %w", RegistrarKeyEnv, err)
+		}
+		c.Registrar.APIKey = Token(key)
+		return nil
+	}
+	if c.Registrar.APIKeyFile == "" {
+		return fmt.Errorf("registrar apiKey is required: set %s or registrar.apiKeyFile", RegistrarKeyEnv)
+	}
+	path, err := tokenFilePath(configDir, c.Registrar.APIKeyFile)
+	if err != nil {
+		return fmt.Errorf("invalid registrar apiKeyFile: %w", err)
+	}
+	data, err := readLimited(path, maxTokenBytes)
+	if err != nil {
+		return fmt.Errorf("read registrar apiKeyFile %s: %w", c.Registrar.APIKeyFile, err)
+	}
+	key, err := validateToken(strings.TrimRight(string(data), "\r\n"))
+	if err != nil {
+		return fmt.Errorf("registrar apiKeyFile %s: %w", c.Registrar.APIKeyFile, err)
+	}
+	c.Registrar.APIKey = Token(key)
 	return nil
 }
 

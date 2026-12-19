@@ -1369,11 +1369,14 @@ func TestRunPublisherRegistrarInterceptsDNSAndPublishesToDirectory(t *testing.T)
 				return
 			}
 			publishes <- fields
-			fields["expiresAt"] = int64(1900000000000)
-			delete(fields, "action")
-			delete(fields, "ttlSeconds")
+			response := map[string]any{
+				"name":       fields["name"],
+				"origin":     fields["origin"],
+				"generation": fields["generation"],
+				"expiresAt":  int64(1900000000000),
+			}
 			writer.Header().Set("Content-Type", "application/json")
-			if err := json.NewEncoder(writer).Encode(fields); err != nil {
+			if err := json.NewEncoder(writer).Encode(response); err != nil {
 				t.Errorf("encode publish response: %v", err)
 			}
 			return

@@ -11,6 +11,7 @@ public final class RegistrySchema {
   public static final String AUDIT_TABLE = "audit_log";
   public static final String EVENT_LOG_TABLE = "event_log";
   public static final String EVENT_LOG_FLOOR_TABLE = "event_log_floor";
+  public static final String PUBLISHED_NAMES_TABLE = "published_names";
 
   public static final List<String> CREATE_STATEMENTS =
       List.of(
@@ -67,7 +68,14 @@ public final class RegistrySchema {
               + "payload TEXT NOT NULL)",
           "CREATE TABLE IF NOT EXISTS event_log_floor ("
               + "service TEXT PRIMARY KEY NOT NULL, "
-              + "generation INTEGER NOT NULL)");
+              + "generation INTEGER NOT NULL)",
+          "CREATE TABLE IF NOT EXISTS published_names ("
+              + "name TEXT PRIMARY KEY NOT NULL, "
+              + "origin TEXT NOT NULL, "
+              + "gadget TEXT NOT NULL, "
+              + "generation INTEGER NOT NULL, "
+              + "expires_at INTEGER NOT NULL, "
+              + "updated_at INTEGER NOT NULL)");
 
   private RegistrySchema() {}
 }
