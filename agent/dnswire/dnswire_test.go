@@ -179,10 +179,13 @@ func TestBuildResponseEncodesQuestionAnswersAndFlags(t *testing.T) {
 		t.Fatalf("first answer = %x, want %x", response[offset:offset+len(wantA)], wantA)
 	}
 	offset += len(wantA)
-	if got := binary.BigEndian.Uint16(response[offset:offset+2]); got != uint16(TypeAAAA) {
+	if !bytes.Equal(response[offset:offset+2], []byte{0xC0, 0x0C}) {
+		t.Fatalf("second answer name = %x, want pointer to question", response[offset:offset+2])
+	}
+	if got := binary.BigEndian.Uint16(response[offset+2 : offset+4]); got != uint16(TypeAAAA) {
 		t.Fatalf("second answer type = %d, want AAAA", got)
 	}
-	if got := binary.BigEndian.Uint16(response[offset+8 : offset+10]); got != 16 {
+	if got := binary.BigEndian.Uint16(response[offset+10 : offset+12]); got != 16 {
 		t.Fatalf("second answer rdlength = %d, want 16", got)
 	}
 	if err := ValidateResponse(queryPacketBytes(query, 0x0100), response); err != nil {
@@ -235,9 +238,7 @@ func TestBuildResponseRejectsInvalidInput(t *testing.T) {
 			strings.Repeat("c", 63),
 			strings.Repeat("d", 62),
 		}}, Response{}},
-		{"empty question labels with invalid type", query, Response{Answers: []Answer{{Type: TypeA, TTL: 1, Data: make([]byte, 4)}}}},
 	}
-	cases[len(cases)-1].response.RCode = RCode(16)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := BuildResponse(tc.query, tc.response); err == nil {

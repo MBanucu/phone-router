@@ -2,7 +2,6 @@ package resolver
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"net"
@@ -10,13 +9,11 @@ import (
 	"time"
 
 	"github.com/MBanucu/phone-router/agent/config"
+	"github.com/MBanucu/phone-router/agent/dnswire"
 	"github.com/MBanucu/phone-router/agent/resolve"
 )
 
-const (
-	maxDNSPacketSize     = 4096
-	maxConcurrentQueries = 64
-)
+const maxConcurrentQueries = 64
 
 // Run binds the loopback UDP listener and serves DNS queries until ctx is cancelled.
 func (s *Server) Run(ctx context.Context) error {
@@ -34,7 +31,7 @@ func (s *Server) Run(ctx context.Context) error {
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 	slots := make(chan struct{}, maxConcurrentQueries)
-	buffer := make([]byte, maxDNSPacketSize)
+	buffer := make([]byte, dnswire.MaxPacketSize)
 	for {
 		n, addr, err := conn.ReadFrom(buffer)
 		if err != nil {
@@ -69,16 +66,19 @@ func (s *Server) servePacket(request packetRequest) {
 			s.warn(fmt.Sprintf("recovered from resolver packet panic: %v", recovered))
 		}
 	}()
-	if len(request.packet) < dnsHeaderSize || request.packet[2]&0x80 != 0 {
+	if len(request.packet) < dnswire.HeaderSize || request.packet[2]&0x80 != 0 {
 		return
 	}
-	query, err := parseDNSQuery(request.packet)
+	query, err := dnswire.ParseQuery(request.packet)
 	if err != nil {
-		s.writeResponse(request, buildDNSError(request.packet, rcodeFormErr))
+		s.writeResponse(request, dnswire.BuildErrorResponse(request.packet, dnswire.Response{
+			RCode:              dnswire.RCodeFormErr,
+			RecursionAvailable: true,
+		}))
 		return
 	}
-	if query.Flags&0x7800 != 0 {
-		s.writeResponse(request, buildDNSResponse(query, request.packet, nil, rcodeNotImp, false))
+	if query.Opcode() != 0 {
+		s.sendResponse(request, query, nil, dnswire.RCodeNotImp, false)
 		return
 	}
 	service, owned, valid := s.serviceForName(query.Labels)
@@ -87,33 +87,60 @@ func (s *Server) servePacket(request packetRequest) {
 		return
 	}
 	if !valid {
-		s.writeResponse(request, buildDNSResponse(query, request.packet, nil, rcodeNXDomain, true))
+		s.sendResponse(request, query, nil, dnswire.RCodeNXDomain, true)
 		return
 	}
-	if query.Class != dnsClassIN {
-		s.writeResponse(request, buildDNSResponse(query, request.packet, nil, rcodeRefused, true))
+	if query.Class != dnswire.ClassIN {
+		s.sendResponse(request, query, nil, dnswire.RCodeRefused, true)
 		return
 	}
 	s.answerDirectoryQuery(request, query, service)
 }
 
-func (s *Server) answerDirectoryQuery(request packetRequest, query dnsQuery, service string) {
+func (s *Server) sendResponse(
+	request packetRequest,
+	query dnswire.Query,
+	answers []dnswire.Answer,
+	rcode dnswire.RCode,
+	authoritative bool) {
+	response, err := dnswire.BuildResponse(query, dnswire.Response{
+		Answers:            answers,
+		RCode:              rcode,
+		Authoritative:      authoritative,
+		RecursionAvailable: true,
+	})
+	if err != nil {
+		s.warn(fmt.Sprintf("build DNS response for %s: %v", query.Name, err))
+		response, err = dnswire.BuildResponse(query, dnswire.Response{
+			RCode:              dnswire.RCodeServFail,
+			Authoritative:      authoritative,
+			RecursionAvailable: true,
+		})
+		if err != nil {
+			s.warn(fmt.Sprintf("build SERVFAIL DNS response for %s: %v", query.Name, err))
+			return
+		}
+	}
+	s.writeResponse(request, response)
+}
+
+func (s *Server) answerDirectoryQuery(request packetRequest, query dnswire.Query, service string) {
 	queryCtx, cancel := context.WithTimeout(request.ctx, s.queryTimeout)
 	defer cancel()
 	lookup, err := s.Resolve(queryCtx, service)
 	if err != nil {
-		rcode := rcodeServFail
+		rcode := dnswire.RCodeServFail
 		if errors.Is(err, resolve.ErrNotFound) {
-			rcode = rcodeNXDomain
+			rcode = dnswire.RCodeNXDomain
 		} else {
 			s.warn(fmt.Sprintf("resolve %s: %v", service, err))
 		}
-		s.writeResponse(request, buildDNSResponse(query, request.packet, nil, rcode, true))
+		s.sendResponse(request, query, nil, rcode, true)
 		return
 	}
 	remainingMillis := lookup.ExpiresAt - s.now().UnixMilli()
 	if remainingMillis <= 0 {
-		s.writeResponse(request, buildDNSResponse(query, request.packet, nil, rcodeNXDomain, true))
+		s.sendResponse(request, query, nil, dnswire.RCodeNXDomain, true)
 		return
 	}
 	ttl := uint32(remainingMillis / 1000)
@@ -124,14 +151,14 @@ func (s *Server) answerDirectoryQuery(request packetRequest, query dnsQuery, ser
 		ttl = s.recordTTL
 	}
 	answers := s.answerRecords(query.Type, ttl)
-	s.writeResponse(request, buildDNSResponse(query, request.packet, answers, rcodeNoError, true))
+	s.sendResponse(request, query, answers, dnswire.RCodeNoError, true)
 }
 
-func (s *Server) answerRecords(queryType uint16, ttl uint32) []dnsAnswer {
+func (s *Server) answerRecords(queryType dnswire.Type, ttl uint32) []dnswire.Answer {
 	if queryType != s.answerType {
 		return nil
 	}
-	return []dnsAnswer{{
+	return []dnswire.Answer{{
 		Type: s.answerType,
 		TTL:  ttl,
 		Data: append([]byte(nil), s.answerIP...),
@@ -162,11 +189,11 @@ func (s *Server) serviceForName(labels []string) (string, bool, bool) {
 	return service, true, true
 }
 
-func (s *Server) forward(request packetRequest, query dnsQuery) {
+func (s *Server) forward(request packetRequest, query dnswire.Query) {
 	response, err := s.forwardUDP(request.ctx, request.packet)
 	if err != nil {
 		s.warn(fmt.Sprintf("forward %s to %s: %v", query.Name, s.upstream, err))
-		s.writeResponse(request, buildDNSResponse(query, request.packet, nil, rcodeServFail, false))
+		s.sendResponse(request, query, nil, dnswire.RCodeServFail, false)
 		return
 	}
 	s.writeResponse(request, response)
@@ -193,31 +220,15 @@ func (s *Server) forwardUDP(ctx context.Context, packet []byte) ([]byte, error) 
 	if _, err := conn.Write(packet); err != nil {
 		return nil, err
 	}
-	response := make([]byte, maxDNSPacketSize)
+	response := make([]byte, dnswire.MaxPacketSize)
 	n, err := conn.Read(response)
 	if err != nil {
 		return nil, err
 	}
-	if err := validateUpstreamResponse(packet, response[:n], n); err != nil {
+	if err := dnswire.ValidateResponse(packet, response[:n]); err != nil {
 		return nil, err
 	}
 	return append([]byte(nil), response[:n]...), nil
-}
-
-func validateUpstreamResponse(query, response []byte, length int) error {
-	if length < dnsHeaderSize {
-		return errors.New("upstream response is shorter than a DNS header")
-	}
-	if length == maxDNSPacketSize {
-		return errors.New("upstream response exceeds the resolver buffer")
-	}
-	if binary.BigEndian.Uint16(response[0:2]) != binary.BigEndian.Uint16(query[0:2]) {
-		return errors.New("upstream response transaction id does not match")
-	}
-	if response[2]&0x80 == 0 {
-		return errors.New("upstream packet is not a response")
-	}
-	return nil
 }
 
 func (s *Server) writeResponse(request packetRequest, response []byte) {
