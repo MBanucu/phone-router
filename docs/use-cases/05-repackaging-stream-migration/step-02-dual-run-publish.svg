@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" role="img" aria-labelledby="uc5s2-title">
+  <title id="uc5s2-title">Use case 5, step 2: dual-run publish registers the directory name through B while legacy routes keep serving and the resolver probes the new lease</title>
+  <style>
+    .dev { fill: #ffffff; stroke: #c9d4de; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .svc { fill: #f6f8fa; stroke: #c9d4de; stroke-width: 1.5; }
+    .agent { fill: #ffffff; stroke: #0b6e99; stroke-width: 2; }
+    .dir { fill: #efe9fd; stroke: #7c3aed; stroke-width: 2; }
+    .ctrl { fill: #efe9fd; stroke: #7c3aed; stroke-width: 2; }
+    .ctrl-arrow { fill: none; stroke: #7c3aed; stroke-width: 2; }
+    .badge { fill: #ffffff; stroke: #7c3aed; stroke-width: 1.5; }
+    text { fill: #14202b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 13px; }
+    .b { font-size: 16px; font-weight: 700; }
+    .s { font-size: 13px; }
+    .z { font-size: 12px; font-weight: 700; letter-spacing: .08em; }
+    .ctrltext { fill: #6d28d9; }
+    .badgenum { font-size: 11px; font-weight: 700; }
+  </style>
+  <defs>
+    <marker id="arrow-ctrl" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="560" fill="#f6f8fa"/>
+  <rect class="dev" x="36" y="110" width="272" height="324" rx="14"/>
+  <text class="z" x="54" y="414">DEVICE A · ORIGIN HOST</text>
+  <rect class="agent" x="54" y="126" width="236" height="104" rx="10"/>
+  <text class="b" x="72" y="152">Publisher agent</text>
+  <text class="s" x="72" y="174">intercepts registrar locally</text>
+  <text class="s" x="72" y="194">declares name + origin:host</text>
+  <text class="s" x="72" y="214">dials out through ngrok</text>
+  <rect class="svc" x="54" y="322" width="236" height="86" rx="10"/>
+  <text class="b" x="72" y="348">Origin service</text>
+  <text class="s" x="72" y="370">legacy route still serves</text>
+  <text class="s" x="72" y="390">new name registered too</text>
+  <rect class="dev" x="352" y="142" width="296" height="160" rx="14"/>
+  <text class="z" x="368" y="290">DEVICE B · PHONE</text>
+  <rect class="dir" x="368" y="158" width="264" height="110" rx="10"/>
+  <text class="b" x="386" y="184">Directory + lease controller</text>
+  <text class="s" x="386" y="206">stores name -&gt; origin:host</text>
+  <text class="s" x="386" y="226">no endpoint lease stored</text>
+  <text class="s" x="386" y="246">legacy routes still active</text>
+  <rect class="dev" x="692" y="110" width="272" height="324" rx="14"/>
+  <text class="z" x="710" y="414">DEVICE C · CLIENT HOST</text>
+  <rect class="agent" x="710" y="126" width="236" height="116" rx="10"/>
+  <text class="b" x="728" y="152">Resolver agent</text>
+  <text class="s" x="728" y="174">asks B for the name</text>
+  <text class="s" x="728" y="194">gets lease URL, probes it</text>
+  <text class="s" x="728" y="214">failed probe never carries data</text>
+  <rect class="svc" x="710" y="322" width="236" height="86" rx="10"/>
+  <text class="b" x="728" y="348">Client app — browser</text>
+  <text class="s" x="728" y="370">legacy URL still works</text>
+  <text class="s" x="728" y="390">new name tested on the side</text>
+  <rect class="ctrl" x="380" y="430" width="240" height="62" rx="31"/>
+  <text class="b" x="500" y="458" text-anchor="middle">ngrok</text>
+  <text class="s" x="500" y="478" text-anchor="middle">B + agents · control only</text>
+  <text class="z" x="380" y="516">CONTROL PANEL</text>
+  <path class="ctrl-arrow" d="M172,322 L172,230" marker-end="url(#arrow-ctrl)"/>
+  <text class="s ctrltext" x="188" y="282">local registrar API</text>
+  <path class="ctrl-arrow" d="M90,230 L90,461 L380,461" marker-end="url(#arrow-ctrl)"/>
+  <text class="s ctrltext" x="104" y="430">declares name via control</text>
+  <path class="ctrl-arrow" d="M500,430 L500,302" marker-end="url(#arrow-ctrl)"/>
+  <path class="ctrl-arrow" d="M632,200 L710,200" marker-end="url(#arrow-ctrl)"/>
+  <text class="s ctrltext" x="671" y="118" text-anchor="middle">publishes lease candidate</text>
+  <path class="ctrl-arrow" d="M828,322 L828,242" marker-end="url(#arrow-ctrl)"/>
+  <text class="s ctrltext" x="844" y="286">new connection</text>
+  <text class="s" x="40" y="542">Dual-run: legacy route and directory name coexist; B records the name and stores no lease while C probes before any new traffic.</text>
+</svg>
