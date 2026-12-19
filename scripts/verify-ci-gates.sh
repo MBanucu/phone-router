@@ -388,6 +388,12 @@ CSV
     fi
     grep -q '^2026-12-20,def5678,90.00,80.00$' "$work/history.csv" ||
         bad "coverage history did not update the existing commit row"
+
+    expect_fail_contains "coverage summary blank current commit" "non-blank" \
+        python3 scripts/coverage_summary.py "$work/jacoco.csv" \
+        --history "$work/history.csv" --current-commit ""
+    expect_fail_contains "coverage summary unknown option" "usage" \
+        python3 scripts/coverage_summary.py "$work/jacoco.csv" --bogus x
 }
 
 check_architecture_gate() {

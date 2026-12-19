@@ -41,19 +41,24 @@ connect directly to the ephemeral tunnel, bypassing ngrok quota.
   uploads the `coverage-report` artifact, including when the gate fails;
   `scripts/ci_wiring_check.py` fails if CI or `verify-coverage.sh` drops
   `./test.sh --coverage`.
-- Coverage trend (#192, hardened #221): `scripts/coverage_history.py` appends
+- Coverage trend (#192, hardened #221, all-point history #313): `scripts/coverage_history.py` appends
   `date,commit,line_percent,branch_percent` rows to `history.csv` on the
   orphan `coverage-history` branch and renders a mermaid `xychart-beta` line
-  trend of the last 30 points plus delta vs the latest main row. Append
-  validates the new report, date/commit and existing rows before writing,
-  dedupes by commit and replaces the file atomically through a temp file and
-  `os.replace`, so invalid input never truncates history. CI's `test` job
-  reads that branch for the summary (PRs show delta vs latest main); a
-  separate `coverage-history` job with `contents: write` runs only on main
-  pushes and appends the row. `scripts/verify-coverage-trend.sh` checks
-  append, trend, delta and the workflow guards against a deterministic JaCoCo
-  fixture without rerunning `./test.sh` (the real report and gate stay in
-  `test` and `verify-coverage.sh`); decision 0064, timing 0129.
+  trend of every history point (optional explicit limit still accepted) with
+  unique `date commit[:7]` x-axis labels and data-fitted y-axis bounds, plus
+  an all-points history table (`Date | Commit | Line percent | Branch percent`)
+  and delta vs the latest prior main row (the workflow passes
+  `--current-commit "$GITHUB_SHA"` so main pushes never compare a row with
+  itself). Append validates the new report, date/commit and existing rows
+  before writing, dedupes by commit and replaces the file atomically through
+  a temp file and `os.replace`, so invalid input never truncates history.
+  CI's `test` job reads that branch for the summary (PRs show delta vs latest
+  main); a separate `coverage-history` job with `contents: write` runs only
+  on main pushes and appends the row. `scripts/verify-coverage-trend.sh`
+  checks append, the all-point chart/table, unique x labels, delta and the
+  workflow guards against a deterministic JaCoCo fixture without rerunning
+  `./test.sh` (the real report and gate stay in `test` and
+  `verify-coverage.sh`); decisions 0064/0144, timing 0129.
 - Fail-closed gates and deterministic verifiers (#221): all workflow actions
   are pinned to 40-char commit SHAs and audited against the Node24 action
   table in `scripts/ci_wiring_check.py` (decision 0143). `scripts/architecture_check.py` rejects

@@ -12,8 +12,8 @@ from pathlib import Path
 from coverage_gate import CoverageReportError, covered_percent
 
 FIELDS = ("date", "commit", "line_percent", "branch_percent")
-TREND_POINTS = 30
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+LABEL_COMMIT_LENGTH = 7
 USAGE = (
     "usage: scripts/coverage_history.py append <history.csv> <jacoco.csv> <date> <commit>\n"
     "       scripts/coverage_history.py trend <history.csv> [limit]\n"
@@ -128,31 +128,72 @@ def append_row(path, date_text, commit, percents):
     write_rows_atomic(path, rows)
 
 
-def render_trend(rows, limit=TREND_POINTS):
-    if limit < 1:
+def point_label(row):
+    commit = row["commit"][:LABEL_COMMIT_LENGTH]
+    return f"{row['date']} {commit}"
+
+
+def axis_bounds(points):
+    values = [
+        float(row[field])
+        for row in points
+        for field in ("line_percent", "branch_percent")
+    ]
+    low = max(0, int(math.floor(min(values) / 5.0)) * 5 - 5)
+    high = min(100, int(math.ceil(max(values) / 5.0)) * 5 + 5)
+    if high <= low:
+        high = min(100, low + 10)
+        low = max(0, high - 10)
+    return low, high
+
+
+def render_trend(rows, limit=None):
+    if limit is not None and limit < 1:
         raise HistoryError(f"limit must be at least 1: {limit}")
-    points = rows[-limit:]
+    points = rows if limit is None else rows[-limit:]
     if not points:
         return []
-    labels = ", ".join(f'"{row["date"]}"' for row in points)
+    labels = ", ".join(f'"{point_label(row)}"' for row in points)
     line_values = ", ".join(f"{float(row['line_percent']):.1f}" for row in points)
     branch_values = ", ".join(f"{float(row['branch_percent']):.1f}" for row in points)
+    low, high = axis_bounds(points)
     return [
         "```mermaid",
         "xychart-beta",
         '    title "Coverage trend (lines, branches)"',
         f"    x-axis [{labels}]",
-        '    y-axis "Percent" 0 --> 100',
+        f'    y-axis "Percent" {low} --> {high}',
         f"    line [{line_values}]",
         f"    line [{branch_values}]",
         "```",
+        "",
+    ] + render_history_table(points)
+
+
+def table_cell(value):
+    return str(value).replace("|", "\\|")
+
+
+def render_history_table(rows):
+    lines = [
+        "| Date | Commit | Line percent | Branch percent |",
+        "| --- | --- | ---: | ---: |",
     ]
+    for row in rows:
+        lines.append(
+            f"| {table_cell(row['date'])} | {table_cell(row['commit'][:LABEL_COMMIT_LENGTH])} "
+            f"| {float(row['line_percent']):.1f}% | {float(row['branch_percent']):.1f}% |"
+        )
+    return lines
 
 
-def render_delta(rows, percents):
-    if not rows:
-        return "No coverage history yet."
-    latest = rows[-1]
+def render_delta(rows, percents, current_commit=None):
+    candidates = [
+        row for row in rows if current_commit is None or row["commit"] != current_commit
+    ]
+    if not candidates:
+        return "No previous coverage history yet."
+    latest = candidates[-1]
     line_delta = percents["LINE"] - float(latest["line_percent"])
     branch_delta = percents["BRANCH"] - float(latest["branch_percent"])
     return (
@@ -161,12 +202,12 @@ def render_delta(rows, percents):
     )
 
 
-def render_history(rows, percents):
+def render_history(rows, percents, current_commit=None):
     if not rows:
         return ""
     lines = ["", "### Coverage trend", ""]
     lines += render_trend(rows)
-    lines += ["", render_delta(rows, percents)]
+    lines += ["", render_delta(rows, percents, current_commit)]
     return "\n".join(lines) + "\n"
 
 
@@ -179,7 +220,7 @@ def main():
             return
         if len(args) in (2, 3) and args[0] == "trend":
             rows = read_rows(Path(args[1]))
-            limit = int(args[2]) if len(args) == 3 else TREND_POINTS
+            limit = int(args[2]) if len(args) == 3 else None
             print("\n".join(render_trend(rows, limit)))
             return
         if len(args) == 3 and args[0] == "delta":
