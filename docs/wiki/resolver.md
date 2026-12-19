@@ -193,3 +193,17 @@ and bootstrap pins (decision 0165, [trust-bundle](trust-bundle.md)).
 Per-service migration to this path (dual-run, drain old connections, raw
 TCP/SSH kept on legacy/`ssh-proxy`, rollback until verified drain) is designed
 in #340 (decision 0161), use case 5 in docs/use-cases.
+
+## Local CA for .dir certificates
+
+`agent/localca` (decision 0166) creates a local P-256 CA for `.dir`
+development names. The CA certificate is the public PEM trust bundle and all
+private keys (CA and per-name leaf) stay on disk with mode 0600; writes are
+atomic and loading fails closed on incomplete CA state, loose key
+permissions, a key/certificate mismatch or an expired CA.
+`phone-router-agent ca bundle --dir DIR` prints only the public CA
+certificate, and `ca issue --dir DIR --name demo.dir` stores a 90-day server
+certificate for one validated `.dir` name. Private keys are never printed or
+sent to the directory; trust-bundle distribution (#378), local-proxy TLS
+termination (#380), NixOS trust installation (#381), browser verification
+(#382) and rotation/revocation (#383) remain separate.

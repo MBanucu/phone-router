@@ -16,6 +16,7 @@ import (
 
 	"github.com/MBanucu/phone-router/agent/client"
 	"github.com/MBanucu/phone-router/agent/config"
+	"github.com/MBanucu/phone-router/agent/localca"
 	"github.com/MBanucu/phone-router/agent/localproxy"
 	"github.com/MBanucu/phone-router/agent/registrar"
 	"github.com/MBanucu/phone-router/agent/resolve"
@@ -68,6 +69,8 @@ func runContextWithInput(
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] local-proxy --listen 127.0.0.1:PORT [--suffix .dir]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] daemon [--cache FILE]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] resolver")
+		fmt.Fprintln(stderr, "       phone-router-agent ca bundle --dir DIR")
+		fmt.Fprintln(stderr, "       phone-router-agent ca issue --dir DIR --name demo.dir")
 		fmt.Fprintln(stderr, "resolve/ssh-proxy exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 unreachable, 5 auth failed")
 		flags.PrintDefaults()
 	}
@@ -98,6 +101,8 @@ func runContextWithInput(
 			return runDaemon(ctx, flags.Args()[1:], *configPath, getenv, stdout, stderr)
 		case "resolver":
 			return runResolver(ctx, flags.Args()[1:], *configPath, getenv, stdout, stderr)
+		case "ca":
+			return runCA(flags.Args()[1:], stdout, stderr)
 		default:
 			flags.Usage()
 			return exitUsage
@@ -345,6 +350,95 @@ func runResolver(
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
 	}
+	return exitOK
+}
+
+func runCA(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		printCAUsage(stderr)
+		return exitUsage
+	}
+	switch args[0] {
+	case "bundle":
+		return runCABundle(args[1:], stdout, stderr)
+	case "issue":
+		return runCAIssue(args[1:], stdout, stderr)
+	default:
+		fmt.Fprintf(stderr, "unknown ca command %q\n", args[0])
+		printCAUsage(stderr)
+		return exitUsage
+	}
+}
+
+func printCAUsage(stderr io.Writer) {
+	fmt.Fprintln(stderr, "usage: phone-router-agent ca bundle --dir DIR")
+	fmt.Fprintln(stderr, "       phone-router-agent ca issue --dir DIR --name demo.dir")
+}
+
+func runCABundle(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("phone-router-agent ca bundle", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	dir := flags.String("dir", "", "directory holding the local CA certificate and private key")
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, "usage: phone-router-agent ca bundle --dir DIR")
+		flags.PrintDefaults()
+	}
+	if err := flags.Parse(args); err != nil {
+		return exitUsage
+	}
+	if flags.NArg() != 0 || strings.TrimSpace(*dir) == "" {
+		flags.Usage()
+		return exitUsage
+	}
+	authority, err := localca.LoadOrCreate(*dir)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	if _, err := stdout.Write(authority.TrustBundlePEM()); err != nil {
+		fmt.Fprintf(stderr, "error: write trust bundle: %v\n", err)
+		return exitError
+	}
+	return exitOK
+}
+
+func runCAIssue(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("phone-router-agent ca issue", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	dir := flags.String("dir", "", "directory holding the local CA certificate and private key")
+	name := flags.String("name", "", "directory name to certify (for example demo.dir)")
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, "usage: phone-router-agent ca issue --dir DIR --name demo.dir")
+		flags.PrintDefaults()
+	}
+	if err := flags.Parse(args); err != nil {
+		return exitUsage
+	}
+	if flags.NArg() != 0 || strings.TrimSpace(*dir) == "" || strings.TrimSpace(*name) == "" {
+		flags.Usage()
+		return exitUsage
+	}
+	normalized, err := localca.ValidateDirectoryName(*name)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitUsage
+	}
+	authority, err := localca.LoadOrCreate(*dir)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	issued, err := authority.Issue(normalized)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	fmt.Fprintf(
+		stdout,
+		"issued name=%s cert=%s key=%s\n",
+		issued.Name,
+		issued.CertPath,
+		issued.KeyPath)
 	return exitOK
 }
 

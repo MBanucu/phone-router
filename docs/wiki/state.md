@@ -66,6 +66,13 @@ Updated: 2026-12-19. Update at every milestone boundary.
   the directory. Adds wiki `trust-bundle.md` and updates
   architecture/resolver/use-cases/state; docs and decision only, follow-ups
   #378-#383.
+- #379 local CA issuance for .dir certificates (this branch, decision 0166):
+  `agent/localca` creates a local P-256 CA and issues `.dir` leaf server
+  certificates with mode 0600 private keys and a public-only trust bundle;
+  `phone-router-agent ca bundle|issue` prints only the CA certificate or
+  file paths; tests and wiki updated; PR #393 open waiting CI; trust-bundle
+  endpoint (#378), TLS termination (#380), NixOS trust (#381), browser trust
+  (#382) and rotation/revocation (#383) remain separate.
 - #354 eval/egress-proxy (stacked split PRs; decisions 0163/0164): adds use
   case 6 in `docs/use-cases/06-egress-proxy` (README + three per-step SVGs;
   repackaging stays use case 5) and the shared opt-in `agent/egressproxy`
