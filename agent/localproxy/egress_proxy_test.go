@@ -211,12 +211,12 @@ func TestLocalProxyHTTPSTunnelReceivesEndpointHostHeader(t *testing.T) {
 		"demo.dir": healthyLookup("demo.dir", "https://lease.example.test"),
 	}}
 	_, proxyAddress := startServer(t, Config{
-		Suffix:             ".dir",
-		Services:           map[string]bool{"demo": true},
-		Resolver:           resolver,
-		EgressProxy:        "http://proxyuser:proxysecret@" + proxy.Listener.Addr().String(),
-		RootCAs:            roots,
-		ServiceRewriteHost: map[string]bool{"demo": true},
+		Suffix:               ".dir",
+		Services:             map[string]bool{"demo": true},
+		Resolver:             resolver,
+		EgressProxy:          "http://proxyuser:proxysecret@" + proxy.Listener.Addr().String(),
+		RootCAs:              roots,
+		EndpointHostServices: map[string]bool{"demo": true},
 	})
 	response, err := proxyHTTPClient(proxyAddress).Get("http://demo.dir/from-live")
 	if err != nil {
@@ -323,12 +323,12 @@ func TestLocalProxyHTTPSSupportsAbsoluteFormAndHTTP10(t *testing.T) {
 		"demo.dir": healthyLookup("demo.dir", "https://lease.example.test"),
 	}}
 	_, proxyAddress := startServer(t, Config{
-		Suffix:             ".dir",
-		Services:           map[string]bool{"demo": true},
-		Resolver:           resolver,
-		EgressProxy:        "http://" + proxy.Listener.Addr().String(),
-		RootCAs:            roots,
-		ServiceRewriteHost: map[string]bool{"demo": true},
+		Suffix:               ".dir",
+		Services:             map[string]bool{"demo": true},
+		Resolver:             resolver,
+		EgressProxy:          "http://" + proxy.Listener.Addr().String(),
+		RootCAs:              roots,
+		EndpointHostServices: map[string]bool{"demo": true},
 	})
 	for _, raw := range []string{
 		"GET http://demo.dir/abs?q=1 HTTP/1.1\r\nHost: demo.dir\r\nConnection: close\r\n\r\n",
@@ -383,7 +383,7 @@ func TestLocalProxyHTTPSSupportsAbsoluteFormAndHTTP10(t *testing.T) {
 	}
 }
 
-func TestLocalProxyPerServiceRewriteHostConfig(t *testing.T) {
+func TestLocalProxyPerServiceEndpointHostMode(t *testing.T) {
 	certificate, roots := testCertificate(t, []string{"lease.example.test"})
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -425,12 +425,12 @@ func TestLocalProxyPerServiceRewriteHostConfig(t *testing.T) {
 		"vhost.dir": healthyLookup("vhost.dir", "https://lease.example.test"),
 	}}
 	_, proxyAddress := startServer(t, Config{
-		Suffix:             ".dir",
-		Services:           map[string]bool{"demo": true, "vhost": true},
-		Resolver:           resolver,
-		RootCAs:            roots,
-		EgressProxy:        "http://" + egressProxy.Listener.Addr().String(),
-		ServiceRewriteHost: map[string]bool{"demo": true},
+		Suffix:               ".dir",
+		Services:             map[string]bool{"demo": true, "vhost": true},
+		Resolver:             resolver,
+		RootCAs:              roots,
+		EgressProxy:          "http://" + egressProxy.Listener.Addr().String(),
+		EndpointHostServices: map[string]bool{"demo": true},
 	})
 	client := proxyHTTPClient(proxyAddress)
 	for _, service := range []string{"demo", "vhost"} {
@@ -461,18 +461,18 @@ func TestLocalProxyPerServiceRewriteHostConfig(t *testing.T) {
 	}
 }
 
-func TestPerServiceRewriteHostNormalizesDirectoryNameIdentity(t *testing.T) {
+func TestPerServiceEndpointHostModeNormalizesDirectoryNameIdentity(t *testing.T) {
 	resolver := &fakeResolver{lookups: map[string]resolve.Lookup{}}
 	cases := []Config{
 		{
-			Suffix:             ".dir",
-			Services:           map[string]bool{"demo.dir": true},
-			ServiceRewriteHost: map[string]bool{"demo.dir": true},
+			Suffix:               ".dir",
+			Services:             map[string]bool{"demo.dir": true},
+			EndpointHostServices: map[string]bool{"demo.dir": true},
 		},
 		{
-			Suffix:             ".dir",
-			Services:           map[string]bool{"demo": true},
-			ServiceRewriteHost: map[string]bool{"demo.dir": true},
+			Suffix:               ".dir",
+			Services:             map[string]bool{"demo": true},
+			EndpointHostServices: map[string]bool{"demo.dir": true},
 		},
 	}
 	for index, cfg := range cases {
@@ -482,8 +482,8 @@ func TestPerServiceRewriteHostNormalizesDirectoryNameIdentity(t *testing.T) {
 		if err != nil {
 			t.Fatalf("case %d NewServer: %v", index, err)
 		}
-		if !server.services["demo"] || !server.serviceRewriteHost["demo"] {
-			t.Fatalf("case %d services=%v rewrite=%v, want normalized demo", index, server.services, server.serviceRewriteHost)
+		if !server.services["demo"] || !server.endpointHostServices["demo"] {
+			t.Fatalf("case %d services=%v endpointHost=%v, want normalized demo", index, server.services, server.endpointHostServices)
 		}
 	}
 }
