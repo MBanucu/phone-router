@@ -54,6 +54,12 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #330 SNI/Host local proxy to endpoint lease (this branch): Go agent
+  `agent/localproxy` + `phone-router-agent local-proxy --listen
+  127.0.0.1:PORT [--suffix .dir]` routes loopback TLS SNI or HTTP Host
+  directory names (configured services only) through `/_resolve/<service>` to
+  the current endpoint lease, with fail-closed sniff/expiry/validation,
+  bounded timeouts/connections and cancellation shutdown; decision 0151.
 - #333 use-case graphs (this branch): `docs/use-cases/` holds per-step
   hand-written SVG diagrams and folder READMEs for B-ngrok setup, publish,
   on-demand resolve/connect, lease switching loop and provider setup;

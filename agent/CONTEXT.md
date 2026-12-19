@@ -17,8 +17,8 @@ resolves services, and supports SSH/daemon helpers.
 
 ## Process
 - `cmd/phone-router-agent/`: CLI modes live agent (default), `resolve`,
-  `ssh-proxy`, `daemon`, `--print-config` (token `[REDACTED]`); exit codes
-  0 ok, 1 error, 2 usage, 3 not found, 4 unreachable, 5 auth.
+  `ssh-proxy`, `local-proxy`, `daemon`, `--print-config` (token `[REDACTED]`);
+  exit codes 0 ok, 1 error, 2 usage, 3 not found, 4 unreachable, 5 auth.
 - `client/`: `/_agent` WSS bearer session, supervised manifest admission,
   register, heartbeat/rotation/supervise orders, reconnect backoff+jitter,
   per-service serialized rotation, lifecycle-owned deadlines.
@@ -26,6 +26,10 @@ resolves services, and supports SSH/daemon helpers.
   local upstream probe, restart backoff, process-group tree kill.
 - `resolve/`: `/_resolve/<service>` lookup and `--probe` direct candidates
   with 500 ms/2 s bounds and generation-keyed cache.
+- `localproxy/`: `local-proxy --listen 127.0.0.1:PORT [--suffix .dir]`
+  loopback TLS-SNI/HTTP-Host proxy to the current `/_resolve/<service>`
+  endpoint lease, with bounded sniff/lookup/dial/connection limits and
+  fail-closed validation/expiry.
 - `subscriber/`: `daemon` subscribes `/_events` with `since`, applies only
   generation-monotonic changes, writes atomic 0600 token-free cache and ACKs
   handovers after fsync, falls back to pull polling.

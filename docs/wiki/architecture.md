@@ -214,6 +214,21 @@ Step-by-step use-case graphs (B-ngrok setup, publish, on-demand resolve/connect,
   4 with no TCP candidate, and logs chosen candidate to stderr without
   leaking the bearer token; host key pinning guidance and
   `config/ssh_config.example`; see [ssh](ssh.md).
+  SNI/Host local proxy (#330, decision 0151): `agent/localproxy` and
+  `phone-router-agent local-proxy --listen 127.0.0.1:PORT [--suffix .dir]`
+  bind loopback only, peek each connection for TLS ClientHello SNI or one
+  HTTP/1.x Host, normalize the name and optionally strip the suffix, then
+  require the directory name to be a configured service. It looks up
+  `/_resolve/<service>` with the configured bearer token, rejects expired or
+  mismatched lookups and non-`http(s)` origins, and forwards bytes directly to
+  the current endpoint lease (TLS->https raw passthrough; HTTP->http raw;
+  HTTP->https verified TLS to the endpoint host; TLS->http rejected). Malformed
+  TLS/HTTP, missing/duplicate Host, SNI-less TLS, CONNECT/absolute-form
+  requests, unknown hosts and oversized heads close fail-closed; defaults are
+  5 s sniff/lookup/dial timeouts and 64 concurrent connections, cancellation
+  closes the listener and active connections, and no token reaches endpoints or
+  logs. Client-facing TLS certificates for `https://<directory-name>` remain a
+  separate TLS naming task.
 - Phone-unreachable behavior (#92, decision 0116): per-service rotation
   deadlines live on the client lifecycle seeded by the last admitted
   `rotateBy`/lease policy, so tunnels keep serving and rotate offline with the
