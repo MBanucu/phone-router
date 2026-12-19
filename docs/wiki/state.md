@@ -100,6 +100,20 @@ Updated: 2026-12-19. Update at every milestone boundary.
   31536000 seconds (365 days), Java `PublishEndpoint` accepts `/_publish`
   `ttlSeconds` 1..31536000, and the registrar OpenAPI schema, guide, wiki and
   gadget-agent skill state the one-year default.
+- #380 local-proxy TLS termination (this branch, decision 0172): adds
+  optional `--tls-cert-dir DIR` (`localproxy.Config.TLSCertDir`) so the Go
+  local-proxy terminates client TLS for configured `.dir` names with
+  `<name>.cert.pem`/`<name>.key.pem` leaf files validated against the local CA
+  `ca-cert.pem` (key mode 0600, validity, name, serverAuth, CA signature;
+  missing/invalid files close before lookup or dial), requires decrypted HTTP
+  `Host` to equal SNI, and forwards decrypted HTTP through the probed endpoint
+  lease with per-service `upstreamHostMode` endpoint support; raw TLS
+  passthrough stays the default when the flag is absent; tests cover local CA
+  leaf serving, HTTPS endpoint Host mode, invalid leaves, Host mismatch,
+  config validation and CLI wiring; trust bundle (#378) and browser
+  verification (#382) remain follow-ups (NixOS trust install #381 is
+  implemented on main, decision 0169; CA rotation/revocation #383 is
+  implemented on main, decision 0171).
 - #377 Epic 11 trust bundle design (this branch, decision 0165): defines the
   signed public trust bundle envelope/payload for `.dir` local CA
   certificates (strict JSON, unpadded base64url payload, `ES256` signature

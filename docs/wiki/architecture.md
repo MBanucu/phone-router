@@ -323,8 +323,18 @@ never restarts sshd/herdr or moves ngrok (see use case 5 in
   non-`http(s)` origins, probes the accepted endpoint lease before forwarding
   any client bytes (up to 3 adaptive attempts within 5 s, failed candidates
   never carry data; decision 0159, #338), and forwards bytes directly to the
-  current endpoint lease (TLS->https raw passthrough; HTTP->http raw;
-  HTTP->https verified TLS to the endpoint host; TLS->http rejected). Plain
+  current endpoint lease (TLS->https raw passthrough when TLS termination is
+  not configured; HTTP->http raw; HTTP->https verified TLS to the endpoint
+  host; TLS->http rejected). With `--tls-cert-dir DIR` (decision 0172, #380)
+  the proxy terminates client TLS for configured `.dir` names using
+  `<name>.cert.pem`/`<name>.key.pem` leaf files validated against the local CA
+  `ca-cert.pem` (leaf key mode 0600, validity, name, serverAuth and CA
+  signature; missing/invalid files close before lookup or dial), requires the
+  decrypted HTTP `Host` to match SNI, and forwards the decrypted HTTP request
+  through the same probed endpoint lease path, including per-service
+  `upstreamHostMode` Host rewriting for HTTPS leases; files reload per
+  connection. Loopback port 443 uses `--listen 127.0.0.1:443` with host
+  privilege or `CAP_NET_BIND_SERVICE`. Plain
   HTTP to an HTTPS lease preserves the client `Host` by default; per-service
   config `upstreamHostMode` (`preserve` default or `endpoint`) selects the
   upstream Host policy, and Pinggy HTTPS tunnel edges require `endpoint`
@@ -337,10 +347,14 @@ never restarts sshd/herdr or moves ngrok (see use case 5 in
   5 s sniff/dial timeouts, 5 s lookup timeout and 64 concurrent connections, cancellation
   closes the listener and active connections, and no token reaches endpoints or
   logs. Client-facing TLS names are decided in #339 (decision 0158): owned
-  domain `<service>.<D>` / `registrar.<D>`, ACME DNS-01 `*.<D>` certificate;
-  when implemented the proxy terminates client TLS for the directory name and
-  verifies the endpoint hostname upstream, while current raw passthrough
-  stays unchanged until then.
+  domain `<service>.<D>` / `registrar.<D>`, ACME DNS-01 `*.<D>` certificate.
+  Local-proxy terminates client TLS for `.dir` names with local CA leaf files
+  (#380, decision 0172) and verifies the endpoint hostname upstream on HTTPS
+  leases; owned-domain ACME certificate loading, signed trust-bundle
+  verification and pinning remain #378/#382 (decision 0165,
+  [trust-bundle](trust-bundle.md); NixOS trust-store installation is
+  implemented in #381, decision 0169, and CA rotation/revocation in #383,
+  decision 0171).
   Egress proxy (#354, decisions 0163/0164): one shared opt-in
   `agent/egressproxy` HTTP CONNECT dialer serves resolver lease probes,
   local-proxy probe plus forwarding and resolver DoH. Rules and rationale are
