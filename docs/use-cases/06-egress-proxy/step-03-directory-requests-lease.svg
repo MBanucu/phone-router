@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 820" role="img" aria-labelledby="egress-step3-title">
+  <title id="egress-step3-title">Use case 6, step 3: the directory asks the owning publisher for the endpoint lease of demo.dir over the live control path</title>
+  <style>
+    .dev { fill: #ffffff; stroke: #c9d4de; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .svc { fill: #f6f8fa; stroke: #c9d4de; stroke-width: 1.5; }
+    .agent { fill: #ffffff; stroke: #0b6e99; stroke-width: 2; }
+    .proxy { fill: #fff4e5; stroke: #b56500; stroke-width: 2; }
+    .dir { fill: #efe9fd; stroke: #7c3aed; stroke-width: 2; }
+    .lease { fill: #e2f4ec; stroke: #0a7d4f; stroke-width: 2; }
+    .arrow-ctrl { fill: none; stroke: #7c3aed; stroke-width: 2; }
+    .arrow-dial { fill: none; stroke: #1d5fd6; stroke-width: 2.2; }
+    .arrow-data { fill: none; stroke: #0a7d4f; stroke-width: 2.2; }
+    text { fill: #14202b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; }
+    .b { font-size: 15px; font-weight: 700; }
+    .s { font-size: 12px; }
+    .z { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+    .tag { font-size: 11px; }
+    .ctrltext { fill: #6d28d9; }
+    .muted { fill: #5a6b7a; }
+  </style>
+  <defs>
+    <marker id="arrow-ctrl" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrow-dial" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1d5fd6"/>
+    </marker>
+    <marker id="arrow-data" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0a7d4f"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1240" height="820" fill="#f6f8fa"/>
+  <text class="z" x="30" y="30">STEP 3 · DIRECTORY REQUESTS THE LEASE FROM THE PUBLISHER</text>
+
+  <rect class="dev" x="20" y="56" width="300" height="640" rx="14"/>
+  <text class="z muted" x="36" y="76">DEVICE C · PROXY-ONLY VM</text>
+  <rect class="svc" x="40" y="96" width="260" height="96" rx="10"/>
+  <text class="b" x="56" y="122">Client browser</text>
+  <text class="s" x="56" y="144">browser / HTTP client</text>
+  <text class="s" x="56" y="164">asks for demo.dir</text>
+  <text class="s" x="56" y="184">waits for DNS answer</text>
+  <rect class="agent" x="40" y="250" width="260" height="140" rx="10"/>
+  <text class="b" x="56" y="276">Resolver agent</text>
+  <text class="s" x="56" y="298">local DNS · UDP 53</text>
+  <text class="s" x="56" y="318">probes every lease</text>
+  <text class="s" x="56" y="338">no positive probe cache</text>
+  <text class="s" x="56" y="358">shared CONNECT dialer</text>
+  <text class="s" x="56" y="378">waiting for lease</text>
+  <rect class="agent" x="40" y="430" width="260" height="140" rx="10"/>
+  <text class="b" x="56" y="456">Local-proxy</text>
+  <text class="s" x="56" y="478">loopback SNI / Host proxy</text>
+  <text class="s" x="56" y="498">forwards HTTP requests</text>
+  <text class="s" x="56" y="518">same CONNECT dialer</text>
+  <text class="s" x="56" y="538">client HTTP entry</text>
+
+  <rect class="dev" x="440" y="56" width="300" height="200" rx="14"/>
+  <text class="z muted" x="456" y="76">DEVICE B · PHONE</text>
+  <rect class="dir" x="460" y="90" width="260" height="150" rx="10"/>
+  <text class="b" x="476" y="116">Directory on phone</text>
+  <text class="s" x="476" y="138">directory app · :8787</text>
+  <text class="s" x="476" y="158">stores name + publisher</text>
+  <text class="s" x="476" y="178">requests endpoint lease</text>
+  <text class="s" x="476" y="198">from owning publisher</text>
+  <text class="s" x="476" y="218">never stores the lease</text>
+
+  <rect class="dev" x="860" y="56" width="300" height="430" rx="14"/>
+  <text class="z muted" x="876" y="76">DEVICE A · PUBLISHER HOST</text>
+  <rect class="agent" x="900" y="96" width="220" height="140" rx="10"/>
+  <text class="b" x="916" y="122">Publisher agent</text>
+  <text class="s" x="916" y="144">spins up or reuses lease</text>
+  <text class="s" x="916" y="164">owns endpoint lease</text>
+  <text class="s" x="916" y="184">answers lease.response</text>
+  <text class="s" x="916" y="204">over live WSS control</text>
+  <rect class="svc" x="900" y="330" width="220" height="120" rx="10"/>
+  <text class="b" x="916" y="356">Origin service</text>
+  <text class="s" x="916" y="378">local HTTP server</text>
+  <text class="s" x="916" y="398">answers probe/request</text>
+  <text class="s" x="916" y="418">on loopback port</text>
+
+  <rect class="dev" x="440" y="470" width="300" height="210" rx="14"/>
+  <text class="z muted" x="456" y="490">EGRESS PROXY HOST</text>
+  <rect class="proxy" x="460" y="506" width="260" height="140" rx="10"/>
+  <text class="b" x="476" y="532">Egress proxy process</text>
+  <text class="s" x="476" y="554">HTTP CONNECT proxy</text>
+  <text class="s" x="476" y="574">2xx CONNECT accepted</text>
+  <text class="s" x="476" y="594">407 sanitized error</text>
+  <text class="s" x="476" y="614">non-2xx fails closed</text>
+
+  <rect class="dev" x="860" y="510" width="300" height="190" rx="14"/>
+  <text class="z muted" x="876" y="530">TUNNEL PROVIDER · PUBLIC</text>
+  <rect class="lease" x="900" y="546" width="220" height="130" rx="10"/>
+  <text class="b" x="916" y="572">Tunnel provider</text>
+  <text class="s" x="916" y="594">endpoint lease URL</text>
+  <text class="s" x="916" y="614">Pinggy edge · public</text>
+  <text class="s" x="916" y="634">forwards publisher tunnel</text>
+
+  <path class="arrow-ctrl" d="M720,140 L900,140" marker-end="url(#arrow-ctrl)"/>
+  <text class="tag ctrltext" x="810" y="116" text-anchor="middle">1 · lease.request</text>
+  <text class="tag ctrltext" x="810" y="132" text-anchor="middle">demo.dir · WSS</text>
+
+  <text class="s muted" x="30" y="730">Directory stores the directory name and which publisher declared it; it stores no lease URL.</text>
+  <text class="s muted" x="30" y="750">For each lookup it asks the owning publisher for an endpoint lease over the live control path.</text>
+  <text class="s muted" x="30" y="770">The request is an on-demand lease.request frame; the publisher spins up or reuses the tunnel.</text>
+  <text class="s muted" x="30" y="790">Directory cannot dial the publisher directly; control messages use the publisher outbound link.</text>
+</svg>

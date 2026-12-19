@@ -111,9 +111,9 @@ probe or forwarding connection opens its own CONNECT tunnel. Config
 precedence, `noProxy`, adaptive probing, the single UDP/DoH `upstream`,
 per-service `upstreamHostMode` and `demo`/`demo.dir` identity are defined in
 the decisions; the flow is
-[use case 6](../use-cases/06-egress-proxy/README.md) with running services as
-blocks in device boundaries and numbered flow arrows, and the single config
-example is `config/egress-proxy.json.example`.
+[use case 6](../use-cases/06-egress-proxy/README.md) with per-step diagrams
+that show running services as blocks in device boundaries and numbered flow
+arrows, and the single config example is `config/egress-proxy.json.example`.
 
 TLS naming is decided in #339 (decision 0158): one operator-owned public DNS
 domain `D` is the namespace for both local-DNS names, directory names
