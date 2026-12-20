@@ -452,7 +452,12 @@ type registerFrame struct {
 	Candidates []candidateWire `json:"candidates"`
 }
 
-type candidateWire struct{}
+type candidateWire struct {
+	Kind      string `json:"kind"`
+	Address   string `json:"address"`
+	TTL       int64  `json:"ttl"`
+	ExpiresAt int64  `json:"expiresAt"`
+}
 
 func encodeRegisterFrame(endpoint tunnel.Endpoint) ([]byte, error) {
 	if err := config.ValidateServiceName(endpoint.Service); err != nil {
