@@ -312,6 +312,10 @@ work (#391, decision 0178) adds the full diagram content description, scaled
 canvas text and 24 dp tap slop in `GraphDiagramView`, a clickable `Blocks and
 connections` list under the diagram in `GraphPanel`, grouped detail rows and
 back/link descriptions in `GraphDetailPanel`, and the worded colour legend.
+Phone SSH service visibility (#399, decision 0182) adds the `sshd` process
+block summary from its address and exposes the service origin/address and
+public host-key fingerprint on service and process detail pages without
+tokens or private keys.
 
 ## Destinations
 

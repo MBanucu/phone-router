@@ -36,10 +36,14 @@ public final class NetworkGraphBuilderTest {
   private static final long NOW = 1_766_000_000_000L;
   private static final long EXPIRES = NOW + 600_000L;
   private static final long LEASE_EXPIRES = NOW + 300_000L;
+  private static final String SSH_FINGERPRINT =
+      "SHA256:jD1js+MLtqVSiOLb+UFAxu1URPGD9Be5SqNgCR4tcso";
 
   public static void main(String[] args) {
     buildsGraphFromDirectoryFacts();
     marksDisconnectedGadgetsAndExpiredEndpoints();
+    showsPhoneSshServiceBlocksAndSshProtocolArrows();
+    keepsLegacySshTermuxDistinctFromDirectorySshService();
     emptyDirectoryHasOnlyPhoneDevice();
     rejectsNullInputsAndInvalidTime();
     System.out.println("PASS NetworkGraphBuilderTest");
@@ -217,6 +221,117 @@ public final class NetworkGraphBuilderTest {
     assertEquals(EndpointHealth.UNHEALTHY, connection(graph, "conn:resolve:herdr").health());
   }
 
+  private static void showsPhoneSshServiceBlocksAndSshProtocolArrows() {
+    NetworkGraphInputs inputs =
+        new NetworkGraphInputs(
+            List.of(sshRoute("ssh.dir")),
+            List.of(tcpEndpoint("ssh.dir", "phone-herdr", TunnelProvider.PINGGY, 2L, true)),
+            List.of(new Gadget("phone-herdr", Provider.TERMUX, Optional.of("gadget-secret-hash"))),
+            List.of(
+                new PublishedName("ssh.dir", "127.0.0.1:8022", "phone-herdr", 5L, EXPIRES, NOW)),
+            List.of(),
+            List.of(),
+            List.of(new GadgetPresence("phone-herdr", true, OptionalLong.of(900L))),
+            Optional.empty());
+
+    NetworkGraph graph = new NetworkGraphBuilder().build(inputs, NOW);
+
+    GraphNode publisher = node(graph, "gadget:phone-herdr");
+    assertEquals(GraphNodeKind.GADGET, publisher.kind());
+    assertEquals(GraphState.CONNECTED, publisher.state());
+
+    GraphNode service = node(graph, "service:ssh.dir");
+    assertEquals(GraphNodeKind.SERVICE, service.kind());
+    assertEquals(GraphState.ACTIVE, service.state());
+    assertEquals(EndpointHealth.HEALTHY, service.health());
+    assertEquals(2L, service.generation().orElseThrow());
+    assertEquals("127.0.0.1:8022", attribute(service, "origin"));
+    assertEquals("ssh", attribute(service, "protocol"));
+    assertEquals(SSH_FINGERPRINT, attribute(service, "hostKeyFingerprint"));
+
+    GraphNode lease = node(graph, "lease:ssh.dir:2");
+    assertEquals(GraphNodeKind.LEASE, lease.kind());
+    assertEquals("tcp://pinggy.example:2222", attribute(lease, "endpoint"));
+    assertEquals(2L, lease.generation().orElseThrow());
+
+    assertEquals(GraphNodeKind.PROVIDER, node(graph, "provider:pinggy").kind());
+
+    GraphNode sshd = node(graph, "process:ssh.dir");
+    assertEquals(GraphNodeKind.PROCESS, sshd.kind());
+    assertEquals("sshd", sshd.label());
+    assertEquals(GraphState.ACTIVE, sshd.state());
+    assertEquals(EndpointHealth.HEALTHY, sshd.health());
+    assertEquals(2L, sshd.generation().orElseThrow());
+    assertEquals("ssh.dir", attribute(sshd, "service"));
+    assertEquals("127.0.0.1:8022", attribute(sshd, "address"));
+    assertEquals(SSH_FINGERPRINT, attribute(sshd, "hostKeyFingerprint"));
+
+    GraphConnection routeEdge = connection(graph, "conn:route:ssh.dir");
+    assertEquals(GraphConnectionKind.ROUTE, routeEdge.kind());
+    assertEquals("ssh", routeEdge.protocol());
+    assertEquals(GraphState.ACTIVE, routeEdge.state());
+
+    GraphConnection resolve = connection(graph, "conn:resolve:ssh.dir");
+    assertEquals(GraphConnectionKind.RESOLVE, resolve.kind());
+    assertEquals("ssh", resolve.protocol());
+    assertEquals(GraphState.ACTIVE, resolve.state());
+    assertEquals(2L, resolve.generation().orElseThrow());
+
+    GraphConnection leaseEdge = connection(graph, "conn:lease:ssh.dir");
+    assertEquals(GraphConnectionKind.LEASE, leaseEdge.kind());
+    assertEquals("tcp", leaseEdge.protocol());
+    assertEquals(GraphState.ACTIVE, leaseEdge.state());
+    assertEquals(EndpointHealth.HEALTHY, leaseEdge.health());
+    assertEquals(2L, leaseEdge.generation().orElseThrow());
+
+    GraphConnection tunnel = connection(graph, "conn:tunnel:ssh.dir:2");
+    assertEquals(GraphConnectionKind.TUNNEL, tunnel.kind());
+    assertEquals("tcp", tunnel.protocol());
+    assertEquals(GraphState.ACTIVE, tunnel.state());
+    assertEquals(2L, tunnel.generation().orElseThrow());
+
+    GraphConnection upstream = connection(graph, "conn:upstream:ssh.dir");
+    assertEquals(GraphConnectionKind.UPSTREAM, upstream.kind());
+    assertEquals("ssh", upstream.protocol());
+    assertEquals("127.0.0.1:8022", attribute(upstream, "upstream"));
+    assertEquals(GraphState.ACTIVE, upstream.state());
+    assertEquals(2L, upstream.generation().orElseThrow());
+
+    GraphConnection publish = connection(graph, "conn:publish:ssh.dir");
+    assertEquals(GraphConnectionKind.PUBLISH, publish.kind());
+    assertEquals("gadget:phone-herdr", publish.from());
+    assertEquals("service:ssh.dir", publish.to());
+    assertEquals(5L, publish.generation().orElseThrow());
+    assertEquals("127.0.0.1:8022", attribute(publish, "origin"));
+
+    assertEquals(false, graph.toJson().contains("gadget-secret-hash"));
+  }
+
+  private static void keepsLegacySshTermuxDistinctFromDirectorySshService() {
+    NetworkGraphInputs inputs =
+        new NetworkGraphInputs(
+            List.of(sshRoute("ssh-termux")),
+            List.of(
+                endpoint("ssh-termux", "phone-herdr", TunnelProvider.PINGGY, 1L, true),
+                tcpEndpoint("ssh.dir", "phone-herdr", TunnelProvider.PINGGY, 2L, true)),
+            List.of(new Gadget("phone-herdr", Provider.TERMUX, Optional.of("hash"))),
+            List.of(
+                new PublishedName("ssh.dir", "127.0.0.1:8022", "phone-herdr", 1L, EXPIRES, NOW)),
+            List.of(),
+            List.of(),
+            List.of(),
+            Optional.empty());
+
+    NetworkGraph graph = new NetworkGraphBuilder().build(inputs, NOW);
+
+    assertEquals("127.0.0.1:8022", node(graph, "process:ssh-termux").label());
+    assertEquals("sshd", node(graph, "process:ssh.dir").label());
+    assertEquals(false, hasAttribute(node(graph, "process:ssh-termux"), "hostKeyFingerprint"));
+    assertEquals(false, hasAttribute(node(graph, "service:ssh-termux"), "hostKeyFingerprint"));
+    assertEquals(true, hasAttribute(node(graph, "process:ssh.dir"), "hostKeyFingerprint"));
+    assertEquals("ssh", connection(graph, "conn:route:ssh-termux").protocol());
+  }
+
   private static void emptyDirectoryHasOnlyPhoneDevice() {
     NetworkGraph graph =
         new NetworkGraphBuilder()
@@ -273,6 +388,43 @@ public final class NetworkGraphBuilderTest {
         HandoverMode.ACK_BARRIER,
         ShortcutMode.AUTO,
         "via ttyd");
+  }
+
+  private static Route sshRoute(String name) {
+    return new Route(
+        name,
+        Provider.TERMUX,
+        Protocol.SSH,
+        "/ssh",
+        "127.0.0.1:8022",
+        AuthMode.GATEWAY_LOGIN,
+        RouteStatus.ACTIVE,
+        TunnelProvider.PINGGY,
+        ResolutionMode.REDIRECT,
+        TunnelOwner.SERVICE,
+        UpdateMode.PUSH_PULL,
+        HandoverMode.ACK_BARRIER,
+        ShortcutMode.AUTO,
+        "ssh service");
+  }
+
+  private static Endpoint tcpEndpoint(
+      String service, String gadget, TunnelProvider provider, long generation, boolean live) {
+    long expiresAt = live ? EXPIRES : NOW - 1_000L;
+    long leaseExpiresAt = live ? LEASE_EXPIRES : NOW - 1_000L;
+    return new Endpoint(
+        service,
+        gadget,
+        provider,
+        TunnelOwner.SERVICE,
+        "tcp://pinggy.example:2222",
+        generation,
+        NOW - 10_000L,
+        expiresAt,
+        live ? EndpointHealth.HEALTHY : EndpointHealth.UNHEALTHY,
+        leaseExpiresAt,
+        Optional.empty(),
+        List.of());
   }
 
   private static Endpoint endpoint(
@@ -339,6 +491,15 @@ public final class NetworkGraphBuilderTest {
       }
     }
     throw new AssertionError("missing node attribute: " + name);
+  }
+
+  private static boolean hasAttribute(GraphNode node, String name) {
+    for (GraphAttribute attribute : node.attributes()) {
+      if (attribute.name().equals(name)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static String attribute(GraphConnection connection, String name) {

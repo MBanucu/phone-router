@@ -75,6 +75,18 @@ Updated: 2026-12-20. Update at every milestone boundary.
   `scripts/verify-ssh-hostkey.sh` with throwaway temporary sshd OpenSSH
   checks in the CI local shard, decision and docs; never restarts or
   reconfigures the existing phone `sshd`.
+- #399 Epic 13 app UI and block diagram visibility for the phone SSH service
+  (this branch, decision 0182): adds Android-free `core.graph.PhoneSshService`
+  public metadata (`ssh.dir`/`ssh.<D>` label rule, `127.0.0.1:8022` origin,
+  pinned public host-key fingerprint), makes `NetworkGraphBuilder` show
+  distinct service, publisher, lease, provider and `sshd` process blocks for
+  the phone SSH service with `ssh`/`tcp` resolve, route, lease, tunnel and
+  upstream arrows and public fingerprint detail attributes while legacy
+  `ssh-termux` stays distinct, refreshes the graph feed after `/_publish`
+  requests and expired published-name pruning, and shows the `sshd` address
+  in the canvas process summary; tests `NetworkGraphBuilderTest`,
+  `GraphDetailViewModelTest`, `GraphCanvasViewModelTest` and
+  `RouterHandlerTest`; does not touch or restart `sshd`.
 - #396 Epic 13 publisher registration for the phone SSH service (this branch,
   decision 0179): adds opt-in Go agent service field `publish: true` which
   requires the `registrar` block and a normalized lowercase directory hostname
@@ -104,7 +116,7 @@ Updated: 2026-12-20. Update at every milestone boundary.
   out-of-band mode 0600 `pinnedHostKey`; Go tests and
   `scripts/verify-ssh-proxy.sh` cover endpoint, expiry, banner, repeat and
   token-redaction behavior; existing phone `sshd` is never restarted or
-  reconfigured; #399/#400 remain.
+  reconfigured; #400 remains.
 - #391 graph design images and accessibility (this branch, decision 0178):
   adds Android-free `core.ui.GraphAccessibility` and `GraphAccessibleEntry`
   building screen-reader diagram descriptions, one entry per block and

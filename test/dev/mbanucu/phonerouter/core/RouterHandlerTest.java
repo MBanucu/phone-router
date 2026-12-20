@@ -8,6 +8,7 @@ import dev.mbanucu.phonerouter.core.graph.GraphNode;
 import dev.mbanucu.phonerouter.core.graph.GraphNodeKind;
 import dev.mbanucu.phonerouter.core.graph.GraphQuota;
 import dev.mbanucu.phonerouter.core.graph.GraphQuotaMetric;
+import dev.mbanucu.phonerouter.core.graph.GraphState;
 import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
@@ -61,6 +62,7 @@ public final class RouterHandlerTest {
     publishEndpointWiresGadgetBearerAndPersistsDeclaration();
     graphEndpointServesDirectoryNetworkGraph();
     graphFeedPushesEndpointEventsAndRouteMutations();
+    graphFeedPushesPublishedSshServiceAndEndpointLease();
     trustBundleEndpointServesWithoutBearerToken();
     System.out.println("PASS RouterHandlerTest");
   }
@@ -335,6 +337,82 @@ public final class RouterHandlerTest {
           false,
           updates.get(3).orElseThrow().nodes().stream()
               .anyMatch(node -> node.id().equals("route:herdr")));
+      subscription.close();
+    } finally {
+      deleteRecursively(directory);
+    }
+  }
+
+  private static void graphFeedPushesPublishedSshServiceAndEndpointLease() throws Exception {
+    Path directory = Files.createTempDirectory("phone-router-handler-graph-ssh-test");
+    try {
+      SqliteCliDatabase database = new SqliteCliDatabase(directory.resolve("registry.db"));
+      for (String statement : RegistrySchema.CREATE_STATEMENTS) {
+        database.execute(statement, Collections.emptyList());
+      }
+      new SqliteGadgetDao(database)
+          .create(
+              new Gadget(
+                  "phone-herdr", Provider.TERMUX, Optional.of(GadgetToken.hash("publish-token"))));
+      RouterHandler handler = new RouterHandler(database);
+      List<Optional<NetworkGraph>> updates = new ArrayList<>();
+      DirectoryGraphFeed.Subscription subscription = handler.graphFeed().observe(updates::add);
+      String body =
+          "{\"action\":\"register\",\"name\":\"ssh.dir\","
+              + "\"origin\":\"127.0.0.1:8022\",\"generation\":1,\"ttlSeconds\":60}";
+      Request register =
+          new Request(
+              "POST",
+              "/_publish",
+              Map.of(
+                  "Authorization", "Bearer publish-token",
+                  "Content-Type", "application/json"),
+              body.getBytes(StandardCharsets.UTF_8));
+
+      assertEquals(200, handler.handle(register).status());
+
+      assertEquals(1, updates.size());
+      NetworkGraph published = updates.get(0).orElseThrow();
+      assertEquals(GraphNodeKind.SERVICE, node(published, "service:ssh.dir").kind());
+      assertEquals("sshd", node(published, "process:ssh.dir").label());
+      assertEquals(
+          "SHA256:jD1js+MLtqVSiOLb+UFAxu1URPGD9Be5SqNgCR4tcso",
+          node(published, "service:ssh.dir").attributes().stream()
+              .filter(attribute -> attribute.name().equals("hostKeyFingerprint"))
+              .findFirst()
+              .orElseThrow()
+              .value());
+      assertEquals("ssh", connection(published, "conn:resolve:ssh.dir").protocol());
+      assertEquals("ssh", connection(published, "conn:upstream:ssh.dir").protocol());
+
+      long now = System.currentTimeMillis();
+      handler
+          .agents()
+          .endpoints()
+          .flip(
+              new Endpoint(
+                  "ssh.dir",
+                  "phone-herdr",
+                  TunnelProvider.PINGGY,
+                  TunnelOwner.SERVICE,
+                  "tcp://pinggy.example:2222",
+                  1L,
+                  now - 1_000L,
+                  now + 600_000L,
+                  EndpointHealth.HEALTHY,
+                  now + 300_000L,
+                  Optional.empty(),
+                  List.of()));
+
+      assertEquals(2, updates.size());
+      NetworkGraph leased = updates.get(1).orElseThrow();
+      assertEquals(GraphNodeKind.LEASE, node(leased, "lease:ssh.dir:1").kind());
+      assertEquals(GraphNodeKind.PROVIDER, node(leased, "provider:pinggy").kind());
+      assertEquals(GraphState.ACTIVE, node(leased, "process:ssh.dir").state());
+      assertEquals(EndpointHealth.HEALTHY, node(leased, "process:ssh.dir").health());
+      assertEquals(1L, node(leased, "process:ssh.dir").generation().orElseThrow());
+      assertEquals("tcp", connection(leased, "conn:lease:ssh.dir").protocol());
+      assertEquals("tcp", connection(leased, "conn:tunnel:ssh.dir:1").protocol());
       subscription.close();
     } finally {
       deleteRecursively(directory);

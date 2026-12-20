@@ -89,6 +89,25 @@ directory token guard. `RouterHandler` wires the path and exposes
 the graph. An empty directory returns only the phone directory block and no
 arrows.
 
+## Phone SSH service
+
+Decision 0182 (#399) makes the phone SSH service visible as a distinct set
+of blocks without restarting or reconfiguring `sshd`. `PhoneSshService`
+recognizes `ssh.dir` or `ssh.<D>` (first label `ssh` with a dot, so legacy
+`ssh-termux` stays separate) when the published origin or route upstream is
+`127.0.0.1:8022`, and holds the public host-key fingerprint
+`SHA256:jD1js+MLtqVSiOLb+UFAxu1URPGD9Be5SqNgCR4tcso`. The builder adds the
+service block with `protocol = ssh` when no route exists and a public
+`hostKeyFingerprint`, the publishing gadget, lease and concrete provider
+from existing facts, and an `sshd` process block labeled `sshd` with
+`address = 127.0.0.1:8022`, endpoint state, generation, health and the
+fingerprint. Resolve and upstream arrows use `ssh`, the route arrow uses
+the route protocol (`ssh` or `tcp`), lease and tunnel arrows use `tcp` from
+the endpoint address, and publish stays `http`. `RouterHandler` refreshes
+the graph feed after `/_publish` requests and expired published-name
+pruning. Detail pages show only public attributes; tokens, private keys and
+SSH session data are absent.
+
 ## App canvas
 
 `AppScreen` adds a seventh `Graph` destination after Status. `MainActivity`
@@ -139,7 +158,7 @@ duplicate ids. `GraphDiagramView` forwards `ACTION_UP` touches to
 arrow id; `GraphPanel` hosts the canvas, diagram scroll and `GraphDetailPanel`,
 and switches between the diagram and detail panel on taps and back.
 
-## Live updates
+## Live updates and publish declarations
 
 `core.graph.DirectoryGraphFeed` rebuilds the graph from a supplier and
 notifies observers only when `NetworkGraph.hasSameContent` finds different
@@ -147,7 +166,8 @@ blocks or arrows; `generatedAt`-only rebuilds stay silent, build failures
 fail closed to empty and are logged, and `stopped()` delivers empty once.
 `RouterHandler` owns the feed and refreshes it from the endpoint event
 publisher (`endpoint.changed`, `endpoint.retired`, `candidates.changed`,
-handover events) and route create/update/delete. `RouterService`
+handover events), route create/update/delete, `/_publish` requests and
+expired published-name pruning. `RouterService`
 `observeDirectoryGraph` forwards updates to app observers while running,
 `directoryGraph()` refreshes the same feed, and stop detaches and delivers
 empty. `MainActivity` subscribes while resumed and calls

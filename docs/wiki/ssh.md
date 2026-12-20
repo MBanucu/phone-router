@@ -102,9 +102,11 @@ implements the client behavior and configuration in [decision
 0181](../decisions/0181-ssh-proxy-client-configuration.md), and issue #398
 adds client host-key pin and manual rotation handling in [decision
 0180](../decisions/0180-ssh-hostkey-pinning-rotation.md) through
-`phone-router-agent ssh-hostkey`. The remaining follow-ups are #399 (app UI
-and block diagram visibility) and #400 (live verification). No live phone
-setup changed, and the existing phone `sshd` is never restarted or
+`phone-router-agent ssh-hostkey`, and #399 adds app UI and block diagram
+visibility in [decision
+0182](../decisions/0182-ssh-graph-ui-visibility.md). The remaining follow-up
+is #400 (live verification). No live phone setup changed, and the existing
+phone `sshd` is never restarted or
 reconfigured.
 
 - **Directory name**: `ssh.dir` in development and `ssh.<D>` in production
@@ -158,7 +160,18 @@ reconfigured.
   host-key rotation is a manual out-of-band overlapping re-pin only with
   `ssh-hostkey stage-rotation` then `retire-old` (decision 0180), and
   expired, revoked or killed endpoints fail closed.
-- **App visibility**: #399 shows the service, publisher, lease, provider and
-  `sshd` process blocks with resolve, route, lease, tunnel and upstream
-  arrows carrying `ssh` or `tcp` protocol, state, generation and health, plus
-  the public host-key fingerprint, without tokens or private keys.
+- **App visibility (#399, decision 0182)**: `core.graph.PhoneSshService`
+  holds the public metadata for `ssh.dir`/`ssh.<D>` mapped to
+  `127.0.0.1:8022`. `NetworkGraphBuilder` creates the service block (with
+  `protocol = ssh` when no route exists and `hostKeyFingerprint`), the
+  publishing gadget, the current lease, the concrete provider and the
+  `sshd` process block (`address = 127.0.0.1:8022`, live state, generation
+  and health from the endpoint, fingerprint), while legacy `ssh-termux`
+  blocks stay distinct. Resolve and upstream arrows carry `ssh`, route
+  carries the route protocol (`ssh` or `tcp`), lease and tunnel carry `tcp`,
+  and the publish arrow stays `http`. `RouterHandler` refreshes the graph
+  feed after `/_publish` requests and expired published-name pruning, so
+  declaration and endpoint events update the diagram. Detail pages render
+  only public attributes including the pinned host-key fingerprint
+  `SHA256:jD1js+MLtqVSiOLb+UFAxu1URPGD9Be5SqNgCR4tcso`; tokens, private keys
+  and SSH session data never appear. No `sshd` restart or reconfiguration.
