@@ -54,6 +54,18 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #388 app diagram connection arrows with protocol and state (this branch,
+  decision 0173): adds Android-free `core.ui` `GraphDiagramLayout`,
+  `GraphDiagram`, `GraphBlockPlacement`, `GraphArrowPlacement`, `DiagramPoint`
+  and `GraphStateTone` that place blocks in kind bands and route each graph
+  connection as an arrow with a `<protocol> · <state>` label, forward or
+  bidirectional arrowheads and live/idle/failed/unknown tones; `GraphPanel`
+  and `GraphDiagramView` render it on a new `AppScreen.GRAPH` destination
+  refreshed from `RouterService.directoryGraph()` (fail-closed empty when
+  stopped or snapshot fails) via `RouterHandler.networkGraph()`. #387 canvas
+  was not on main, so #388 includes the minimal block canvas; detail pages
+  (#389), event-driven updates (#390) and design/accessibility (#391) remain
+  follow-ups.
 - #383 CA rotation and revocation for the directory trust bundle (this branch,
   decision 0171): `agent/localca` persists `ca-state.json` with active CA ids
   (`dir-local-ca-N`), an id counter and a permanent revoked fingerprint deny

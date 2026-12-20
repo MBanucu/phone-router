@@ -1,8 +1,10 @@
 package dev.mbanucu.phonerouter.core;
 
 import dev.mbanucu.phonerouter.core.auth.GadgetToken;
+import dev.mbanucu.phonerouter.core.graph.GraphConnectionKind;
 import dev.mbanucu.phonerouter.core.graph.GraphQuota;
 import dev.mbanucu.phonerouter.core.graph.GraphQuotaMetric;
+import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
 import dev.mbanucu.phonerouter.core.http.Request;
 import dev.mbanucu.phonerouter.core.http.Response;
 import dev.mbanucu.phonerouter.core.json.JsonObject;
@@ -246,6 +248,13 @@ public final class RouterHandlerTest {
               .orElseThrow();
       JsonObject quota = JsonObject.of(tunnel.optionalObject("quota"));
       assertEquals("oauth", quota.requireString("source"));
+      NetworkGraph snapshot = handler.networkGraph();
+      assertEquals(
+          true,
+          snapshot.connections().stream()
+              .anyMatch(connection ->
+                  connection.kind() == GraphConnectionKind.TUNNEL
+                      && connection.protocol().equals("https")));
       Response wrongMethod =
           handler.handle(new Request("POST", "/_admin/graph", Collections.emptyMap(), new byte[0]));
       assertEquals(405, wrongMethod.status());

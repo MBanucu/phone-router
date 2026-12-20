@@ -50,6 +50,7 @@ import dev.mbanucu.phonerouter.core.graph.AgentPresence;
 import dev.mbanucu.phonerouter.core.graph.DirectoryNetworkGraph;
 import dev.mbanucu.phonerouter.core.graph.GraphEndpoint;
 import dev.mbanucu.phonerouter.core.graph.GraphQuotaSource;
+import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
 import dev.mbanucu.phonerouter.core.handover.HandoverCommandHook;
 import dev.mbanucu.phonerouter.core.handover.HandoverCoordinator;
 import dev.mbanucu.phonerouter.core.handover.HandoverReason;
@@ -151,6 +152,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private final ControlPlaneTransportStrategy controlPlaneStrategy;
   private final ControlPlaneStatusEndpoint controlPlaneStatus;
   private final GraphEndpoint graphEndpoint;
+  private final DirectoryNetworkGraph directoryGraph;
   private final AuthProviderRegistry authProviders;
   private final AuthSelectionConfig authSelectionConfig;
   private final AuthProviderSelector authSelector;
@@ -780,29 +782,28 @@ public final class RouterHandler implements HttpServer.Handler {
             });
     this.adminGadgets = new AdminGadgets(this.gadgetTokens);
     SqliteManagedServiceDao managedServiceDao = new SqliteManagedServiceDao(required);
-    this.graphEndpoint =
-        new GraphEndpoint(
-            new DirectoryNetworkGraph(
-                    routeDao,
-                    endpoints,
-                    gadgetDao,
-                    publishedNames,
-                    managedServiceDao,
-                    requiredProviders,
-                    new AgentPresence() {
-                      @Override
-                      public boolean connected(String gadget) {
-                        return agentService.isConnected(gadget);
-                      }
+    this.directoryGraph =
+        new DirectoryNetworkGraph(
+            routeDao,
+            endpoints,
+            gadgetDao,
+            publishedNames,
+            managedServiceDao,
+            requiredProviders,
+            new AgentPresence() {
+              @Override
+              public boolean connected(String gadget) {
+                return agentService.isConnected(gadget);
+              }
 
-                      @Override
-                      public OptionalLong lastSeen(String gadget) {
-                        return agentService.lastSeen(gadget);
-                      }
-                    },
-                    () -> graphQuota.ngrokQuota(),
-                    requiredClock)
-                ::snapshot);
+              @Override
+              public OptionalLong lastSeen(String gadget) {
+                return agentService.lastSeen(gadget);
+              }
+            },
+            () -> graphQuota.ngrokQuota(),
+            requiredClock);
+    this.graphEndpoint = new GraphEndpoint(directoryGraph::snapshot);
     this.registryTransfer = new RegistryTransfer(required, publisher);
     ServiceAcl serviceAcl = new GadgetServiceAcl(required);
     this.eventsEndpoint =
@@ -1069,6 +1070,11 @@ public final class RouterHandler implements HttpServer.Handler {
   /** Supplies the current provider quota reading for the directory network graph API. */
   public void wireGraphQuota(GraphQuotaSource source) {
     this.graphQuota = Objects.requireNonNull(source, "source");
+  }
+
+  /** Builds one current directory network graph snapshot for in-app diagram clients. */
+  public NetworkGraph networkGraph() {
+    return directoryGraph.snapshot();
   }
 
   /** Agent protocol services wired into the directory. */

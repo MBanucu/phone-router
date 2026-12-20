@@ -46,6 +46,7 @@ import dev.mbanucu.phonerouter.core.controlplane.ControlPlaneTransportStatus;
 import dev.mbanucu.phonerouter.core.events.BuiltInEventTransports;
 import dev.mbanucu.phonerouter.core.events.EventTransportRegistry;
 import dev.mbanucu.phonerouter.core.graph.GraphQuota;
+import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
 import dev.mbanucu.phonerouter.core.ngrok.HttpsNgrokMcpTransport;
 import dev.mbanucu.phonerouter.core.ngrok.HttpsNgrokOAuthTransport;
@@ -158,6 +159,20 @@ public final class RouterService extends Service {
 
   public static AppStateSnapshot appState() {
     return STORE.snapshot();
+  }
+
+  /** Returns one current directory graph snapshot, or empty when the directory is stopped. */
+  public static Optional<NetworkGraph> directoryGraph() {
+    RouterHandler handler = publishedHandler;
+    if (handler == null) {
+      return Optional.empty();
+    }
+    try {
+      return Optional.of(handler.networkGraph());
+    } catch (RuntimeException error) {
+      Log.w(TAG, "directory graph snapshot failed", error);
+      return Optional.empty();
+    }
   }
 
   public static AppStateStore.Subscription observeChanges(AppStateStore.Observer observer) {

@@ -92,6 +92,7 @@ public final class MainActivity extends Activity {
   private KillSwitchStore killSwitchStore;
   private RouteEditorViewModel routeEditorViewModel;
   private RoutesPanel routesPanel;
+  private GraphPanel graphPanel;
   private GadgetsPanel gadgetsPanel;
   private ProvidersPanel providersPanel;
   private SettingsPanel settingsPanel;
@@ -236,6 +237,7 @@ public final class MainActivity extends Activity {
     screenViews.put(AppScreen.ROUTES, buildRoutesScreen());
     screenViews.put(AppScreen.GADGETS, buildGadgetsScreen());
     screenViews.put(AppScreen.PROVIDERS, buildProvidersScreen());
+    screenViews.put(AppScreen.GRAPH, buildGraphScreen());
     screenViews.put(AppScreen.AUDIT, buildAuditScreen());
     screenViews.put(AppScreen.SETTINGS, buildSettingsScreen());
     for (Map.Entry<AppScreen, View> entry : screenViews.entrySet()) {
@@ -491,6 +493,11 @@ public final class MainActivity extends Activity {
         selectScreen(AppScreen.ROUTES);
       }
     };
+  }
+
+  private View buildGraphScreen() {
+    graphPanel = new GraphPanel(this);
+    return graphPanel;
   }
 
   private View buildAuditScreen() {
@@ -1018,6 +1025,7 @@ public final class MainActivity extends Activity {
     routesPanel.refresh(snapshot, now);
     gadgetsPanel.refresh(snapshot, now);
     providersPanel.refresh(snapshot, now);
+    graphPanel.refresh(RouterService.directoryGraph());
     settingsPanel.refresh(snapshot);
     refreshTokenUi(snapshot);
     ngrokQuotaViewModel.replace(snapshot.ngrokQuota());

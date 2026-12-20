@@ -3,9 +3,12 @@
 Epic 12 (#385) adds an interactive block diagram of the running directory
 network in the app. Issue #386 defines the Android-free graph model and its
 read-only API in
-[decision 0170](../decisions/0170-directory-network-graph.md); the app
-canvas (#387), connection arrows (#388), detail pages (#389), live updates
-(#390) and design/accessibility work (#391) are follow-ups.
+[decision 0170](../decisions/0170-directory-network-graph.md). Issue #388
+adds the app Graph destination, the minimal block canvas and the connection
+arrows with protocol and state in
+[decision 0173](../decisions/0173-graph-arrow-rendering.md). Detail pages
+(#389), event-driven live updates (#390) and design/accessibility work (#391)
+are follow-ups.
 
 ## Model
 
@@ -55,3 +58,26 @@ directory token guard. `RouterHandler` wires the path and exposes
 `SqlitePublishedNameDao.findAll()` lists published names in name order for
 the graph. An empty directory returns only the phone directory block and no
 arrows.
+
+## App diagram
+
+The app has a `Graph` destination (`AppScreen.GRAPH`) hosting `GraphPanel`.
+`MainActivity` refreshes it every tick from `RouterService.directoryGraph()`,
+which returns one `RouterHandler.networkGraph()` snapshot and fails closed to
+empty when the directory is stopped or snapshot building throws; stopped
+state clears the diagram and shows the stopped hint.
+
+`core.ui.GraphDiagramLayout` converts a `NetworkGraph` into deterministic
+density-independent geometry: blocks are grouped into vertical kind bands
+(`device`, `gadget`, `route`, `service`, `lease`, `provider`, `process`), up
+to two columns wide, with a `kind · state` subtitle. Each connection becomes
+one `GraphArrowPlacement` anchored on block edges with an orthogonal route
+(one middle bend when endpoints do not align), its protocol, state,
+direction and tone, and the label `<protocol> · <state>` (for example
+`https · active` or `wss · connected`). `GraphDirection.FORWARD` draws one
+arrowhead at the target and `BIDIRECTIONAL` draws arrowheads at both ends.
+State tones map live states (active/connected) to green, idle to amber,
+disconnected/expired to red and unknown to muted; the view applies them to
+lines, arrowheads, label chips and block borders. Layout fails closed on
+null graphs, non-finite coordinates, blank labels, short arrow paths and
+duplicate ids.
