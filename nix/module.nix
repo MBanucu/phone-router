@@ -103,6 +103,38 @@ let
     };
   };
 
+  quicType = lib.types.submodule {
+    options = {
+      mode = lib.mkOption {
+        type = lib.types.enum [
+          "auto"
+          "off"
+          "require"
+        ];
+        default = "auto";
+        description = "QUIC client mode for resolver and local-proxy: auto (default), off or require.";
+      };
+      listen = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "127.0.0.1:443";
+        description = "Loopback UDP listen address for the publisher QUIC listener.";
+      };
+      certFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "/var/lib/phone-router/quic-cert.pem";
+        description = "Path to the QUIC TLS certificate file (mode 0644 public certificate).";
+      };
+      keyFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "/var/lib/phone-router/quic-key.pem";
+        description = "Path to the mode 0600 QUIC TLS private key file outside the Nix store.";
+      };
+    };
+  };
+
   trustType = lib.types.submodule {
     options = {
       enable = lib.mkEnableOption "directory trust bundle verification and NixOS trust-store installation";
@@ -261,6 +293,21 @@ let
       // lib.optionalAttrs (cfg.trust.bundleUrl != null) {
         inherit (cfg.trust) bundleUrl;
       };
+  }
+  // lib.optionalAttrs (cfg.quic != null) {
+    quic =
+      {
+        inherit (cfg.quic) mode;
+      }
+      // lib.optionalAttrs (cfg.quic.listen != null) {
+        inherit (cfg.quic) listen;
+      }
+      // lib.optionalAttrs (cfg.quic.certFile != null) {
+        inherit (cfg.quic) certFile;
+      }
+      // lib.optionalAttrs (cfg.quic.keyFile != null) {
+        inherit (cfg.quic) keyFile;
+      };
   };
 
   trustBundleFile = "${cfg.trust.stateDir}/ca-certificates.crt";
@@ -401,6 +448,12 @@ in
       description = "Directory trust bundle verification and NixOS trust-store installation settings.";
     };
 
+    quic = lib.mkOption {
+      type = lib.types.nullOr quicType;
+      default = null;
+      description = "Optional QUIC data-plane configuration block (decision 0168).";
+    };
+
     sshClient = lib.mkOption {
       type = sshClientType;
       default = { };
@@ -514,6 +567,14 @@ in
           || !lib.hasPrefix "~/" cfg.sshClient.knownHostsFile
           || sshClientHome != "/var/empty";
         message = "services.phone-router-agent.sshClient.pinnedHostKey with a ~/ knownHostsFile requires sshClient.user to exist with a home directory.";
+      }
+      {
+        assertion = cfg.quic == null || (cfg.quic.certFile == null) == (cfg.quic.keyFile == null);
+        message = "services.phone-router-agent.quic.certFile and keyFile must be set together.";
+      }
+      {
+        assertion = cfg.quic == null || cfg.quic.listen == null || (cfg.quic.certFile != null && cfg.quic.keyFile != null);
+        message = "services.phone-router-agent.quic.listen requires certFile and keyFile.";
       }
     ];
 
