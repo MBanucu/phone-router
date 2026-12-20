@@ -96,3 +96,46 @@ the same, so SSH still authenticates the same machine on every path.
    - Deliberate host key rotation is a manual re-pin: replace the line in
      `phone_router_known_hosts`; a changed key with the old line still present
      fails closed.
+
+## Phone SSH service name and trust model (Epic 13 design)
+
+Epic 13 (#394) brings the phone SSH service into the directory network, and
+issue #395 defines the directory name and trust model in [decision
+0177](decisions/0177-ssh-directory-name-trust-model.md) with four block and
+numbered-arrow steps in [use case 8](use-cases/08-ssh-service/README.md). The
+follow-ups are #396 (publisher registration), #397 (`ssh-proxy` client
+configuration), #398 (host-key pinning and rotation handling), #399 (app UI
+and block diagram visibility) and #400 (live verification). This design
+never restarts or reconfigures the existing phone `sshd`.
+
+- **Name**: use `ssh.dir` in development or `ssh.<D>` in production as the
+  directory name for the phone SSH service, with the existing `sshd` on
+  loopback `127.0.0.1:8022` as the origin; the legacy `ssh-termux` route stays
+  as the rollback path.
+- **Publisher and lease**: the publisher declares `ssh.dir ->
+  127.0.0.1:8022` with the one-year default TTL and registers a Pinggy TCP
+  endpoint lease and candidates; the directory stays a control plane and
+  never proxies SSH bytes.
+- **Proxy resolution and probe**: follow-up #397 extends `ssh-proxy` to accept
+  the lookup's TCP `endpoint` lease in addition to direct TCP candidates,
+  probe each candidate with a TCP connect and optional bounded SSH banner
+  read before sending client bytes, and fail closed with exit 4 on expired,
+  revoked, stale, malformed or unreachable lookups with no HTTPS or legacy
+  fallback and no token leakage.
+- **Server identity**: the SSH host key is the only server identity. Pin the
+  existing phone `sshd` ed25519 public key out-of-band under `HostKeyAlias
+  phone-router-ssh` with fingerprint
+  `SHA256:jD1js+MLtqVSiOLb+UFAxu1URPGD9Be5SqNgCR4tcso`, keep
+  `StrictHostKeyChecking yes`, a dedicated mode 0600 `UserKnownHostsFile` and
+  `GlobalKnownHostsFile /dev/null`, and never use trust-on-first-use or
+  disable host key checking. User auth stays key-only service-own auth.
+- **Rotation and fail-closed**: endpoint and provider rotation is
+  make-before-break and generation-fenced; new sessions resolve and probe the
+  new generation while existing SSH sessions stay on their TCP connection and
+  drain. The host-key pin does not change across endpoint rotation; host-key
+  rotation is a manual out-of-band overlapping re-pin, and a changed or
+  unknown key fails closed.
+
+The generic example in [config/ssh_config.example](../config/ssh_config.example)
+still uses service name `ssh` and stays valid; the concrete `ssh.dir` client
+and NixOS configuration is specified in #397.

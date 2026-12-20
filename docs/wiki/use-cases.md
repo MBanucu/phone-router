@@ -35,6 +35,11 @@ below and the full repeated-provider setup loop.
   published-name leases without storing their URLs. A QUIC binding is an
   additive `quic://host[:port]` candidate in the same generation, with the
   primary endpoint kept as TCP fallback (decision 0168).
+- **Phone SSH service**: directory name `ssh.dir` in development or
+  `ssh.<owned-domain>` in production, with the existing phone `sshd` on
+  `127.0.0.1:8022` and its ed25519 host key pinned out-of-band as the server
+  identity; the TCP tunnel carrier is untrusted and `sshd` is never restarted
+  or reconfigured (decision 0177).
 
 ## Use cases
 
@@ -48,6 +53,7 @@ below and the full repeated-provider setup loop.
 | [05-repackaging-stream-migration](../use-cases/05-repackaging-stream-migration/README.md) | In-place repackaging of roles/configs/schema, dual-run publish and probe while legacy routes keep serving, switch new connections only while old streams drain, then retire with rollback kept until verification (decision 0161). |
 | [06-egress-proxy](../use-cases/06-egress-proxy/README.md) | Proxy-only VM: resolver lease probe, local-proxy forwarding and DoH share one opt-in HTTP CONNECT dialer; each connection opens its own tunnel and failures fail closed (decisions 0163/0164). |
 | [07-quic-data-plane](../use-cases/07-quic-data-plane/README.md) | Publisher registers additive `quic://` candidate beside TCP fallback; resolver/local-proxy probe and forward PRQ1 streams over QUIC when UDP is feasible; rotation drains old streams and fail-closed boundaries forbid unsafe fallback (decision 0168). |
+| [08-ssh-service](../use-cases/08-ssh-service/README.md) | Publisher declares `ssh.dir` and registers a Pinggy TCP lease for the existing `sshd`; `ssh-proxy` resolves and probes before piping raw TCP; OpenSSH verifies the pinned ed25519 host key with key-only auth; rotation drains old sessions and fail-closed rules never restart `sshd` (decision 0177). |
 
 ## Implementation
 
@@ -138,6 +144,17 @@ feasible and fall back to the same-generation TCP endpoint only before client
 bytes, never on TLS/trust/expiry/stale failures (see
 [quic-data-plane](quic-data-plane.md)). Implementation is split across
 #407-#413 and changes no production behavior yet.
+
+The phone SSH service name and trust model are designed in #395 (decision
+0177), use case 8 in
+[docs/use-cases](../use-cases/08-ssh-service/README.md): the publisher
+registers the stable `ssh.dir`/`ssh.<D>` name and a Pinggy TCP lease for the
+existing phone `sshd` on `127.0.0.1:8022`; `ssh-proxy` probes the TCP lease
+before piping raw bytes; OpenSSH verifies the out-of-band ed25519 host-key
+pin under `HostKeyAlias phone-router-ssh` with key-only service auth; and
+make-before-break rotation drains existing sessions while failures fail
+closed with no `sshd` restart (see [ssh](ssh.md)). Follow-ups are #396-#400
+and no production behavior changes yet.
 
 Repackaging and stream migration is designed in #340 (decision 0161), use case
 5 in [docs/use-cases](../use-cases/05-repackaging-stream-migration/README.md):

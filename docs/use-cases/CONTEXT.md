@@ -28,9 +28,13 @@ explanations in `README.md` files under one folder per use case.
   and per-service Host policy (`upstreamHostMode`) (decisions 0163, 0164);
   use case 7 covers the QUIC data plane: additive `quic://` lease candidate,
   PRQ1 PROBE/DATA streams, TCP fallback before bytes, fail-closed boundaries
-  and rotation drain (decision 0168). All use per-step SVG diagrams that show
-  running services as blocks inside device boundaries and numbered
-  single-headed flow arrows labelled with the message or protocol.
+  and rotation drain (decision 0168); use case 8 covers the phone SSH
+  service name and trust model: `ssh.dir`/`ssh.<D>`, publisher TCP lease,
+  `ssh-proxy` resolve/probe, pinned ed25519 host key, key-only auth and
+  fail-closed rotation with the existing `sshd` untouched (decision 0177).
+  All use per-step SVG diagrams that show running services as blocks inside
+  device boundaries and numbered single-headed flow arrows labelled with the
+  message or protocol.
 
 ## Outputs
 - `docs/use-cases/README.md` index and naming summary.

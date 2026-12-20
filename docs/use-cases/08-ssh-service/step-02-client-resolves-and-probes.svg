@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 840" role="img" aria-labelledby="ssh-step2-title">
+  <title id="ssh-step2-title">Use case 8, step 2: OpenSSH starts ssh-proxy, ssh-proxy asks the directory on the phone for ssh.dir, gets the generation-fenced TCP lease, and probes the Pinggy TCP carrier before forwarding any client bytes</title>
+  <style>
+    .dev { fill: #ffffff; stroke: #c9d4de; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .svc { fill: #f6f8fa; stroke: #c9d4de; stroke-width: 1.5; }
+    .agent { fill: #ffffff; stroke: #0b6e99; stroke-width: 2; }
+    .ssh { fill: #e6f7f1; stroke: #0a7d4f; stroke-width: 2; }
+    .dir { fill: #efe9fd; stroke: #7c3aed; stroke-width: 2; }
+    .tunnel { fill: #fff4e5; stroke: #b56500; stroke-width: 2; }
+    .fail { fill: #fdecec; stroke: #b91c1c; stroke-width: 2; }
+    .arrow-ctrl { fill: none; stroke: #7c3aed; stroke-width: 2; }
+    .arrow-start { fill: none; stroke: #1d5fd6; stroke-width: 2.2; }
+    text { fill: #14202b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; }
+    .b { font-size: 15px; font-weight: 700; }
+    .s { font-size: 12px; }
+    .z { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+    .tag { font-size: 11px; }
+    .ctrltext { fill: #6d28d9; }
+    .starttext { fill: #1d5fd6; }
+    .muted { fill: #5a6b7a; }
+  </style>
+  <defs>
+    <marker id="arrow-ctrl" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrow-start" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1d5fd6"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1240" height="840" fill="#f6f8fa"/>
+  <text class="z" x="30" y="30">STEP 2 · CLIENT RESOLVES ssh.dir AND PROBES THE TCP CARRIER</text>
+
+  <rect class="dev" x="20" y="56" width="400" height="700" rx="14"/>
+  <text class="z muted" x="36" y="76">DEVICE C · CLIENT HOST</text>
+  <rect class="agent" x="44" y="96" width="352" height="170" rx="10"/>
+  <text class="b" x="56" y="122">OpenSSH client</text>
+  <text class="s" x="56" y="146">Host router-ssh</text>
+  <text class="s" x="56" y="166">HostKeyAlias phone-router-ssh</text>
+  <text class="s" x="56" y="186">StrictHostKeyChecking yes</text>
+  <text class="s" x="56" y="206">key-only · BatchMode yes</text>
+  <text class="s" x="56" y="226">ProxyCommand ssh-proxy ssh.dir</text>
+
+  <rect class="agent" x="44" y="330" width="352" height="200" rx="10"/>
+  <text class="b" x="56" y="356">ssh-proxy</text>
+  <text class="s" x="56" y="380">ProxyCommand for ssh.dir</text>
+  <text class="s" x="56" y="400">validates ssh.dir</text>
+  <text class="s" x="56" y="420">GET /_resolve/ssh.dir</text>
+  <text class="s" x="56" y="440">probes TCP + SSH banner</text>
+  <text class="s" x="56" y="460">before any client bytes</text>
+  <text class="s" x="56" y="480">pipes raw bytes</text>
+
+  <rect class="svc" x="44" y="600" width="352" height="130" rx="10"/>
+  <text class="b" x="56" y="626">Client trust files</text>
+  <text class="s" x="56" y="650">known_hosts 0600</text>
+  <text class="s" x="56" y="670">ed25519 pin out-of-band</text>
+  <text class="s" x="56" y="690">private key 0600 (local)</text>
+
+  <rect class="dev" x="480" y="56" width="740" height="700" rx="14"/>
+  <text class="z muted" x="496" y="76">DEVICE B · PHONE</text>
+  <rect class="dir" x="504" y="96" width="330" height="220" rx="10"/>
+  <text class="b" x="516" y="122">Directory on phone</text>
+  <text class="s" x="516" y="146">stores name ssh.dir</text>
+  <text class="s" x="516" y="166">returns endpoint lease gen g</text>
+  <text class="s" x="516" y="186">tcp://host:port + candidates</text>
+  <text class="s" x="516" y="206">expiresAt + generation</text>
+  <text class="s" x="516" y="226">control plane only</text>
+  <text class="s" x="516" y="246">never proxies SSH bytes</text>
+
+  <rect class="ssh" x="880" y="96" width="316" height="220" rx="10"/>
+  <text class="b" x="892" y="122">Existing sshd</text>
+  <text class="s" x="892" y="146">127.0.0.1:8022</text>
+  <text class="s" x="892" y="166">ed25519 host key</text>
+  <text class="s" x="892" y="186">unchanged · no restart</text>
+  <text class="s" x="892" y="206">same pinned key</text>
+
+  <rect class="agent" x="504" y="360" width="330" height="170" rx="10"/>
+  <text class="b" x="516" y="386">Publisher agent</text>
+  <text class="s" x="516" y="410">owns lease gen g</text>
+  <text class="s" x="516" y="430">Pinggy TCP tunnel</text>
+  <text class="s" x="516" y="450">ssh.dir -&gt; 8022</text>
+  <text class="s" x="516" y="470">gadget token stays local</text>
+
+  <rect class="tunnel" x="880" y="360" width="316" height="170" rx="10"/>
+  <text class="b" x="892" y="386">Pinggy TCP tunnel</text>
+  <text class="s" x="892" y="410">tcp://host:port</text>
+  <text class="s" x="892" y="430">probe reachable</text>
+  <text class="s" x="892" y="450">carrier only · no identity</text>
+  <text class="s" x="892" y="470">provider sees ciphertext</text>
+
+  <rect class="fail" x="504" y="600" width="330" height="100" rx="10"/>
+  <text class="b" x="516" y="626">Fail closed (exit 4)</text>
+  <text class="s" x="516" y="650">no TCP candidate · probe fails</text>
+  <text class="s" x="516" y="670">expired · revoked · wrong name</text>
+  <text class="s" x="516" y="690">no HTTP/legacy fallback</text>
+
+  <path class="arrow-start" d="M180,266 L180,330" marker-end="url(#arrow-start)"/>
+  <text class="tag starttext" x="192" y="284">1 · ProxyCommand ssh-proxy ssh.dir</text>
+  <text class="tag starttext" x="192" y="300">starts per connection</text>
+
+  <path class="arrow-ctrl" d="M396,390 L450,390 L450,190 L504,190" marker-end="url(#arrow-ctrl)"/>
+  <text class="tag ctrltext" x="474" y="332">2 · GET /_resolve/ssh.dir</text>
+  <text class="tag ctrltext" x="474" y="348">bearer token · HTTPS</text>
+
+  <path class="arrow-ctrl" d="M504,230 L462,230 L462,450 L396,450" marker-end="url(#arrow-ctrl)"/>
+  <text class="tag ctrltext" x="406" y="548">3 · lookup JSON</text>
+  <text class="tag ctrltext" x="406" y="564">gen g · lease · candidates</text>
+
+  <path class="arrow-start" d="M396,500 L440,500 L440,580 L1100,580 L1100,530" marker-end="url(#arrow-start)"/>
+  <text class="tag starttext" x="700" y="558">4 · probe TCP + SSH banner</text>
+  <text class="tag starttext" x="700" y="574">first reachable candidate</text>
+
+  <path class="arrow-start" d="M1038,360 L1038,316" marker-end="url(#arrow-start)"/>
+  <text class="tag starttext" x="1050" y="332">5 · probe reaches sshd</text>
+  <text class="tag starttext" x="1050" y="348">through carrier only</text>
+
+  <text class="s muted" x="30" y="784">1 OpenSSH starts ssh-proxy per connection; 2 ssh-proxy asks the directory for ssh.dir with its bearer token over HTTPS.</text>
+  <text class="s muted" x="30" y="804">3 Directory returns generation, expiry, tcp:// endpoint and candidates; 4 ssh-proxy probes before any client bytes reach a candidate.</text>
+  <text class="s muted" x="30" y="824">5 The probe reaches existing sshd through the carrier only; all probes failing exits 4 with empty stdout and no fallback.</text>
+</svg>

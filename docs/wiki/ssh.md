@@ -41,3 +41,55 @@ bearer token goes to candidates or output. Decision 0090.
   ssh's through the example config to a dummy `sshd` when available, otherwise
   verifies echoed bytes through a fake TCP echo service; it also checks the
   fail-closed exit 4 for tunnel-only candidates and never leaks the token.
+
+## Phone SSH service in the directory network (Epic 13 design)
+
+Epic 13 (#394) brings the phone SSH service into the directory network, and
+issue #395 defines the directory name and trust model in [decision
+0177](../decisions/0177-ssh-directory-name-trust-model.md) with the four-step
+[use case 8](../use-cases/08-ssh-service/README.md). The follow-ups are #396
+(publisher registration), #397 (`ssh-proxy` client configuration), #398
+(host-key pinning and rotation handling), #399 (app UI and block diagram
+visibility) and #400 (live verification). This is docs and decision only: no
+production code or live setup changed, and the existing phone `sshd` is
+never restarted or reconfigured.
+
+- **Directory name**: `ssh.dir` in development and `ssh.<D>` in production
+  (the `<service>.<suffix>` model with the single label `ssh`), stable across
+  endpoint rotation and provider failover. `ssh.phone.dir` is rejected, and
+  the existing `ssh-termux` route stays as the legacy rollback path.
+- **Registration and lease**: the publisher declares `ssh.dir ->
+  127.0.0.1:8022` through the virtual registrar and `/_publish` path with the
+  one-year default TTL and generation fencing (decisions 0153 and 0167); the
+  Go agent runs one service named `ssh.dir` with `localPort: 8022`,
+  `provider: pinggy`, `protocol: tcp` and optional `onDemand`, and registers
+  the `tcp://host:port` endpoint lease and candidates without touching
+  `sshd`.
+- **Trust layers**: directory lookups use the existing bearer token over
+  HTTPS; lookups are accepted only when unexpired and generation-fenced with
+  a valid TCP endpoint or candidate; the tunnel carrier (Pinggy TCP,
+  hotspot, LAN, USB or overlay) is untrusted and sees only SSH ciphertext;
+  the server identity is the existing phone `sshd` ed25519 host key pinned
+  out-of-band as
+  `SHA256:jD1js+MLtqVSiOLb+UFAxu1URPGD9Be5SqNgCR4tcso` under `HostKeyAlias
+  phone-router-ssh` with `StrictHostKeyChecking yes` and a dedicated mode
+  0600 `UserKnownHostsFile`; user auth is key-only service-own auth. The
+  directory stays control-plane-only and never sees SSH bytes, user keys or
+  passwords. The `.dir` TLS trust bundle (decision 0165) is for HTTP/TLS web
+  services only and does not apply to raw SSH bytes.
+- **`ssh-proxy` probe and fail-closed rules**: `ssh-proxy` accepts the TCP
+  endpoint lease as well as direct TCP candidates, probes each candidate
+  with a TCP connect and optional bounded SSH banner read before forwarding
+  any client bytes, and exits 4 with empty stdout when all fail; expired,
+  404, revoked, stale, malformed and auth failures fail closed with no HTTPS
+  fallback, no legacy fallback and no token leakage.
+- **Rotation and revocation**: lease rotation is make-before-break and
+  generation-fenced; new sessions resolve and probe generation `n+1`, while
+  existing SSH sessions stay on their TCP connection and generation and
+  drain on close or expiry. The host-key pin is unchanged across leases;
+  host-key rotation is a manual out-of-band overlapping re-pin only, and
+  expired, revoked or killed endpoints fail closed.
+- **App visibility**: #399 shows the service, publisher, lease, provider and
+  `sshd` process blocks with resolve, route, lease, tunnel and upstream
+  arrows carrying `ssh` or `tcp` protocol, state, generation and health, plus
+  the public host-key fingerprint, without tokens or private keys.

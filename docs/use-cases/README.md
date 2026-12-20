@@ -42,6 +42,11 @@ in order by that folder's `README.md`.
   kind (`tunnel`, `loopback`, `lan`, `hotspot`, `usb` or `overlay`). The
   primary `endpoint` stays the TCP/HTTPS fallback; QUIC is preferred when
   feasible and falls back only before client bytes (decision 0168).
+- **Phone SSH service**: directory name `ssh.dir` in development or
+  `ssh.<owned-domain>` in production, with the existing phone `sshd` on
+  loopback `127.0.0.1:8022` and its ed25519 host key pinned out-of-band as
+  the server identity; the tunnel carrier is untrusted and never restarts or
+  reconfigures `sshd` (decision 0177; flow: [use case 8](08-ssh-service/README.md)).
 - **Egress proxy**: optional explicit opt-in HTTP CONNECT proxy used by
   resolver lease probes, local-proxy forwarding and DoH when direct egress is
   blocked (rules: decisions 0163/0164; flow: [use case 6](06-egress-proxy/README.md)).
@@ -83,6 +88,12 @@ in order by that folder's `README.md`.
    fallback, the resolver and local-proxy probe and forward PRQ1 streams over
    QUIC when UDP is feasible, and rotation/fallback/fail-closed boundaries
    keep streams pinned to their generation (decision 0168).
+9. [Use case 8 — Phone SSH service in the directory network](08-ssh-service/README.md)
+   — the publisher declares `ssh.dir` and registers a Pinggy TCP lease for
+   the existing `sshd`, `ssh-proxy` resolves and probes the lease before
+   piping raw TCP bytes, OpenSSH verifies the out-of-band ed25519 host-key
+   pin with key-only auth, and rotation/fail-closed rules never restart
+   `sshd` (decision 0177).
 
 ## Validation
 
@@ -93,4 +104,6 @@ out-of-bounds text labels. CI's quality gates job runs it alongside
 `scripts/verify-ci-gates.sh`. Use case 5's repackaging/stream migration design
 is recorded in decision 0161 and changes no production behavior. Use case 7's
 QUIC data plane and fallback design is recorded in decision 0168 and also
-changes no production behavior.
+changes no production behavior. Use case 8's phone SSH name and trust model
+is recorded in decision 0177 and changes no production behavior; it never
+restarts or reconfigures the existing phone `sshd`.

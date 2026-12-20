@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 840" role="img" aria-labelledby="ssh-step1-title">
+  <title id="ssh-step1-title">Use case 8, step 1: the publisher declares ssh.dir to the directory on the phone, starts a Pinggy TCP tunnel to the existing sshd on port 8022, and registers the tcp:// endpoint lease while sshd stays untouched</title>
+  <style>
+    .dev { fill: #ffffff; stroke: #c9d4de; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .svc { fill: #f6f8fa; stroke: #c9d4de; stroke-width: 1.5; }
+    .agent { fill: #ffffff; stroke: #0b6e99; stroke-width: 2; }
+    .ssh { fill: #e6f7f1; stroke: #0a7d4f; stroke-width: 2; }
+    .dir { fill: #efe9fd; stroke: #7c3aed; stroke-width: 2; }
+    .tunnel { fill: #fff4e5; stroke: #b56500; stroke-width: 2; }
+    .arrow-ctrl { fill: none; stroke: #7c3aed; stroke-width: 2; }
+    .arrow-start { fill: none; stroke: #1d5fd6; stroke-width: 2.2; }
+    text { fill: #14202b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; }
+    .b { font-size: 15px; font-weight: 700; }
+    .s { font-size: 12px; }
+    .z { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+    .tag { font-size: 11px; }
+    .ctrltext { fill: #6d28d9; }
+    .starttext { fill: #1d5fd6; }
+    .muted { fill: #5a6b7a; }
+  </style>
+  <defs>
+    <marker id="arrow-ctrl" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrow-start" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1d5fd6"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1240" height="840" fill="#f6f8fa"/>
+  <text class="z" x="30" y="30">STEP 1 · PUBLISHER REGISTERS ssh.dir AND TCP LEASE</text>
+
+  <rect class="dev" x="20" y="56" width="520" height="700" rx="14"/>
+  <text class="z muted" x="36" y="76">DEVICE B · PHONE</text>
+  <rect class="dir" x="44" y="96" width="472" height="150" rx="10"/>
+  <text class="b" x="56" y="122">Directory on phone</text>
+  <text class="s" x="56" y="146">stores published name ssh.dir</text>
+  <text class="s" x="56" y="166">origin 127.0.0.1:8022</text>
+  <text class="s" x="56" y="186">endpoint lease gen g</text>
+  <text class="s" x="56" y="206">one-year name TTL</text>
+  <text class="s" x="56" y="226">never proxies SSH bytes</text>
+
+  <rect class="agent" x="44" y="300" width="220" height="200" rx="10"/>
+  <text class="b" x="56" y="322">Publisher agent</text>
+  <text class="s" x="56" y="346">declares ssh.dir</text>
+  <text class="s" x="56" y="366">starts Pinggy TCP tunnel</text>
+  <text class="s" x="56" y="386">service ssh.dir tcp:8022</text>
+  <text class="s" x="56" y="406">gadget bearer token</text>
+  <text class="s" x="56" y="426">registers endpoint lease</text>
+
+  <rect class="ssh" x="296" y="300" width="220" height="200" rx="10"/>
+  <text class="b" x="308" y="322">Existing sshd</text>
+  <text class="s" x="308" y="346">127.0.0.1:8022</text>
+  <text class="s" x="308" y="366">ed25519 host key</text>
+  <text class="s" x="308" y="386">SHA256:jD1js+...</text>
+  <text class="s" x="308" y="406">untouched · no restart</text>
+
+  <rect class="tunnel" x="600" y="330" width="260" height="150" rx="10"/>
+  <text class="b" x="612" y="356">Pinggy TCP tunnel</text>
+  <text class="s" x="612" y="380">tcp://host:port</text>
+  <text class="s" x="612" y="400">forwards raw TCP</text>
+  <text class="s" x="612" y="420">only to sshd :8022</text>
+  <text class="s" x="612" y="440">sees ciphertext only</text>
+
+  <rect class="svc" x="44" y="590" width="472" height="130" rx="10"/>
+  <text class="b" x="56" y="618">Client trust pin</text>
+  <text class="s" x="56" y="642">HostKeyAlias phone-router-ssh</text>
+  <text class="s" x="56" y="662">StrictHostKeyChecking yes</text>
+  <text class="s" x="56" y="682">dedicated known_hosts 0600</text>
+  <text class="s" x="56" y="702">key-only auth · sshd config unchanged</text>
+
+  <path class="arrow-ctrl" d="M70,300 L70,246" marker-end="url(#arrow-ctrl)"/>
+  <text class="tag ctrltext" x="80" y="264">1 · declare ssh.dir</text>
+  <text class="tag ctrltext" x="80" y="280">origin 127.0.0.1:8022</text>
+
+  <path class="arrow-ctrl" d="M230,300 L230,246" marker-end="url(#arrow-ctrl)"/>
+  <text class="tag ctrltext" x="242" y="264">4 · register lease gen g</text>
+  <text class="tag ctrltext" x="242" y="280">service ssh.dir · tcp</text>
+
+  <path class="arrow-start" d="M264,320 L280,320 L280,270 L580,270 L580,360 L600,360" marker-end="url(#arrow-start)"/>
+  <text class="tag starttext" x="470" y="258">2 · start Pinggy TCP tunnel</text>
+
+  <path class="arrow-start" d="M600,450 L580,450 L580,530 L280,530 L280,430 L264,430" marker-end="url(#arrow-start)"/>
+  <text class="tag starttext" x="300" y="550">3 · returns tcp://host:port</text>
+
+  <path class="arrow-start" d="M790,480 L790,560 L406,560 L406,500" marker-end="url(#arrow-start)"/>
+  <text class="tag starttext" x="560" y="530">5 · raw TCP forward</text>
+  <text class="tag starttext" x="560" y="546">to 127.0.0.1:8022</text>
+
+  <text class="s muted" x="30" y="784">Directory name: ssh.dir in development or ssh.&lt;D&gt; in production; origin stays 127.0.0.1:8022 on the existing phone sshd.</text>
+  <text class="s muted" x="30" y="804">Existing sshd and host key SHA256:jD1js+MLtqVSiOLb+UFAxu1URPGD9Be5SqNgCR4tcso stay untouched; no restart or reconfiguration.</text>
+  <text class="s muted" x="30" y="824">The publisher declares the name with one-year TTL and registers the Pinggy TCP endpoint lease; the directory never proxies SSH bytes.</text>
+</svg>
