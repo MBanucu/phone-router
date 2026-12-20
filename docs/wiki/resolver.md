@@ -106,9 +106,10 @@ Per-service `upstreamHostMode` has two values:
 - `preserve` (default, also when omitted): forward the client `Host` header
   unchanged (virtual-host origins keep working).
 - `endpoint`: replace the validated request `Host` with the endpoint
-  authority (hostname, and `:port` only when non-default) for plain HTTP
-  clients forwarded to an HTTPS endpoint lease; HTTP-to-HTTP forwarding and
-  TLS passthrough keep their existing behavior.
+  authority (hostname, and `:port` only when non-default) for plain or
+  TLS-terminated HTTP clients forwarded to an HTTPS endpoint lease;
+  HTTP-to-HTTP forwarding and raw TLS passthrough keep their existing
+  behavior.
 
 `local-proxy` reads the mode from the agent config service entry; there is
 no global CLI flag. Unknown values fail config validation closed. The earlier
@@ -131,6 +132,33 @@ on expired/revoked/stale lookups, malformed input or TLS/trust failures.
 HTTP CONNECT egress proxy is TCP-only, so QUIC is skipped and TCP fallback is
 used through it in `auto`/`off`; `require` fails closed. Implementation is
 split across #407-#413; current behavior is unchanged by this design task.
+
+## Local-proxy TLS termination
+
+`phone-router-agent local-proxy --tls-cert-dir DIR` enables client TLS
+termination for configured `.dir` names (decision 0172, #380). `DIR` is a
+device-local CA directory from the local CA work (#379, PR #393) containing
+`ca-cert.pem` and per-name `<name>.cert.pem` / `<name>.key.pem` files; the
+proxy never reads `ca-key.pem`. Without the flag, TLS clients keep raw
+passthrough to the endpoint lease (decision 0151).
+
+When enabled, a TLS ClientHello for a configured directory name loads that
+name's leaf, verifies the leaf against `ca-cert.pem` (validity window, DNS
+name, `serverAuth`, CA signature), requires leaf key mode `0600` without
+symlinks and completes the TLS handshake bounded by the sniff timeout. The
+decrypted HTTP request is parsed, its normalized `Host` must equal the TLS
+SNI name, and it is forwarded through the same probed endpoint lease path as
+plain HTTP: HTTP-to-HTTP plaintext, HTTP-to-HTTPS verified TLS to the endpoint
+hostname, and per-service `upstreamHostMode: "endpoint"` rewriting the
+decrypted `Host` to the endpoint authority for HTTPS leases (`preserve`
+default keeps the client `Host`). Missing, expired, wrong-name, wrong-CA or
+loose-permission leaves, invalid CA directories or mismatched Host headers
+close before any lease lookup or dial. Files are reloaded per connection, so
+a replaced leaf applies on the next connection; signed trust bundles (#378)
+and browser verification (#382) remain separate follow-ups (NixOS trust-store
+installation #381 and CA rotation/revocation #383 are implemented in decisions
+0169/0171). Loopback port 443 is selected with `--listen 127.0.0.1:443` and
+needs host privilege or `CAP_NET_BIND_SERVICE` to bind.
 
 ## Endpoint probe and failure repeat
 
@@ -202,9 +230,12 @@ lease control (#331, decision 0157) lives on device B, resolver-side endpoint
 probing and bounded failure repeat (#338, decision 0159) are wired into both
 local DNS mode and `local-proxy`, and TLS naming is decided in #339
 (decision 0158: owned-domain `<service>.<D>` / `registrar.<D>` names, ACME
-DNS-01 wildcard certificates, local proxy termination when implemented);
-`.dir` local-CA TLS trusts and rotates through the signed directory bundle
-and bootstrap pins (decision 0165, [trust-bundle](trust-bundle.md)).
+DNS-01 wildcard certificates; local-proxy TLS termination for `.dir` local-CA
+leaf files is implemented in #380, decision 0172, while owned-domain ACME
+certificate loading remains future). Signed directory trust-bundle
+distribution and pinning remain #378 (decision 0165,
+[trust-bundle](trust-bundle.md)); CA rotation/revocation is implemented in
+decision 0171.
 Per-service migration to this path (dual-run, drain old connections, raw
 TCP/SSH kept on legacy/`ssh-proxy`, rollback until verified drain) is designed
 in #340 (decision 0161), use case 5 in docs/use-cases.
@@ -219,6 +250,7 @@ permissions, a key/certificate mismatch or an expired CA.
 `phone-router-agent ca bundle --dir DIR` prints only the public CA
 certificate, and `ca issue --dir DIR --name demo.dir` stores a 90-day server
 certificate for one validated `.dir` name. Private keys are never printed or
-sent to the directory; trust-bundle distribution (#378), local-proxy TLS
-termination (#380), NixOS trust installation (#381), browser verification
-(#382) and rotation/revocation (#383) remain separate.
+sent to the directory; local-proxy TLS termination (#380), NixOS trust
+installation (#381, decision 0169) and CA rotation/revocation (#383, decision
+0171) are implemented separately, while trust-bundle distribution (#378) and
+browser verification (#382) remain separate.

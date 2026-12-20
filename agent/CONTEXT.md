@@ -33,8 +33,8 @@ One job: one Go binary, `phone-router-agent`, that runs a gadget's tunnels, reso
 - `resolve/`: `/_resolve/<service>` lookup, `ProbeEndpoint` HEAD/TCP with
   shared dialer, `LeaseResolver` adaptive probe/repeat; `egressproxy/`: shared
   fail-closed HTTP CONNECT dialer; `localproxy/`: loopback TLS-SNI/HTTP-Host
-  proxy to a probed current lease. Probe, Host policy and identity rules are
-  in decisions 0163/0164 and `../docs/use-cases/06-egress-proxy/README.md`.
+  proxy to a probed lease with optional `--tls-cert-dir DIR` local CA leaf
+  files (key 0600, Host==SNI, `upstreamHostMode`; decision 0172); identity rules in decisions 0163/0164 and `../docs/use-cases/06-egress-proxy/README.md`.
 - `dnswire/`: shared bounded DNS wire codec (query/response/error, upstream validation, TCP framing) for resolver/registrar.
 - `resolver/`: local DNS UDP answers `<service>.<suffix>` A/AAAA to the answer IP,
   probes lease endpoints before caching (adaptive repeat, 5 s budget,

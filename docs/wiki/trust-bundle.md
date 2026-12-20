@@ -4,14 +4,15 @@ Epic 11 (#376) adds the directory-provided signed public trust bundle for
 `.dir` local-CA TLS so `https://demo.dir` can work in a browser after trust
 installation. Issue #377 defines the format, bootstrap pinning, rotation and
 revocation model in [decision 0165](../decisions/0165-trust-bundle-design.md).
-Local CA issuance (#379) is implemented; the directory endpoint (#378),
-local-proxy TLS termination (#380) and browser trust verification (#382)
-remain separate tasks. NixOS module trust-store installation (#381) is
-implemented and recorded in [decision
+Local CA issuance (#379) is implemented; the directory endpoint (#378) and
+browser trust verification (#382) remain separate tasks. NixOS module
+trust-store installation (#381) is implemented and recorded in [decision
 0169](../decisions/0169-nixos-trust-store-installation.md). CA rotation and
 revocation (#383) are implemented in the local CA store and bundle signer
-(decision [0171](../decisions/0171-ca-rotation-revocation.md)). Current
-local-proxy TLS behavior remains raw passthrough (decision 0151).
+(decision [0171](../decisions/0171-ca-rotation-revocation.md)). Local-proxy
+TLS termination (#380) is implemented (decision 0172) using the local CA
+files; without local CA leaf files configured, local-proxy TLS behavior
+remains raw passthrough (decision 0151).
 
 ## Relation to production TLS naming
 
