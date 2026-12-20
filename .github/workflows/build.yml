@@ -167,6 +167,7 @@ jobs:
               scripts/verify-ngrok-agent.sh
               scripts/verify-reconnect.sh
               scripts/verify-publish-resolve-connect.sh
+              scripts/verify-quic-build.sh
               scripts/verify-smoke.sh
               scripts/verify-ssh-hostkey.sh
               scripts/verify-ssh-proxy.sh
