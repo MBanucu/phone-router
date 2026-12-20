@@ -92,6 +92,7 @@ verification).
 
 ## Implementation progress
 
+- #409 adds Go `agent/quicclient`: the resolver-side QUIC v1/TLS 1.3 client that dials and reuses QUIC connections, validates TLS identity and ALPN, sends PRQ1 PROBE/DATA stream headers, reports PROBE status, relays opaque bytes in both directions with half-close preservation, and provides QUIC candidate selection helpers (`QUICCandidates`, `FirstQUICCandidate`, `QUICAddress`), `ModeAllowsQUIC` for `auto`/`off`/`require` with egress-proxy handling, and bounded 30-second negative transport memory (`NegativeMemory`) keyed by service/generation/address and capped by lease expiry. Updated `scripts/verify-quic-build.sh` to test and cross-compile the package. Tests cover negative memory, mode gating, candidate parsing and address conversion.
 - #407 adds the pinned dependency `github.com/quic-go/quic-go v0.54.1` (the
   newest release that requires Go 1.23, matching `agent/go.mod`) and keeps
   `CGO_ENABLED=0` cross-compilation for linux amd64/arm64 working. It adds

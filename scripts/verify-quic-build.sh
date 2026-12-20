@@ -47,13 +47,15 @@ if CGO_ENABLED=0 go list -deps ./quictransport ./quicstream | grep -qx 'runtime/
     exit 1
 fi
 
-CGO_ENABLED=0 go test -count=1 ./quicstream ./quictransport ./quicpublisher ./quicserver
+CGO_ENABLED=0 go test -count=1 ./quicstream ./quictransport ./quicpublisher ./quicserver ./quicclient
 
 for arch in amd64 arm64; do
     CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
         go test -c -o "$work/quic-$arch.test" ./quictransport
     CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
         go test -c -o "$work/quicpublisher-$arch.test" ./quicpublisher
+    CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
+        go test -c -o "$work/quicclient-$arch.test" ./quicclient
     CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
         go build -o "$work/agent-$arch" ./cmd/phone-router-agent
 done
