@@ -71,7 +71,11 @@ local-CA trust path: the directory serves a signed public trust bundle at
 `GET /_trust/bundle`, clients verify it against out-of-band bootstrap key
 pins, and rotation/revocation use monotonic generations and a revoked-CA
 fingerprint deny list; the private CA key is never distributed by the
-directory. See [trust-bundle](trust-bundle.md). Resolver probe reporting/failure repeat is implemented
+directory. See [trust-bundle](trust-bundle.md). Browser trust verification is
+implemented in #382 (decision 0171): `phone-router-agent trust verify` checks
+a `.dir` HTTPS endpoint against the installed browser/system CA bundle and
+verified trust state, while NixOS browsers read the system bundle paths wired
+by the NixOS module. Resolver probe reporting/failure repeat is implemented
 in #338 (decision 0159). Epic 14 (#405, decision 0168) designs QUIC as the
 preferred data-plane transport: the publisher registers an additive
 `quic://host[:port]` candidate in the same generation as the primary

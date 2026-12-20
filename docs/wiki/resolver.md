@@ -254,4 +254,4 @@ sent to the directory; the directory trust-bundle endpoint is #378
 ([trust-bundle](trust-bundle.md)), local-proxy TLS termination (#380) is
 implemented (decision 0172), NixOS trust installation (#381, decision 0169)
 and CA rotation/revocation (#383, decision 0171) are implemented separately,
-while browser verification (#382) remains separate.
+while browser verification (#382, decision 0185) is this branch.

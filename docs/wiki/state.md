@@ -215,6 +215,15 @@ Updated: 2026-12-20. Update at every milestone boundary.
   generation and deny list from the previous bundle, self-verifies and writes
   atomically; CLI adds `ca rotate`, `ca revoke` and `trust sign`; Go tests,
   decision 0171 and wiki updated.
+- #382 browser trust verification for https demo.dir (this branch, decision
+  0185): Go `agent/trustbundle.VerifyBrowserTrust` and
+  `phone-router-agent trust verify` verify a `.dir` HTTPS endpoint against
+  the installed browser/system CA bundle (`--ca-file`, default
+  `/etc/ssl/certs/ca-certificates.crt`) and optional verified trust state
+  (`--state-dir`), failing closed on untrusted chains, missing or revoked
+  CAs, expired state and non-active issuers; NixOS browsers use the system
+  bundle paths wired by #381; docs and Go/CLI tests included.
+
 - #406 Epic 14 QUIC data-plane design (this branch, decision 0168): defines
   the QUIC v1/TLS 1.3 data plane between resolver/local-proxy and publisher
   endpoint leases with an additive same-generation `quic://host[:port]`
@@ -292,8 +301,8 @@ Updated: 2026-12-20. Update at every milestone boundary.
   `phone-router-agent ca bundle|issue` prints only the CA certificate or
   file paths; tests and wiki updated; the directory trust-bundle endpoint
   is #378 above; NixOS trust installation (#381) and rotation/revocation
-  (#383) are implemented; TLS termination (#380) and browser trust (#382)
-  remain separate.
+  (#383) are implemented; TLS termination (#380) and browser trust (#382, decision
+  0185) remain separate (this branch).
 - #354 eval/egress-proxy (stacked split PRs; decisions 0163/0164): adds use
   case 6 in `docs/use-cases/06-egress-proxy` (README + per-step SVGs;
   repackaging stays use case 5) and the shared opt-in `agent/egressproxy`

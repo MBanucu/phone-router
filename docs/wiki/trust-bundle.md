@@ -13,9 +13,10 @@ revocation in [decision
 0171](../decisions/0171-ca-rotation-revocation.md) and local-proxy TLS
 termination in [decision
 0172](../decisions/0172-local-proxy-tls-termination.md). Browser trust
-verification (#382) remains a separate task; without local CA leaf files
-configured, local-proxy TLS behavior remains raw passthrough (decision
-0151).
+verification (#382) is implemented and recorded in [decision
+0185](../decisions/0185-browser-trust-verification.md). Current local-proxy
+TLS behavior remains raw passthrough (decision 0151) when no local CA leaf
+files are configured.
 
 ## Relation to production TLS naming
 
@@ -148,5 +149,55 @@ bundle file.
   relies on short lifetimes and CA rotation; browsers and OS trust stores are
   updated by their installer.
 
+## Browser trust and verification
+
+NixOS's patched NSS reads the system CA bundle
+(`/etc/ssl/certs/ca-certificates.crt`), and the nixpkgs `custom-ca` test
+checks that Firefox, Chromium and QtWebEngine trust `security.pki`
+certificates. Because #381 points the system CA bundle paths at the mutable
+combined bundle, NixOS browsers trust the active directory CA set after a
+refresh and stop trusting revoked CAs on the next refresh; the module needs
+no separate NSS database step.
+
+Browsers or systems that keep their own trust store need the same public
+active CA set installed there, and revoked CAs removed. The active public CA
+PEM file is `<stateDir>/active-ca.pem` (default
+`/var/lib/phone-router/trust/active-ca.pem`). Examples from a user session:
+
+- Chromium on Linux reads an NSS database under `~/.pki/nssdb` (or
+  `${XDG_DATA_HOME:-$HOME/.local/share}/pki/nssdb`). List it with
+  `certutil -L -d sql:$HOME/.pki/nssdb`, add each active CA with
+  `certutil -A -n "phone-router .dir CA <id>" -t "C,," -i active-ca.pem -d sql:$HOME/.pki/nssdb`,
+  and delete the revoked nickname with `certutil -D -n <nickname> -d sql:$HOME/.pki/nssdb`.
+- Firefox can install the active CA from a Firefox enterprise policy
+  (`Certificates.Install` array in `policies.json`, using the native path to
+  `active-ca.pem`; Firefox applies the trust string `CT,CT,` at startup) or
+  by importing it in the Authorities tab. Prefer the policy path so revoked
+  CAs disappear when the active file changes.
+
+`phone-router-agent trust verify` (decision 0185) checks browser-style trust
+for `https://demo.dir` against the CA bundle the browser reads and the
+verified trust state:
+
+```sh
+phone-router-agent --config /etc/phone-router/agent.json trust verify \
+  --name demo.dir --state-dir /var/lib/phone-router/trust
+```
+
+`--connect` defaults to `demo.dir:443` and `--ca-file` defaults to
+`/etc/ssl/certs/ca-certificates.crt`. The command performs a TLS 1.2+ handshake
+and verified-chain check for the exact `.dir` name (no HTTP request and no
+bearer token). With `--state-dir` it also requires an unexpired accepted
+trust state, every active CA fingerprint present in the browser CA bundle,
+no revoked CA fingerprint still trusted by that bundle, and a server chain
+rooted in an active directory CA. It exits 0 with a `browser trust verified`
+summary, 1 fail-closed on any error (untrusted chain, hostname mismatch,
+missing or revoked CA, expired state, non-active issuer) and 2 on usage
+errors. A missing or expired trust state, private-key material in the CA
+file, invalid `.dir` names and non-`host:port` addresses all fail closed.
+
+## Full specification
+
 The full specification, bounds, rationale and rejected alternatives are in
-[decision 0165](../decisions/0165-trust-bundle-design.md).
+[decision 0165](../decisions/0165-trust-bundle-design.md) and [decision
+0185](../decisions/0185-browser-trust-verification.md).
