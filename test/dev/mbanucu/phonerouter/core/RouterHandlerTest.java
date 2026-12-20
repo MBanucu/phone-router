@@ -29,10 +29,14 @@ import dev.mbanucu.phonerouter.core.registry.UpdateMode;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
 import dev.mbanucu.phonerouter.core.sql.SqlRow;
 import dev.mbanucu.phonerouter.core.sql.SqliteCliDatabase;
+import dev.mbanucu.phonerouter.core.trust.TrustBundleEndpoint;
+import dev.mbanucu.phonerouter.core.tunnel.TunnelProviderRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -49,6 +53,7 @@ public final class RouterHandlerTest {
     routeCrudPersistsAndRejectsConflicts();
     publishEndpointWiresGadgetBearerAndPersistsDeclaration();
     graphEndpointServesDirectoryNetworkGraph();
+    trustBundleEndpointServesWithoutBearerToken();
     System.out.println("PASS RouterHandlerTest");
   }
 
@@ -248,6 +253,77 @@ public final class RouterHandlerTest {
     } finally {
       deleteRecursively(directory);
     }
+  }
+
+  private static void trustBundleEndpointServesWithoutBearerToken() throws Exception {
+    Path directory = Files.createTempDirectory("phone-router-handler-trust-test");
+    try {
+      SqliteCliDatabase database = new SqliteCliDatabase(directory.resolve("registry.db"));
+      for (String statement : RegistrySchema.CREATE_STATEMENTS) {
+        database.execute(statement, Collections.emptyList());
+      }
+      byte[] bundle = trustBundleBytes();
+      Path bundleFile = directory.resolve("bundle.json");
+      Files.write(bundleFile, bundle);
+      RouterHandler handler =
+          new RouterHandler(
+              database,
+              token -> false,
+              new TunnelProviderRegistry(),
+              new TrustBundleEndpoint(bundleFile));
+
+      Response response =
+          handler.handle(new Request("GET", "/_trust/bundle", Collections.emptyMap(), new byte[0]));
+      assertEquals(200, response.status());
+      assertEquals("application/json", response.headers().get("Content-Type"));
+      assertEquals("no-cache", response.headers().get("Cache-Control"));
+      assertEquals("\"" + sha256Hex(bundle) + "\"", response.headers().get("ETag"));
+      assertEquals(true, java.util.Arrays.equals(bundle, response.body()));
+
+      Response head =
+          handler.handle(
+              new Request("HEAD", "/_trust/bundle", Collections.emptyMap(), new byte[0]));
+      assertEquals(200, head.status());
+      assertEquals(0, head.body().length);
+
+      Response unknown =
+          handler.handle(new Request("GET", "/_trust/other", Collections.emptyMap(), new byte[0]));
+      assertEquals(404, unknown.status());
+    } finally {
+      deleteRecursively(directory);
+    }
+  }
+
+  private static byte[] trustBundleBytes() {
+    String payloadJson =
+        "{\"generation\":7,\"signerKeyId\":\"sha256:"
+            + "a".repeat(64)
+            + "\",\"issuedAt\":\"2026-12-19T12:00:00Z\",\"notBefore\":\"2026-12-19T12:05:00Z\","
+            + "\"expiresAt\":\"2026-12-20T12:05:00Z\",\"cas\":[],\"revokedCaFingerprints\":[]}";
+    String payload =
+        Base64.getUrlEncoder()
+            .withoutPadding()
+            .encodeToString(payloadJson.getBytes(StandardCharsets.UTF_8));
+    String spki = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[] {1, 2, 3});
+    String signature = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[] {4, 5, 6});
+    String body =
+        "{\"schema\":\"phone-router.trust-bundle.v1\",\"signer\":{\"algorithm\":\"ES256\","
+            + "\"publicKeySpki\":\""
+            + spki
+            + "\"},\"payload\":\""
+            + payload
+            + "\",\"signature\":\""
+            + signature
+            + "\"}";
+    return body.getBytes(StandardCharsets.UTF_8);
+  }
+
+  private static String sha256Hex(byte[] bytes) throws Exception {
+    StringBuilder hex = new StringBuilder();
+    for (byte b : MessageDigest.getInstance("SHA-256").digest(bytes)) {
+      hex.append(String.format("%02x", b));
+    }
+    return hex.toString();
   }
 
   private static Route route(String name, String publicPath, String upstream) {

@@ -92,6 +92,7 @@ import dev.mbanucu.phonerouter.core.shortcut.LanShortcutModeGuard;
 import dev.mbanucu.phonerouter.core.shortcut.MdnsAdvertisementLoop;
 import dev.mbanucu.phonerouter.core.shortcut.ShortcutForwardTargets;
 import dev.mbanucu.phonerouter.core.sql.SqlDatabase;
+import dev.mbanucu.phonerouter.core.trust.TrustBundleEndpoint;
 import dev.mbanucu.phonerouter.core.tunnel.HealthProbeTunnelProbe;
 import dev.mbanucu.phonerouter.core.tunnel.NetworkChangeReconnect;
 import dev.mbanucu.phonerouter.core.tunnel.NetworkInterfaces;
@@ -161,6 +162,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private final LongSupplier clock;
   private final ControlRecorder controlRecorder;
   private final LeakRotation leakRotation;
+  private final TrustBundleEndpoint trustBundle;
   private volatile GraphQuotaSource graphQuota = GraphQuotaSource.NONE;
 
   public RouterHandler(SqlDatabase database) {
@@ -183,6 +185,24 @@ public final class RouterHandler implements HttpServer.Handler {
 
   public RouterHandler(SqlDatabase database, TokenVerifier verifier) {
     this(database, defaultRateLimiter(), verifier, new EventHub(), new TunnelProviderRegistry());
+  }
+
+  public RouterHandler(
+      SqlDatabase database,
+      TokenVerifier verifier,
+      TunnelProviderRegistry tunnelProviders,
+      TrustBundleEndpoint trustBundle) {
+    this(
+        database,
+        defaultRateLimiter(),
+        verifier,
+        new EventHub(),
+        tunnelProviders,
+        HealthProbeTunnelProbe.production(),
+        new WebhookDelivery(),
+        System::currentTimeMillis,
+        ManifestAdmission.DEFAULT_LEASE_MILLIS,
+        Objects.requireNonNull(trustBundle, "trustBundle"));
   }
 
   public RouterHandler(
@@ -215,7 +235,8 @@ public final class RouterHandler implements HttpServer.Handler {
         tunnelHealthProbe,
         new WebhookDelivery(),
         System::currentTimeMillis,
-        ManifestAdmission.DEFAULT_LEASE_MILLIS);
+        ManifestAdmission.DEFAULT_LEASE_MILLIS,
+        TrustBundleEndpoint.unconfigured());
   }
 
   public RouterHandler(
@@ -237,7 +258,8 @@ public final class RouterHandler implements HttpServer.Handler {
         tunnelHealthProbe,
         new WebhookDelivery(),
         System::currentTimeMillis,
-        ManifestAdmission.DEFAULT_LEASE_MILLIS);
+        ManifestAdmission.DEFAULT_LEASE_MILLIS,
+        TrustBundleEndpoint.unconfigured());
   }
 
   public RouterHandler(
@@ -255,7 +277,8 @@ public final class RouterHandler implements HttpServer.Handler {
         HealthProbeTunnelProbe.production(),
         new WebhookDelivery(),
         System::currentTimeMillis,
-        ManifestAdmission.DEFAULT_LEASE_MILLIS);
+        ManifestAdmission.DEFAULT_LEASE_MILLIS,
+        TrustBundleEndpoint.unconfigured());
   }
 
   public RouterHandler(
@@ -301,7 +324,8 @@ public final class RouterHandler implements HttpServer.Handler {
         Objects.requireNonNull(sessions, "sessions"),
         Objects.requireNonNull(eventTransports, "eventTransports"),
         Objects.requireNonNull(controlPlaneTransports, "controlPlaneTransports"),
-        ControlPlaneTransportStrategy.defaults());
+        ControlPlaneTransportStrategy.defaults(),
+        TrustBundleEndpoint.unconfigured());
   }
 
   public RouterHandler(
@@ -328,7 +352,8 @@ public final class RouterHandler implements HttpServer.Handler {
         Objects.requireNonNull(controlPlaneTransports, "controlPlaneTransports"),
         ControlPlaneTransportStrategy.defaults(),
         authProviders,
-        authSelectionConfig);
+        authSelectionConfig,
+        TrustBundleEndpoint.unconfigured());
   }
 
   public RouterHandler(
@@ -376,7 +401,8 @@ public final class RouterHandler implements HttpServer.Handler {
         defaultAuthProviders(database, verifier, sessions),
         AuthSelectionConfig.defaults(),
         alertChannels,
-        alertStrategy);
+        alertStrategy,
+        TrustBundleEndpoint.unconfigured());
   }
 
   public RouterHandler(
@@ -407,7 +433,41 @@ public final class RouterHandler implements HttpServer.Handler {
         authProviders,
         authSelectionConfig,
         alertChannels,
-        alertStrategy);
+        alertStrategy,
+        TrustBundleEndpoint.unconfigured());
+  }
+
+  public RouterHandler(
+      SqlDatabase database,
+      TokenVerifier verifier,
+      TunnelProviderRegistry tunnelProviders,
+      SessionStore sessions,
+      EventTransportRegistry eventTransports,
+      ControlPlaneTransportRegistry controlPlaneTransports,
+      AuthProviderRegistry authProviders,
+      AuthSelectionConfig authSelectionConfig,
+      AlertChannelRegistry alertChannels,
+      AlertStrategy alertStrategy,
+      TrustBundleEndpoint trustBundle) {
+    this(
+        database,
+        defaultRateLimiter(),
+        verifier,
+        new EventHub(),
+        tunnelProviders,
+        HealthProbeTunnelProbe.production(),
+        new WebhookDelivery(),
+        System::currentTimeMillis,
+        ManifestAdmission.DEFAULT_LEASE_MILLIS,
+        Objects.requireNonNull(sessions, "sessions"),
+        Objects.requireNonNull(eventTransports, "eventTransports"),
+        Objects.requireNonNull(controlPlaneTransports, "controlPlaneTransports"),
+        ControlPlaneTransportStrategy.defaults(),
+        authProviders,
+        authSelectionConfig,
+        alertChannels,
+        alertStrategy,
+        Objects.requireNonNull(trustBundle, "trustBundle"));
   }
 
   public RouterHandler(
@@ -428,7 +488,8 @@ public final class RouterHandler implements HttpServer.Handler {
         System::currentTimeMillis,
         ManifestAdmission.DEFAULT_LEASE_MILLIS,
         Objects.requireNonNull(sessions, "sessions"),
-        Objects.requireNonNull(eventTransports, "eventTransports"));
+        Objects.requireNonNull(eventTransports, "eventTransports"),
+        TrustBundleEndpoint.unconfigured());
   }
 
   public RouterHandler(
@@ -447,30 +508,8 @@ public final class RouterHandler implements HttpServer.Handler {
         HealthProbeTunnelProbe.production(),
         webhookDelivery,
         clock,
-        leaseMillis);
-  }
-
-  private RouterHandler(
-      SqlDatabase database,
-      TokenBucketRateLimiter rateLimiter,
-      TokenVerifier verifier,
-      EventHub eventHub,
-      TunnelProviderRegistry tunnelProviders,
-      TunnelHealthProbe tunnelHealthProbe,
-      WebhookDelivery webhookDelivery,
-      LongSupplier clock,
-      long leaseMillis) {
-    this(
-        database,
-        rateLimiter,
-        verifier,
-        eventHub,
-        tunnelProviders,
-        tunnelHealthProbe,
-        webhookDelivery,
-        clock,
         leaseMillis,
-        new SessionStore());
+        TrustBundleEndpoint.unconfigured());
   }
 
   private RouterHandler(
@@ -483,7 +522,7 @@ public final class RouterHandler implements HttpServer.Handler {
       WebhookDelivery webhookDelivery,
       LongSupplier clock,
       long leaseMillis,
-      SessionStore sessions) {
+      TrustBundleEndpoint trustBundle) {
     this(
         database,
         rateLimiter,
@@ -494,8 +533,8 @@ public final class RouterHandler implements HttpServer.Handler {
         webhookDelivery,
         clock,
         leaseMillis,
-        sessions,
-        BuiltInEventTransports.registry());
+        new SessionStore(),
+        trustBundle);
   }
 
   private RouterHandler(
@@ -509,7 +548,35 @@ public final class RouterHandler implements HttpServer.Handler {
       LongSupplier clock,
       long leaseMillis,
       SessionStore sessions,
-      EventTransportRegistry eventTransports) {
+      TrustBundleEndpoint trustBundle) {
+    this(
+        database,
+        rateLimiter,
+        verifier,
+        eventHub,
+        tunnelProviders,
+        tunnelHealthProbe,
+        webhookDelivery,
+        clock,
+        leaseMillis,
+        sessions,
+        BuiltInEventTransports.registry(),
+        trustBundle);
+  }
+
+  private RouterHandler(
+      SqlDatabase database,
+      TokenBucketRateLimiter rateLimiter,
+      TokenVerifier verifier,
+      EventHub eventHub,
+      TunnelProviderRegistry tunnelProviders,
+      TunnelHealthProbe tunnelHealthProbe,
+      WebhookDelivery webhookDelivery,
+      LongSupplier clock,
+      long leaseMillis,
+      SessionStore sessions,
+      EventTransportRegistry eventTransports,
+      TrustBundleEndpoint trustBundle) {
     this(
         database,
         rateLimiter,
@@ -523,7 +590,8 @@ public final class RouterHandler implements HttpServer.Handler {
         sessions,
         eventTransports,
         BuiltInControlPlaneTransports.registry(),
-        ControlPlaneTransportStrategy.defaults());
+        ControlPlaneTransportStrategy.defaults(),
+        trustBundle);
   }
 
   private RouterHandler(
@@ -539,7 +607,8 @@ public final class RouterHandler implements HttpServer.Handler {
       SessionStore sessions,
       EventTransportRegistry eventTransports,
       ControlPlaneTransportRegistry controlPlaneTransports,
-      ControlPlaneTransportStrategy controlPlaneStrategy) {
+      ControlPlaneTransportStrategy controlPlaneStrategy,
+      TrustBundleEndpoint trustBundle) {
     this(
         database,
         rateLimiter,
@@ -555,7 +624,8 @@ public final class RouterHandler implements HttpServer.Handler {
         controlPlaneTransports,
         controlPlaneStrategy,
         defaultAuthProviders(database, verifier, sessions),
-        AuthSelectionConfig.defaults());
+        AuthSelectionConfig.defaults(),
+        trustBundle);
   }
 
   private static AuthProviderRegistry defaultAuthProviders(
@@ -581,7 +651,8 @@ public final class RouterHandler implements HttpServer.Handler {
       ControlPlaneTransportRegistry controlPlaneTransports,
       ControlPlaneTransportStrategy controlPlaneStrategy,
       AuthProviderRegistry authProviders,
-      AuthSelectionConfig authSelectionConfig) {
+      AuthSelectionConfig authSelectionConfig,
+      TrustBundleEndpoint trustBundle) {
     this(
         database,
         rateLimiter,
@@ -599,7 +670,8 @@ public final class RouterHandler implements HttpServer.Handler {
         authProviders,
         authSelectionConfig,
         BuiltInAlertChannels.registry(),
-        AlertStrategy.defaults());
+        AlertStrategy.defaults(),
+        trustBundle);
   }
 
   private RouterHandler(
@@ -619,7 +691,8 @@ public final class RouterHandler implements HttpServer.Handler {
       AuthProviderRegistry authProviders,
       AuthSelectionConfig authSelectionConfig,
       AlertChannelRegistry alertChannels,
-      AlertStrategy alertStrategy) {
+      AlertStrategy alertStrategy,
+      TrustBundleEndpoint trustBundle) {
     SqlDatabase required = Objects.requireNonNull(database, "database");
     Objects.requireNonNull(verifier, "verifier");
     EventHub requiredHub = Objects.requireNonNull(eventHub, "eventHub");
@@ -644,6 +717,7 @@ public final class RouterHandler implements HttpServer.Handler {
     this.eventsAuthStrategy = this.authSelectionConfig.strategyFor(AuthSurface.EVENTS);
     this.alertChannelRegistry = Objects.requireNonNull(alertChannels, "alertChannels");
     this.alertStrategy = Objects.requireNonNull(alertStrategy, "alertStrategy");
+    this.trustBundle = Objects.requireNonNull(trustBundle, "trustBundle");
     this.clock = requiredClock;
     this.alertService =
         new AlertService(this.alertChannelRegistry, this.alertStrategy, requiredClock);
@@ -889,6 +963,11 @@ public final class RouterHandler implements HttpServer.Handler {
       }
     }
     throw new IllegalStateException("no active tunnel for route: " + name);
+  }
+
+  /** Public signed trust bundle endpoint served without a bearer token. */
+  public TrustBundleEndpoint trustBundle() {
+    return trustBundle;
   }
 
   /** Control event recorder shared with emergency controls for audit and alert events. */
@@ -1177,6 +1256,9 @@ public final class RouterHandler implements HttpServer.Handler {
     }
     if (GraphEndpoint.PATH.equals(request.path())) {
       return graphEndpoint.handle(request);
+    }
+    if (TrustBundleEndpoint.PATH.equals(request.path())) {
+      return trustBundle.handle(request);
     }
     if (AgentEndpoint.PATH.equals(request.path())
         && !authSurfaceViable(AuthSurface.AGENT, agentAuthStrategy, request)) {
