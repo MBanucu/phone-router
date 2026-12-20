@@ -31,7 +31,8 @@ exercise phone-router; no product code.
   compile core themselves). Live/network ones are explicitly excluded and exit
   77 when an external binary is absent; never exit 0 as a skip.
   `verify-smoke.sh` (Epic 7 loopback), `verify-quic-build.sh` (pinned
-  `quic-go`, `CGO_ENABLED=0` linux amd64/arm64 builds, QUIC tests),
+  `quic-go`, builds, QUIC tests), `verify-quic-live.sh` (QUIC publisher
+  listener live round trip with `demo.dir`, PROBE/DATA, fail-closed unknown),
   `verify-publish-resolve-connect.sh` (Epic 10 smoke), `verify-ssh-hostkey.sh`
   (pin/verify/overlap/retire plus throwaway temp-sshd OpenSSH checks),
   `verify-ssh-directory.sh` (Epic 13 `ssh.dir` publish/resolve/rotate,
@@ -56,5 +57,4 @@ Run from repo root: `python3 scripts/wiki_lint.py`,
 `python3 scripts/wiki_log_index.py --check`,
 `python3 scripts/ci_wiring_check.py`, `./scripts/verify-ci-gates.sh`,
 and `./format.sh --check && ./test.sh` for the code gates.
-CI `quality` runs format/architecture/test-presence/wiki/gates; `verify` runs
-all deterministic `verify-*.sh` scripts; live scripts stay excluded.
+CI `quality` runs format/architecture/test-presence/wiki/gates; `verify` runs all deterministic `verify-*.sh`; live scripts stay excluded.
