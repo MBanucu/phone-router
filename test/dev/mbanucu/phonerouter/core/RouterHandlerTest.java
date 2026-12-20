@@ -2,7 +2,10 @@ package dev.mbanucu.phonerouter.core;
 
 import dev.mbanucu.phonerouter.core.auth.GadgetToken;
 import dev.mbanucu.phonerouter.core.graph.DirectoryGraphFeed;
+import dev.mbanucu.phonerouter.core.graph.GraphConnection;
 import dev.mbanucu.phonerouter.core.graph.GraphConnectionKind;
+import dev.mbanucu.phonerouter.core.graph.GraphNode;
+import dev.mbanucu.phonerouter.core.graph.GraphNodeKind;
 import dev.mbanucu.phonerouter.core.graph.GraphQuota;
 import dev.mbanucu.phonerouter.core.graph.GraphQuotaMetric;
 import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
@@ -262,6 +265,15 @@ public final class RouterHandlerTest {
           handler.handle(new Request("POST", "/_admin/graph", Collections.emptyMap(), new byte[0]));
       assertEquals(405, wrongMethod.status());
       assertEquals("GET", wrongMethod.headers().get("Allow"));
+      NetworkGraph snapshot = handler.networkGraph();
+      GraphNode service = node(snapshot, "service:herdr");
+      assertEquals(GraphNodeKind.SERVICE, service.kind());
+      assertEquals(EndpointHealth.HEALTHY, service.health());
+      GraphNode device = node(snapshot, "device:phone");
+      assertEquals(GraphNodeKind.DEVICE, device.kind());
+      GraphConnection tunnel = connection(snapshot, "conn:tunnel:herdr:1");
+      assertEquals(GraphConnectionKind.TUNNEL, tunnel.kind());
+      assertEquals("oauth", tunnel.quota().orElseThrow().source());
     } finally {
       deleteRecursively(directory);
     }
@@ -417,6 +429,24 @@ public final class RouterHandlerTest {
         HandoverMode.ACK_BARRIER,
         ShortcutMode.AUTO,
         "herdr via ttyd");
+  }
+
+  private static GraphNode node(NetworkGraph graph, String id) {
+    for (GraphNode node : graph.nodes()) {
+      if (node.id().equals(id)) {
+        return node;
+      }
+    }
+    throw new AssertionError("missing graph node: " + id);
+  }
+
+  private static GraphConnection connection(NetworkGraph graph, String id) {
+    for (GraphConnection connection : graph.connections()) {
+      if (connection.id().equals(id)) {
+        return connection;
+      }
+    }
+    throw new AssertionError("missing graph connection: " + id);
   }
 
   private static void deleteRecursively(Path directory) throws IOException {

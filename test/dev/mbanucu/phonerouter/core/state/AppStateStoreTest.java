@@ -7,6 +7,10 @@ import dev.mbanucu.phonerouter.core.audit.SqliteAuditDao;
 import dev.mbanucu.phonerouter.core.auth.DirectoryTokenProvisioner;
 import dev.mbanucu.phonerouter.core.auth.GadgetTokens;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
+import dev.mbanucu.phonerouter.core.graph.GraphNode;
+import dev.mbanucu.phonerouter.core.graph.GraphNodeKind;
+import dev.mbanucu.phonerouter.core.graph.GraphState;
+import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.registry.AuthMode;
@@ -49,6 +53,7 @@ public final class AppStateStoreTest {
       rotateDirectoryTokenAuditsActorAndBadgesSettings(directory.resolve("rotate.db"));
       markScreenSeenClearsOnlyThatScreensBadge(directory.resolve("seen.db"));
       serviceAndQuotaUpdatesNotifyWithoutEventsOrBadges(directory.resolve("services.db"));
+      graphUpdatesNotifyWithoutEventsOrBadges(directory.resolve("graph.db"));
       detachTokensMakesOperationsUnavailable(directory.resolve("detach.db"));
       gadgetPresencePublishesWithoutEventsAndClearsOnDetach(directory.resolve("presence.db"));
       lifecycleChangesRecordActorBadgesAndAudit(directory.resolve("lifecycle.db"));
@@ -221,6 +226,31 @@ public final class AppStateStoreTest {
     fixture.store.updateServices(services);
     fixture.store.updateQuota(fixture.store.snapshot().quota());
     fixture.store.updateNgrokQuota(fixture.store.snapshot().ngrokQuota());
+  }
+
+  private static void graphUpdatesNotifyWithoutEventsOrBadges(Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    List<AppStateSnapshot> presented = new ArrayList<>();
+    fixture.store.observe(presented::add);
+    int initialSequence = fixture.store.snapshot().changeSequence();
+    assertEquals(NetworkGraph.empty(), fixture.store.snapshot().graph());
+    NetworkGraph graph =
+        new NetworkGraph(
+            1_000L,
+            List.of(
+                new GraphNode(
+                    "device:phone", GraphNodeKind.DEVICE, "phone directory", GraphState.ACTIVE)),
+            List.of());
+
+    fixture.store.updateGraph(graph);
+    fixture.store.updateGraph(graph);
+
+    assertEquals(1, presented.size());
+    AppStateSnapshot state = fixture.store.snapshot();
+    assertEquals(graph, state.graph());
+    assertEquals(initialSequence, state.changeSequence());
+    assertEquals(0, state.recentChanges().size());
+    assertEquals(0, state.totalUnreadChanges());
   }
 
   private static void ngrokTokenUpdatesRecordChangeAndAuditWithoutToken(Path databaseFile) {

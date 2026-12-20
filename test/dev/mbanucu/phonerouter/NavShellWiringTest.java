@@ -11,7 +11,7 @@ import java.nio.file.Path;
  */
 public final class NavShellWiringTest {
   public static void main(String[] args) throws IOException {
-    shellBuildsSixBottomNavigationDestinations();
+    shellBuildsSevenBottomNavigationDestinations();
     statusScreenRendersHealthDomainQuotaKillSwitchEventsAndSync();
     otherDestinationsHostExistingSectionsMovedAsIs();
     navigationSelectionMarksScreenSeenAndSwapsVisibleScreen();
@@ -39,7 +39,7 @@ public final class NavShellWiringTest {
     assertContains(rotationLoop, "refreshNgrokQuota();");
   }
 
-  private static void shellBuildsSixBottomNavigationDestinations() throws IOException {
+  private static void shellBuildsSevenBottomNavigationDestinations() throws IOException {
     String activity = read("app/src/dev/mbanucu/phonerouter/MainActivity.java");
     String navigation = read("app/src/dev/mbanucu/phonerouter/BottomNavigationBar.java");
 
@@ -51,7 +51,7 @@ public final class NavShellWiringTest {
     assertContains(navigation, "NavigationViewModel.tabLabel(");
     navigationIconsAreCenteredAboveLabels(navigation);
     for (String label :
-        new String[] {"Status", "Routes", "Gadgets", "Providers", "Audit", "Settings"}) {
+        new String[] {"Status", "Graph", "Routes", "Gadgets", "Providers", "Audit", "Settings"}) {
       assertContains(activity, "AppScreen." + label.toUpperCase());
     }
   }
