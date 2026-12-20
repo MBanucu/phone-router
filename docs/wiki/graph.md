@@ -11,8 +11,9 @@ adds the Graph destination connection arrows with protocol and state in
 block and connection detail pages in
 [decision 0174](../decisions/0174-graph-detail-pages.md), and issue #390 adds
 event-driven live updates in
-[decision 0175](../decisions/0175-graph-live-updates.md); design/accessibility
-work (#391) is a follow-up.
+[decision 0175](../decisions/0175-graph-live-updates.md). Issue #391 adds
+design images and screen-reader accessibility in
+[decision 0178](../decisions/0178-graph-accessibility-design.md).
 
 ## Model
 
@@ -154,3 +155,35 @@ empty. `MainActivity` subscribes while resumed and calls
 the fallback for facts without endpoint events (admin HTTP routes, published
 names, managed services, quota, presence). `GraphDiagramView` skips layout
 and redraw when the new snapshot has the same content as the displayed graph.
+
+## Design images and accessibility
+
+Decision 0178 adds the design images and screen-reader text. The design
+images are live phone screenshots:
+[ui-graph.png](../design/ui-graph.png) shows the diagram canvas with the
+block/connection summary and worded colour legend,
+[ui-graph-bottom.png](../design/ui-graph-bottom.png) shows the scrolled
+`Blocks and connections` list, [ui-graph-detail.png](../design/ui-graph-detail.png)
+shows a block detail page and
+[ui-graph-connection-detail.png](../design/ui-graph-connection-detail.png)
+shows a connection detail page.
+
+`core.ui.GraphAccessibility` builds the screen-reader text without Android.
+`diagramDescription` returns `Network diagram: N blocks, M connections.` plus
+joined block and connection sentences with kind, label, state, optional
+health and generation, and protocol, direction and endpoints for arrows.
+`entries` returns one `GraphAccessibleEntry` per block first and connection
+second, with the target id, target type, type label, title, subtitle and
+sentence used by the list. `detailDescription` and `linkDescription` read a
+page or link type, title and subtitle as full sentences. Null inputs fail
+closed.
+
+`GraphDiagramView` sets its content description to the full diagram text
+(including the empty graph counts), uses a 24 dp tap slop and sizes text from
+`scaledDensity`. `GraphPanel` renders the accessible target list under the
+diagram with clickable, focusable rows at least 48 dp high that open the
+same detail pages as canvas taps, and hides it when the graph is empty or
+stopped. `GraphDetailPanel` groups each info row as `<label>: <value>`, hides
+the decorative state dot from accessibility, labels the back link and uses
+`linkDescription` for link rows. The legend words the colour meaning in
+sentences.

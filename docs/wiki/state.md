@@ -68,6 +68,18 @@ Updated: 2026-12-20. Update at every milestone boundary.
   reconfigured; adds use case 8 with four service-block/numbered-arrow SVGs
   and updates ssh/use-cases/architecture docs; docs and decision only,
   follow-ups #396-#400.
+- #391 graph design images and accessibility (this branch, decision 0178):
+  adds Android-free `core.ui.GraphAccessibility` and `GraphAccessibleEntry`
+  building screen-reader diagram descriptions, one entry per block and
+  connection, and detail/link descriptions; `GraphDiagramView` sets the full
+  diagram description, uses 24 dp tap slop and scaled font sizes;
+  `GraphPanel` adds a clickable `Blocks and connections` list under the
+  diagram; `GraphDetailPanel` groups info rows, names the back link and hides
+  the decorative state dot; the legend is worded in full sentences; adds
+  phone design screenshots `docs/design/ui-graph.png`,
+  `ui-graph-bottom.png`, `ui-graph-detail.png` and
+  `ui-graph-connection-detail.png`. Tests `GraphAccessibilityTest`,
+  `GraphScreenWiringTest`, `GraphDetailWiringTest`.
 - #390 app diagram live updates from directory events (this branch, decision
   0175, PR #426): adds Android-free `core.graph.DirectoryGraphFeed` and
   `NetworkGraph.hasSameContent` so the graph rebuilds on endpoint events and
@@ -79,7 +91,7 @@ Updated: 2026-12-20. Update at every milestone boundary.
   subscribes while resumed and refreshes `GraphPanel` on the UI thread, and
   `GraphDiagramView` skips unchanged redraws; the 1 s tick snapshot stays the
   fallback for admin HTTP routes, published names, managed services, quota
-  and presence; design/accessibility (#391) remains.
+  and presence; design/accessibility (#391) is implemented in the entry above.
 - #387 app block diagram canvas with service blocks and #388 app diagram
   connection arrows with protocol and state (this branch, decisions 0176 and
   0173): adds the seventh `Graph` bottom-navigation destination with a
@@ -98,7 +110,7 @@ Updated: 2026-12-20. Update at every milestone boundary.
   `GraphCanvasViewModelTest`, `GraphCanvasWiringTest`, `GraphDiagramLayoutTest`,
   `GraphScreenWiringTest` and updated state, handler, graph model, app screen
   and navigation shell tests; live updates (#390) are implemented above,
-  detail pages (#389) below and design/accessibility (#391) remains.
+  detail pages (#389) below and design/accessibility (#391) above.
 - #389 graph block and connection detail pages (this branch, decision 0174):
   adds `core.ui.GraphDetailViewModel`/`GraphDetailPage`/`GraphDetailNavigation`
   for service blocks and connection arrows with status, details, quota and
@@ -147,9 +159,9 @@ Updated: 2026-12-20. Update at every milestone boundary.
   collector, read-only `GET /_admin/graph` endpoint dispatched by
   `RouterHandler` and guarded by the existing `/_admin` token auth, live
   ngrok quota wiring in `RouterService`, and `SqlitePublishedNameDao.findAll`.
-  Adds wiki `graph.md`; arrows (#388), detail pages (#389), live updates
-  (#390) and design/accessibility (#391) remain follow-ups; the app canvas
-  (#387) is in flight above (decision 0176).
+  Adds wiki `graph.md`; the app canvas (#387) is in flight above (decision
+  0176), and arrows (#388), detail pages (#389), live updates (#390) and
+  design/accessibility (#391) are implemented in the entries above.
 - #403 directory name expiration one year (this branch, decision 0167):
   Go publisher registrar default lease and declaration `ttlSeconds` are
   31536000 seconds (365 days), Java `PublishEndpoint` accepts `/_publish`

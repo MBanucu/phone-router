@@ -62,8 +62,8 @@ public final class GraphDetailWiringTest {
     assertContains(panel, "import dev.mbanucu.phonerouter.core.ui.GraphAccessibility;");
     assertContains(render, "GraphAccessibility.detailDescription(detail)");
     assertContains(render, "graph_detail_back_description");
-    assertContains(render, "GraphAccessibility.linkDescription(link)");
     assertContains(addHeader, "IMPORTANT_FOR_ACCESSIBILITY_NO");
+    assertContains(linkRow, "GraphAccessibility.linkDescription(link)");
     assertContains(linkRow, "setContentDescription(");
     assertContains(addInfoRow, "setContentDescription(label + \": \" + value)");
   }

@@ -155,7 +155,7 @@ public final class GraphDetailViewModel {
         node.id(), nodeKindLabel(node.kind()), node.label(), nodeSubtitle(node));
   }
 
-  private static String nodeLabel(NetworkGraph graph, String nodeId) {
+  static String nodeLabel(NetworkGraph graph, String nodeId) {
     GraphNode node = findNode(graph, nodeId);
     if (node == null) {
       throw new IllegalArgumentException("missing node: " + nodeId);
@@ -163,7 +163,7 @@ public final class GraphDetailViewModel {
     return node.label();
   }
 
-  private static String connectionRelation(NetworkGraph graph, GraphConnection connection) {
+  static String connectionRelation(NetworkGraph graph, GraphConnection connection) {
     return connectionEndpoints(graph, connection)
         + SEPARATOR
         + connection.protocol()
@@ -179,7 +179,7 @@ public final class GraphDetailViewModel {
     return nodeLabel(graph, connection.from()) + arrow + nodeLabel(graph, connection.to());
   }
 
-  private static String nodeSubtitle(GraphNode node) {
+  static String nodeSubtitle(GraphNode node) {
     StringBuilder subtitle = new StringBuilder(node.state().wireValue());
     if (node.health() != EndpointHealth.UNKNOWN) {
       subtitle.append(SEPARATOR).append(node.health().wireValue());
@@ -188,7 +188,7 @@ public final class GraphDetailViewModel {
     return subtitle.toString();
   }
 
-  private static String nodeKindLabel(GraphNodeKind kind) {
+  static String nodeKindLabel(GraphNodeKind kind) {
     return switch (kind) {
       case DEVICE -> "Device";
       case GADGET -> "Gadget";
@@ -200,7 +200,7 @@ public final class GraphDetailViewModel {
     };
   }
 
-  private static String connectionTypeLabel(GraphConnectionKind kind) {
+  static String connectionTypeLabel(GraphConnectionKind kind) {
     return "Connection" + SEPARATOR + kind.wireValue();
   }
 

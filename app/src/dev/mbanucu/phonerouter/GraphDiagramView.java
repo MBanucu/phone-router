@@ -11,6 +11,7 @@ import android.view.View;
 import dev.mbanucu.phonerouter.core.graph.GraphDirection;
 import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
 import dev.mbanucu.phonerouter.core.ui.DiagramPoint;
+import dev.mbanucu.phonerouter.core.ui.GraphAccessibility;
 import dev.mbanucu.phonerouter.core.ui.GraphArrowPlacement;
 import dev.mbanucu.phonerouter.core.ui.GraphBlockPlacement;
 import dev.mbanucu.phonerouter.core.ui.GraphDiagram;
@@ -22,14 +23,15 @@ import java.util.Optional;
 
 /** Draws directory network graph blocks and connection arrows with protocol and state labels. */
 final class GraphDiagramView extends View {
-  private static final String EMPTY_DIAGRAM = "Network diagram: 0 blocks, 0 connections";
-  private static final float TAP_SLOP_DP = 14f;
+  private static final NetworkGraph EMPTY_GRAPH = new NetworkGraph(0L, List.of(), List.of());
+  private static final float TAP_SLOP_DP = 24f;
 
   interface Listener {
     void onTargetTap(String targetId);
   }
 
   private final float density;
+  private final float scaledDensity;
   private final Paint blockFill = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint blockStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint titleText = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -40,26 +42,28 @@ final class GraphDiagramView extends View {
   private final Paint labelFill = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint labelStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
   private GraphDiagram diagram = emptyDiagram();
+  private String description = GraphAccessibility.diagramDescription(EMPTY_GRAPH);
   private Listener listener = targetId -> {};
   private NetworkGraph displayedGraph;
 
   GraphDiagramView(Context context) {
     super(context);
     density = context.getResources().getDisplayMetrics().density;
+    scaledDensity = context.getResources().getDisplayMetrics().scaledDensity;
     blockFill.setColor(AppTheme.SURFACE);
     blockStroke.setStyle(Paint.Style.STROKE);
     blockStroke.setStrokeWidth(1.5f * density);
     titleText.setColor(AppTheme.TEXT_PRIMARY);
-    titleText.setTextSize(12f * density);
+    titleText.setTextSize(13f * scaledDensity);
     titleText.setTypeface(Typeface.DEFAULT_BOLD);
     subtitleText.setColor(AppTheme.TEXT_SECONDARY);
-    subtitleText.setTextSize(9f * density);
+    subtitleText.setTextSize(10f * scaledDensity);
     arrowStroke.setStyle(Paint.Style.STROKE);
     arrowStroke.setStrokeWidth(2.2f * density);
     arrowStroke.setStrokeCap(Paint.Cap.ROUND);
     arrowStroke.setStrokeJoin(Paint.Join.ROUND);
     arrowHead.setStyle(Paint.Style.FILL);
-    labelText.setTextSize(9.5f * density);
+    labelText.setTextSize(10.5f * scaledDensity);
     labelText.setTypeface(Typeface.DEFAULT_BOLD);
     labelText.setTextAlign(Paint.Align.LEFT);
     labelFill.setColor(AppTheme.SURFACE_ALT);
@@ -82,6 +86,7 @@ final class GraphDiagramView extends View {
     }
     displayedGraph = graph;
     diagram = GraphDiagramLayout.layout(graph);
+    description = GraphAccessibility.diagramDescription(graph);
     updateContentDescription();
     requestLayout();
     invalidate();
@@ -90,23 +95,18 @@ final class GraphDiagramView extends View {
   void clear() {
     displayedGraph = null;
     diagram = emptyDiagram();
+    description = GraphAccessibility.diagramDescription(EMPTY_GRAPH);
     updateContentDescription();
     requestLayout();
     invalidate();
   }
 
   private static GraphDiagram emptyDiagram() {
-    return GraphDiagramLayout.layout(new NetworkGraph(0L, List.of(), List.of()));
+    return GraphDiagramLayout.layout(EMPTY_GRAPH);
   }
 
   private void updateContentDescription() {
-    setContentDescription(
-        "Network diagram: "
-            + diagram.blocks().size()
-            + (diagram.blocks().size() == 1 ? " block, " : " blocks, ")
-            + diagram.arrows().size()
-            + (diagram.arrows().size() == 1 ? " connection" : " connections")
-            + " with protocol and state");
+    setContentDescription(description);
   }
 
   @Override
