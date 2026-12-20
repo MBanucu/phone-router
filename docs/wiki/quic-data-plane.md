@@ -104,3 +104,7 @@ verification).
   disabled. `scripts/verify-quic-build.sh` gates the pinned dependency and
   cross-compiled builds in the CI local shard. No live listener, client or
   config behavior changes; #408-#413 remain.
+- #412 adds the optional agent `quic` configuration block (`mode`
+  auto/off/require, publisher `listen` plus `certFile`/`keyFile`) with strict
+  validation and `--print-config` redaction, plus matching NixOS
+  `services.phone-router-agent.quic` options serialized into agent.json.

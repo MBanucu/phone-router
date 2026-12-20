@@ -66,6 +66,9 @@ func (c *Config) validate() error {
 	if err := validateTrust(c.Trust, directoryURL); err != nil {
 		return fmt.Errorf("trust: %w", err)
 	}
+	if err := validateQuic(c.Quic); err != nil {
+		return fmt.Errorf("quic: %w", err)
+	}
 	if c.Resolver != nil && len(c.Services) == 0 {
 		return nil
 	}

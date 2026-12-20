@@ -104,6 +104,16 @@ type TrustConfig struct {
 	BundleURL     string   `json:"bundleUrl,omitempty"`
 }
 
+// QuicConfig configures the optional QUIC data-plane transport (decision 0168).
+// Client roles (resolver and local-proxy) read Mode. Publisher roles enable
+// QUIC with a loopback UDP Listen address plus certificate and key file paths.
+type QuicConfig struct {
+	Mode     string `json:"mode,omitempty"`
+	Listen   string `json:"listen,omitempty"`
+	CertFile string `json:"certFile,omitempty"`
+	KeyFile  string `json:"keyFile,omitempty"`
+}
+
 // TrustSettings is the validated trust bundle verification configuration.
 type TrustSettings struct {
 	BundleURL     string
@@ -122,6 +132,7 @@ type Config struct {
 	Services        []Service        `json:"services"`
 	Resolver        *ResolverConfig  `json:"resolver,omitempty"`
 	Trust           *TrustConfig     `json:"trust,omitempty"`
+	Quic            *QuicConfig      `json:"quic,omitempty"`
 	Token           Token            `json:"-"`
 	Warnings        []string         `json:"-"`
 }
@@ -146,6 +157,7 @@ type redactedConfig struct {
 	Services        []Service          `json:"services"`
 	Resolver        *ResolverConfig    `json:"resolver,omitempty"`
 	Trust           *TrustConfig       `json:"trust,omitempty"`
+	Quic            *QuicConfig        `json:"quic,omitempty"`
 }
 
 // RedactedJSON renders the configuration with the token replaced by a marker.
@@ -172,6 +184,7 @@ func (c Config) RedactedJSON() ([]byte, error) {
 		Services:        c.Services,
 		Resolver:        c.Resolver,
 		Trust:           c.Trust,
+		Quic:            c.Quic,
 	}
 	rendered, err := json.MarshalIndent(view, "", "  ")
 	if err != nil {
