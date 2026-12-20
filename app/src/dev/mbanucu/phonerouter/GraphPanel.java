@@ -8,8 +8,11 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
 import dev.mbanucu.phonerouter.core.state.AppStateSnapshot;
+import dev.mbanucu.phonerouter.core.ui.GraphAccessibility;
+import dev.mbanucu.phonerouter.core.ui.GraphAccessibleEntry;
 import dev.mbanucu.phonerouter.core.ui.GraphCanvasModel;
 import dev.mbanucu.phonerouter.core.ui.GraphCanvasViewModel;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -25,6 +28,8 @@ final class GraphPanel extends LinearLayout {
   private final GraphCanvasView canvasView;
   private final TextView legendView;
   private final GraphDiagramView diagramView;
+  private final TextView itemsTitle;
+  private final LinearLayout itemsCard;
   private final ScrollView diagramScroll;
   private final GraphDetailPanel detailPanel;
   private Optional<NetworkGraph> currentGraph = Optional.empty();
@@ -77,6 +82,12 @@ final class GraphPanel extends LinearLayout {
             false);
     footnote.setPadding(0, AppTheme.dp(context, 12), 0, 0);
     content.addView(footnote);
+    itemsTitle = AppTheme.sectionLabel(context, context.getString(R.string.graph_items_title));
+    itemsTitle.setPadding(0, AppTheme.dp(context, 12), 0, AppTheme.dp(context, 6));
+    content.addView(itemsTitle);
+    itemsCard = new LinearLayout(context);
+    itemsCard.setOrientation(LinearLayout.VERTICAL);
+    content.addView(itemsCard);
     diagramScroll.addView(content);
     detailPanel = new GraphDetailPanel(context, this::showDiagram);
     detailPanel.setVisibility(View.GONE);
@@ -99,6 +110,9 @@ final class GraphPanel extends LinearLayout {
       diagramView.clear();
       diagramView.setVisibility(View.GONE);
       legendView.setVisibility(View.GONE);
+      itemsTitle.setVisibility(View.GONE);
+      itemsCard.setVisibility(View.GONE);
+      itemsCard.removeAllViews();
       summaryView.setText(R.string.graph_stopped_hint);
       return;
     }
@@ -107,6 +121,7 @@ final class GraphPanel extends LinearLayout {
     diagramView.setGraph(current);
     diagramView.setVisibility(View.VISIBLE);
     legendView.setVisibility(View.VISIBLE);
+    renderItems(current);
     int blocks = current.nodes().size();
     int connections = current.connections().size();
     String summary =
@@ -138,6 +153,40 @@ final class GraphPanel extends LinearLayout {
     emptyView.setVisibility(model.empty() ? VISIBLE : GONE);
     canvasView.setVisibility(model.empty() ? GONE : VISIBLE);
     canvasView.setModel(model);
+  }
+
+  private void renderItems(NetworkGraph graph) {
+    itemsCard.removeAllViews();
+    List<GraphAccessibleEntry> entries = GraphAccessibility.entries(graph);
+    for (GraphAccessibleEntry entry : entries) {
+      itemsCard.addView(itemRow(entry));
+    }
+    int visibility = entries.isEmpty() ? View.GONE : View.VISIBLE;
+    itemsTitle.setVisibility(visibility);
+    itemsCard.setVisibility(visibility);
+  }
+
+  private View itemRow(GraphAccessibleEntry entry) {
+    LinearLayout row = new LinearLayout(getContext());
+    row.setOrientation(LinearLayout.VERTICAL);
+    int padding = AppTheme.dp(getContext(), 12);
+    row.setPadding(padding, padding, padding, padding);
+    row.setMinimumHeight(AppTheme.dp(getContext(), 48));
+    row.setBackground(
+        AppTheme.rounded(getContext(), AppTheme.SURFACE, AppTheme.SURFACE_BORDER, 12));
+    row.setContentDescription(entry.description());
+    row.addView(AppTheme.sectionLabel(getContext(), entry.typeLabel()));
+    row.addView(AppTheme.text(getContext(), entry.title(), 14f, AppTheme.TEXT_PRIMARY, true));
+    row.addView(AppTheme.body(getContext(), entry.subtitle()));
+    row.setClickable(true);
+    row.setFocusable(true);
+    row.setOnClickListener(clicked -> openDetail(entry.targetId()));
+    LinearLayout.LayoutParams params =
+        new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    params.bottomMargin = AppTheme.dp(getContext(), 8);
+    row.setLayoutParams(params);
+    return row;
   }
 
   private void openDetail(String targetId) {

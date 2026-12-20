@@ -308,7 +308,10 @@ diagram block or arrow opens a detail page (decision 0174). Live updates
 `observeDirectoryGraph` to `GraphPanel.refresh` while the activity is
 resumed, with the 1 s tick snapshot as fallback; `GraphDiagramView` skips
 layout and redraw when the graph content is unchanged. Design/accessibility
-work (#391) remains a follow-up.
+work (#391, decision 0178) adds the full diagram content description, scaled
+canvas text and 24 dp tap slop in `GraphDiagramView`, a clickable `Blocks and
+connections` list under the diagram in `GraphPanel`, grouped detail rows and
+back/link descriptions in `GraphDetailPanel`, and the worded colour legend.
 
 ## Destinations
 
@@ -318,7 +321,7 @@ work (#391) remains a follow-up.
 | Routes | `RoutesPanel` list/detail/editor (#271) |
 | Gadgets | `GadgetsPanel` list/detail/create/reveal (#272) |
 | Providers | `ProvidersPanel` list/detail with per-provider quota/health (#273) |
-| Graph | `GraphPanel` block canvas, detail pages and protocol/state connection arrows (#387, #388, #389) |
+| Graph | `GraphPanel` block canvas, protocol/state connection arrows, detail pages, live updates and accessible target list (#387-#391) |
 | Audit | `AuditLogPanel` category filters, actor tags, redacted export (#273) |
 | Settings | `SettingsPanel` section tiles/subpages (#274) |
 
@@ -332,7 +335,8 @@ Tests: `StatusViewModelTest`, `NavigationViewModelTest`,
 `SettingsNavigationTest`, `SettingsViewModelTest`,
 `BootRestartPreferenceTest`, `SettingsScreenWiringTest`,
 `GraphDiagramLayoutTest`, `GraphCanvasViewModelTest`, `AppScreenTest`,
-`GraphScreenWiringTest`, `GraphCanvasWiringTest`, with existing
+`GraphScreenWiringTest`, `GraphCanvasWiringTest`, `GraphAccessibilityTest`,
+`GraphDetailWiringTest`, with existing
 `AdbControlWiringTest`/`KillSwitchWiringTest`/`AuditUiWiringTest`/
 `TokenManagementWiringTest`/`ServiceListWiringTest`/`RouteUiWiringTest`/
 `BatteryBootWiringTest` still green. Decisions 0140, 0138, 0137, 0136, 0134,

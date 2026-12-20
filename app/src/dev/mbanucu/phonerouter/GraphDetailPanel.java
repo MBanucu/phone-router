@@ -2,6 +2,7 @@ package dev.mbanucu.phonerouter;
 
 import android.content.Context;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -9,6 +10,7 @@ import android.widget.TextView;
 import dev.mbanucu.phonerouter.core.graph.GraphState;
 import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
 import dev.mbanucu.phonerouter.core.registry.EndpointHealth;
+import dev.mbanucu.phonerouter.core.ui.GraphAccessibility;
 import dev.mbanucu.phonerouter.core.ui.GraphDetailField;
 import dev.mbanucu.phonerouter.core.ui.GraphDetailLink;
 import dev.mbanucu.phonerouter.core.ui.GraphDetailNavigation;
@@ -76,8 +78,9 @@ final class GraphDetailPanel extends ScrollView {
       return false;
     }
     GraphDetailPage detail = found.get();
-    setContentDescription("Detail for " + detail.title());
+    setContentDescription(GraphAccessibility.detailDescription(detail));
     TextView back = AppTheme.text(getContext(), "\u2039 Graph", 13f, AppTheme.ACCENT, true);
+    back.setContentDescription(getContext().getString(R.string.graph_detail_back_description));
     back.setClickable(true);
     back.setFocusable(true);
     back.setOnClickListener(clicked -> {
@@ -117,7 +120,9 @@ final class GraphDetailPanel extends ScrollView {
     header.setGravity(Gravity.CENTER_VERTICAL);
     header.setPadding(0, AppTheme.dp(getContext(), 10), 0, AppTheme.dp(getContext(), 8));
     int tone = stateColor(detail.state(), detail.health());
-    header.addView(AppTheme.text(getContext(), "\u25CF", 14f, tone, false));
+    TextView stateDot = AppTheme.text(getContext(), "\u25CF", 14f, tone, false);
+    stateDot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    header.addView(stateDot);
     LinearLayout titleColumn = new LinearLayout(getContext());
     titleColumn.setOrientation(LinearLayout.VERTICAL);
     LinearLayout.LayoutParams titleParams =
@@ -154,6 +159,7 @@ final class GraphDetailPanel extends ScrollView {
         new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
     row.addView(column, columnParams);
     row.addView(AppTheme.text(getContext(), "\u203A", 20f, AppTheme.TEXT_MUTED, false));
+    row.setContentDescription(GraphAccessibility.linkDescription(link));
     return row;
   }
 
@@ -162,9 +168,13 @@ final class GraphDetailPanel extends ScrollView {
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setPadding(0, AppTheme.dp(getContext(), 6), 0, AppTheme.dp(getContext(), 6));
-    row.addView(AppTheme.text(getContext(), label, 12f, AppTheme.TEXT_MUTED, false));
+    TextView labelView = AppTheme.text(getContext(), label, 12f, AppTheme.TEXT_MUTED, false);
+    labelView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    row.addView(labelView);
     TextView valueView = AppTheme.text(getContext(), value, 13f, AppTheme.TEXT_PRIMARY, false);
+    valueView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     valueView.setGravity(Gravity.END);
+    row.setContentDescription(label + ": " + value);
     LinearLayout.LayoutParams valueParams =
         new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
     valueParams.leftMargin = AppTheme.dp(getContext(), 12);

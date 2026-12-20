@@ -48,6 +48,24 @@ public final class GraphDetailWiringTest {
     assertContains(render, "navigation.showDetail(link.targetId())");
     assertContains(render, "scrollTo(0, 0)");
     assertContains(render, "setContentDescription(");
+    detailPanelUsesAccessibleDescriptions();
+  }
+
+  private static void detailPanelUsesAccessibleDescriptions() throws IOException {
+    String panel = read("app/src/dev/mbanucu/phonerouter/GraphDetailPanel.java");
+    String render = methodBody(panel, "private boolean render()");
+    String addHeader = methodBody(panel, "private void addHeader(GraphDetailPage detail)");
+    String linkRow = methodBody(panel, "private LinearLayout linkRow(GraphDetailLink link)");
+    String addInfoRow =
+        methodBody(panel, "private void addInfoRow(LinearLayout card, String label, String value)");
+
+    assertContains(panel, "import dev.mbanucu.phonerouter.core.ui.GraphAccessibility;");
+    assertContains(render, "GraphAccessibility.detailDescription(detail)");
+    assertContains(render, "graph_detail_back_description");
+    assertContains(addHeader, "IMPORTANT_FOR_ACCESSIBILITY_NO");
+    assertContains(linkRow, "GraphAccessibility.linkDescription(link)");
+    assertContains(linkRow, "setContentDescription(");
+    assertContains(addInfoRow, "setContentDescription(label + \": \" + value)");
   }
 
   private static void detailPanelReturnsToDiagramForStaleTarget() throws IOException {

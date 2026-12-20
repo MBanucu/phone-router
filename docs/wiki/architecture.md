@@ -25,8 +25,8 @@ tapping a block or arrow opens a detail page (#389, decision 0174), fed by
 driven live updates (#390, decision 0175) use `core.graph.DirectoryGraphFeed`
 refreshed by directory endpoint events and route mutations and forwarded to
 the app through `RouterService.observeDirectoryGraph`, with the 1 s tick as
-fallback. See [graph](graph.md) and [ui-shell](ui-shell.md);
-design/accessibility (#391) is a follow-up.
+fallback. Design/accessibility (#391, decision 0178) is implemented; see
+[graph](graph.md) and [ui-shell](ui-shell.md).
 
 Resolver agent mode + local DNS server (#329, decision 0152): the Go agent
 `resolver` mode binds a loopback-only UDP DNS server for a configured
