@@ -65,8 +65,7 @@ public final class GraphDetailViewModelTest {
   private static void connectionDetailShowsProtocolDirectionStateLinksAndQuota() {
     GraphDetailViewModel viewModel = new GraphDetailViewModel();
 
-    GraphDetailPage page =
-        viewModel.detail(sampleGraph(), "conn:tunnel:herdr:3").orElseThrow();
+    GraphDetailPage page = viewModel.detail(sampleGraph(), "conn:tunnel:herdr:3").orElseThrow();
 
     assertEquals("conn:tunnel:herdr:3", page.targetId());
     assertEquals(GraphDetailTargetType.CONNECTION, page.targetType());
@@ -130,14 +129,12 @@ public final class GraphDetailViewModelTest {
     assertThrows(
         IllegalArgumentException.class, () -> new GraphDetailLink(" ", "Service", "x", "active"));
     assertThrows(
-        IllegalArgumentException.class,
-        () -> new GraphDetailLink("node:x", " ", "x", "active"));
+        IllegalArgumentException.class, () -> new GraphDetailLink("node:x", " ", "x", "active"));
     assertThrows(
         IllegalArgumentException.class,
         () -> new GraphDetailLink("node:x", "Service", " ", "active"));
     assertThrows(
-        NullPointerException.class,
-        () -> new GraphDetailLink("node:x", "Service", "x", null));
+        NullPointerException.class, () -> new GraphDetailLink("node:x", "Service", "x", null));
 
     assertThrows(
         IllegalArgumentException.class,
