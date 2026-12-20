@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 840" role="img" aria-labelledby="ssh-step3-title">
+  <title id="ssh-step3-title">Use case 8, step 3: ssh-proxy pipes raw TCP bytes through the carrier to existing sshd, OpenSSH verifies the out-of-band ed25519 host-key pin under HostKeyAlias phone-router-ssh, and user authentication stays key-only while the directory stays out of the data path</title>
+  <style>
+    .dev { fill: #ffffff; stroke: #c9d4de; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .svc { fill: #f6f8fa; stroke: #c9d4de; stroke-width: 1.5; }
+    .agent { fill: #ffffff; stroke: #0b6e99; stroke-width: 2; }
+    .ssh { fill: #e6f7f1; stroke: #0a7d4f; stroke-width: 2; }
+    .dir { fill: #efe9fd; stroke: #7c3aed; stroke-width: 2; }
+    .tunnel { fill: #fff4e5; stroke: #b56500; stroke-width: 2; }
+    .fail { fill: #fdecec; stroke: #b91c1c; stroke-width: 2; }
+    .arrow-ctrl { fill: none; stroke: #7c3aed; stroke-width: 2; }
+    .arrow-start { fill: none; stroke: #1d5fd6; stroke-width: 2.2; }
+    .arrow-data { fill: none; stroke: #0a7d4f; stroke-width: 2.2; }
+    text { fill: #14202b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; }
+    .b { font-size: 15px; font-weight: 700; }
+    .s { font-size: 12px; }
+    .z { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+    .tag { font-size: 11px; }
+    .ctrltext { fill: #6d28d9; }
+    .starttext { fill: #1d5fd6; }
+    .datatext { fill: #0a7d4f; }
+    .muted { fill: #5a6b7a; }
+  </style>
+  <defs>
+    <marker id="arrow-ctrl" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrow-start" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1d5fd6"/>
+    </marker>
+    <marker id="arrow-data" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0a7d4f"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1240" height="840" fill="#f6f8fa"/>
+  <text class="z" x="30" y="30">STEP 3 · SSH HANDSHAKE, PINNED HOST KEY AND KEY-ONLY AUTH</text>
+
+  <rect class="dev" x="20" y="56" width="360" height="700" rx="14"/>
+  <text class="z muted" x="36" y="76">DEVICE C · CLIENT HOST</text>
+  <rect class="agent" x="44" y="96" width="312" height="190" rx="10"/>
+  <text class="b" x="56" y="122">OpenSSH client</text>
+  <text class="s" x="56" y="146">verifies host key pin</text>
+  <text class="s" x="56" y="166">ed25519 · HostKeyAlias</text>
+  <text class="s" x="56" y="186">service-own key auth</text>
+  <text class="s" x="56" y="206">BatchMode · IdentitiesOnly</text>
+  <text class="s" x="56" y="226">user key stays local</text>
+
+  <rect class="agent" x="44" y="340" width="312" height="140" rx="10"/>
+  <text class="b" x="56" y="366">ssh-proxy</text>
+  <text class="s" x="56" y="390">raw TCP byte pipe</text>
+  <text class="s" x="56" y="410">no token to provider</text>
+  <text class="s" x="56" y="430">stderr diagnostics only</text>
+
+  <rect class="svc" x="44" y="540" width="312" height="150" rx="10"/>
+  <text class="b" x="56" y="566">Client secrets</text>
+  <text class="s" x="56" y="590">known_hosts 0600</text>
+  <text class="s" x="56" y="610">ed25519 private key 0600</text>
+  <text class="s" x="56" y="630">pin fingerprint out-of-band</text>
+  <text class="s" x="56" y="650">fingerprint is public</text>
+
+  <rect class="tunnel" x="460" y="96" width="260" height="160" rx="10"/>
+  <text class="b" x="472" y="122">Pinggy TCP tunnel</text>
+  <text class="s" x="472" y="146">tcp://host:port</text>
+  <text class="s" x="472" y="166">sees SSH ciphertext only</text>
+  <text class="s" x="472" y="186">not trusted for identity</text>
+
+  <rect class="dev" x="800" y="56" width="420" height="700" rx="14"/>
+  <text class="z muted" x="816" y="76">DEVICE B · PHONE</text>
+  <rect class="ssh" x="824" y="96" width="372" height="200" rx="10"/>
+  <text class="b" x="836" y="122">Existing sshd</text>
+  <text class="s" x="836" y="146">127.0.0.1:8022</text>
+  <text class="s" x="836" y="166">ed25519 host key</text>
+  <text class="s" x="836" y="186">SHA256:jD1js+...</text>
+  <text class="s" x="836" y="206">untouched · never restarted</text>
+
+  <rect class="dir" x="824" y="380" width="372" height="130" rx="10"/>
+  <text class="b" x="836" y="406">Directory on phone</text>
+  <text class="s" x="836" y="430">control plane only</text>
+  <text class="s" x="836" y="450">returns lease generation</text>
+  <text class="s" x="836" y="470">never sees SSH bytes</text>
+  <text class="s" x="836" y="490">never sees keys or auth</text>
+
+  <rect class="fail" x="460" y="560" width="260" height="150" rx="10"/>
+  <text class="b" x="472" y="586">Fail closed</text>
+  <text class="s" x="472" y="610">unknown/changed host key</text>
+  <text class="s" x="472" y="630">auth failure · no password</text>
+  <text class="s" x="472" y="650">no TOFU · no fallback</text>
+  <text class="s" x="472" y="670">no token to provider</text>
+
+  <path class="arrow-start" d="M180,286 L180,340" marker-end="url(#arrow-start)"/>
+  <text class="tag starttext" x="192" y="302">1 · ProxyCommand</text>
+  <text class="tag starttext" x="192" y="318">starts ssh-proxy</text>
+
+  <path class="arrow-start" d="M356,390 L410,390 L410,240 L460,240" marker-end="url(#arrow-start)"/>
+  <text class="tag starttext" x="420" y="280">2 · raw TCP stream</text>
+  <text class="tag starttext" x="420" y="296">after probe passes</text>
+
+  <path class="arrow-data" d="M720,200 L824,200" marker-end="url(#arrow-data)"/>
+  <text class="tag datatext" x="772" y="178" text-anchor="middle">3 · raw TCP</text>
+  <text class="tag datatext" x="772" y="194" text-anchor="middle">to :8022</text>
+
+  <path class="arrow-data" d="M824,270 L770,270 L770,460 L356,460" marker-end="url(#arrow-data)"/>
+  <text class="tag datatext" x="470" y="430">4 · SSH key exchange + host key</text>
+  <text class="tag datatext" x="470" y="446">host signature checked by client</text>
+
+  <path class="arrow-start" d="M90,540 L90,480" marker-end="url(#arrow-start)"/>
+  <text class="tag starttext" x="102" y="500">5 · load pin + key</text>
+  <text class="tag starttext" x="102" y="516">known_hosts 0600</text>
+
+  <text class="s muted" x="30" y="784">1 OpenSSH starts ssh-proxy; 2 after probing, ssh-proxy pipes raw TCP bytes; 3 the carrier forwards them only to existing sshd on port 8022.</text>
+  <text class="s muted" x="30" y="804">4 SSH key exchange and host key signature are checked by OpenSSH against the out-of-band ed25519 pin under HostKeyAlias phone-router-ssh.</text>
+  <text class="s muted" x="30" y="824">5 User auth is key-only from client files; the directory and tunnel provider never see user keys, plaintext, or passwords.</text>
+</svg>

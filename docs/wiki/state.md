@@ -54,6 +54,20 @@ Updated: 2026-12-20. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #395 Epic 13 phone SSH directory name and trust model (this branch, decision
+  0177): defines the stable `ssh.dir`/`ssh.<D>` directory name for the existing
+  phone `sshd` on `127.0.0.1:8022`, publisher registration through the
+  one-year registrar/`/_publish` path and a Go agent `ssh.dir` Pinggy TCP
+  service, generation-fenced TCP lease and `ssh-proxy` probe/fallback rules,
+  the mandatory out-of-band ed25519 host-key pin
+  (`SHA256:jD1js+MLtqVSiOLb+UFAxu1URPGD9Be5SqNgCR4tcso`) under `HostKeyAlias
+  phone-router-ssh` with strict checking and key-only service-own auth,
+  make-before-break rotation with existing sessions draining, fail-closed
+  boundaries, app graph visibility and manual out-of-band host-key rotation,
+  and the constraint that the existing phone `sshd` is never restarted or
+  reconfigured; adds use case 8 with four service-block/numbered-arrow SVGs
+  and updates ssh/use-cases/architecture docs; docs and decision only,
+  follow-ups #396-#400.
 - #390 app diagram live updates from directory events (this branch, decision
   0175, PR #426): adds Android-free `core.graph.DirectoryGraphFeed` and
   `NetworkGraph.hasSameContent` so the graph rebuilds on endpoint events and

@@ -79,7 +79,16 @@ TCP/HTTPS fallback endpoint, QUIC v1/TLS 1.3 streams carry PRQ1 PROBE/DATA
 streams to the configured origin loopback port, and `auto` fallback to TCP is
 allowed only before client bytes for transport failures, never for
 TLS/trust/expiry/stale failures; implementation follows in #407-#413. See
-[quic-data-plane](quic-data-plane.md). Repackaging and stream migration is designed in #340
+[quic-data-plane](quic-data-plane.md). Phone SSH service name and trust
+model are designed in #395 (decision 0177): the stable `ssh.dir`/`ssh.<D>`
+name maps to the existing phone `sshd` on `127.0.0.1:8022` while `ssh-termux`
+stays as rollback; the publisher registers a TCP lease, `ssh-proxy` probes
+before piping raw bytes, and the out-of-band pinned ed25519 host key under
+`HostKeyAlias phone-router-ssh` with key-only service auth is the mandatory
+server identity; lease rotation drains old SSH sessions on their TCP
+connection, failures fail closed and `sshd` is never restarted or
+reconfigured (see [ssh](ssh.md) and use case 8 in
+[docs/use-cases](../use-cases/08-ssh-service/README.md)). Repackaging and stream migration is designed in #340
 (decision 0161): same Android app and Go binary with additive config/schema,
 per-service dual-run while legacy routes keep serving, new connections switch
 to the directory name while existing HTTP/HTTPS/WebSocket/SSE streams drain on

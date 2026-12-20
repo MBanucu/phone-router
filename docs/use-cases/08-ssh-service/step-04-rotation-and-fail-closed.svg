@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 840" role="img" aria-labelledby="ssh-step4-title">
+  <title id="ssh-step4-title">Use case 8, step 4: generation n+1 Pinggy TCP lease takes new SSH sessions while generation n drains, the pinned ed25519 host key never changes, failures fail closed and sshd is never restarted</title>
+  <style>
+    .dev { fill: #ffffff; stroke: #c9d4de; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .svc { fill: #f6f8fa; stroke: #c9d4de; stroke-width: 1.5; }
+    .agent { fill: #ffffff; stroke: #0b6e99; stroke-width: 2; }
+    .ssh { fill: #e6f7f1; stroke: #0a7d4f; stroke-width: 2; }
+    .dir { fill: #efe9fd; stroke: #7c3aed; stroke-width: 2; }
+    .tunnel { fill: #fff4e5; stroke: #b56500; stroke-width: 2; }
+    .old { fill: #eef1f4; stroke: #5a6b7a; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .fail { fill: #fdecec; stroke: #b91c1c; stroke-width: 2; }
+    .arrow-ctrl { fill: none; stroke: #7c3aed; stroke-width: 2; }
+    .arrow-start { fill: none; stroke: #1d5fd6; stroke-width: 2.2; }
+    .arrow-data { fill: none; stroke: #0a7d4f; stroke-width: 2.2; }
+    .arrow-old { fill: none; stroke: #5a6b7a; stroke-width: 2; stroke-dasharray: 4 5; }
+    text { fill: #14202b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; }
+    .b { font-size: 15px; font-weight: 700; }
+    .s { font-size: 12px; }
+    .z { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+    .tag { font-size: 11px; }
+    .ctrltext { fill: #6d28d9; }
+    .starttext { fill: #1d5fd6; }
+    .datatext { fill: #0a7d4f; }
+    .oldtext { fill: #5a6b7a; }
+    .muted { fill: #5a6b7a; }
+  </style>
+  <defs>
+    <marker id="arrow-ctrl" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrow-start" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1d5fd6"/>
+    </marker>
+    <marker id="arrow-data" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0a7d4f"/>
+    </marker>
+    <marker id="arrow-old" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#5a6b7a"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1240" height="840" fill="#f6f8fa"/>
+  <text class="z" x="30" y="30">STEP 4 · ROTATION, DRAIN, HOST-KEY PIN AND FAIL-CLOSED RULES</text>
+
+  <rect class="dev" x="20" y="56" width="360" height="700" rx="14"/>
+  <text class="z muted" x="36" y="76">DEVICE C · CLIENT HOST</text>
+  <rect class="agent" x="44" y="96" width="312" height="200" rx="10"/>
+  <text class="b" x="56" y="122">ssh-proxy gen n+1</text>
+  <text class="s" x="56" y="146">new sessions resolve n+1</text>
+  <text class="s" x="56" y="166">probes before bytes</text>
+  <text class="s" x="56" y="186">existing session kept on gen n</text>
+  <text class="s" x="56" y="206">no session migration</text>
+  <text class="s" x="56" y="226">fresh lookup per connection</text>
+
+  <rect class="svc" x="44" y="360" width="312" height="150" rx="10"/>
+  <text class="b" x="56" y="386">Existing SSH session</text>
+  <text class="s" x="56" y="410">pinned to gen n TCP</text>
+  <text class="s" x="56" y="430">drains until close</text>
+  <text class="s" x="56" y="450">host key pin unchanged</text>
+
+  <rect class="fail" x="44" y="560" width="312" height="150" rx="10"/>
+  <text class="b" x="56" y="586">Fail closed</text>
+  <text class="s" x="56" y="610">expired · 404 · revoked</text>
+  <text class="s" x="56" y="630">stale generation</text>
+  <text class="s" x="56" y="650">probe failure</text>
+  <text class="s" x="56" y="670">wrong host key</text>
+  <text class="s" x="56" y="690">no legacy fallback</text>
+
+  <rect class="dev" x="440" y="56" width="420" height="700" rx="14"/>
+  <text class="z muted" x="456" y="76">DEVICE B · PHONE</text>
+  <rect class="dir" x="464" y="96" width="372" height="170" rx="10"/>
+  <text class="b" x="476" y="122">Directory on phone</text>
+  <text class="s" x="476" y="146">gen n+1 current</text>
+  <text class="s" x="476" y="166">gen n retires after drain</text>
+  <text class="s" x="476" y="186">generation fencing</text>
+  <text class="s" x="476" y="206">returns n+1 lease</text>
+  <text class="s" x="476" y="226">control plane only</text>
+
+  <rect class="agent" x="464" y="330" width="372" height="140" rx="10"/>
+  <text class="b" x="476" y="356">Publisher agent</text>
+  <text class="s" x="476" y="380">starts tunnel gen n+1</text>
+  <text class="s" x="476" y="400">registers new lease</text>
+  <text class="s" x="476" y="420">never restarts sshd</text>
+  <text class="s" x="476" y="440">keeps old tunnel draining</text>
+
+  <rect class="ssh" x="464" y="540" width="372" height="150" rx="10"/>
+  <text class="b" x="476" y="566">Existing sshd</text>
+  <text class="s" x="476" y="590">127.0.0.1:8022</text>
+  <text class="s" x="476" y="610">same ed25519 host key</text>
+  <text class="s" x="476" y="630">pinned fingerprint unchanged</text>
+  <text class="s" x="476" y="650">untouched · no restart</text>
+
+  <rect class="tunnel" x="920" y="96" width="300" height="150" rx="10"/>
+  <text class="b" x="932" y="122">Pinggy TCP gen n+1</text>
+  <text class="s" x="932" y="146">tcp://host:port</text>
+  <text class="s" x="932" y="166">new sessions use n+1</text>
+  <text class="s" x="932" y="186">probed before bytes</text>
+
+  <rect class="old" x="920" y="320" width="300" height="150" rx="10"/>
+  <text class="b" x="932" y="346">Tunnel gen n</text>
+  <text class="s" x="932" y="370">existing session drains</text>
+  <text class="s" x="932" y="390">retired after close/expiry</text>
+  <text class="s" x="932" y="410">no session migration</text>
+
+  <rect class="svc" x="920" y="540" width="300" height="150" rx="10"/>
+  <text class="b" x="932" y="566">Host key pin</text>
+  <text class="s" x="932" y="590">HostKeyAlias phone-router-ssh</text>
+  <text class="s" x="932" y="610">same pin across generations</text>
+  <text class="s" x="932" y="630">manual out-of-band rotation</text>
+  <text class="s" x="932" y="650">never TOFU · fail on mismatch</text>
+
+  <path class="arrow-ctrl" d="M520,330 L520,266" marker-end="url(#arrow-ctrl)"/>
+  <text class="tag ctrltext" x="532" y="286">1 · register gen n+1</text>
+  <text class="tag ctrltext" x="532" y="302">tcp:// endpoint lease</text>
+
+  <path class="arrow-start" d="M836,410 L890,410 L890,150 L920,150" marker-end="url(#arrow-start)"/>
+  <text class="tag starttext" x="850" y="490">2 · start gen n+1 tunnel</text>
+  <text class="tag starttext" x="850" y="506">new Pinggy TCP port</text>
+
+  <path class="arrow-ctrl" d="M464,180 L356,180" marker-end="url(#arrow-ctrl)"/>
+  <text class="tag ctrltext" x="410" y="158" text-anchor="middle">3 · resolve n+1</text>
+  <text class="tag ctrltext" x="410" y="174" text-anchor="middle">new lease</text>
+
+  <path class="arrow-start" d="M356,250 L400,250 L400,290 L900,290 L900,200 L920,200" marker-end="url(#arrow-start)"/>
+  <text class="tag starttext" x="680" y="310">4 · new session on gen n+1</text>
+  <text class="tag starttext" x="680" y="326">probe before bytes</text>
+
+  <path class="arrow-old" d="M356,430 L400,430 L400,740 L1060,740 L1060,470" marker-end="url(#arrow-old)"/>
+  <text class="tag oldtext" x="500" y="718">5 · existing session stays gen n</text>
+  <text class="tag oldtext" x="500" y="734">drains until close or expiry</text>
+
+  <path class="arrow-data" d="M836,600 L920,600" marker-end="url(#arrow-data)"/>
+  <text class="tag datatext" x="878" y="578" text-anchor="middle">6 · same pin</text>
+  <text class="tag datatext" x="878" y="594" text-anchor="middle">both gens</text>
+
+  <text class="s muted" x="30" y="784">1 Publisher registers generation n+1 tunnel lease; 2 it starts the new Pinggy TCP carrier; 3 new sessions resolve the n+1 lease from the directory.</text>
+  <text class="s muted" x="30" y="804">4 New ssh-proxy sessions probe generation n+1 before bytes; 5 existing SSH sessions stay on generation n and drain until close or expiry.</text>
+  <text class="s muted" x="30" y="824">6 Existing sshd and its pinned ed25519 host key stay unchanged across generations; failures fail closed with no fallback and no sshd restart.</text>
+</svg>
