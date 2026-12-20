@@ -31,12 +31,12 @@ exercise phone-router; no product code.
   compile core themselves). Live/network ones are explicitly excluded and exit
   77 when an external binary is absent; never exit 0 as a skip.
   `verify-smoke.sh` (Epic 7 loopback), `verify-publish-resolve-connect.sh`
-  (Epic 10 registrar/resolver/local-proxy smoke), `verify-ssh-hostkey.sh`
-  (`ssh-hostkey` pin/verify/overlap/retire CLI plus optional throwaway
-  temp-sshd OpenSSH strict checks; never the real sshd) and
-  `verify-ci-gates.sh` (good/bad gate self-tests with fake
-  adb/apksigner/aapt) are deterministic verifiers. They use bounded
-  condition waits with named poll intervals, not fixed numeric sleeps;
+  (Epic 10 smoke), `verify-ssh-hostkey.sh` (pin/verify/overlap/retire plus
+  throwaway temp-sshd OpenSSH checks), `verify-ssh-directory.sh` (Epic 13
+  `ssh.dir` publish/resolve/rotate, temp-sshd pinned OpenSSH, legacy
+  `ssh-termux`, echo fallback) and `verify-ci-gates.sh` (good/bad gate
+  self-tests with fake adb/apksigner/aapt) are deterministic verifiers (never
+  the real sshd). They use bounded condition waits with named poll intervals, no fixed numeric sleeps;
   `verify-coverage-trend` uses a deterministic JaCoCo fixture while
   `verify-coverage` keeps the real `./test.sh --coverage` gate (decisions
   0129/0139, gated by `ci_wiring_check.py`).

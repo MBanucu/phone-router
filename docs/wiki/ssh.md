@@ -79,10 +79,13 @@ publisher self-registration in [decision
 0179](../decisions/0179-ssh-publisher-registration.md). Issue #398 adds
 client host-key pin and manual rotation handling in [decision
 0180](../decisions/0180-ssh-hostkey-pinning-rotation.md) through
-`phone-router-agent ssh-hostkey`. The remaining follow-ups are #397
-(`ssh-proxy` client configuration), #399 (app UI and block diagram
-visibility) and #400 (live verification). No live setup changed, and the
-existing phone `sshd` is never restarted or reconfigured.
+`phone-router-agent ssh-hostkey`. Issue #400 adds the deterministic loopback
+live verifier in [decision
+0181](../decisions/0181-ssh-directory-live-verification.md) through
+`scripts/verify-ssh-directory.sh`. The remaining follow-ups are #397
+(`ssh-proxy` client configuration) and #399 (app UI and block diagram
+visibility). No live setup changed, and the existing phone `sshd` is never
+restarted or reconfigured.
 
 - **Directory name**: `ssh.dir` in development and `ssh.<D>` in production
   (the `<service>.<suffix>` model with the single label `ssh`), stable across
@@ -131,6 +134,22 @@ existing phone `sshd` is never restarted or reconfigured.
   host-key rotation is a manual out-of-band overlapping re-pin only with
   `ssh-hostkey stage-rotation` then `retire-old` (decision 0180), and
   expired, revoked or killed endpoints fail closed.
+- **Live verification (#400, decision 0181)**: `scripts/verify-ssh-directory.sh`
+  runs the real Java directory fixture and Go agent publisher for `ssh.dir`
+  plus legacy `ssh-termux` on loopback, publishes through the registrar and
+  `/_publish`, registers generation 1 `tcp://` endpoint leases, and maps each
+  fake Pinggy endpoint to a driver-owned loopback forwarder. When OpenSSH is
+  available it starts a throwaway temporary `sshd` on a random port (never
+  8022 and never the real phone `sshd`), pins its host key through
+  `ssh-hostkey`, connects OpenSSH through `ssh-proxy`, proves a wrong pin
+  fails closed, triggers directory `rotate-now` to generation 2 so new
+  sessions move while a generation 1 session drains, checks `ssh-termux`
+  still resolves and connects, checks a missing name exits 3 without token
+  leakage, and verifies the throwaway `sshd` PID, config and host key are
+  unchanged. Without `sshd`/`ssh` it falls back to TCP echo for the
+  directory, rotation and fail-closed checks with explicit notes. The verifier
+  is in the CI local shard and never restarts or reconfigures the existing
+  phone `sshd`.
 - **App visibility**: #399 shows the service, publisher, lease, provider and
   `sshd` process blocks with resolve, route, lease, tunnel and upstream
   arrows carrying `ssh` or `tcp` protocol, state, generation and health, plus

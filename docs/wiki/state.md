@@ -65,6 +65,21 @@ Updated: 2026-12-20. Update at every milestone boundary.
   ssh/use-cases/architecture docs.
 
 ## In flight
+- #400 Epic 13 live verification of SSH through the directory network (this
+  branch, decision 0181): adds deterministic loopback verifier
+  `scripts/verify-ssh-directory.sh` + Python driver + Java
+  `SshDirectoryVerify` fixture in the CI local shard; publishes `ssh.dir`
+  through the virtual registrar and `/_publish`, admits `ssh.dir` and legacy
+  `ssh-termux` on the real Java directory fixture and Go agent, registers
+  generation 1 `tcp://` Pinggy leases, maps fake tunnel endpoints to
+  driver-owned loopback forwarders, pins a throwaway temporary `sshd` host key
+  (random port, never port 8022 or the real phone sshd), proves strict
+  OpenSSH wrong-pin failure, triggers `rotate-now` so generation 2 moves new
+  connections while a generation 1 session drains, checks legacy `ssh-termux`
+  resolve/connect, missing-name exit 3 and token redaction, and compares the
+  throwaway sshd PID/config/host-key hashes before and after; TCP echo
+  fallback with explicit notes when OpenSSH binaries are absent; never
+  restarts or reconfigures the existing phone `sshd`.
 - #398 host-key pinning and rotation handling (this branch, decision 0180):
   adds `agent/sshhostkey` and `phone-router-agent ssh-hostkey
   pin|verify|stage-rotation|retire-old` for strict mode 0600
