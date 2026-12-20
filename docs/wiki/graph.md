@@ -48,6 +48,26 @@ publishing gadget to the published service. Endpoint generation and health
 appear where they apply. The ngrok quota meter is mapped to `GraphQuota`
 and attached to `tunnel` arrows for `ngrok-direct`.
 
+## Detail pages
+
+Tapping a block or arrow opens a detail page built from the same snapshot
+(decision 0174). The Android-free `core.ui.GraphDetailViewModel.detail`
+resolves a target id to an `Optional<GraphDetailPage>` and returns empty
+for stale or unknown ids. Block pages show status fields (id, state,
+health and optional generation), a `Details` section from the node
+attributes with humanised labels, and clickable `Connections` links for
+every arrow touching the block. Connection pages show the from/to block
+labels, protocol, direction, state, health and optional generation, an
+attributes `Details` section, a `Quota` section with source, `used / limit`
+metrics and optional error, and clickable `Blocks` links for both ends.
+`GraphDetailNavigation` keeps `DIAGRAM`/`DETAIL` state, replaces the target
+when another link is tapped and clears it on back. Android
+`GraphDetailPanel` renders the page with a back link, colored state pill,
+section rows and clickable links; `open(graph, targetId)` returns false and
+returns to the diagram for a stale id, `refresh(graph)` re-renders an open
+page for live updates (#390), and the back link closes the panel and calls
+its listener.
+
 ## API
 
 `GET /_admin/graph` returns the graph JSON with status 200 and
