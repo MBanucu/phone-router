@@ -108,3 +108,12 @@ verification).
   auto/off/require, publisher `listen` plus `certFile`/`keyFile`) with strict
   validation and `--print-config` redaction, plus matching NixOS
   `services.phone-router-agent.quic` options serialized into agent.json.
+- #413 adds deterministic live verification for the publisher QUIC listener
+  with `demo.dir`: `scripts/verify-quic-live.sh` runs
+  `TestQuicLiveVerifyDemoDir` in `agent/quicpublisher`, which generates a
+  local certificate, starts the publisher on loopback UDP, connects a QUIC
+  v1/TLS 1.3 client with SNI `demo.dir` and ALPN `phone-router-quic/1`,
+  proves PRQ1 PROBE (status `0x00`) and DATA relay (`echo:hello`), proves
+  fail-closed handling of an unknown service name, and checks TLS 1.3. Wired
+  into the CI `verify (local)` shard. No production behavior, phone, tunnel or
+  directory is changed.

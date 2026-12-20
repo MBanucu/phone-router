@@ -53,4 +53,5 @@ One job: one Go binary, `phone-router-agent`, that runs a gadget's tunnels, reso
 ## Check
 Run from `agent/`: `test -z "$(gofmt -l .)" && go vet ./... && go test ./...`;
 CI cross-compiles and checks redaction; repo root: `scripts/verify-agent-client.sh`,
-`scripts/verify-ssh-proxy.sh`, `scripts/verify-ssh-hostkey.sh`, `scripts/verify-quic-build.sh`.
+`scripts/verify-ssh-proxy.sh`, `scripts/verify-ssh-hostkey.sh`,
+`scripts/verify-quic-build.sh`, `scripts/verify-quic-live.sh`.
