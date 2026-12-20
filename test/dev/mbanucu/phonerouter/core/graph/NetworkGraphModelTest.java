@@ -16,6 +16,7 @@ public final class NetworkGraphModelTest {
     nodeValidatesFields();
     connectionValidatesFields();
     networkGraphRejectsBrokenReferencesAndSerializesJson();
+    hasSameContentIgnoresGeneratedAt();
     quotaMapsNgrokMeterLocalAndAccount();
     System.out.println("PASS NetworkGraphModelTest");
   }
@@ -293,6 +294,53 @@ public final class NetworkGraphModelTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> new NetworkGraph(0L, List.of(directory), List.of(agent, agent)));
+  }
+
+  private static void hasSameContentIgnoresGeneratedAt() {
+    GraphNode directory =
+        new GraphNode("device:phone", GraphNodeKind.DEVICE, "phone directory", GraphState.ACTIVE);
+    GraphConnection resolve =
+        new GraphConnection(
+            "conn:resolve:herdr",
+            GraphConnectionKind.RESOLVE,
+            "lookup",
+            "device:phone",
+            "service:herdr",
+            "http",
+            GraphDirection.FORWARD,
+            GraphState.ACTIVE);
+    GraphNode service =
+        new GraphNode("service:herdr", GraphNodeKind.SERVICE, "herdr", GraphState.ACTIVE);
+    NetworkGraph first =
+        new NetworkGraph(1_000L, List.of(directory, service), List.of(resolve));
+    NetworkGraph laterTimestamp =
+        new NetworkGraph(2_000L, List.of(directory, service), List.of(resolve));
+    NetworkGraph changedState =
+        new NetworkGraph(
+            1_000L,
+            List.of(
+                directory,
+                new GraphNode("service:herdr", GraphNodeKind.SERVICE, "herdr", GraphState.IDLE)),
+            List.of(resolve));
+    NetworkGraph changedConnection =
+        new NetworkGraph(
+            1_000L,
+            List.of(directory, service),
+            List.of(
+                new GraphConnection(
+                    "conn:resolve:herdr",
+                    GraphConnectionKind.RESOLVE,
+                    "lookup",
+                    "device:phone",
+                    "service:herdr",
+                    "http",
+                    GraphDirection.FORWARD,
+                    GraphState.IDLE)));
+
+    assertEquals(true, first.hasSameContent(laterTimestamp));
+    assertEquals(false, first.hasSameContent(changedState));
+    assertEquals(false, first.hasSameContent(changedConnection));
+    assertThrows(IllegalArgumentException.class, () -> first.hasSameContent(null));
   }
 
   private static void quotaMapsNgrokMeterLocalAndAccount() {

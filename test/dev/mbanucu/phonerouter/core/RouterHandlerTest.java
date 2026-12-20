@@ -1,6 +1,7 @@
 package dev.mbanucu.phonerouter.core;
 
 import dev.mbanucu.phonerouter.core.auth.GadgetToken;
+import dev.mbanucu.phonerouter.core.graph.DirectoryGraphFeed;
 import dev.mbanucu.phonerouter.core.graph.GraphConnectionKind;
 import dev.mbanucu.phonerouter.core.graph.GraphQuota;
 import dev.mbanucu.phonerouter.core.graph.GraphQuotaMetric;
@@ -38,6 +39,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
@@ -55,6 +57,7 @@ public final class RouterHandlerTest {
     routeCrudPersistsAndRejectsConflicts();
     publishEndpointWiresGadgetBearerAndPersistsDeclaration();
     graphEndpointServesDirectoryNetworkGraph();
+    graphFeedPushesEndpointEventsAndRouteMutations();
     trustBundleEndpointServesWithoutBearerToken();
     System.out.println("PASS RouterHandlerTest");
   }
@@ -259,6 +262,69 @@ public final class RouterHandlerTest {
           handler.handle(new Request("POST", "/_admin/graph", Collections.emptyMap(), new byte[0]));
       assertEquals(405, wrongMethod.status());
       assertEquals("GET", wrongMethod.headers().get("Allow"));
+    } finally {
+      deleteRecursively(directory);
+    }
+  }
+
+  private static void graphFeedPushesEndpointEventsAndRouteMutations() throws Exception {
+    Path directory = Files.createTempDirectory("phone-router-handler-graph-feed-test");
+    try {
+      SqliteCliDatabase database = new SqliteCliDatabase(directory.resolve("registry.db"));
+      for (String statement : RegistrySchema.CREATE_STATEMENTS) {
+        database.execute(statement, Collections.emptyList());
+      }
+      RouterHandler handler = new RouterHandler(database);
+      List<Optional<NetworkGraph>> updates = new ArrayList<>();
+      DirectoryGraphFeed.Subscription subscription = handler.graphFeed().observe(updates::add);
+
+      handler.createRoute(route("herdr", "/herdr", "http://127.0.0.1:7684"));
+
+      assertEquals(1, updates.size());
+      assertEquals(
+          true,
+          updates.get(0).orElseThrow().nodes().stream()
+              .anyMatch(node -> node.id().equals("route:herdr")));
+
+      handler.networkGraph();
+      assertEquals(1, updates.size());
+
+      long now = System.currentTimeMillis();
+      new SqliteGadgetDao(database)
+          .create(new Gadget("nixos-laptop", Provider.NIXOS, Optional.of("hash")));
+      handler
+          .agents()
+          .endpoints()
+          .flip(
+              new Endpoint(
+                  "herdr",
+                  "nixos-laptop",
+                  TunnelProvider.NGROK_DIRECT,
+                  TunnelOwner.SERVICE,
+                  "https://x.ngrok.app",
+                  1L,
+                  now - 1_000L,
+                  now + 600_000L,
+                  EndpointHealth.HEALTHY,
+                  now + 300_000L,
+                  Optional.empty(),
+                  List.of()));
+
+      assertEquals(2, updates.size());
+      assertEquals(
+          true,
+          updates.get(1).orElseThrow().nodes().stream()
+              .anyMatch(node -> node.id().equals("lease:herdr:1")));
+
+      handler.updateRoute(route("herdr", "/herdr", "http://127.0.0.1:9999"));
+      handler.deleteRoute("herdr");
+
+      assertEquals(4, updates.size());
+      assertEquals(
+          false,
+          updates.get(3).orElseThrow().nodes().stream()
+              .anyMatch(node -> node.id().equals("route:herdr")));
+      subscription.close();
     } finally {
       deleteRecursively(directory);
     }
