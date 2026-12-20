@@ -1,6 +1,6 @@
 # State checkpoint
 
-Updated: 2026-12-19. Update at every milestone boundary.
+Updated: 2026-12-20. Update at every milestone boundary.
 
 ## Done
 - Epics 1-5 complete: Epic 1 (#1), Epic 2 (#35), Epic 3 (#57), Epic 4
@@ -54,6 +54,18 @@ Updated: 2026-12-19. Update at every milestone boundary.
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
 
 ## In flight
+- #390 app diagram live updates from directory events (this branch, decision
+  0175, PR #426): adds Android-free `core.graph.DirectoryGraphFeed` and
+  `NetworkGraph.hasSameContent` so the graph rebuilds on endpoint events and
+  route mutations, notifies only on block/arrow changes ignoring
+  `generatedAt`, fails closed to empty on build errors and delivers the
+  stopped state once; `RouterHandler` refreshes the feed from its endpoint
+  event publisher and route CRUD, `RouterService.observeDirectoryGraph`
+  forwards updates to the app and stop detaches with empty, `MainActivity`
+  subscribes while resumed and refreshes `GraphPanel` on the UI thread, and
+  `GraphDiagramView` skips unchanged redraws; the 1 s tick snapshot stays the
+  fallback for admin HTTP routes, published names, managed services, quota
+  and presence; design/accessibility (#391) remains.
 - #388 app diagram connection arrows with protocol and state (this branch,
   decision 0173): adds Android-free `core.ui` `GraphDiagramLayout`,
   `GraphDiagram`, `GraphBlockPlacement`, `GraphArrowPlacement`, `DiagramPoint`
@@ -64,8 +76,8 @@ Updated: 2026-12-19. Update at every milestone boundary.
   refreshed from `RouterService.directoryGraph()` (fail-closed empty when
   stopped or snapshot fails) via `RouterHandler.networkGraph()`. #387 canvas
   was not on main, so #388 includes the minimal block canvas; detail pages
-  (#389), event-driven updates (#390) and design/accessibility (#391) remain
-  follow-ups.
+  (#389) and design/accessibility (#391) remain follow-ups, while live
+  updates (#390) are implemented in the entry above.
 - #389 graph block and connection detail pages (this branch, decision 0174):
   adds `core.ui.GraphDetailViewModel`/`GraphDetailPage`/`GraphDetailNavigation`
   for service blocks and connection arrows with status, details, quota and

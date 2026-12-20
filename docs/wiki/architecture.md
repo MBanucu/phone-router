@@ -17,9 +17,12 @@ from directory facts and `GET /_admin/graph` serves the snapshot behind the
 admin token guard. The app `Graph` destination now hosts the block canvas
 and connection arrows with `<protocol> · <state>` labels, directional
 arrowheads and state tones (#388, decision 0173), fed by
-`RouterService.directoryGraph()` / `RouterHandler.networkGraph()`. See
-[graph](graph.md) and [ui-shell](ui-shell.md); detail pages (#389), event-
-driven updates (#390) and design/accessibility (#391) are follow-ups.
+`RouterService.directoryGraph()` / `RouterHandler.networkGraph()`. Event-
+driven live updates (#390, decision 0175) use `core.graph.DirectoryGraphFeed`
+refreshed by directory endpoint events and route mutations and forwarded to
+the app through `RouterService.observeDirectoryGraph`, with the 1 s tick as
+fallback. See [graph](graph.md) and [ui-shell](ui-shell.md); detail pages
+(#389) and design/accessibility (#391) are follow-ups.
 
 Resolver agent mode + local DNS server (#329, decision 0152): the Go agent
 `resolver` mode binds a loopback-only UDP DNS server for a configured
