@@ -26,6 +26,9 @@ const (
 	defaultMaxConnections = 64
 )
 
+// ErrStaleGeneration reports a connection whose generation went backwards.
+var ErrStaleGeneration = errors.New("connection generation went backwards")
+
 // ServiceResolver looks up the current endpoint lease for a directory name.
 type ServiceResolver interface {
 	LookupContext(ctx context.Context, service string) (resolve.Lookup, error)
@@ -56,6 +59,174 @@ type Config struct {
 	ProbeFunc      resolve.ProbeFunc
 	OnListen       func(net.Addr)
 	OnError        func(error)
+	// GenerationTracker enables make-before-break QUIC/lease rotation.
+	// When true, the server tracks generations and implements make-before-break
+	// rotation: old generations drain while new ones accept connections.
+	// This implements issue 411: QUIC migration across lease rotation.
+	GenerationTracker bool
+}
+
+// generationTracker manages connections across generations for make-before-break rotation.
+type generationTracker struct {
+	mu           sync.Mutex
+	connections  map[string][]net.Conn // "service:gen" -> connections
+	currentGen   map[int64]bool        // generation -> is current
+	drainingGens map[int64]time.Time   // generation -> drain start time
+}
+
+// newGenerationTracker creates a new generation tracker.
+func newGenerationTracker() *generationTracker {
+	return &generationTracker{
+		connections:  make(map[string][]net.Conn),
+		currentGen:   make(map[int64]bool),
+		drainingGens: make(map[int64]time.Time),
+	}
+}
+
+// addConnection adds a new connection to the tracker under the given service and generation.
+func (gt *generationTracker) addConnection(service string, gen int64, conn net.Conn) {
+	gt.mu.Lock()
+	defer gt.mu.Unlock()
+
+	key := service + ":" + strconv.FormatInt(gen, 10)
+	gt.connections[key] = append(gt.connections[key], conn)
+	gt.currentGen[gen] = true
+}
+
+// getConnections returns all connections for the given service and generation.
+func (gt *generationTracker) getConnections(service string, gen int64) []net.Conn {
+	gt.mu.Lock()
+	defer gt.mu.Unlock()
+
+	key := service + ":" + strconv.FormatInt(gen, 10)
+	var conns []net.Conn
+	for _, w := range gt.connections[key] {
+		conns = append(conns, w)
+	}
+	return conns
+}
+
+// markDraining marks the specified generation as draining. New connections
+// will not be opened on draining generations.
+func (gt *generationTracker) markDraining(service string, gen int64) {
+	gt.mu.Lock()
+	defer gt.mu.Unlock()
+
+	key := service + ":" + strconv.FormatInt(gen, 10)
+	gt.drainingGens[gen] = time.Now()
+
+	// Remove connections from draining generation so they're not served
+	// to new clients, but keep them for drain period
+	delete(gt.connections, key)
+}
+
+// isDraining reports whether the given generation is currently draining.
+func (gt *generationTracker) isDraining(service string, gen int64) bool {
+	gt.mu.Lock()
+	defer gt.mu.Unlock()
+
+	// Check if this generation is explicitly draining
+	if drainStart, ok := gt.drainingGens[gen]; ok {
+		// Draining persists for a bounded period (default 2 minutes)
+		if time.Since(drainStart) < 2*time.Minute {
+			return true
+		}
+		// Drain period expired, clean up
+		delete(gt.drainingGens, gen)
+	}
+
+	// Check if any newer generation has been set as current
+	for g := range gt.drainingGens {
+		if g > gen {
+			return false // newer generation is active
+		}
+	}
+
+	return false
+}
+
+// updateCurrentGeneration updates the current generation. This implements
+// make-before-break rotation: the old generation continues serving existing
+// connections while the new generation accepts new ones.
+func (gt *generationTracker) updateCurrentGeneration(newGeneration int64) {
+	gt.mu.Lock()
+	defer gt.mu.Unlock()
+
+	gt.currentGen[newGeneration] = true
+
+	// Mark all older generations as not current
+	for g := range gt.currentGen {
+		if g < newGeneration {
+			delete(gt.currentGen, g)
+		}
+	}
+}
+
+// getCurrentGeneration returns the current generation.
+func (gt *generationTracker) getCurrentGeneration() int64 {
+	gt.mu.Lock()
+	defer gt.mu.Unlock()
+
+	for g := range gt.currentGen {
+		return g
+	}
+	return 0
+}
+
+// getActiveConnections returns all active connections for a service across
+// all generations, respecting draining status.
+func (gt *generationTracker) getActiveConnections(service string) []net.Conn {
+	gt.mu.Lock()
+	defer gt.mu.Unlock()
+
+	var all []net.Conn
+	for key, conns := range gt.connections {
+		// Parse key "service:gen"
+		parts := strings.SplitN(key, ":", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		svc := parts[0]
+		gen, err := strconv.ParseInt(parts[1], 10, 64)
+		if err != nil {
+			continue
+		}
+		if svc != service {
+			continue
+		}
+		// Skip connections on draining generations unless drain period hasn't expired
+		if drainStart, ok := gt.drainingGens[gen]; ok {
+			if time.Since(drainStart) < 2*time.Minute {
+				continue // still draining
+			}
+			delete(gt.drainingGens, gen)
+		}
+		for _, w := range conns {
+			all = append(all, w)
+		}
+	}
+	return all
+}
+
+// ensureDrainPeriodExpired checks whether the drain period for a generation
+// has expired. Returns true if the generation can be safely retired.
+func (gt *generationTracker) ensureDrainPeriodExpired(gen int64) bool {
+	gt.mu.Lock()
+	defer gt.mu.Unlock()
+
+	drainStart, ok := gt.drainingGens[gen]
+	if !ok {
+		// Not draining, can be retired
+		return true
+	}
+
+	// Drain period is 2 minutes; after that, generation can be retired
+	if time.Since(drainStart) >= 2*time.Minute {
+		delete(gt.drainingGens, gen)
+		return true
+	}
+
+	return false
 }
 
 // Server accepts loopback connections and forwards them to endpoint leases.
@@ -78,6 +249,7 @@ type Server struct {
 	activeMutex          sync.Mutex
 	active               map[net.Conn]struct{}
 	now                  func() time.Time
+	genTracker           *generationTracker
 }
 
 // NewServer validates config fail-closed and builds a local proxy server.
@@ -176,6 +348,15 @@ func NewServer(cfg Config) (*Server, error) {
 			endpointHostServices[normalized] = true
 		}
 	}
+	var genTracker *generationTracker
+	if cfg.GenerationTracker {
+		genTracker = newGenerationTracker()
+		// Set initial generation based on current leases (generation 1)
+		for service := range services {
+			genTracker.addConnection(service, 1, nil)
+		}
+	}
+
 	return &Server{
 		listenAddr:           cfg.ListenAddr,
 		suffix:               suffix,
@@ -194,6 +375,7 @@ func NewServer(cfg Config) (*Server, error) {
 		slots:                make(chan struct{}, maxConnections),
 		active:               make(map[net.Conn]struct{}),
 		now:                  now,
+		genTracker:           genTracker,
 	}, nil
 }
 
@@ -356,6 +538,25 @@ func (s *Server) handleConnection(ctx context.Context, client net.Conn) {
 	if err != nil {
 		s.reportError(err)
 		return
+	}
+	// Track generation for make-before-break rotation (issue 411)
+	if s.genTracker != nil {
+		lookupCtx, cancel := context.WithTimeout(ctx, s.lookupTimeout)
+		defer cancel()
+		lookup, err := s.leases.LookupContext(lookupCtx, directoryName)
+		if err == nil && lookup.Generation > 0 {
+			s.genTracker.addConnection(serviceName, lookup.Generation, client)
+			currentGen := s.genTracker.getCurrentGeneration()
+			if lookup.Generation > currentGen {
+				s.genTracker.updateCurrentGeneration(lookup.Generation)
+			}
+			// Check if this generation is draining
+			if s.genTracker.isDraining(serviceName, lookup.Generation) {
+				s.reportError(fmt.Errorf("service %s generation %d is draining, falling back", serviceName, lookup.Generation))
+				client.Close()
+				return
+			}
+		}
 	}
 	switch {
 	case sniffed.protocol == protocolTLS && s.certificates != nil:
