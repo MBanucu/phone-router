@@ -89,6 +89,20 @@ Updated: 2026-12-20. Update at every milestone boundary.
   unknown service, TLS 1.3 check), wired into CI `verify (local)` and
   `ci_wiring_check.py`; updates docs/wiki/agent/scripts contracts; no
   production behavior or live phone changes.
+- #410 local-proxy QUIC default with TCP fallback (this branch, PR #439):
+  adds the `agent/quicclient` client package (with pure unit tests for
+  mode/candidate helpers) and makes `agent/localproxy` QUIC the default
+  transport with TCP fallback: `Config.QuicMode` (`auto` default, `off`,
+  `require`) with fail-closed validation, `QuicProbeTimeout`/
+  `QuicDialTimeout`/`QuicIdleTimeout`, a `quicclient.Client` built unless
+  the mode is `off`, `resolveTarget` returning the lookup once for shared
+  target parsing and QUIC candidate detection, `forwardHTTP`/`forwardTLS`
+  trying each QUIC candidate via the client `ForwardAddress` (prefix-replay
+  wrapper) and falling back to TCP only in `auto`, `require` never falling
+  back, egress proxy keeping QUIC skipped and `require` failing closed,
+  plus `agent/localproxy/quic_fallback_test.go` (TCP fallback on QUIC dial
+  failure, mode off ignoring QUIC, require failing without QUIC, no QUIC
+  candidates using TCP).
 - #407 Epic 14 Go QUIC dependency and build integration (this branch,
   decision 0168): pins `github.com/quic-go/quic-go v0.54.1` in `agent/go.mod`
   for the Go 1.23 module and keeps `CGO_ENABLED=0` linux amd64/arm64 builds;
