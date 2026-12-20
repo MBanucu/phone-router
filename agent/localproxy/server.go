@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/MBanucu/phone-router/agent/egressproxy"
+	"github.com/MBanucu/phone-router/agent/quicclient"
 	"github.com/MBanucu/phone-router/agent/resolve"
 )
 
@@ -64,6 +65,14 @@ type Config struct {
 	// rotation: old generations drain while new ones accept connections.
 	// This implements issue 411: QUIC migration across lease rotation.
 	GenerationTracker bool
+
+	// QUIC config. When QuicMode is "auto" (default), QUIC candidates are
+	// probed first and TCP is used as bounded fallback. "off" ignores QUIC.
+	// "require" uses QUIC only and never falls back.
+	QuicMode         string
+	QuicProbeTimeout time.Duration
+	QuicDialTimeout  time.Duration
+	QuicIdleTimeout  time.Duration
 }
 
 // generationTracker manages connections across generations for make-before-break rotation.
@@ -231,25 +240,28 @@ func (gt *generationTracker) ensureDrainPeriodExpired(gen int64) bool {
 
 // Server accepts loopback connections and forwards them to endpoint leases.
 type Server struct {
-	listenAddr           string
-	suffix               string
-	services             map[string]bool
-	leases               *resolve.LeaseResolver
-	rootCAs              *x509.CertPool
-	endpointHostServices map[string]bool
-	certificates         *certificateStore
-	sniffTimeout         time.Duration
-	lookupTimeout        time.Duration
-	dialTimeout          time.Duration
-	dialContext          func(ctx context.Context, network, address string) (net.Conn, error)
-	maxConnections       int
-	onListen             func(net.Addr)
-	onError              func(error)
-	slots                chan struct{}
-	activeMutex          sync.Mutex
-	active               map[net.Conn]struct{}
-	now                  func() time.Time
-	genTracker           *generationTracker
+	listenAddr            string
+	suffix                string
+	services              map[string]bool
+	leases                *resolve.LeaseResolver
+	rootCAs               *x509.CertPool
+	endpointHostServices  map[string]bool
+	certificates          *certificateStore
+	sniffTimeout          time.Duration
+	lookupTimeout         time.Duration
+	dialTimeout           time.Duration
+	dialContext           func(ctx context.Context, network, address string) (net.Conn, error)
+	quicMode              string
+	quicClient            *quicclient.Client
+	egressProxyConfigured bool
+	genTracker            *generationTracker
+	maxConnections        int
+	onListen              func(net.Addr)
+	onError               func(error)
+	slots                 chan struct{}
+	activeMutex           sync.Mutex
+	active                map[net.Conn]struct{}
+	now                   func() time.Time
 }
 
 // NewServer validates config fail-closed and builds a local proxy server.
@@ -319,6 +331,47 @@ func NewServer(cfg Config) (*Server, error) {
 		dialer := &net.Dialer{Timeout: dialTimeout}
 		dialContext = dialer.DialContext
 	}
+	// Determine QUIC mode (default: auto).
+	quicMode := strings.ToLower(strings.TrimSpace(cfg.QuicMode))
+	if quicMode == "" {
+		quicMode = quicclient.ModeAuto
+	}
+	switch quicMode {
+	case quicclient.ModeAuto, quicclient.ModeOff, quicclient.ModeRequire:
+	default:
+		return nil, fmt.Errorf("local proxy quic mode %q must be %q, %q or %q",
+			cfg.QuicMode, quicclient.ModeAuto, quicclient.ModeOff, quicclient.ModeRequire)
+	}
+	// Build QUIC client when mode is not off.
+	var quicClient *quicclient.Client
+	if quicMode != quicclient.ModeOff {
+		quicProbeTimeout := cfg.QuicProbeTimeout
+		if quicProbeTimeout == 0 {
+			quicProbeTimeout = cfg.ProbeTimeout
+		}
+		if quicProbeTimeout == 0 {
+			quicProbeTimeout = defaultDialTimeout
+		}
+		quicDialTimeout := cfg.QuicDialTimeout
+		if quicDialTimeout == 0 {
+			quicDialTimeout = dialTimeout
+		}
+		quicIdleTimeout := cfg.QuicIdleTimeout
+		if quicIdleTimeout == 0 {
+			quicIdleTimeout = quicclient.DefaultNegativeMemoryTTL
+		}
+		client, err := quicclient.NewClient(quicclient.Config{
+			RootCAs:      cfg.RootCAs,
+			IdleTimeout:  quicIdleTimeout,
+			DialTimeout:  quicDialTimeout,
+			ProbeTimeout: quicProbeTimeout,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("local proxy quic client: %w", err)
+		}
+		quicClient = client
+	}
+
 	now := time.Now
 	probe := cfg.ProbeFunc
 	if probe == nil {
@@ -358,24 +411,27 @@ func NewServer(cfg Config) (*Server, error) {
 	}
 
 	return &Server{
-		listenAddr:           cfg.ListenAddr,
-		suffix:               suffix,
-		services:             services,
-		leases:               leases,
-		rootCAs:              cfg.RootCAs,
-		endpointHostServices: endpointHostServices,
-		certificates:         certificates,
-		sniffTimeout:         sniffTimeout,
-		lookupTimeout:        lookupTimeout,
-		dialTimeout:          dialTimeout,
-		dialContext:          dialContext,
-		maxConnections:       maxConnections,
-		onListen:             cfg.OnListen,
-		onError:              cfg.OnError,
-		slots:                make(chan struct{}, maxConnections),
-		active:               make(map[net.Conn]struct{}),
-		now:                  now,
-		genTracker:           genTracker,
+		listenAddr:            cfg.ListenAddr,
+		suffix:                suffix,
+		services:              services,
+		leases:                leases,
+		rootCAs:               cfg.RootCAs,
+		endpointHostServices:  endpointHostServices,
+		certificates:          certificates,
+		sniffTimeout:          sniffTimeout,
+		lookupTimeout:         lookupTimeout,
+		dialTimeout:           dialTimeout,
+		dialContext:           dialContext,
+		quicMode:              quicMode,
+		quicClient:            quicClient,
+		egressProxyConfigured: cfg.EgressProxy != "",
+		maxConnections:        maxConnections,
+		onListen:              cfg.OnListen,
+		onError:               cfg.OnError,
+		slots:                 make(chan struct{}, maxConnections),
+		active:                make(map[net.Conn]struct{}),
+		now:                   now,
+		genTracker:            genTracker,
 	}, nil
 }
 
@@ -641,11 +697,19 @@ func (s *Server) forwardHTTP(
 	directoryName, serviceName string,
 	prefix []byte,
 ) {
-	target, err := s.resolveTarget(ctx, directoryName)
+	// Resolve the endpoint lease first (single lookup).
+	target, lookup, err := s.resolveTarget(ctx, directoryName)
 	if err != nil {
 		s.reportError(err)
 		return
 	}
+
+	// Try QUIC first if mode allows and candidates exist.
+	if s.forwardWithQUIC(ctx, client, directoryName, lookup, prefix) {
+		return // QUIC handled the connection.
+	}
+
+	// Fall back to TCP.
 	endpointAuthority := ""
 	if s.endpointHostServices[serviceName] && target.scheme == "https" {
 		endpointAuthority = target.authority
@@ -664,26 +728,92 @@ func (s *Server) forwardTLS(
 	directoryName string,
 	prefix []byte,
 ) {
-	target, err := s.resolveTarget(ctx, directoryName)
+	// Resolve the endpoint lease first (single lookup).
+	target, lookup, err := s.resolveTarget(ctx, directoryName)
 	if err != nil {
 		s.reportError(err)
 		return
 	}
+
+	// Try QUIC first if mode allows and candidates exist.
+	if s.forwardWithQUIC(ctx, client, directoryName, lookup, prefix) {
+		return // QUIC handled the connection.
+	}
+
+	// Fall back to TCP.
 	s.forward(ctx, client, directoryName, protocolTLS, target, prefix)
 }
 
-func (s *Server) resolveTarget(ctx context.Context, directoryName string) (endpointTarget, error) {
+func (s *Server) resolveTarget(ctx context.Context, directoryName string) (endpointTarget, resolve.Lookup, error) {
 	lookupContext, cancel := context.WithTimeout(ctx, s.lookupTimeout)
 	defer cancel()
 	lookup, err := s.leases.LookupContext(lookupContext, directoryName)
 	if err != nil {
-		return endpointTarget{}, fmt.Errorf("resolve %s: %w", directoryName, err)
+		return endpointTarget{}, resolve.Lookup{}, fmt.Errorf("resolve %s: %w", directoryName, err)
 	}
 	target, err := endpointTargetForLookup(directoryName, lookup, s.now().UnixMilli())
 	if err != nil {
-		return endpointTarget{}, fmt.Errorf("target %s: %w", directoryName, err)
+		return endpointTarget{}, lookup, fmt.Errorf("target %s: %w", directoryName, err)
 	}
-	return target, nil
+	return target, lookup, nil
+}
+
+// forwardWithQUIC tries to forward the connection through the first usable
+// QUIC candidate from the lookup. It returns true when the connection was
+// handled via QUIC: either a successful QUIC relay or a fail-closed
+// require-mode failure. It returns false when no QUIC attempt was used and
+// the caller may fall back to TCP (auto/off mode).
+func (s *Server) forwardWithQUIC(
+	ctx context.Context,
+	client net.Conn,
+	directoryName string,
+	lookup resolve.Lookup,
+	prefix []byte,
+) bool {
+	if s.quicClient == nil || s.quicMode == quicclient.ModeOff {
+		return false
+	}
+	allowed, err := quicclient.ModeAllowsQUIC(s.quicMode, s.egressProxyConfigured)
+	if err != nil || !allowed {
+		if err != nil {
+			s.reportError(err)
+		}
+		if s.quicMode == quicclient.ModeRequire {
+			return true
+		}
+		return false
+	}
+	candidates := quicclient.QUICCandidates(lookup)
+	if len(candidates) == 0 {
+		if s.quicMode == quicclient.ModeRequire {
+			s.reportError(fmt.Errorf("quic required but no quic candidate for %s", directoryName))
+			return true
+		}
+		return false
+	}
+	for _, candidate := range candidates {
+		addr, addrErr := quicclient.QUICAddress(candidate)
+		if addrErr != nil {
+			continue
+		}
+		if forwardErr := s.forwardQUIC(ctx, client, directoryName, addr, prefix); forwardErr == nil {
+			return true
+		}
+		if s.quicMode == quicclient.ModeRequire {
+			s.reportError(fmt.Errorf("quic required but failed for %s", directoryName))
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) forwardQUIC(ctx context.Context, client net.Conn, directoryName, addr string, prefix []byte) error {
+	if s.quicClient == nil {
+		return errors.New("quic client not configured")
+	}
+	// Wrap client with prefix replay.
+	prefixedClient := &prefixConn{Conn: client, prefix: prefix}
+	return s.quicClient.ForwardAddress(ctx, addr, directoryName, prefixedClient)
 }
 
 func (s *Server) forward(

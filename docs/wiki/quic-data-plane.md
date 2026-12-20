@@ -118,3 +118,15 @@ verification).
   fail-closed handling of an unknown service name, and checks TLS 1.3. Wired
   into the CI `verify (local)` shard. No production behavior, phone, tunnel or
   directory is changed.
+- #410 makes the local-proxy QUIC the default transport with TCP fallback:
+  `agent/localproxy` gains `Config.QuicMode` (`auto` default, `off`,
+  `require`), `QuicProbeTimeout`, `QuicDialTimeout` and `QuicIdleTimeout`;
+  `NewServer` builds a `quicclient.Client` unless the mode is `off`;
+  `resolveTarget` returns the lookup once so target parsing and QUIC
+  candidate detection share it; `forwardHTTP`/`forwardTLS` try each QUIC
+  candidate in order via the client `ForwardAddress` (with a prefix-replay
+  wrapper) and fall back to TCP only in `auto` mode; `require` never
+  falls back; a configured egress proxy keeps QUIC skipped (TCP-only)
+  and `require` fails closed. Adds `agent/localproxy/quic_fallback_test.go`
+  (TCP fallback when the QUIC dial fails, mode `off` ignoring QUIC,
+  require mode failing without QUIC, no QUIC candidates using TCP).
