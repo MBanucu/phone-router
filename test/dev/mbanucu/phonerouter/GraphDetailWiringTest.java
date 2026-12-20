@@ -9,6 +9,7 @@ public final class GraphDetailWiringTest {
   public static void main(String[] args) throws IOException {
     detailPanelRendersPagesAndHandlesTaps();
     detailPanelReturnsToDiagramForStaleTarget();
+    graphDiagramTapsOpenDetailPanelAndBackReturnsToDiagram();
     System.out.println("PASS GraphDetailWiringTest");
   }
 
@@ -56,6 +57,35 @@ public final class GraphDetailWiringTest {
     assertContains(render, "if (found.isEmpty())");
     assertContains(render, "navigation.showDiagram();");
     assertContains(render, "return false;");
+  }
+
+  private static void graphDiagramTapsOpenDetailPanelAndBackReturnsToDiagram()
+      throws IOException {
+    String view = read("app/src/dev/mbanucu/phonerouter/GraphDiagramView.java");
+    String panel = read("app/src/dev/mbanucu/phonerouter/GraphPanel.java");
+    String touch = methodBody(view, "public boolean onTouchEvent(MotionEvent event)");
+    String openDetail = methodBody(panel, "private void openDetail(String targetId)");
+    String showDetail = methodBody(panel, "private void showDetail()");
+    String showDiagram = methodBody(panel, "private void showDiagram()");
+    String refresh = methodBody(panel, "void refresh(Optional<NetworkGraph> graph)");
+
+    assertContains(view, "interface Listener");
+    assertContains(view, "void setOnTargetTapListener(Listener listener)");
+    assertContains(touch, "MotionEvent.ACTION_UP");
+    assertContains(touch, "diagram.targetAt(");
+    assertContains(touch, "listener.onTargetTap(");
+    assertContains(panel, "new GraphDetailPanel(context, this::showDiagram)");
+    assertContains(panel, "diagramView.setOnTargetTapListener(this::openDetail)");
+    assertContains(openDetail, "detailPanel.open(");
+    assertContains(openDetail, "showDetail()");
+    assertContains(openDetail, "showDiagram()");
+    assertContains(showDetail, "diagramScroll.setVisibility(View.GONE)");
+    assertContains(showDetail, "detailPanel.setVisibility(View.VISIBLE)");
+    assertContains(showDiagram, "detailPanel.setVisibility(View.GONE)");
+    assertContains(showDiagram, "diagramScroll.setVisibility(View.VISIBLE)");
+    assertContains(refresh, "detailPanel.isOpen()");
+    assertContains(refresh, "detailPanel.refresh(");
+    assertContains(refresh, "detailPanel.close()");
   }
 
   private static String methodBody(String source, String signature) {
