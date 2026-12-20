@@ -66,7 +66,12 @@ when another link is tapped and clears it on back. Android
 section rows and clickable links; `open(graph, targetId)` returns false and
 returns to the diagram for a stale id, `refresh(graph)` re-renders an open
 page for live updates (#390), and the back link closes the panel and calls
-its listener.
+its listener. `GraphDiagram.targetAt(x, y, slop)` resolves a tap point,
+checking block rectangles first and then arrow segments within `slop`;
+`GraphDiagramView` converts touch coordinates to diagram units and fires a
+target tap callback, and `GraphPanel` opens the detail panel, swaps the
+diagram scroll for it, refreshes an open page on each snapshot, and returns
+to the diagram on back, stale target or stopped graph.
 
 ## API
 
@@ -100,4 +105,7 @@ State tones map live states (active/connected) to green, idle to amber,
 disconnected/expired to red and unknown to muted; the view applies them to
 lines, arrowheads, label chips and block borders. Layout fails closed on
 null graphs, non-finite coordinates, blank labels, short arrow paths and
-duplicate ids.
+duplicate ids. `GraphDiagramView` forwards `ACTION_UP` touches to
+`GraphDiagram.targetAt` and calls its tap listener with the hit block or
+arrow id; `GraphPanel` hosts the diagram scroll and `GraphDetailPanel`, and
+switches between them on taps and back.

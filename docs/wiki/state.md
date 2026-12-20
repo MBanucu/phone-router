@@ -69,10 +69,13 @@ Updated: 2026-12-19. Update at every milestone boundary.
 - #389 graph block and connection detail pages (this branch, decision 0174):
   adds `core.ui.GraphDetailViewModel`/`GraphDetailPage`/`GraphDetailNavigation`
   for service blocks and connection arrows with status, details, quota and
-  tappable related links, and Android `GraphDetailPanel` with back link,
-  state pill, sections and related-target taps; tests
+  tappable related links, `GraphDiagram.targetAt` block-before-arrow tap
+  hit-testing, Android `GraphDetailPanel` with back link, state pill,
+  sections and related-target taps, and diagram tap wiring in
+  `GraphDiagramView`/`GraphPanel` that opens the panel, refreshes an open
+  page and returns to the diagram on back or stale target; tests
   `GraphDetailViewModelTest`, `GraphDetailNavigationTest`,
-  `GraphDetailWiringTest`; canvas tap wiring depends on #387/#388.
+  `GraphDiagramTargetTest`, `GraphDetailWiringTest`.
 - #383 CA rotation and revocation for the directory trust bundle (this branch,
   decision 0171): `agent/localca` persists `ca-state.json` with active CA ids
   (`dir-local-ca-N`), an id counter and a permanent revoked fingerprint deny

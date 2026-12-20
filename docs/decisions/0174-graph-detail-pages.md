@@ -11,7 +11,7 @@ type: decision
 
 Epic 12 (#385) adds an interactive directory-network block diagram in the
 app. Issue #389 adds the tap detail pages for blocks and connection arrows
-after the canvas (#387) and arrows (#388). Live updates (#390) and visual
+after the graph screen and arrows (#423). Live updates (#390) and visual
 design/accessibility (#391) stay separate follow-ups.
 
 ## Decision
@@ -45,16 +45,26 @@ design/accessibility (#391) stay separate follow-ups.
   subtitle and a state pill colored by state and health; sections render
   labelled value rows; link rows are clickable and open the linked target
   in the same panel; the back link closes the panel and calls the listener.
+- `GraphDiagram.targetAt(x, y, slop)` resolves a density-independent tap
+  point: blocks win when the point is inside a block rectangle, otherwise
+  the first arrow segment within `slop` wins; invalid points or slop fail
+  closed. `GraphDiagramView` converts touch `ACTION_UP` coordinates (minus
+  the horizontal centering offset) to diagram units and fires its
+  `Listener.onTargetTap(targetId)` when a target is hit. `GraphPanel` wires
+  the tap to `GraphDetailPanel.open`, swaps the diagram scroll for the
+  detail panel, refreshes an open detail page from the live snapshot, and
+  returns to the diagram on back, stale target, or empty/stopped graph.
 
 ## Rationale
 
-Keeping target resolution and page content Android-free lets JVM tests
-cover service and connection detail contents, stale taps, quota fields and
-back navigation without the Android runtime. The Android panel then stays a
-thin renderer with clickable related targets so users can move from a
-service to an arrow to the peer block. Returning empty for a stale id makes
-a tap on a graph snapshot that arrived between layout and touch fail closed
-instead of crashing.
+Keeping target resolution, hit testing and page content Android-free lets
+JVM tests cover service and connection detail contents, block-before-arrow
+tap geometry, stale taps, quota fields and back navigation without the
+Android runtime. The Android view and panel then stay thin adapters with
+clickable related targets so users can move from a service to an arrow to
+the peer block. Returning empty for a stale id makes a tap on a graph
+snapshot that arrived between layout and touch fail closed instead of
+crashing.
 
 ## Alternatives
 
@@ -66,10 +76,10 @@ quota and related-link lists need scrolling and back navigation.
 
 ## Consequences
 
-- The graph screen opens detail pages by passing the tapped node or
-  connection id to `GraphDetailPanel.open`, and closes the panel when the
-  listener fires.
-- Detail pages show the snapshot they were opened from; live refresh is
-  driven by `refresh(NetworkGraph)` when event-driven graph updates land
-  (#390).
+- The graph screen opens detail pages on diagram taps through
+  `GraphDetailPanel.open`, switches visibility between diagram and detail
+  page, and returns to the diagram when the back link or stale target fires.
+- Detail pages show the snapshot they were opened from and refresh from
+  `GraphDetailPanel.refresh(NetworkGraph)` on each directory graph tick;
+  event-driven graph updates remain #390.
 - Visual design and accessibility polish for detail pages remains #391.
