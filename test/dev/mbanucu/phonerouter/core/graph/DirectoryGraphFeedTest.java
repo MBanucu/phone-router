@@ -17,7 +17,8 @@ public final class DirectoryGraphFeedTest {
   }
 
   private static void notifiesOnlyWhenGraphContentChanges() {
-    AtomicReference<NetworkGraph> source = new AtomicReference<>(graphAt(1_000L, GraphState.ACTIVE));
+    AtomicReference<NetworkGraph> source =
+        new AtomicReference<>(graphAt(1_000L, GraphState.ACTIVE));
     DirectoryGraphFeed feed = new DirectoryGraphFeed(source::get);
     List<Optional<NetworkGraph>> updates = new ArrayList<>();
     DirectoryGraphFeed.Subscription subscription = feed.observe(updates::add);
@@ -85,13 +86,13 @@ public final class DirectoryGraphFeedTest {
   }
 
   private static void observerFailuresDoNotBlockOthersAndCloseStopsNotifications() {
-    AtomicReference<NetworkGraph> source = new AtomicReference<>(graphAt(1_000L, GraphState.ACTIVE));
+    AtomicReference<NetworkGraph> source =
+        new AtomicReference<>(graphAt(1_000L, GraphState.ACTIVE));
     DirectoryGraphFeed feed = new DirectoryGraphFeed(source::get);
     List<Optional<NetworkGraph>> updates = new ArrayList<>();
-    feed.observe(
-        graph -> {
-          throw new IllegalStateException("observer failed");
-        });
+    feed.observe(graph -> {
+      throw new IllegalStateException("observer failed");
+    });
     DirectoryGraphFeed.Subscription subscription = feed.observe(updates::add);
 
     feed.refresh();
@@ -106,16 +107,14 @@ public final class DirectoryGraphFeedTest {
 
   private static void rejectsInvalidArguments() {
     assertThrows(IllegalArgumentException.class, () -> new DirectoryGraphFeed(null));
-    DirectoryGraphFeed feed =
-        new DirectoryGraphFeed(() -> graphAt(1_000L, GraphState.ACTIVE));
+    DirectoryGraphFeed feed = new DirectoryGraphFeed(() -> graphAt(1_000L, GraphState.ACTIVE));
     assertThrows(IllegalArgumentException.class, () -> feed.observe(null));
   }
 
   private static NetworkGraph graphAt(long generatedAt, GraphState state) {
     return new NetworkGraph(
         generatedAt,
-        List.of(
-            new GraphNode("device:phone", GraphNodeKind.DEVICE, "phone directory", state)),
+        List.of(new GraphNode("device:phone", GraphNodeKind.DEVICE, "phone directory", state)),
         List.of());
   }
 

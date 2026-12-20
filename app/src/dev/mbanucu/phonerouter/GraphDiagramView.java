@@ -41,6 +41,7 @@ final class GraphDiagramView extends View {
   private final Paint labelStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
   private GraphDiagram diagram = emptyDiagram();
   private Listener listener = targetId -> {};
+  private NetworkGraph displayedGraph;
 
   GraphDiagramView(Context context) {
     super(context);
@@ -76,6 +77,10 @@ final class GraphDiagramView extends View {
     if (graph == null) {
       throw new IllegalArgumentException("graph must not be null");
     }
+    if (displayedGraph != null && displayedGraph.hasSameContent(graph)) {
+      return;
+    }
+    displayedGraph = graph;
     diagram = GraphDiagramLayout.layout(graph);
     updateContentDescription();
     requestLayout();
@@ -83,6 +88,7 @@ final class GraphDiagramView extends View {
   }
 
   void clear() {
+    displayedGraph = null;
     diagram = emptyDiagram();
     updateContentDescription();
     requestLayout();

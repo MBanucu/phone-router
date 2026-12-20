@@ -45,6 +45,7 @@ import dev.mbanucu.phonerouter.core.controlplane.ControlPlaneTransportRegistry;
 import dev.mbanucu.phonerouter.core.controlplane.ControlPlaneTransportStatus;
 import dev.mbanucu.phonerouter.core.events.BuiltInEventTransports;
 import dev.mbanucu.phonerouter.core.events.EventTransportRegistry;
+import dev.mbanucu.phonerouter.core.graph.DirectoryGraphFeed;
 import dev.mbanucu.phonerouter.core.graph.GraphQuota;
 import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
 import dev.mbanucu.phonerouter.core.http.HttpServer;
@@ -105,6 +106,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -126,6 +128,8 @@ public final class RouterService extends Service {
   private static final AtomicLong NGROK_CREDENTIAL_GENERATION = new AtomicLong();
   private static volatile SqliteAuditDao publishedAuditLog;
   private static volatile RouterHandler publishedHandler;
+  private static final List<DirectoryGraphFeed.Observer> GRAPH_OBSERVERS =
+      new CopyOnWriteArrayList<>();
 
   private final InterfaceEnumerator interfaceEnumerator = new InterfaceEnumerator();
   private BootRestart bootRestart;
@@ -152,6 +156,7 @@ public final class RouterService extends Service {
   private volatile String scheduledQuotaKey = "";
   private volatile long nextNgrokQuotaFetchAt;
   private Thread rotationThread;
+  private DirectoryGraphFeed.Subscription graphSubscription;
 
   public static boolean isRunning() {
     return STORE.snapshot().running();
@@ -167,11 +172,29 @@ public final class RouterService extends Service {
     if (handler == null) {
       return Optional.empty();
     }
-    try {
-      return Optional.of(handler.networkGraph());
-    } catch (RuntimeException error) {
-      Log.w(TAG, "directory graph snapshot failed", error);
-      return Optional.empty();
+    return handler.graphFeed().refresh();
+  }
+
+  /** Subscribes to live directory graph updates pushed by directory events. */
+  public static DirectoryGraphFeed.Subscription observeDirectoryGraph(
+      DirectoryGraphFeed.Observer observer) {
+    DirectoryGraphFeed.Observer required = Objects.requireNonNull(observer, "observer");
+    GRAPH_OBSERVERS.add(required);
+    AtomicBoolean closed = new AtomicBoolean();
+    return () -> {
+      if (closed.compareAndSet(false, true)) {
+        GRAPH_OBSERVERS.remove(required);
+      }
+    };
+  }
+
+  private static void notifyGraphObservers(Optional<NetworkGraph> graph) {
+    for (DirectoryGraphFeed.Observer observer : GRAPH_OBSERVERS) {
+      try {
+        observer.changed(graph);
+      } catch (RuntimeException error) {
+        Log.w(TAG, "directory graph observer failed", error);
+      }
     }
   }
 
@@ -870,6 +893,8 @@ public final class RouterService extends Service {
             new TrustBundleEndpoint(trustBundleFile));
     routerHandler = routing;
     publishedHandler = routing;
+    detachGraphSubscription();
+    graphSubscription = routing.graphFeed().observe(RouterService::notifyGraphObservers);
     NgrokQuotaMonitor graphQuotaMonitor = ngrokQuotaMonitor;
     if (graphQuotaMonitor != null) {
       routing.wireGraphQuota(
@@ -1007,6 +1032,7 @@ public final class RouterService extends Service {
       routerHandler = null;
     }
     publishedHandler = null;
+    detachGraphSubscription();
     candidatePublication = null;
     if (registryDatabase != null) {
       registryDatabase.close();
@@ -1019,6 +1045,15 @@ public final class RouterService extends Service {
     STORE.updateGadgetPresence(List.of());
     STORE.detachTokens();
     publishedAuditLog = null;
+  }
+
+  private void detachGraphSubscription() {
+    DirectoryGraphFeed.Subscription subscription = graphSubscription;
+    graphSubscription = null;
+    if (subscription != null) {
+      subscription.close();
+      notifyGraphObservers(Optional.empty());
+    }
   }
 
   private void closeNetworkReconnect() {

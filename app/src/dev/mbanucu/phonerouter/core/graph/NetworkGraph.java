@@ -38,6 +38,14 @@ public record NetworkGraph(
     connections = List.copyOf(connections);
   }
 
+  /** True when both graphs have the same blocks and arrows, ignoring generatedAt. */
+  public boolean hasSameContent(NetworkGraph other) {
+    if (other == null) {
+      throw new IllegalArgumentException("other graph must not be null");
+    }
+    return nodes.equals(other.nodes) && connections.equals(other.connections);
+  }
+
   public String toJson() {
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("generatedAt", generatedAt);

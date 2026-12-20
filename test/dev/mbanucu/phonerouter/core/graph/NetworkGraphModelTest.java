@@ -311,8 +311,7 @@ public final class NetworkGraphModelTest {
             GraphState.ACTIVE);
     GraphNode service =
         new GraphNode("service:herdr", GraphNodeKind.SERVICE, "herdr", GraphState.ACTIVE);
-    NetworkGraph first =
-        new NetworkGraph(1_000L, List.of(directory, service), List.of(resolve));
+    NetworkGraph first = new NetworkGraph(1_000L, List.of(directory, service), List.of(resolve));
     NetworkGraph laterTimestamp =
         new NetworkGraph(2_000L, List.of(directory, service), List.of(resolve));
     NetworkGraph changedState =
