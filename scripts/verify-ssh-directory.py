@@ -720,11 +720,10 @@ while True:
         )
         candidates = lookup.get("candidates", [])
         require(
-            len(candidates) == 1
-            and candidates[0].get("kind") == "loopback"
-            and candidates[0].get("address") == lookup.get("endpoint", "")[len("tcp://") :],
+            candidates == []
+            and str(lookup.get("endpoint", "")).startswith("tcp://127.0.0.1:"),
             "resolve",
-            f"unexpected loopback-leased lookup: {lookup}",
+            f"unexpected endpoint-leased lookup: {lookup}",
         )
         return lookup
 
@@ -911,10 +910,10 @@ while True:
         self.first_forwarder_accepts = first_forwarder.accept_count()
         stderr1 = read_text(first_err)
         require(
-            f"ssh-proxy: service={SERVICE} chosen loopback 127.0.0.1:{self.first_port}"
+            f"ssh-proxy: service={SERVICE} chosen endpoint 127.0.0.1:{self.first_port}"
             in stderr1,
             "connect",
-            f"first ssh-proxy stderr missing chosen loopback lease: {stderr1}",
+            f"first ssh-proxy stderr missing chosen endpoint lease: {stderr1}",
         )
         self.ensure_token_absent("connect", first_out, first_err)
         print(f"PASS stage=connect name={SERVICE} generation=1 host-key=pinned")

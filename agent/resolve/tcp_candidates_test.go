@@ -42,3 +42,40 @@ func TestCandidateTCPAddressRejectsNonTCPKind(t *testing.T) {
 		t.Fatal("TCPAddress accepted a tunnel candidate, want error")
 	}
 }
+
+func TestParseTCPEndpointAcceptsTCPURLAndHostPort(t *testing.T) {
+	cases := map[string]string{
+		"tcp://192.0.2.10:2222":  "192.0.2.10:2222",
+		"tcp://[2001:db8::1]:22": "[2001:db8::1]:22",
+		"192.0.2.10:2222":        "192.0.2.10:2222",
+		"[2001:db8::1]:22":       "[2001:db8::1]:22",
+	}
+	for endpoint, want := range cases {
+		got, err := ParseTCPEndpoint(endpoint)
+		if err != nil {
+			t.Errorf("ParseTCPEndpoint(%q) error = %v", endpoint, err)
+			continue
+		}
+		if got != want {
+			t.Errorf("ParseTCPEndpoint(%q) = %q, want %q", endpoint, got, want)
+		}
+	}
+}
+
+func TestParseTCPEndpointRejectsHTTPAndMalformedAddresses(t *testing.T) {
+	for _, endpoint := range []string{
+		"",
+		"http://192.0.2.10:80",
+		"https://tunnel.example.test",
+		"udp://192.0.2.10:53",
+		"tcp://192.0.2.10",
+		"tcp://user@192.0.2.10:22",
+		"tcp://192.0.2.10:22/path",
+		"192.0.2.10",
+		"192.0.2.10:0",
+	} {
+		if got, err := ParseTCPEndpoint(endpoint); err == nil {
+			t.Errorf("ParseTCPEndpoint(%q) = %q, want error", endpoint, got)
+		}
+	}
+}

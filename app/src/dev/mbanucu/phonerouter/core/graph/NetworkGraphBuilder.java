@@ -42,6 +42,7 @@ public final class NetworkGraphBuilder {
     Map<String, ProviderObservation> observations = observationsByProvider(inputs.providers());
     Map<String, GadgetPresence> presence = presenceByGadget(inputs.presence());
     TreeSet<String> services = serviceNames(routes, endpoints, published, managed);
+    TreeSet<String> sshServices = phoneSshServices(services, routes, published);
     TreeSet<String> gadgetNames = gadgetNames(gadgetRows, endpoints, published, presence);
 
     LinkedHashMap<String, GraphNode> nodes = new LinkedHashMap<>();
@@ -54,7 +55,12 @@ public final class NetworkGraphBuilder {
       nodes.put(
           serviceNodeId(service),
           serviceNode(
-              service, routes.get(service), endpoints.get(service), published.get(service), now));
+              service,
+              routes.get(service),
+              endpoints.get(service),
+              published.get(service),
+              sshServices.contains(service),
+              now));
     }
     for (Endpoint endpoint : endpoints.values()) {
       nodes.put(leaseNodeId(endpoint), leaseNode(endpoint, now));
@@ -67,20 +73,26 @@ public final class NetworkGraphBuilder {
               observations.get(provider.wireValue()),
               anyLiveEndpoint(provider, endpoints, now)));
     }
-    TreeSet<String> processServices = processServices(routes, managed);
+    TreeSet<String> processServices = processServices(routes, managed, sshServices);
     for (String service : processServices) {
       nodes.put(
           processNodeId(service),
           processNode(
-              service, routes.get(service), managed.get(service), endpoints.get(service), now));
+              service,
+              routes.get(service),
+              managed.get(service),
+              endpoints.get(service),
+              sshServices.contains(service),
+              now));
     }
 
     List<GraphConnection> connections = new ArrayList<>();
     addAgentConnections(connections, presence);
-    addResolveConnections(connections, services, routes, endpoints, now);
+    addResolveConnections(connections, services, routes, endpoints, sshServices, now);
     addRouteConnections(connections, routes.values(), endpoints);
     addEndpointConnections(connections, endpoints.values(), inputs.ngrokQuota(), now);
-    addUpstreamConnections(connections, processServices, routes, managed, endpoints, now);
+    addUpstreamConnections(
+        connections, processServices, routes, managed, endpoints, sshServices, now);
     addPublishConnections(connections, published.values(), now);
     connections.sort(
         Comparator.comparingInt((GraphConnection connection) -> connection.kind().ordinal())
@@ -159,7 +171,12 @@ public final class NetworkGraphBuilder {
   }
 
   private static GraphNode serviceNode(
-      String service, Route route, Endpoint endpoint, PublishedName published, long now) {
+      String service,
+      Route route,
+      Endpoint endpoint,
+      PublishedName published,
+      boolean ssh,
+      long now) {
     GraphState state;
     if (endpoint == null) {
       state = GraphState.IDLE;
@@ -171,11 +188,17 @@ public final class NetworkGraphBuilder {
       attributes.add(new GraphAttribute("publicPath", route.publicPath()));
       attributes.add(new GraphAttribute("upstream", route.upstream()));
       attributes.add(new GraphAttribute("protocol", route.protocol().wireValue()));
+    } else if (ssh) {
+      attributes.add(new GraphAttribute("protocol", "ssh"));
     }
     if (published != null) {
       attributes.add(new GraphAttribute("origin", published.origin()));
       attributes.add(
           new GraphAttribute("publishedExpiresAt", Long.toString(published.expiresAt())));
+    }
+    if (ssh) {
+      attributes.add(
+          new GraphAttribute("hostKeyFingerprint", PhoneSshService.HOST_KEY_FINGERPRINT));
     }
     return new GraphNode(
         serviceNodeId(service),
@@ -248,19 +271,29 @@ public final class NetworkGraphBuilder {
   }
 
   private static GraphNode processNode(
-      String service, Route route, ManagedService managed, Endpoint endpoint, long now) {
-    String upstream = upstreamLabel(route, managed);
+      String service,
+      Route route,
+      ManagedService managed,
+      Endpoint endpoint,
+      boolean ssh,
+      long now) {
+    String upstream = upstreamLabel(route, managed, ssh);
     List<GraphAttribute> attributes = new ArrayList<>();
     attributes.add(new GraphAttribute("service", service));
     attributes.add(new GraphAttribute("managed", Boolean.toString(managed != null)));
     if (managed != null) {
       attributes.add(new GraphAttribute("localPort", Integer.toString(managed.localPort())));
     }
+    if (ssh) {
+      attributes.add(new GraphAttribute("address", PhoneSshService.ORIGIN));
+      attributes.add(
+          new GraphAttribute("hostKeyFingerprint", PhoneSshService.HOST_KEY_FINGERPRINT));
+    }
     boolean live = endpoint != null && !endpoint.isExpiredAt(now);
     return new GraphNode(
         processNodeId(service),
         GraphNodeKind.PROCESS,
-        upstream,
+        ssh ? PhoneSshService.PROCESS_LABEL : upstream,
         live ? GraphState.ACTIVE : GraphState.IDLE,
         endpoint == null ? EndpointHealth.UNKNOWN : endpoint.health(),
         endpoint == null ? OptionalLong.empty() : OptionalLong.of(endpoint.generation()),
@@ -296,6 +329,7 @@ public final class NetworkGraphBuilder {
       TreeSet<String> services,
       Map<String, Route> routes,
       Map<String, Endpoint> endpoints,
+      TreeSet<String> sshServices,
       long now) {
     for (String service : services) {
       Endpoint endpoint = endpoints.get(service);
@@ -312,7 +346,7 @@ public final class NetworkGraphBuilder {
               "lookup",
               DEVICE_ID,
               serviceNodeId(service),
-              "http",
+              sshServices.contains(service) ? "ssh" : "http",
               GraphDirection.FORWARD,
               endpointState(endpoint, now),
               endpoint == null ? EndpointHealth.UNKNOWN : endpoint.health(),
@@ -402,11 +436,19 @@ public final class NetworkGraphBuilder {
       Map<String, Route> routes,
       Map<String, ManagedService> managed,
       Map<String, Endpoint> endpoints,
+      TreeSet<String> sshServices,
       long now) {
     for (String service : processServices) {
       Endpoint endpoint = endpoints.get(service);
       Route route = routes.get(service);
-      String upstream = upstreamLabel(route, managed.get(service));
+      boolean ssh = sshServices.contains(service);
+      String upstream = upstreamLabel(route, managed.get(service), ssh);
+      List<GraphAttribute> attributes = new ArrayList<>();
+      attributes.add(new GraphAttribute("upstream", upstream));
+      if (ssh) {
+        attributes.add(
+            new GraphAttribute("hostKeyFingerprint", PhoneSshService.HOST_KEY_FINGERPRINT));
+      }
       connections.add(
           new GraphConnection(
               "conn:upstream:" + service,
@@ -414,18 +456,24 @@ public final class NetworkGraphBuilder {
               "upstream",
               serviceNodeId(service),
               processNodeId(service),
-              upstreamProtocol(route),
+              ssh ? "ssh" : upstreamProtocol(route),
               GraphDirection.FORWARD,
               endpoint != null && !endpoint.isExpiredAt(now) ? GraphState.ACTIVE : GraphState.IDLE,
               endpoint == null ? EndpointHealth.UNKNOWN : endpoint.health(),
               endpoint == null ? OptionalLong.empty() : OptionalLong.of(endpoint.generation()),
-              List.of(new GraphAttribute("upstream", upstream)),
+              attributes,
               Optional.empty()));
     }
   }
 
-  private static String upstreamLabel(Route route, ManagedService managed) {
-    return route != null ? route.upstream() : "127.0.0.1:" + managed.localPort();
+  private static String upstreamLabel(Route route, ManagedService managed, boolean ssh) {
+    if (route != null) {
+      return route.upstream();
+    }
+    if (ssh) {
+      return PhoneSshService.ORIGIN;
+    }
+    return "127.0.0.1:" + managed.localPort();
   }
 
   private static void addPublishConnections(
@@ -556,11 +604,33 @@ public final class NetworkGraphBuilder {
     return names;
   }
 
+  private static TreeSet<String> phoneSshServices(
+      TreeSet<String> services, Map<String, Route> routes, Map<String, PublishedName> published) {
+    TreeSet<String> names = new TreeSet<>();
+    for (String service : services) {
+      if (isPhoneSshService(service, routes.get(service), published.get(service))) {
+        names.add(service);
+      }
+    }
+    return names;
+  }
+
+  private static boolean isPhoneSshService(String service, Route route, PublishedName published) {
+    if (!PhoneSshService.isDirectoryName(service)) {
+      return false;
+    }
+    if (published != null && PhoneSshService.isPublished(published)) {
+      return true;
+    }
+    return route != null && PhoneSshService.ORIGIN.equals(route.upstream());
+  }
+
   private static TreeSet<String> processServices(
-      Map<String, Route> routes, Map<String, ManagedService> managed) {
+      Map<String, Route> routes, Map<String, ManagedService> managed, TreeSet<String> sshServices) {
     TreeSet<String> services = new TreeSet<>();
     services.addAll(routes.keySet());
     services.addAll(managed.keySet());
+    services.addAll(sshServices);
     return services;
   }
 

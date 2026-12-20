@@ -70,7 +70,8 @@ public final class GraphCanvasViewModel {
       case ROUTE -> attribute(node, "publicPath");
       case LEASE -> attribute(node, "endpoint");
       case PROVIDER -> attribute(node, "protocols");
-      case PROCESS -> "true".equals(attribute(node, "managed")) ? "managed" : "";
+      case PROCESS ->
+          "true".equals(attribute(node, "managed")) ? "managed" : attribute(node, "address");
     };
   }
 

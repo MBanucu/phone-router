@@ -1110,7 +1110,9 @@ public final class RouterHandler implements HttpServer.Handler {
     tunnelSupervisor.stopDisallowedTunnels();
     rotationLoop.tick(now);
     agentService.tick(now);
-    publishEndpoint.pruneExpired(now);
+    if (publishEndpoint.pruneExpired(now) > 0) {
+      graphFeed.refresh();
+    }
   }
 
   /**
@@ -1293,7 +1295,9 @@ public final class RouterHandler implements HttpServer.Handler {
       return UnauthorizedResponse.create();
     }
     if (PublishEndpoint.PATH.equals(request.path())) {
-      return publishEndpoint.handle(request);
+      Response response = publishEndpoint.handle(request);
+      graphFeed.refresh();
+      return response;
     }
     if (AgentEndpoint.PATH.equals(request.path())) {
       return agentEndpoint.handle(request);

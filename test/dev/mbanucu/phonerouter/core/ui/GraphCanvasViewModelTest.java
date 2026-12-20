@@ -18,6 +18,7 @@ public final class GraphCanvasViewModelTest {
 
   public static void main(String[] args) {
     buildsSectionsAndServiceBlocksInKindOrder();
+    summarizesSshdProcessBlockWithAddress();
     mapsStateAndHealthToTones();
     summarizesCountsAndEmptyState();
     computesTwoColumnLayoutWithinWidthWithoutOverlap();
@@ -66,6 +67,28 @@ public final class GraphCanvasViewModelTest {
     GraphBlock published = serviceBlock(model, "service:site.dir");
     assertEquals("127.0.0.1:8080", published.summary());
     assertEquals(GraphCanvasTone.MUTED, published.tone());
+  }
+
+  private static void summarizesSshdProcessBlockWithAddress() {
+    GraphNode sshd =
+        new GraphNode(
+            "process:ssh.dir",
+            GraphNodeKind.PROCESS,
+            "sshd",
+            GraphState.ACTIVE,
+            EndpointHealth.HEALTHY,
+            OptionalLong.of(2L),
+            List.of(
+                new GraphAttribute("address", "127.0.0.1:8022"),
+                new GraphAttribute("managed", "false")));
+    GraphCanvasModel model =
+        new GraphCanvasViewModel().view(new NetworkGraph(1_000L, List.of(sshd), List.of()));
+
+    GraphBlock block = model.sections().get(0).blocks().get(0);
+    assertEquals("127.0.0.1:8022", block.summary());
+    assertEquals(
+        "active" + SEPARATOR + "healthy" + SEPARATOR + "gen 2" + SEPARATOR + "127.0.0.1:8022",
+        block.detail());
   }
 
   private static void mapsStateAndHealthToTones() {

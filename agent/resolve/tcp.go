@@ -1,6 +1,10 @@
 package resolve
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
 
 // IsTCPCandidateKind reports whether kind is a direct TCP shortcut candidate.
 func IsTCPCandidateKind(kind string) bool {
@@ -31,4 +35,19 @@ func (c Candidate) TCPAddress() (string, error) {
 		return "", fmt.Errorf("candidate kind %q is not a TCP candidate", c.Kind)
 	}
 	return tcpTarget(c.Address)
+}
+
+// ParseTCPEndpoint returns the dialable host:port for a tcp://host:port or
+// host:port endpoint. HTTP, HTTPS, other schemes and malformed addresses fail.
+func ParseTCPEndpoint(endpoint string) (string, error) {
+	if endpoint == "" {
+		return "", errors.New("TCP endpoint is required")
+	}
+	if strings.ContainsAny(endpoint, " \t\r\n") {
+		return "", errors.New("invalid TCP endpoint address")
+	}
+	if strings.Contains(endpoint, "://") {
+		return endpointTCPTarget(endpoint)
+	}
+	return tcpTarget(endpoint)
 }

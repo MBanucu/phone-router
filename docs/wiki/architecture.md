@@ -80,15 +80,18 @@ streams to the configured origin loopback port, and `auto` fallback to TCP is
 allowed only before client bytes for transport failures, never for
 TLS/trust/expiry/stale failures; implementation follows in #407-#413. See
 [quic-data-plane](quic-data-plane.md). Phone SSH service name and trust
-model are designed in #395 (decision 0177): the stable `ssh.dir`/`ssh.<D>`
-name maps to the existing phone `sshd` on `127.0.0.1:8022` while `ssh-termux`
-stays as rollback; the publisher registers a TCP lease, `ssh-proxy` probes
-before piping raw bytes, and the out-of-band pinned ed25519 host key under
-`HostKeyAlias phone-router-ssh` with key-only service auth is the mandatory
-server identity; lease rotation drains old SSH sessions on their TCP
-connection, failures fail closed and `sshd` is never restarted or
-reconfigured (see [ssh](ssh.md) and use case 8 in
-[docs/use-cases](../use-cases/08-ssh-service/README.md)). Repackaging and stream migration is designed in #340
+model are designed in #395 (decision 0177) and the client behavior and
+configuration are implemented in #397 (decision 0181): the stable
+`ssh.dir`/`ssh.<D>` name maps to the existing phone `sshd` on
+`127.0.0.1:8022` while `ssh-termux` stays as rollback; the publisher
+registers a TCP lease, `ssh-proxy` resolves fresh per connection, accepts
+ranked direct TCP candidates plus a valid TCP endpoint, probes with a TCP
+connect and optional SSH banner before piping raw bytes, and the
+out-of-band pinned ed25519 host key under `HostKeyAlias phone-router-ssh`
+with key-only service auth is the mandatory server identity; lease rotation
+drains old SSH sessions on their TCP connection, failures fail closed and
+`sshd` is never restarted or reconfigured (see [ssh](ssh.md) and use case 8
+in [docs/use-cases](../use-cases/08-ssh-service/README.md)). Repackaging and stream migration is designed in #340
 (decision 0161): same Android app and Go binary with additive config/schema,
 per-service dual-run while legacy routes keep serving, new connections switch
 to the directory name while existing HTTP/HTTPS/WebSocket/SSE streams drain on
@@ -332,12 +335,19 @@ never restarts sshd/herdr or moves ngrok (see use case 5 in
   and per-service serialized rotations on the client lifecycle context.
   The subscriber daemon (#96) is a separate `phone-router-agent daemon` CLI
   mode; it is not spawned by the tunnel client.
-  SSH ProxyCommand (#97, decision 0090): `phone-router-agent ssh-proxy
-  <service>` resolves + probes direct TCP candidates only, dials the chosen
-  candidate and pipes stdin/stdout in Go (no `nc`/`socat`), fails closed exit
-  4 with no TCP candidate, and logs chosen candidate to stderr without
-  leaking the bearer token; host key pinning guidance and
-  `config/ssh_config.example`; see [ssh](ssh.md).
+  SSH ProxyCommand (#97, decision 0090; #397, decision 0181):
+  `phone-router-agent ssh-proxy <service>` resolves the full service name
+  fresh per connection, rejects expired lookups (exit 3) and stale repeated
+  generations, keeps ranked direct TCP candidates plus a valid TCP endpoint
+  (`tcp://host:port` or `host:port`), removes HTTP/HTTPS entries and
+  deduplicates addresses, probes each target with a TCP connect and optional
+  bounded SSH `SSH-2.0-` banner read, repeats failed probes up to three
+  attempts in a 5 s budget, dials the chosen target and pipes stdin/stdout in
+  Go (no `nc`/`socat`), waits for no client bytes before forwarding, fails
+  closed exit 4 with no reachable target, and logs chosen kind/address to
+  stderr without leaking the bearer token; strict `ssh.dir` and generic
+  `ssh_config` examples, NixOS `sshClient` options and host key pinning
+  guidance; see [ssh](ssh.md).
   SNI/Host local proxy (#330, decision 0151): `agent/localproxy` and
   `phone-router-agent local-proxy --listen 127.0.0.1:PORT [--suffix .dir]`
   bind loopback only, peek each connection for TLS ClientHello SNI or one

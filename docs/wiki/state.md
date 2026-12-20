@@ -66,13 +66,15 @@ Updated: 2026-12-20. Update at every milestone boundary.
 
 ## In flight
 - #400 Epic 13 live verification of SSH through the directory network (this
-  branch, decision 0181): adds deterministic loopback verifier
+  branch, decision 0183): adds deterministic loopback verifier
   `scripts/verify-ssh-directory.sh` + Python driver + Java
   `SshDirectoryVerify` fixture in the CI local shard; publishes `ssh.dir`
   through the virtual registrar and `/_publish`, admits `ssh.dir` and legacy
   `ssh-termux` on the real Java directory fixture and Go agent, registers
   generation 1 `tcp://` Pinggy leases, maps fake tunnel endpoints to
-  driver-owned loopback forwarders, pins a throwaway temporary `sshd` host key
+  driver-owned loopback forwarders and returns the mapped endpoint with no
+  direct candidates so `ssh-proxy` uses the endpoint lease path, pins a
+  throwaway temporary `sshd` host key
   (random port, never port 8022 or the real phone sshd), proves strict
   OpenSSH wrong-pin failure, triggers `rotate-now` so generation 2 moves new
   connections while a generation 1 session drains, checks legacy `ssh-termux`
@@ -90,6 +92,18 @@ Updated: 2026-12-20. Update at every milestone boundary.
   `scripts/verify-ssh-hostkey.sh` with throwaway temporary sshd OpenSSH
   checks in the CI local shard, decision and docs; never restarts or
   reconfigures the existing phone `sshd`.
+- #399 Epic 13 app UI and block diagram visibility for the phone SSH service
+  (this branch, decision 0182): adds Android-free `core.graph.PhoneSshService`
+  public metadata (`ssh.dir`/`ssh.<D>` label rule, `127.0.0.1:8022` origin,
+  pinned public host-key fingerprint), makes `NetworkGraphBuilder` show
+  distinct service, publisher, lease, provider and `sshd` process blocks for
+  the phone SSH service with `ssh`/`tcp` resolve, route, lease, tunnel and
+  upstream arrows and public fingerprint detail attributes while legacy
+  `ssh-termux` stays distinct, refreshes the graph feed after `/_publish`
+  requests and expired published-name pruning, and shows the `sshd` address
+  in the canvas process summary; tests `NetworkGraphBuilderTest`,
+  `GraphDetailViewModelTest`, `GraphCanvasViewModelTest` and
+  `RouterHandlerTest`; does not touch or restart `sshd`.
 - #396 Epic 13 publisher registration for the phone SSH service (this branch,
   decision 0179): adds opt-in Go agent service field `publish: true` which
   requires the `registrar` block and a normalized lowercase directory hostname
@@ -104,6 +118,22 @@ Updated: 2026-12-20. Update at every milestone boundary.
   `config/ssh-publisher.json.example` with `ssh.dir` Pinggy TCP on-demand and
   legacy `ssh-termux`, Go config/registrar/CLI tests and Java
   `PublishEndpointTest` coverage; does not touch or restart `sshd`.
+- #397 Resolver ssh-proxy client configuration (this branch, decisions 0177
+  and 0181): `agent/sshproxy` adds `Target`/`TCPTargets`/`Resolver` so
+  `ssh-proxy` resolves the full `ssh.dir`/`ssh.<D>` name fresh per connection,
+  rejects expired lookups (exit 3) and stale repeated generations, keeps
+  ranked direct TCP candidates plus a valid TCP endpoint lease, removes
+  HTTP/HTTPS entries and deduplicates addresses, probes each target with a
+  TCP connect and optional bounded SSH-2.0 banner read without sending client
+  bytes, repeats failed probes up to three attempts in the 5 s budget, fails
+  closed without HTTP or legacy fallback and does not leak the bearer token;
+  `resolve.ParseTCPEndpoint` validates TCP endpoint/candidate addresses; adds
+  the concrete `config/ssh_config.ssh-dir.example` and NixOS
+  `services.phone-router-agent.sshClient` strict Host block with optional
+  out-of-band mode 0600 `pinnedHostKey`; Go tests and
+  `scripts/verify-ssh-proxy.sh` cover endpoint, expiry, banner, repeat and
+  token-redaction behavior; existing phone `sshd` is never restarted or
+  reconfigured; #400 remains.
 - #391 graph design images and accessibility (this branch, decision 0178):
   adds Android-free `core.ui.GraphAccessibility` and `GraphAccessibleEntry`
   building screen-reader diagram descriptions, one entry per block and

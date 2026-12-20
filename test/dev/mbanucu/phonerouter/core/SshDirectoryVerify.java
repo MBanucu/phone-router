@@ -46,7 +46,8 @@ import java.util.function.Supplier;
  * Fixture directory for scripts/verify-ssh-directory.sh: real publish, agent admission, tcp://
  * endpoint lease, resolution and rotate-now wiring on loopback. The fixture maps the fake tunnel
  * endpoint host to its loopback forwarder from the provided map directory and exposes that
- * forwarder as the lease endpoint and a direct loopback candidate.
+ * forwarder as the lease endpoint with no direct candidates, so ssh-proxy exercises the endpoint
+ * lease path.
  */
 public final class SshDirectoryVerify {
   private static final String TOKEN = "verify-ssh-directory-token";
@@ -58,7 +59,6 @@ public final class SshDirectoryVerify {
   private static final String JSON_TYPE = "application/json; charset=utf-8";
   private static final long SWEEP_INTERVAL_MILLIS = 20L;
   private static final long ROTATE_DEADLINE_MILLIS = 15_000L;
-  private static final long CANDIDATE_TTL_MILLIS = 300_000L;
 
   public static void main(String[] args) throws Exception {
     if (args.length != 1) {
@@ -213,13 +213,7 @@ public final class SshDirectoryVerify {
     }
     String localAddress = "127.0.0.1:" + localPort;
     fields.put("endpoint", "tcp://" + localAddress);
-    long expiresAt = ((Number) fields.get("expiresAt")).longValue();
-    Map<String, Object> candidate = new LinkedHashMap<>();
-    candidate.put("kind", "loopback");
-    candidate.put("address", localAddress);
-    candidate.put("ttl", CANDIDATE_TTL_MILLIS);
-    candidate.put("expiresAt", expiresAt);
-    fields.put("candidates", List.of(candidate));
+    fields.put("candidates", List.of());
     return Response.text(200, JSON_TYPE, Json.stringify(fields));
   }
 

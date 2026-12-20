@@ -13,11 +13,15 @@ Epic 13 (#394) brings the existing phone SSH service into the directory
 network. [Decision 0177](0177-ssh-directory-name-trust-model.md) defines the
 `ssh.dir`/`ssh.<D>` name, endpoint lease, pinned host key and fail-closed
 behavior, #396 adds publisher self-registration in
-[decision 0179](0179-ssh-publisher-registration.md), and #398 adds client
+[decision 0179](0179-ssh-publisher-registration.md), #397 implements the
+`ssh-proxy` endpoint and candidate behavior in
+[decision 0181](0181-ssh-proxy-client-configuration.md), #398 adds client
 pin management in
-[decision 0180](0180-ssh-hostkey-pinning-rotation.md). This task adds the
-live verification for the whole path on loopback and in CI. It never starts,
-stops or reconfigures the existing phone `sshd`.
+[decision 0180](0180-ssh-hostkey-pinning-rotation.md), and #399 adds app
+graph visibility in
+[decision 0182](0182-ssh-graph-ui-visibility.md). This task adds the live
+verification for the whole path on loopback and in CI. It never starts, stops
+or reconfigures the existing phone `sshd`.
 
 ## Decision
 
@@ -35,11 +39,11 @@ stops or reconfigures the existing phone `sshd`.
   endpoint leases.
 - Fake Pinggy tunnel processes print valid `tcp://tcp-<n>.pinggy.link:443`
   endpoints and map each endpoint host to one of several driver-owned loopback
-  forwarders. The directory fixture maps the resolved lease to the mapped
-  loopback address and exposes the same address as a direct loopback candidate
-  so the current `ssh-proxy` direct-TCP client can reach the lease address;
-  the original stored `tcp://...pinggy.link` lease and generation are asserted
-  from `/_admin/export`.
+  forwarders. The directory fixture maps the resolved lease endpoint to the
+  mapped loopback address and returns an empty candidate list, so `ssh-proxy`
+  probes and dials the endpoint lease path from decision 0181; the original
+  stored `tcp://...pinggy.link` lease and generation are asserted from
+  `/_admin/export`.
 - On hosts with OpenSSH, start a throwaway `sshd` on a random loopback port
   with generated host and client keys and a temporary config, never port 8022
   and never the real phone `sshd` config, keys or process. Pin its public key
@@ -90,6 +94,10 @@ its original TCP connection and drains.
   `sshd` is forbidden.
 - Skipping rotation and only checking a single connection: #400 requires proof
   that generation 2 moves new sessions while generation 1 sessions drain.
+- Adding a loopback candidate as a shortcut to reach the tunnel: that would
+  bypass the endpoint lease path added by #397. The fixture sends no direct
+  candidates so the verifier fails if `ssh-proxy` does not resolve, probe and
+  dial the mapped endpoint lease.
 - Letting the fixture overwrite the stored lease without asserting the original
   `tcp://` lease: the verifier checks the stored lease and generation from
   `/_admin/export` before asserting the loopback-mapped resolve response.

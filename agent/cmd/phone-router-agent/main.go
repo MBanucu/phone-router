@@ -753,22 +753,16 @@ func runSSHProxy(
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitError
 	}
-	lookup, err := client.Lookup(service)
+	resolver, err := sshproxy.NewResolver(client)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	chosen, err := resolver.Resolve(ctx, service)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return resolveExitCode(err)
 	}
-	tcpLookup := lookup.TCPCandidates()
-	if len(tcpLookup.Candidates) == 0 {
-		fmt.Fprintf(stderr, "error: no TCP candidate for %s\n", service)
-		return exitUnreachable
-	}
-	report := resolve.NewProber().Probe(tcpLookup)
-	if report.Chosen == nil {
-		fmt.Fprintf(stderr, "error: no reachable TCP candidate for %s\n", service)
-		return exitUnreachable
-	}
-	chosen := *report.Chosen
 	fmt.Fprintf(stderr, "ssh-proxy: service=%s chosen %s %s\n", service, chosen.Kind, chosen.Address)
 	connection, err := sshproxy.Dial(ctx, chosen, sshproxy.DefaultDialTimeout)
 	if err != nil {

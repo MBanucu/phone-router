@@ -236,6 +236,41 @@ nixpkgs.overlays = [ phone-router.overlays.default ];
 environment.systemPackages = [ pkgs.phone-router-agent ];
 ```
 
+### SSH client configuration for the phone SSH service
+
+The module can write a strict OpenSSH `Host` block for the phone SSH
+directory name (`ssh.dir` in development or `ssh.<D>` in production,
+decisions 0177 and 0181). Enable it with the directory name, login user and
+optional out-of-band host-key pin:
+
+```nix
+services.phone-router-agent.sshClient = {
+  enable = true;
+  service = "ssh.dir";
+  host = "ssh-dir";
+  hostName = "ssh.dir";
+  user = "michael";
+  # Optional defaults below.
+  port = 22;
+  configPath = "%d/.config/phone-router/agent.json";
+  identityFile = "~/.ssh/phone_router_ed25519";
+  knownHostsFile = "~/.ssh/phone_router_known_hosts";
+  # Out-of-band phone sshd ed25519 public key line; never learned from directory.
+  pinnedHostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...";
+};
+```
+
+The generated block runs `ProxyCommand ... ssh-proxy <service>` with
+`HostKeyAlias phone-router-ssh`, `StrictHostKeyChecking yes`, a dedicated
+`UserKnownHostsFile`, `GlobalKnownHostsFile /dev/null`, `BatchMode yes`,
+`IdentitiesOnly yes` and a dedicated `IdentityFile`. When `pinnedHostKey` is
+set, the module writes the `phone-router-ssh <public-key>` line to the
+known_hosts path with mode `0600`, owned by `sshClient.user`, so the pin is
+provisioned by machine configuration. Leave `pinnedHostKey` unset to
+provision the public host key out-of-band yourself. Keep the private identity
+key mode `0600`; the module never generates private keys, never learns host
+keys from the directory and never restarts or reconfigures the phone `sshd`.
+
 ## Check the flake
 
 ```sh
