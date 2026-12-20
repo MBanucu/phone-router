@@ -13,6 +13,7 @@ public final class GraphScreenWiringTest {
     mainActivityHostsGraphPanelRefreshedFromDirectoryGraph();
     graphPanelFeedsTheDiagramViewFromRouterService();
     diagramViewDrawsProtocolStateLabelsAndDirectionalHeads();
+    accessibleDescriptionAndItemsListAreWired();
     routerServiceAndHandlerExposeTheGraphSnapshot();
     liveDirectoryGraphEventsReachTheGraphPanel();
     bottomNavigationGivesGraphAnIcon();
@@ -61,6 +62,34 @@ public final class GraphScreenWiringTest {
     assertContains(view, "GraphStateTone.IDLE");
     assertContains(view, "GraphStateTone.FAILED");
     assertContains(view, "GraphStateTone.UNKNOWN");
+  }
+
+  private static void accessibleDescriptionAndItemsListAreWired() throws IOException {
+    String panel = read("app/src/dev/mbanucu/phonerouter/GraphPanel.java");
+    String view = read("app/src/dev/mbanucu/phonerouter/GraphDiagramView.java");
+    String strings = read("app/res/values/strings.xml");
+    String setGraph = methodBody(view, "void setGraph(NetworkGraph graph)");
+    String renderItems = methodBody(panel, "private void renderItems(NetworkGraph graph)");
+
+    assertContains(view, "import dev.mbanucu.phonerouter.core.ui.GraphAccessibility;");
+    assertContains(setGraph, "GraphAccessibility.diagramDescription(graph)");
+    assertContains(view, "scaledDensity");
+    assertContains(view, "TAP_SLOP_DP = 24f");
+    assertContains(panel, "import dev.mbanucu.phonerouter.core.ui.GraphAccessibility;");
+    assertContains(panel, "import dev.mbanucu.phonerouter.core.ui.GraphAccessibleEntry;");
+    assertContains(renderItems, "GraphAccessibility.entries(graph)");
+    assertContains(renderItems, "itemRow(");
+    assertContains(panel, "private View itemRow(GraphAccessibleEntry entry)");
+    assertContains(panel, "graph_items_title");
+    assertContains(panel, "entry.description()");
+    assertContains(panel, "entry.targetId()");
+    assertContains(panel, "setContentDescription(");
+    assertContains(panel, "setClickable(true)");
+    assertContains(panel, "setFocusable(true)");
+    assertContains(strings, "Green means live or connected");
+    assertContains(strings, "Amber means idle");
+    assertContains(strings, "Red means disconnected or expired");
+    assertContains(strings, "Muted means unknown");
   }
 
   private static void routerServiceAndHandlerExposeTheGraphSnapshot() throws IOException {
