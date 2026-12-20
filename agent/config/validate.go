@@ -69,7 +69,36 @@ func (c *Config) validate() error {
 	if c.Resolver != nil && len(c.Services) == 0 {
 		return nil
 	}
-	return validateServices(c.Services)
+	if err := validateServices(c.Services); err != nil {
+		return err
+	}
+	return validatePublishedServices(c.Services, c.Registrar)
+}
+
+func validatePublishedServices(services []Service, registrar *RegistrarConfig) error {
+	for index, service := range services {
+		if !service.Publish {
+			continue
+		}
+		if registrar == nil {
+			return fmt.Errorf("services[%d]: publish requires registrar config", index)
+		}
+		normalized, err := NormalizeHostname(service.Name)
+		if err != nil {
+			return fmt.Errorf("services[%d]: publish name: %w", index, err)
+		}
+		if normalized != service.Name {
+			return fmt.Errorf(
+				"services[%d]: publish name must be a normalized lowercase hostname: %q",
+				index,
+				service.Name)
+		}
+		if !strings.Contains(normalized, ".") {
+			return fmt.Errorf(
+				"services[%d]: publish name must include a directory suffix: %q", index, service.Name)
+		}
+	}
+	return nil
 }
 
 func validateResolver(resolver *ResolverConfig) error {

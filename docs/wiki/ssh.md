@@ -44,15 +44,16 @@ bearer token goes to candidates or output. Decision 0090.
 
 ## Phone SSH service in the directory network (Epic 13 design)
 
-Epic 13 (#394) brings the phone SSH service into the directory network, and
-issue #395 defines the directory name and trust model in [decision
+Epic 13 (#394) brings the phone SSH service into the directory network.
+Issue #395 defines the directory name and trust model in [decision
 0177](../decisions/0177-ssh-directory-name-trust-model.md) with the four-step
-[use case 8](../use-cases/08-ssh-service/README.md). The follow-ups are #396
-(publisher registration), #397 (`ssh-proxy` client configuration), #398
-(host-key pinning and rotation handling), #399 (app UI and block diagram
-visibility) and #400 (live verification). This is docs and decision only: no
-production code or live setup changed, and the existing phone `sshd` is
-never restarted or reconfigured.
+[use case 8](../use-cases/08-ssh-service/README.md), and issue #396 adds
+publisher self-registration in [decision
+0179](../decisions/0179-ssh-publisher-registration.md). The remaining
+follow-ups are #397 (`ssh-proxy` client configuration), #398 (host-key
+pinning and rotation handling), #399 (app UI and block diagram visibility)
+and #400 (live verification). No live setup changed, and the existing phone
+`sshd` is never restarted or reconfigured.
 
 - **Directory name**: `ssh.dir` in development and `ssh.<D>` in production
   (the `<service>.<suffix>` model with the single label `ssh`), stable across
@@ -65,6 +66,17 @@ never restarted or reconfigured.
   `provider: pinggy`, `protocol: tcp` and optional `onDemand`, and registers
   the `tcp://host:port` endpoint lease and candidates without touching
   `sshd`.
+- **Publisher self-registration (#396, decision 0179)**: the opt-in service
+  field `publish: true` requires the `registrar` block and a normalized
+  lowercase directory hostname with a dot (`ssh.dir`). Before `/_agent`
+  admission the live agent calls the local registrar `POST /api/register`,
+  which forwards `/_publish` `register` with origin `127.0.0.1:<localPort>`
+  (`127.0.0.1:8022`) and the one-year default TTL of 31536000 seconds. Invalid
+  names, foreign ownership, stale generations and declaration errors fail
+  closed before the agent session starts. Example:
+  [config/ssh-publisher.json.example](../../config/ssh-publisher.json.example)
+  configures `ssh.dir` with Pinggy TCP and `onDemand: true`, and keeps the
+  legacy `ssh-termux` service.
 - **Trust layers**: directory lookups use the existing bearer token over
   HTTPS; lookups are accepted only when unexpired and generation-fenced with
   a valid TCP endpoint or candidate; the tunnel carrier (Pinggy TCP,

@@ -59,6 +59,7 @@ type Service struct {
 	Provider         string `json:"provider"`
 	Protocol         string `json:"protocol,omitempty"`
 	OnDemand         bool   `json:"onDemand,omitempty"`
+	Publish          bool   `json:"publish,omitempty"`
 	UpstreamHostMode string `json:"upstreamHostMode,omitempty"`
 }
 

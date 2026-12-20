@@ -27,6 +27,7 @@ public final class PublishEndpointTest {
       rejectsBadAuthMethodsBodiesAndConflicts(directory.resolve("validation.db"));
       failsClosedOnMalformedBodiesAndOversize(directory.resolve("bodies.db"));
       acceptsOneYearTtlAndRejectsTtlAboveMaximum(directory.resolve("ttl.db"));
+      registersSSHServiceNameAndFencesForeignOwnerAndStaleGeneration(directory.resolve("ssh.db"));
       prunesExpiredDeclarations(directory.resolve("expiry.db"));
     } finally {
       deleteRecursively(directory);
@@ -189,6 +190,45 @@ public final class PublishEndpointTest {
         fixture.handle(
             "POST", registerBody("long.dir", "127.0.0.1:8080", 1, 31_536_001L), LAPTOP_TOKEN);
     assertEquals(400, tooLong.status());
+  }
+
+  private static void registersSSHServiceNameAndFencesForeignOwnerAndStaleGeneration(
+      Path databaseFile) {
+    Fixture fixture = fixture(databaseFile);
+    Response created =
+        fixture.handle(
+            "POST", registerBody("ssh.dir", "127.0.0.1:8022", 1, 31_536_000L), LAPTOP_TOKEN);
+    assertEquals(200, created.status());
+    assertEquals(
+        "{\"name\":\"ssh.dir\",\"origin\":\"127.0.0.1:8022\",\"generation\":1,"
+            + "\"expiresAt\":1731536000000}",
+        text(created),
+        "ssh.dir declaration");
+    assertEquals(
+        400,
+        fixture
+            .handle(
+                "POST", registerBody("ssh..dir", "127.0.0.1:8022", 1, 31_536_000L), LAPTOP_TOKEN)
+            .status(),
+        "invalid name");
+    assertEquals(
+        409,
+        fixture
+            .handle("POST", registerBody("ssh.dir", "127.0.0.1:8022", 2, 31_536_000L), OTHER_TOKEN)
+            .status(),
+        "foreign ownership");
+    assertEquals(
+        200,
+        fixture
+            .handle("POST", registerBody("ssh.dir", "127.0.0.1:8022", 2, 31_536_000L), LAPTOP_TOKEN)
+            .status(),
+        "generation advance");
+    assertEquals(
+        409,
+        fixture
+            .handle("POST", registerBody("ssh.dir", "127.0.0.1:8022", 1, 31_536_000L), LAPTOP_TOKEN)
+            .status(),
+        "stale generation");
   }
 
   private static void prunesExpiredDeclarations(Path databaseFile) {
