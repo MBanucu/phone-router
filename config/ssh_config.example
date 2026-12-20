@@ -13,7 +13,11 @@ Host router-ssh
 
     # Host key pinning: the sshd host key is the stable service identity even
     # when tunnel/hotspot candidate addresses rotate. Pin its public key under
-    # HostKeyAlias in a dedicated known_hosts file and fail closed on mismatch.
+    # HostKeyAlias in a dedicated mode 0600 known_hosts file with
+    # `phone-router-agent ssh-hostkey pin` and fail closed on mismatch. Manual
+    # rotation uses `ssh-hostkey stage-rotation` then `retire-old`; never use
+    # StrictHostKeyChecking no or steady-state accept-new, and never restart or
+    # reconfigure sshd.
     HostKeyAlias phone-router-ssh
     StrictHostKeyChecking yes
     UserKnownHostsFile ~/.ssh/phone_router_known_hosts

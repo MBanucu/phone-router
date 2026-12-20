@@ -16,6 +16,25 @@ bearer token goes to candidates or output. Decision 0090.
   (`ProxyCommand`, `HostKeyAlias phone-router-ssh`, `StrictHostKeyChecking
   yes`, dedicated `UserKnownHostsFile`, `GlobalKnownHostsFile /dev/null`,
   `BatchMode yes`, `IdentitiesOnly yes`).
+- Host key pinning: the ed25519 host key belongs to `sshd`. For the existing
+  phone `sshd`, use its existing key and never edit `sshd_config` or restart
+  or reload it. Pin the public key out-of-band under `HostKeyAlias
+  phone-router-ssh` in a dedicated mode 0600 `UserKnownHostsFile` with
+  `StrictHostKeyChecking yes` and `GlobalKnownHostsFile /dev/null` (decision
+  0180). Candidate and endpoint rotation never change the pin; never use
+  `StrictHostKeyChecking no` or steady-state `accept-new`.
+- Host-key pin commands (`phone-router-agent ssh-hostkey`, decision 0180):
+  `pin --known-hosts FILE --public-key FILE --fingerprint SHA256:...`
+  requires the trusted-channel fingerprint, refuses overwrite and writes a
+  strict single-line mode 0600 file; `verify --known-hosts FILE [--server-key
+  FILE]` fails closed on unknown or changed keys and loose or malformed pin
+  files; `stage-rotation` adds a trusted new key beside the old key for the
+  overlap; `retire-old --fingerprint SHA256:...` removes only the old key
+  after clients are updated and never removes the last pin. The pin file
+  accepts only `phone-router-ssh ssh-ed25519` lines (at most two during
+  overlap), rejects private keys, wildcards, hashes, markers, comments,
+  duplicates, symlinks and loose modes, and writes atomically. No command
+  touches `sshd` or its configuration.
 - Host key pinning: one dedicated ed25519 host key on the sshd gadget
   (`HostKey` in `sshd_config`), its public key pinned out-of-band under
   `HostKeyAlias` in `~/.ssh/phone_router_known_hosts` (mode 0600). Candidate
@@ -41,6 +60,14 @@ bearer token goes to candidates or output. Decision 0090.
   ssh's through the example config to a dummy `sshd` when available, otherwise
   verifies echoed bytes through a fake TCP echo service; it also checks the
   fail-closed exit 4 for tunnel-only candidates and never leaks the token.
+- Host-key pin and rotation tests: `agent/sshhostkey/sshhostkey_test.go` and
+  `agent/cmd/phone-router-agent/ssh_hostkey_test.go` cover parsing, trusted
+  fingerprint checks, strict mode 0600 pin files, fail-closed unknown and
+  changed keys, overlap staging, old-pin retirement and the CLI.
+  `scripts/verify-ssh-hostkey.sh` exercises the built CLI and, when
+  `sshd`/`ssh` exist, throwaway temporary `sshd` instances for strict OpenSSH
+  verification, changed-key failure, overlap and retirement; it never touches
+  the real phone `sshd`.
 
 ## Phone SSH service in the directory network (Epic 13 design)
 
@@ -49,11 +76,13 @@ Issue #395 defines the directory name and trust model in [decision
 0177](../decisions/0177-ssh-directory-name-trust-model.md) with the four-step
 [use case 8](../use-cases/08-ssh-service/README.md), and issue #396 adds
 publisher self-registration in [decision
-0179](../decisions/0179-ssh-publisher-registration.md). The remaining
-follow-ups are #397 (`ssh-proxy` client configuration), #398 (host-key
-pinning and rotation handling), #399 (app UI and block diagram visibility)
-and #400 (live verification). No live setup changed, and the existing phone
-`sshd` is never restarted or reconfigured.
+0179](../decisions/0179-ssh-publisher-registration.md). Issue #398 adds
+client host-key pin and manual rotation handling in [decision
+0180](../decisions/0180-ssh-hostkey-pinning-rotation.md) through
+`phone-router-agent ssh-hostkey`. The remaining follow-ups are #397
+(`ssh-proxy` client configuration), #399 (app UI and block diagram
+visibility) and #400 (live verification). No live setup changed, and the
+existing phone `sshd` is never restarted or reconfigured.
 
 - **Directory name**: `ssh.dir` in development and `ssh.<D>` in production
   (the `<service>.<suffix>` model with the single label `ssh`), stable across
@@ -99,7 +128,8 @@ and #400 (live verification). No live setup changed, and the existing phone
   generation-fenced; new sessions resolve and probe generation `n+1`, while
   existing SSH sessions stay on their TCP connection and generation and
   drain on close or expiry. The host-key pin is unchanged across leases;
-  host-key rotation is a manual out-of-band overlapping re-pin only, and
+  host-key rotation is a manual out-of-band overlapping re-pin only with
+  `ssh-hostkey stage-rotation` then `retire-old` (decision 0180), and
   expired, revoked or killed endpoints fail closed.
 - **App visibility**: #399 shows the service, publisher, lease, provider and
   `sshd` process blocks with resolve, route, lease, tunnel and upstream

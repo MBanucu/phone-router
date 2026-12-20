@@ -78,6 +78,10 @@ their original TCP connection until close or expiry. The existing `sshd`
 and its pinned ed25519 host key never change across generations, so clients
 do not re-pin or see a host key prompt. Host-key rotation is a separate
 manual out-of-band procedure with an overlapping pin; the directory, lease
-and proxy never update the pin. Expired, revoked, stale, malformed or
+and proxy never update the pin. Issue #398 implements the strict client pin
+file and rotation commands (`phone-router-agent ssh-hostkey pin`, `verify`,
+`stage-rotation`, `retire-old`) with decision
+[0180](../../decisions/0180-ssh-hostkey-pinning-rotation.md); they never
+restart or reconfigure `sshd`. Expired, revoked, stale, malformed or
 mismatched lookups, failed probes and wrong host keys all fail closed with
 no fallback and no `sshd` restart.

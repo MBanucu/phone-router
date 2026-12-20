@@ -30,16 +30,16 @@ exercise phone-router; no product code.
   `verify-java.sh`, which compiles only fixture sources; unset local runs
   compile core themselves). Live/network ones are explicitly excluded and exit
   77 when an external binary is absent; never exit 0 as a skip.
-  `verify-smoke.sh` runs Epic 7 loopback (`SmokeVerify`, fake tunnel, daemon,
-  dummy HTTP). `verify-publish-resolve-connect.sh` runs the Epic 10
-  smoke (Java `PublishResolveConnectVerify`, registrar, resolver DNS,
-  local-proxy, on-demand fake tunnel). `verify-ci-gates.sh` self-tests gates
-  with good/bad inputs, including `check_install_script` for `install.sh`
-  same-signing/downgrade/backup/wipe checks with fake adb/apksigner/aapt. Verify scripts and fixtures use bounded condition waits
-  with named poll intervals, not fixed numeric sleeps; `verify-coverage-trend`
-  uses a deterministic JaCoCo fixture while `verify-coverage` keeps the real
-  `./test.sh --coverage` gate (decisions 0129/0139, gated by
-  `ci_wiring_check.py`).
+  `verify-smoke.sh` (Epic 7 loopback), `verify-publish-resolve-connect.sh`
+  (Epic 10 registrar/resolver/local-proxy smoke), `verify-ssh-hostkey.sh`
+  (`ssh-hostkey` pin/verify/overlap/retire CLI plus optional throwaway
+  temp-sshd OpenSSH strict checks; never the real sshd) and
+  `verify-ci-gates.sh` (good/bad gate self-tests with fake
+  adb/apksigner/aapt) are deterministic verifiers. They use bounded
+  condition waits with named poll intervals, not fixed numeric sleeps;
+  `verify-coverage-trend` uses a deterministic JaCoCo fixture while
+  `verify-coverage` keeps the real `./test.sh --coverage` gate (decisions
+  0129/0139, gated by `ci_wiring_check.py`).
 - Helpers: `ngrok-agent.sh` validates/dry-runs/runs the external ngrok control
   plane without storing/printing tokens; `load_test.sh` checks phone server
   connection cap via adb; `verify-release-variant.sh` checks release/debug
