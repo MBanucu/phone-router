@@ -4,13 +4,16 @@ Epic 8 (#268) replaced the single overloaded `MainActivity` page with a
 bottom navigation shell and six destinations. #270 built the shell and the
 Status screen, #271 the Routes list/detail/editor screens, #272 the Gadgets
 list/detail/create screens, #273 the Providers list/detail and filterable
-Audit screens, and #274 the Settings screen. Shared state comes from
-[app-state](app-state.md) (decision 0127).
+Audit screens, and #274 the Settings screen. Epic 12 #388 adds the Graph
+destination with the directory diagram and protocol/state connection arrows
+(decision 0173). Shared state comes from [app-state](app-state.md) (decision
+0127).
 
 ## Shell
 
-- `BottomNavigationBar` renders the fixed six destinations from
-  `AppScreen.values()`: Status, Routes, Gadgets, Providers, Audit, Settings.
+- `BottomNavigationBar` renders the fixed destinations from
+  `AppScreen.values()`: Status, Routes, Gadgets, Providers, Graph, Audit,
+  Settings.
   Each tab shows its centered icon above its centered label, plus `(N)` when
   that destination has unread background/adb changes; the active tab is
   accented (decision 0140).
@@ -275,6 +278,22 @@ Tests: `SettingsNavigationTest`, `SettingsViewModelTest`,
 `KillSwitchWiringTest`, `TokenManagementWiringTest` and
 `GadgetsScreenWiringTest`. Decision 0138.
 
+## Graph screen
+
+`GraphPanel` hosts the directory network block diagram from
+`core.ui.GraphDiagramLayout` and `GraphDiagramView` (decision 0173). It
+refreshes every tick from `RouterService.directoryGraph()`, which returns a
+`RouterHandler.networkGraph()` snapshot or empty when the directory is
+stopped or building fails. Blocks are grouped in vertical kind bands with a
+`kind · state` subtitle; each connection arrow carries a
+`<protocol> · <state>` label chip, a state colour (green live, amber idle,
+red disconnected/expired, muted unknown) and one arrowhead for `forward` or
+two for `bidirectional`. A stopped directory clears the diagram and shows
+the stopped hint; a graph with no connections adds the empty hint. The
+summary line states block and connection counts. Tap detail pages (#389),
+event-driven updates (#390) and design/accessibility work (#391) remain
+follow-ups.
+
 ## Destinations
 
 | Destination | Current screen |
@@ -283,6 +302,7 @@ Tests: `SettingsNavigationTest`, `SettingsViewModelTest`,
 | Routes | `RoutesPanel` list/detail/editor (#271) |
 | Gadgets | `GadgetsPanel` list/detail/create/reveal (#272) |
 | Providers | `ProvidersPanel` list/detail with per-provider quota/health (#273) |
+| Graph | `GraphPanel` block diagram with protocol/state connection arrows (#388) |
 | Audit | `AuditLogPanel` category filters, actor tags, redacted export (#273) |
 | Settings | `SettingsPanel` section tiles/subpages (#274) |
 
@@ -294,7 +314,8 @@ Tests: `StatusViewModelTest`, `NavigationViewModelTest`,
 `ProvidersViewModelTest`, `ProvidersNavigationTest`,
 `ProviderAuditEntriesTest`, `ProvidersScreenWiringTest`,
 `SettingsNavigationTest`, `SettingsViewModelTest`,
-`BootRestartPreferenceTest`, `SettingsScreenWiringTest`, with existing
+`BootRestartPreferenceTest`, `SettingsScreenWiringTest`,
+`GraphDiagramLayoutTest`, `AppScreenTest`, `GraphScreenWiringTest`, with existing
 `AdbControlWiringTest`/`KillSwitchWiringTest`/`AuditUiWiringTest`/
 `TokenManagementWiringTest`/`ServiceListWiringTest`/`RouteUiWiringTest`/
 `BatteryBootWiringTest` still green. Decisions 0140, 0138, 0137, 0136, 0134,

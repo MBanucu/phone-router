@@ -85,6 +85,8 @@ final class BottomNavigationBar extends LinearLayout {
         return "\u25A3";
       case PROVIDERS:
         return "\u2601";
+      case GRAPH:
+        return "\u25C7";
       case AUDIT:
         return "\u25A4";
       case SETTINGS:

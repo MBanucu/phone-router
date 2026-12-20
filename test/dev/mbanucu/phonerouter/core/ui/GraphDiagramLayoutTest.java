@@ -100,6 +100,8 @@ public final class GraphDiagramLayoutTest {
             new GraphArrowPlacement(
                 "conn:x",
                 GraphConnectionKind.AGENT,
+                "gadget:a",
+                "device:phone",
                 "wss",
                 GraphState.CONNECTED,
                 GraphDirection.FORWARD,
@@ -114,6 +116,8 @@ public final class GraphDiagramLayoutTest {
             new GraphArrowPlacement(
                 "conn:x",
                 GraphConnectionKind.AGENT,
+                "gadget:a",
+                "device:phone",
                 "wss",
                 GraphState.CONNECTED,
                 GraphDirection.FORWARD,
@@ -133,7 +137,8 @@ public final class GraphDiagramLayoutTest {
     assertTrue(diagram.height() > 0, "empty diagram keeps a canvas height");
     assertEquals(false, diagram.hasArrows());
     assertEquals(Optional.empty(), diagram.block("missing"));
-    assertThrows(IllegalArgumentException.class, () -> new GraphDiagram(-1, 10, List.of(), List.of()));
+    assertThrows(
+        IllegalArgumentException.class, () -> new GraphDiagram(-1, 10, List.of(), List.of()));
     assertThrows(IllegalArgumentException.class, () -> new GraphDiagram(10, 10, null, List.of()));
   }
 
@@ -157,8 +162,7 @@ public final class GraphDiagramLayoutTest {
         new GraphNode(
             "provider:ngrok-direct", GraphNodeKind.PROVIDER, "ngrok-direct", GraphState.ACTIVE);
     GraphNode process =
-        new GraphNode(
-            "process:herdr", GraphNodeKind.PROCESS, "127.0.0.1:7681", GraphState.ACTIVE);
+        new GraphNode("process:herdr", GraphNodeKind.PROCESS, "127.0.0.1:7681", GraphState.ACTIVE);
     return new NetworkGraph(
         1_000L,
         List.of(device, gadget, service, lease, provider, process),

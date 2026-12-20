@@ -3,6 +3,9 @@
     <string name="app_name">phone-router</string>
     <string name="action_start">Start</string>
     <string name="status_synced">synced</string>
+    <string name="graph_stopped_hint">Directory is stopped. Start the directory to see the network diagram.</string>
+    <string name="graph_empty_hint">No connections yet.</string>
+    <string name="graph_legend_hint">Arrows show protocol and state. Line colour follows connection state.</string>
     <string name="status_quota_title">Ngrok quota meter</string>
     <string name="status_quota_note">Service traffic bypasses ngrok via ephemeral tunnels — only control-plane traffic counts here.</string>
     <string name="status_attention_title">Needs attention</string>

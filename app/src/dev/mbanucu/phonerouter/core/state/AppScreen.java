@@ -6,6 +6,7 @@ public enum AppScreen {
   ROUTES("Routes"),
   GADGETS("Gadgets"),
   PROVIDERS("Providers"),
+  GRAPH("Graph"),
   AUDIT("Audit"),
   SETTINGS("Settings");
 

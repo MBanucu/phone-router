@@ -39,7 +39,7 @@ public final class GraphScreenWiringTest {
     assertContains(panel, "graph_stopped_hint");
     assertContains(panel, "graph_empty_hint");
     assertContains(panel, "graph_legend_hint");
-    assertContains(panel, "graph.connections().size()");
+    assertContains(panel, "connections().size()");
     assertContains(view, "GraphDiagramLayout.layout(");
     assertContains(view, "arrow.label()");
     assertContains(view, "arrow.points()");
@@ -65,7 +65,8 @@ public final class GraphScreenWiringTest {
   private static void routerServiceAndHandlerExposeTheGraphSnapshot() throws IOException {
     String service = read("app/src/dev/mbanucu/phonerouter/RouterService.java");
     String handler = read("app/src/dev/mbanucu/phonerouter/core/RouterHandler.java");
-    String serviceMethod = methodBody(service, "public static Optional<NetworkGraph> directoryGraph()");
+    String serviceMethod =
+        methodBody(service, "public static Optional<NetworkGraph> directoryGraph()");
     String handlerMethod = methodBody(handler, "public NetworkGraph networkGraph()");
 
     assertContains(service, "import dev.mbanucu.phonerouter.core.graph.NetworkGraph;");
