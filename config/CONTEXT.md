@@ -21,12 +21,11 @@ live outside the repo in `$HOME/.config/phone-router/` or `~/.ssh/`.
   the publisher virtual registrar interception and never embeds the key; keep
   both the agent token and registrar API key in mode 0600 files or
   `PHONE_ROUTER_AGENT_TOKEN`/`PHONE_ROUTER_REGISTRAR_API_KEY`, never argv.
-- `resolver.json.example`: copy to the resolver host (device C) config path;
-  no `services` needed. `resolver.listen` is a loopback `host:port`,
-  `resolver.suffix` is the required directory suffix (for example `dir` or a
-  domain you own), `resolver.upstream` is a single UDP `host:port` or DoH URL
-  field (decision 0163), and `resolver.answer` defaults to `127.0.0.1` for
-  the local proxy.
+- `resolver.json.example`: copy to the resolver host (device C) config path; no
+  `services` needed. `resolver.listen` is loopback `host:port`,
+  `resolver.suffix` is the required directory suffix (`dir` or owned domain),
+  `resolver.upstream` is one UDP `host:port` or DoH URL (decision 0163), and
+  `resolver.answer` defaults to `127.0.0.1` for the local proxy.
 - `egress-proxy.json.example`: the single example for the opt-in egress
   proxy, `noProxy`, per-service `upstreamHostMode` (`preserve` default,
   `endpoint` for Pinggy HTTPS tunnel leases; removed `rewriteHost` field
@@ -37,24 +36,24 @@ live outside the repo in `$HOME/.config/phone-router/` or `~/.ssh/`.
   and `DIRECTORY_PORT` defaults to 8787. The ngrok authtoken belongs in
   ngrok's own config or `NGROK_AUTHTOKEN`, never this file; extra env
   overrides are `PHONE_ROUTER_BASE_URL`/`PHONE_ROUTER_DIRECTORY_PORT`.
-- `ngrok-oauth-client.json`: public OAuth Client ID Metadata Document served
-  as `application/json` by jsDelivr from GitHub `main`; `client_id` must equal
-  its jsDelivr URL and
-  `redirect_uris` must match `NgrokOAuthClient.REDIRECT_URI`
-  (`http://127.0.0.1:18787/oauth/callback`). Contains no secrets (public
-  PKCE client, `token_endpoint_auth_method: none`).
-- `ssh_config.example`: copy/adapt one `Host` block per service; resolves via
+- `ngrok-oauth-client.json`: public OAuth Client ID Metadata Document served as
+  `application/json` by jsDelivr from GitHub `main`; `client_id` must equal its
+  jsDelivr URL and `redirect_uris` must match
+  `NgrokOAuthClient.REDIRECT_URI` (`http://127.0.0.1:18787/oauth/callback`);
+  no secrets (public PKCE client, `token_endpoint_auth_method: none`).
+- `ssh_config.example`: copy one `Host` block per service; resolves via
   `phone-router-agent ssh-proxy`, pins the sshd host key under `HostKeyAlias`
-  with `StrictHostKeyChecking yes` and a dedicated known_hosts, and keeps
-  key-only login.
+  with `StrictHostKeyChecking yes`, dedicated known_hosts and key-only login.
+- `ssh-publisher.json.example`: phone publisher config declaring `ssh.dir ->
+  127.0.0.1:8022` with `publish: true` through the local registrar API and
+  `/_publish` (on-demand Pinggy TCP, legacy `ssh-termux` kept).
 
 ## Outputs
 - Tracked example files only; no real token, key, or private endpoint is
   committed (`.gitignore` blocks `*.token`, `tokens.json`, `.env`, keys).
 
 ## Check
-`../scripts/verify-ngrok-agent.sh` validates `ngrok-agent.conf.example` logic
-with a fake ngrok and never starts it; `../scripts/verify-ssh-proxy.sh`
-exercises `ssh_config.example` with a dummy sshd/TCP echo; Go tests in
-`../agent/config/config_test.go` cover agent config validation/redaction.
-Run from repo root: `python3 -I _tools/links.py` checks markdown links.
+`../scripts/verify-ngrok-agent.sh` validates `ngrok-agent.conf.example` with a
+fake ngrok; `../scripts/verify-ssh-proxy.sh` exercises `ssh_config.example`
+with a dummy sshd/TCP echo; Go `../agent/config/` tests cover validation and
+redaction; repo root `python3 -I _tools/links.py` checks markdown links.

@@ -52,22 +52,33 @@ Updated: 2026-12-20. Update at every milestone boundary.
   markers, invalid/unindexed decision records, duplicate decision numbers
   and missing decision references; CI `wiki` job runs it alongside the
   log-index check; `llm-wiki` skill carries the epic-boundary checklist.
+- Epic 13 phone SSH directory name and trust model (#395, PR #427, decision
+  0177): defines the stable `ssh.dir`/`ssh.<D>` directory name for the
+  existing phone `sshd` on `127.0.0.1:8022`, one-year registrar/`/_publish`
+  publisher registration, a Go agent `ssh.dir` Pinggy TCP service,
+  generation-fenced TCP lease and `ssh-proxy` probe/fallback rules, the
+  mandatory out-of-band ed25519 host-key pin
+  (`SHA256:jD1js+MLtqVSiOLb+UFAxu1URPGD9Be5SqNgCR4tcso`), strict key-only
+  auth, make-before-break rotation, fail-closed boundaries, app graph
+  visibility and the rule that the existing phone `sshd` is never restarted
+  or reconfigured; adds use case 8 with four SVG diagrams and updates
+  ssh/use-cases/architecture docs.
 
 ## In flight
-- #395 Epic 13 phone SSH directory name and trust model (this branch, decision
-  0177): defines the stable `ssh.dir`/`ssh.<D>` directory name for the existing
-  phone `sshd` on `127.0.0.1:8022`, publisher registration through the
-  one-year registrar/`/_publish` path and a Go agent `ssh.dir` Pinggy TCP
-  service, generation-fenced TCP lease and `ssh-proxy` probe/fallback rules,
-  the mandatory out-of-band ed25519 host-key pin
-  (`SHA256:jD1js+MLtqVSiOLb+UFAxu1URPGD9Be5SqNgCR4tcso`) under `HostKeyAlias
-  phone-router-ssh` with strict checking and key-only service-own auth,
-  make-before-break rotation with existing sessions draining, fail-closed
-  boundaries, app graph visibility and manual out-of-band host-key rotation,
-  and the constraint that the existing phone `sshd` is never restarted or
-  reconfigured; adds use case 8 with four service-block/numbered-arrow SVGs
-  and updates ssh/use-cases/architecture docs; docs and decision only,
-  follow-ups #396-#400.
+- #396 Epic 13 publisher registration for the phone SSH service (this branch,
+  decision 0179): adds opt-in Go agent service field `publish: true` which
+  requires the `registrar` block and a normalized lowercase directory hostname
+  with a dot; config validation rejects missing registrar, uppercase or
+  invalid names and single-label names, the registrar gains a redirect-free
+  loopback `Client` for `POST /api/register` with the registrar Host header
+  and API key, and the live agent self-declares each published service as
+  `127.0.0.1:<localPort>` through the virtual registrar and `/_publish` with
+  the one-year default TTL 31536000 before `/_agent` admission, failing
+  closed without starting the session on invalid names, foreign ownership,
+  stale generations, malformed responses or declaration errors; adds
+  `config/ssh-publisher.json.example` with `ssh.dir` Pinggy TCP on-demand and
+  legacy `ssh-termux`, Go config/registrar/CLI tests and Java
+  `PublishEndpointTest` coverage; does not touch or restart `sshd`.
 - #391 graph design images and accessibility (this branch, decision 0178):
   adds Android-free `core.ui.GraphAccessibility` and `GraphAccessibleEntry`
   building screen-reader diagram descriptions, one entry per block and

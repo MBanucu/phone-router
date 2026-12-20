@@ -258,7 +258,15 @@ never restarts sshd/herdr or moves ngrok (see use case 5 in
   `published_names` (`RegistryDatabase` v8, `PublishedName`/
   `SqlitePublishedNameDao`, ownership/generation fencing and tick expiry) via
   `core.publish.PublishEndpoint` wired in `RouterHandler` (no endpoint lease
-  stored). On-demand resolution (#332, decision 0156) wires the shared
+  stored). Publisher self-registration (#396, decision 0179): optional
+  per-service `publish: true` requires the `registrar` block and a normalized
+  lowercase directory hostname with a dot; before `/_agent` admission the
+  live agent calls the local registrar `POST /api/register` with the registrar
+  `Host` header and API key, and the registrar declares `name ->
+  127.0.0.1:<localPort>` through gadget-bearer `/_publish` with the one-year
+  default TTL and generation fencing. Invalid publish config, foreign
+  ownership, stale generations and declaration errors fail closed before the
+  session starts. On-demand resolution (#332, decision 0156) wires the shared
   `SqlitePublishedNameDao` and `AgentService.leases()` broker into
   `ResolutionRoutes`: published names without an unexpired stored endpoint
   request a lease over the owning publisher's `/_agent` socket and relay the

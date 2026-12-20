@@ -194,6 +194,11 @@ func runAgent(ctx context.Context, cfg config.Config, stdout, stderr io.Writer) 
 			}
 		}()
 	}
+	if err := publishConfiguredServices(agentCtx, cfg, stdout); err != nil {
+		cancel()
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
 	if err := agent.Run(agentCtx); err != nil {
 		cancel()
 		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
@@ -204,6 +209,44 @@ func runAgent(ctx context.Context, cfg config.Config, stdout, stderr io.Writer) 
 	}
 	cancel()
 	return exitOK
+}
+
+func publishConfiguredServices(ctx context.Context, cfg config.Config, stdout io.Writer) error {
+	if cfg.Registrar == nil {
+		for _, service := range cfg.Services {
+			if service.Publish {
+				return fmt.Errorf("publish %s: registrar config is required", service.Name)
+			}
+		}
+		return nil
+	}
+	var client *registrar.Client
+	for _, service := range cfg.Services {
+		if !service.Publish {
+			continue
+		}
+		if client == nil {
+			created, err := registrar.NewClient(
+				cfg.Registrar.APIListen, cfg.Registrar.Hostname, cfg.Registrar.APIKey)
+			if err != nil {
+				return err
+			}
+			client = created
+		}
+		origin := fmt.Sprintf("127.0.0.1:%d", service.LocalPort)
+		declaration, err := client.Register(ctx, service.Name, origin)
+		if err != nil {
+			return fmt.Errorf("publish %s: %w", service.Name, err)
+		}
+		fmt.Fprintf(
+			stdout,
+			"published name=%s origin=%s generation=%d expiresAt=%d\n",
+			declaration.Name,
+			declaration.Origin,
+			declaration.Generation,
+			declaration.ExpiresAt)
+	}
+	return nil
 }
 
 func startRegistrar(

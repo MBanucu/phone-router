@@ -8,14 +8,15 @@ One job: one Go binary, `phone-router-agent`, that runs a gadget's tunnels, reso
   ~/.config/phone-router/agent.json), validated by `config/`: `directoryUrl`
   origin (https unless loopback/private/local), `gadgetId`, unique `services`
   with `name`, `localPort`, concrete `provider`, optional
-  `protocol` (`http` default, `tcp` for Pinggy raw-TCP), optional `onDemand`
-  and `upstreamHostMode` (`preserve` default, `endpoint` for Pinggy HTTPS via
-  local-proxy), optional `resolver` (`listen`, `suffix`, `upstream` UDP
-  `host:port` or DoH URL, `answer` IP; may omit services) or `registrar`
+  `protocol` (`http` default, `tcp` for Pinggy raw-TCP), optional `onDemand`,
+  `publish` (requires registrar and normalized lowercase directory hostname
+  with a dot) and `upstreamHostMode` (`preserve` default, `endpoint` for
+  Pinggy HTTPS via local-proxy), optional `resolver` (`listen`, `suffix`,
+  `upstream` UDP `host:port` or DoH URL, `answer` IP; may omit services) or
+  `registrar`
   (`hostname`, loopback `dnsListen`/`apiListen`, `apiKeyFile`), optional
   opt-in `egressProxy`/`egressProxyFile` HTTP CONNECT URL with config-only
-  `noProxy` (decisions 0163/0164), optional non-secret `trust` (`bootstrapPins`,
-  optional `bundleUrl`; decision 0169); token/keys only from env/files, never argv/log.
+  `noProxy` (decisions 0163/0164), non-secret `trust` (`bootstrapPins`, `bundleUrl`; decision 0169); token/keys only from env/files, never argv/log.
 - Module: `go.mod` (`go 1.23`), sole dependency github.com/coder/websocket.
 
 ## Process
@@ -28,8 +29,9 @@ One job: one Go binary, `phone-router-agent`, that runs a gadget's tunnels, reso
   (on-demand endpoints never send `register`).
 - `tunnel/`: no-shell provider argv templates, endpoint/address parsing, local
   upstream probe, restart backoff, process-group tree kill.
-- `registrar/`: optional publisher local DNS interception and bearer-key
-  register/renew/delete API to `/_publish`; contract `docs/registrar-api.*`.
+- `registrar/`: publisher local DNS interception and bearer-key
+  register/renew/delete API to `/_publish`; its client self-registers
+  `publish: true` services before `/_agent` admission and fails closed; `docs/registrar-api.*`.
 - `resolve/`: `/_resolve/<service>` lookup, `ProbeEndpoint` HEAD/TCP with
   shared dialer, `LeaseResolver` adaptive probe/repeat; `egressproxy/`: shared
   fail-closed HTTP CONNECT dialer; `localproxy/`: loopback TLS-SNI/HTTP-Host
@@ -46,9 +48,8 @@ One job: one Go binary, `phone-router-agent`, that runs a gadget's tunnels, reso
   generation-monotonic changes, writes atomic 0600 token-free cache and ACKs
   handovers after fsync, falls back to pull polling.
 - `sshproxy/`: `ssh-proxy` probes direct TCP candidates and pipes stdio; `backoff/`:
-  shared capped exponential backoff with jitter; `localca/`: `.dir` CA/leaf certs and
-  rotation/revocation store (keys 0600; 0166/0171); `trustbundle/`: verify/install
-  signed bundles and sign rotated/revoked ones with a separate ES256 key and generation (0169/0171).
+  capped exponential backoff+jitter; `localca/`: `.dir` CA/leaf certs and
+  rotation/revocation store (0600; 0166/0171); `trustbundle/`: verify/install signed bundles and sign rotated/revoked ones with a separate ES256 key and generation (0169/0171).
 ## Outputs
 - Built binary: `go build ./cmd/phone-router-agent` (CI cross-compiles linux
   amd64/arm64 with `CGO_ENABLED=0`); daemon cache file

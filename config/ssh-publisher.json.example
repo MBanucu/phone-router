@@ -1,0 +1,27 @@
+{
+  "directoryUrl": "https://replace-with-your-dev-domain.ngrok-free.app",
+  "gadgetId": "phone-herdr",
+  "tokenFile": "agent.token",
+  "registrar": {
+    "hostname": "domain-register.dir",
+    "dnsListen": "127.0.0.1:5353",
+    "apiListen": "127.0.0.1:8088",
+    "apiKeyFile": "registrar.key"
+  },
+  "services": [
+    {
+      "name": "ssh.dir",
+      "localPort": 8022,
+      "provider": "pinggy",
+      "protocol": "tcp",
+      "onDemand": true,
+      "publish": true
+    },
+    {
+      "name": "ssh-termux",
+      "localPort": 8022,
+      "provider": "pinggy",
+      "protocol": "tcp"
+    }
+  ]
+}
