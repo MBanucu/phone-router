@@ -20,6 +20,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/MBanucu/phone-router/agent/trustbundle"
 )
 
 type cliTestSigner struct {
@@ -254,6 +256,123 @@ func TestRunTrustInstallRejectsUnpinnedBundleAndKeepsActiveCA(t *testing.T) {
 	}
 	if !bytes.Equal(activeBefore, activeAfter) {
 		t.Fatal("rejected bundle modified the active CA set")
+	}
+}
+
+func TestRunTrustSignPublishesVerifiableBundleAcrossRotationAndRevocation(t *testing.T) {
+	dir := t.TempDir()
+	caDir := filepath.Join(dir, "ca")
+	keyFile := filepath.Join(dir, "signer-key.pem")
+	bundleFile := filepath.Join(dir, "trust-bundle.json")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"ca", "bundle", "--dir", caDir}, tokenEnv, &stdout, &stderr); code != 0 {
+		t.Fatalf("ca bundle exit code = %d; stderr: %s", code, stderr.String())
+	}
+
+	sign := func() string {
+		t.Helper()
+		stdout.Reset()
+		stderr.Reset()
+		code := run(
+			[]string{
+				"trust", "sign",
+				"--ca-dir", caDir,
+				"--signer-key", keyFile,
+				"--bundle-file", bundleFile,
+			},
+			tokenEnv,
+			&stdout,
+			&stderr,
+		)
+		if code != 0 {
+			t.Fatalf("trust sign exit code = %d, want 0; stderr: %s", code, stderr.String())
+		}
+		if strings.Contains(stdout.String(), "PRIVATE KEY") ||
+			strings.Contains(stderr.String(), "PRIVATE KEY") {
+			t.Fatalf("trust sign output leaked private key material: %s%s", stdout.String(), stderr.String())
+		}
+		return stdout.String()
+	}
+
+	output := sign()
+	if !strings.Contains(output, "trust signed generation=1") ||
+		!strings.Contains(output, "pin=sha256:") ||
+		!strings.Contains(output, "cas=1") {
+		t.Fatalf("trust sign output = %q, want generation, pin and CA count", output)
+	}
+	key, err := trustbundle.LoadOrCreateSigningKey(keyFile)
+	if err != nil {
+		t.Fatalf("load signing key: %v", err)
+	}
+	verifyPublished := func(wantGeneration int64, wantCAs, wantRevoked int) trustbundle.Bundle {
+		t.Helper()
+		envelope, err := os.ReadFile(bundleFile)
+		if err != nil {
+			t.Fatalf("read published bundle: %v", err)
+		}
+		verified, err := trustbundle.Verify(envelope, []string{key.Pin()}, time.Now())
+		if err != nil {
+			t.Fatalf("verify published bundle: %v", err)
+		}
+		if verified.Generation != wantGeneration || len(verified.CAs) != wantCAs ||
+			len(verified.RevokedCaFingerprints) != wantRevoked {
+			t.Fatalf("verified bundle generation=%d cas=%d revoked=%d, want %d/%d/%d",
+				verified.Generation, len(verified.CAs), len(verified.RevokedCaFingerprints),
+				wantGeneration, wantCAs, wantRevoked)
+		}
+		return verified
+	}
+	first := verifyPublished(1, 1, 0)
+	oldFingerprint := first.CAs[0].Fingerprint
+
+	if code := run([]string{"ca", "rotate", "--dir", caDir}, tokenEnv, &stdout, &stderr); code != 0 {
+		t.Fatalf("ca rotate exit code = %d; stderr: %s", code, stderr.String())
+	}
+	output = sign()
+	if !strings.Contains(output, "trust signed generation=2") ||
+		!strings.Contains(output, "cas=2") {
+		t.Fatalf("overlap sign output = %q, want generation 2 with two CAs", output)
+	}
+	verifyPublished(2, 2, 0)
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := run(
+		[]string{"ca", "revoke", "--dir", caDir, "--id", "dir-local-ca-1"},
+		tokenEnv,
+		&stdout,
+		&stderr,
+	); code != 0 {
+		t.Fatalf("ca revoke exit code = %d; stderr: %s", code, stderr.String())
+	}
+	output = sign()
+	if !strings.Contains(output, "trust signed generation=3") ||
+		!strings.Contains(output, "cas=1") ||
+		!strings.Contains(output, "revoked=1") {
+		t.Fatalf("revocation sign output = %q, want generation 3 with one CA and one revoked", output)
+	}
+	revoked := verifyPublished(3, 1, 1)
+	if revoked.RevokedCaFingerprints[0] != oldFingerprint {
+		t.Fatalf("revoked fingerprint = %s, want %s",
+			revoked.RevokedCaFingerprints[0], oldFingerprint)
+	}
+	keyInfo, err := os.Stat(keyFile)
+	if err != nil {
+		t.Fatalf("stat signing key: %v", err)
+	}
+	if keyInfo.Mode().Perm() != 0o600 {
+		t.Fatalf("signing key mode = %04o, want 0600", keyInfo.Mode().Perm())
+	}
+}
+
+func TestRunTrustSignRequiresFlags(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"trust", "sign", "--ca-dir", t.TempDir()}, tokenEnv, &stdout, &stderr)
+	if code != 2 {
+		t.Fatalf("run exit code = %d, want 2; stderr: %s", code, stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout = %q, want empty", stdout.String())
 	}
 }
 

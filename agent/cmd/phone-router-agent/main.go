@@ -71,8 +71,11 @@ func runContextWithInput(
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] daemon [--cache FILE]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] resolver")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] trust install --state-dir DIR [--system-bundle FILE] [--base-bundle FILE]")
+		fmt.Fprintln(stderr, "       phone-router-agent trust sign --ca-dir DIR --signer-key FILE --bundle-file FILE")
 		fmt.Fprintln(stderr, "       phone-router-agent ca bundle --dir DIR")
 		fmt.Fprintln(stderr, "       phone-router-agent ca issue --dir DIR --name demo.dir")
+		fmt.Fprintln(stderr, "       phone-router-agent ca rotate --dir DIR")
+		fmt.Fprintln(stderr, "       phone-router-agent ca revoke --dir DIR --id dir-local-ca-1")
 		fmt.Fprintln(stderr, "resolve/ssh-proxy exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 unreachable, 5 auth failed")
 		flags.PrintDefaults()
 	}
@@ -358,10 +361,23 @@ func runResolver(
 }
 
 func runTrust(ctx context.Context, args []string, configPath string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || args[0] != "install" {
+	if len(args) == 0 {
 		printTrustUsage(stderr)
 		return exitUsage
 	}
+	switch args[0] {
+	case "install":
+		return runTrustInstall(ctx, args[1:], configPath, stdout, stderr)
+	case "sign":
+		return runTrustSign(args[1:], stdout, stderr)
+	default:
+		fmt.Fprintf(stderr, "unknown trust command %q\n", args[0])
+		printTrustUsage(stderr)
+		return exitUsage
+	}
+}
+
+func runTrustInstall(ctx context.Context, args []string, configPath string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("phone-router-agent trust install", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	stateDir := flags.String("state-dir", "", "directory for trust state, active CA PEM and combined system CA bundle")
@@ -371,7 +387,7 @@ func runTrust(ctx context.Context, args []string, configPath string, stdout, std
 		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] trust install --state-dir DIR [--system-bundle FILE] [--base-bundle FILE]")
 		flags.PrintDefaults()
 	}
-	if err := flags.Parse(args[1:]); err != nil {
+	if err := flags.Parse(args); err != nil {
 		return exitUsage
 	}
 	if flags.NArg() != 0 || strings.TrimSpace(*stateDir) == "" {
@@ -405,8 +421,57 @@ func runTrust(ctx context.Context, args []string, configPath string, stdout, std
 	return exitOK
 }
 
+func runTrustSign(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("phone-router-agent trust sign", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	caDir := flags.String("ca-dir", "", "directory holding the local CA state and keys")
+	signerKey := flags.String("signer-key", "", "ES256 signing key file created with mode 0600 when missing")
+	bundleFile := flags.String("bundle-file", "", "trust bundle envelope output file")
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, "usage: phone-router-agent trust sign --ca-dir DIR --signer-key FILE --bundle-file FILE")
+		flags.PrintDefaults()
+	}
+	if err := flags.Parse(args); err != nil {
+		return exitUsage
+	}
+	if flags.NArg() != 0 || strings.TrimSpace(*caDir) == "" ||
+		strings.TrimSpace(*signerKey) == "" || strings.TrimSpace(*bundleFile) == "" {
+		flags.Usage()
+		return exitUsage
+	}
+	authority, err := localca.LoadOrCreate(*caDir)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	active := authority.ActiveCAs()
+	cas := make([]trustbundle.CA, 0, len(active))
+	for _, ca := range active {
+		cas = append(cas, trustbundle.CA{ID: ca.ID, Fingerprint: ca.Fingerprint, PEM: ca.PEM})
+	}
+	publisher := trustbundle.Publisher{
+		SigningKeyFile: *signerKey,
+		BundleFile:     *bundleFile,
+	}
+	result, err := publisher.Publish(cas, authority.RevokedFingerprints())
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	fmt.Fprintf(
+		stdout,
+		"trust signed generation=%d pin=%s cas=%d revoked=%d bundle=%s\n",
+		result.Generation,
+		result.SignerKeyID,
+		result.ActiveCAs,
+		result.RevokedCAs,
+		result.BundleFile)
+	return exitOK
+}
+
 func printTrustUsage(stderr io.Writer) {
 	fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] trust install --state-dir DIR [--system-bundle FILE] [--base-bundle FILE]")
+	fmt.Fprintln(stderr, "       phone-router-agent trust sign --ca-dir DIR --signer-key FILE --bundle-file FILE")
 }
 
 func runCA(args []string, stdout, stderr io.Writer) int {
@@ -419,6 +484,10 @@ func runCA(args []string, stdout, stderr io.Writer) int {
 		return runCABundle(args[1:], stdout, stderr)
 	case "issue":
 		return runCAIssue(args[1:], stdout, stderr)
+	case "rotate":
+		return runCARotate(args[1:], stdout, stderr)
+	case "revoke":
+		return runCARevoke(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown ca command %q\n", args[0])
 		printCAUsage(stderr)
@@ -429,6 +498,67 @@ func runCA(args []string, stdout, stderr io.Writer) int {
 func printCAUsage(stderr io.Writer) {
 	fmt.Fprintln(stderr, "usage: phone-router-agent ca bundle --dir DIR")
 	fmt.Fprintln(stderr, "       phone-router-agent ca issue --dir DIR --name demo.dir")
+	fmt.Fprintln(stderr, "       phone-router-agent ca rotate --dir DIR")
+	fmt.Fprintln(stderr, "       phone-router-agent ca revoke --dir DIR --id dir-local-ca-1")
+}
+
+func runCARotate(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("phone-router-agent ca rotate", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	dir := flags.String("dir", "", "directory holding the local CA state and keys")
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, "usage: phone-router-agent ca rotate --dir DIR")
+		flags.PrintDefaults()
+	}
+	if err := flags.Parse(args); err != nil {
+		return exitUsage
+	}
+	if flags.NArg() != 0 || strings.TrimSpace(*dir) == "" {
+		flags.Usage()
+		return exitUsage
+	}
+	authority, err := localca.LoadOrCreate(*dir)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	rotated, err := authority.Rotate()
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	fmt.Fprintf(stdout, "rotated id=%s fingerprint=%s\n", rotated.ID, rotated.Fingerprint)
+	return exitOK
+}
+
+func runCARevoke(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("phone-router-agent ca revoke", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	dir := flags.String("dir", "", "directory holding the local CA state and keys")
+	id := flags.String("id", "", "active CA id to revoke and destroy")
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, "usage: phone-router-agent ca revoke --dir DIR --id dir-local-ca-1")
+		flags.PrintDefaults()
+	}
+	if err := flags.Parse(args); err != nil {
+		return exitUsage
+	}
+	if flags.NArg() != 0 || strings.TrimSpace(*dir) == "" || strings.TrimSpace(*id) == "" {
+		flags.Usage()
+		return exitUsage
+	}
+	authority, err := localca.LoadOrCreate(*dir)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	revoked, err := authority.Revoke(*id)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return exitError
+	}
+	fmt.Fprintf(stdout, "revoked id=%s fingerprint=%s\n", revoked.ID, revoked.Fingerprint)
+	return exitOK
 }
 
 func runCABundle(args []string, stdout, stderr io.Writer) int {
