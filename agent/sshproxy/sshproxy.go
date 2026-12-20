@@ -1,5 +1,5 @@
 // Package sshproxy carries an SSH ProxyCommand stream over a resolved TCP
-// candidate without invoking an external nc or socat binary.
+// target without invoking an external nc or socat binary.
 package sshproxy
 
 import (
@@ -13,17 +13,24 @@ import (
 	"github.com/MBanucu/phone-router/agent/resolve"
 )
 
-// DefaultDialTimeout bounds the connection to the chosen candidate.
+// DefaultDialTimeout bounds the connection to the chosen target.
 const DefaultDialTimeout = 5 * time.Second
 
-// Dial connects to one validated direct TCP candidate.
-func Dial(ctx context.Context, candidate resolve.Candidate, timeout time.Duration) (net.Conn, error) {
+// Target is one validated TCP path that can carry an SSH stream.
+type Target struct {
+	Kind      string
+	Address   string
+	ExpiresAt int64
+}
+
+// Dial connects to one validated TCP target.
+func Dial(ctx context.Context, target Target, timeout time.Duration) (net.Conn, error) {
 	if timeout <= 0 {
 		return nil, errors.New("dial timeout must be positive")
 	}
-	address, err := candidate.TCPAddress()
+	address, err := targetDialAddress(target)
 	if err != nil {
-		return nil, fmt.Errorf("candidate address: %w", err)
+		return nil, err
 	}
 	dialer := &net.Dialer{Timeout: timeout}
 	connection, err := dialer.DialContext(ctx, "tcp", address)
@@ -33,7 +40,21 @@ func Dial(ctx context.Context, candidate resolve.Candidate, timeout time.Duratio
 	return connection, nil
 }
 
-// Pipe copies stdin to the candidate and candidate output to stdout until the
+func targetDialAddress(target Target) (string, error) {
+	if target.Kind == "" {
+		return "", errors.New("target kind is required")
+	}
+	if target.Kind != endpointKind && !resolve.IsTCPCandidateKind(target.Kind) {
+		return "", fmt.Errorf("target kind %q is not a TCP candidate", target.Kind)
+	}
+	address, err := resolve.ParseTCPEndpoint(target.Address)
+	if err != nil {
+		return "", fmt.Errorf("%s target address: %w", target.Kind, err)
+	}
+	return address, nil
+}
+
+// Pipe copies stdin to the target and target output to stdout until the
 // remote side closes. Stdin EOF half-closes the write side so the remote
 // command can finish and flush its response.
 func Pipe(ctx context.Context, connection net.Conn, stdin io.Reader, stdout io.Writer) error {

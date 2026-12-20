@@ -89,6 +89,22 @@ Updated: 2026-12-20. Update at every milestone boundary.
   `config/ssh-publisher.json.example` with `ssh.dir` Pinggy TCP on-demand and
   legacy `ssh-termux`, Go config/registrar/CLI tests and Java
   `PublishEndpointTest` coverage; does not touch or restart `sshd`.
+- #397 Resolver ssh-proxy client configuration (this branch, decisions 0177
+  and 0181): `agent/sshproxy` adds `Target`/`TCPTargets`/`Resolver` so
+  `ssh-proxy` resolves the full `ssh.dir`/`ssh.<D>` name fresh per connection,
+  rejects expired lookups (exit 3) and stale repeated generations, keeps
+  ranked direct TCP candidates plus a valid TCP endpoint lease, removes
+  HTTP/HTTPS entries and deduplicates addresses, probes each target with a
+  TCP connect and optional bounded SSH-2.0 banner read without sending client
+  bytes, repeats failed probes up to three attempts in the 5 s budget, fails
+  closed without HTTP or legacy fallback and does not leak the bearer token;
+  `resolve.ParseTCPEndpoint` validates TCP endpoint/candidate addresses; adds
+  the concrete `config/ssh_config.ssh-dir.example` and NixOS
+  `services.phone-router-agent.sshClient` strict Host block with optional
+  out-of-band mode 0600 `pinnedHostKey`; Go tests and
+  `scripts/verify-ssh-proxy.sh` cover endpoint, expiry, banner, repeat and
+  token-redaction behavior; existing phone `sshd` is never restarted or
+  reconfigured; #399/#400 remain.
 - #391 graph design images and accessibility (this branch, decision 0178):
   adds Android-free `core.ui.GraphAccessibility` and `GraphAccessibleEntry`
   building screen-reader diagram descriptions, one entry per block and

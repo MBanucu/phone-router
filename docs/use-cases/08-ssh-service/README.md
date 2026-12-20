@@ -40,10 +40,10 @@ OpenSSH starts `phone-router-agent ssh-proxy ssh.dir` as its `ProxyCommand`.
 The proxy validates the full directory name and performs a fresh
 `GET /_resolve/ssh.dir` lookup with its bearer token over HTTPS, with the
 existing 5-second timeout, no redirects and the 1 MiB bound. The directory
-returns the generation, expiry, `tcp://` endpoint lease and candidates. The
-proxy keeps only TCP addresses, discards HTTP or HTTPS entries, and probes
-each candidate with a TCP connect and an optional bounded SSH identification
-banner read before it forwards any client bytes. The probe never sends a
+returns the generation, expiry, `tcp://` endpoint lease and candidates. The proxy keeps ranked direct TCP candidates and a valid TCP endpoint lease,
+discards HTTP or HTTPS entries, deduplicates addresses, and probes each
+target with a TCP connect and an optional bounded SSH identification banner
+read before it forwards any client bytes. The probe never sends a
 client banner, key or token. If every probe fails, or a lookup is expired,
 revoked, malformed or stale, the proxy exits 4 with empty stdout and does not
 fall back to HTTP or to the legacy `ssh-termux` service.

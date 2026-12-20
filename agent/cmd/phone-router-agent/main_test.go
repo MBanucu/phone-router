@@ -455,6 +455,37 @@ func candidateJSON(kind, address string, expiresAt int64) string {
 		`{"kind":%q,"address":%q,"ttl":300000,"expiresAt":%d}`, kind, address, expiresAt)
 }
 
+func sshLookupDocument(now time.Time, service, endpoint string, generation int64, expiresAt int64, candidates ...string) string {
+	return fmt.Sprintf(
+		`{"service":%q,"provider":"pinggy","endpoint":%q,"generation":%d,`+
+			`"issuedAt":%d,"expiresAt":%d,"health":"healthy","candidates":[%s]}`,
+		service, endpoint, generation, now.UnixMilli(), expiresAt, strings.Join(candidates, ","))
+}
+
+func startCountingListener(t *testing.T) (string, *atomic.Int64) {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen counting server: %v", err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	var accepted atomic.Int64
+	go func() {
+		for {
+			connection, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			accepted.Add(1)
+			go func() {
+				defer connection.Close()
+				io.Copy(connection, connection)
+			}()
+		}
+	}()
+	return listener.Addr().String(), &accepted
+}
+
 func TestRunResolvePrintsLookupCandidatesInOrderWithCountdown(t *testing.T) {
 	now := time.Now()
 	candidateExpires := now.Add(5*time.Minute + 30*time.Second).UnixMilli()
@@ -1060,6 +1091,208 @@ func TestRunSSHProxyFailsClosedWhenTCPCandidatesAreDown(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "candidate") {
 		t.Errorf("stderr = %q, want candidate reachability error", stderr.String())
+	}
+}
+
+func TestRunSSHProxyResolvesFullDirectoryNameEndpointAndDoesNotLeakToken(t *testing.T) {
+	now := time.Now()
+	echoAddress, _ := startCountingListener(t)
+	seen := make(chan seenRequest, 2)
+	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen <- seenRequest{method: r.Method, path: r.URL.Path, auth: r.Header.Get("Authorization")}
+		fmt.Fprint(w, sshLookupDocument(
+			now,
+			"ssh.dir",
+			"tcp://"+echoAddress,
+			7,
+			now.Add(10*time.Minute).UnixMilli(),
+			candidateJSON("tunnel", "https://tunnel.example.test", now.Add(10*time.Minute).UnixMilli()),
+		))
+	}))
+	defer directory.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, directory.URL)
+	var stdout, stderr bytes.Buffer
+
+	code := runContextWithInput(
+		context.Background(),
+		[]string{"--config", configPath, "ssh-proxy", "ssh.dir"},
+		tokenEnv,
+		strings.NewReader("echo through ssh.dir\n"),
+		&stdout,
+		&stderr,
+	)
+
+	if code != 0 {
+		t.Fatalf("run exit code = %d, want 0; stderr: %s", code, stderr.String())
+	}
+	if stdout.String() != "echo through ssh.dir\n" {
+		t.Fatalf("stdout = %q, want echoed stdin through endpoint", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "ssh-proxy: service=ssh.dir chosen endpoint "+echoAddress) {
+		t.Errorf("stderr missing chosen endpoint:\n%s", stderr.String())
+	}
+	request := <-seen
+	if request.method != http.MethodGet || request.path != "/_resolve/ssh.dir" {
+		t.Errorf("directory request = %+v, want GET /_resolve/ssh.dir", request)
+	}
+	if strings.Contains(stdout.String(), cliToken) || strings.Contains(stderr.String(), cliToken) {
+		t.Fatalf("ssh-proxy output leaked the token")
+	}
+}
+
+func TestRunSSHProxyRepeatsLookupAfterFailedProbe(t *testing.T) {
+	now := time.Now()
+	dead := deadProbeAddress(t)
+	echoAddress, _ := startCountingListener(t)
+	var directoryCalls atomic.Int64
+	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		call := directoryCalls.Add(1)
+		endpoint := dead
+		if call > 1 {
+			endpoint = echoAddress
+		}
+		fmt.Fprint(w, sshLookupDocument(
+			now,
+			"ssh.dir",
+			"tcp://"+endpoint,
+			7,
+			now.Add(10*time.Minute).UnixMilli(),
+		))
+	}))
+	defer directory.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, directory.URL)
+	var stdout, stderr bytes.Buffer
+
+	code := runContextWithInput(
+		context.Background(),
+		[]string{"--config", configPath, "ssh-proxy", "ssh.dir"},
+		tokenEnv,
+		strings.NewReader("retried echo\n"),
+		&stdout,
+		&stderr,
+	)
+
+	if code != 0 {
+		t.Fatalf("run exit code = %d, want 0; stderr: %s", code, stderr.String())
+	}
+	if stdout.String() != "retried echo\n" {
+		t.Fatalf("stdout = %q, want echoed stdin after retry", stdout.String())
+	}
+	if directoryCalls.Load() != 2 {
+		t.Fatalf("directory calls = %d, want 2", directoryCalls.Load())
+	}
+	if strings.Contains(stdout.String(), cliToken) || strings.Contains(stderr.String(), cliToken) {
+		t.Fatalf("ssh-proxy output leaked the token")
+	}
+}
+
+func TestRunSSHProxyFailsClosedOnExpiredLookupWithoutDialing(t *testing.T) {
+	now := time.Now()
+	address, accepted := startCountingListener(t)
+	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, sshLookupDocument(
+			now,
+			"ssh.dir",
+			"tcp://"+address,
+			7,
+			now.Add(-time.Millisecond).UnixMilli(),
+		))
+	}))
+	defer directory.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, directory.URL)
+	var stdout, stderr bytes.Buffer
+
+	code := runContextWithInput(
+		context.Background(),
+		[]string{"--config", configPath, "ssh-proxy", "ssh.dir"},
+		tokenEnv,
+		strings.NewReader("never sent\n"),
+		&stdout,
+		&stderr,
+	)
+
+	if code != 3 {
+		t.Fatalf("run exit code = %d, want 3 for expired lookup; stderr: %s", code, stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout = %q, want empty", stdout.String())
+	}
+	if accepted.Load() != 0 {
+		t.Errorf("server accepted %d connections, want 0 before expiry check", accepted.Load())
+	}
+	if !strings.Contains(stderr.String(), "expired") {
+		t.Errorf("stderr = %q, want expired lookup error", stderr.String())
+	}
+	if strings.Contains(stdout.String(), cliToken) || strings.Contains(stderr.String(), cliToken) {
+		t.Fatalf("ssh-proxy output leaked the token")
+	}
+}
+
+func TestRunSSHProxyRejectsNonSSHBannerWithoutForwardingClientBytes(t *testing.T) {
+	now := time.Now()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen non-SSH server: %v", err)
+	}
+	defer listener.Close()
+	var received atomic.Int64
+	go func() {
+		for {
+			connection, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer connection.Close()
+				_, _ = connection.Write([]byte("HTTP/1.1 200 OK\r\n\r\n"))
+				buffer := make([]byte, 256)
+				for {
+					read, err := connection.Read(buffer)
+					received.Add(int64(read))
+					if err != nil {
+						return
+					}
+				}
+			}()
+		}
+	}()
+	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, sshLookupDocument(
+			now,
+			"ssh.dir",
+			"tcp://"+listener.Addr().String(),
+			7,
+			now.Add(10*time.Minute).UnixMilli(),
+		))
+	}))
+	defer directory.Close()
+	dir := t.TempDir()
+	configPath := writeResolveConfig(t, dir, directory.URL)
+	var stdout, stderr bytes.Buffer
+
+	code := runContextWithInput(
+		context.Background(),
+		[]string{"--config", configPath, "ssh-proxy", "ssh.dir"},
+		tokenEnv,
+		strings.NewReader("never sent\n"),
+		&stdout,
+		&stderr,
+	)
+
+	if code != 4 {
+		t.Fatalf("run exit code = %d, want 4; stderr: %s", code, stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout = %q, want empty", stdout.String())
+	}
+	if received.Load() != 0 {
+		t.Errorf("non-SSH server received %d client bytes, want 0", received.Load())
+	}
+	if strings.Contains(stdout.String(), cliToken) || strings.Contains(stderr.String(), cliToken) {
+		t.Fatalf("ssh-proxy output leaked the token")
 	}
 }
 
