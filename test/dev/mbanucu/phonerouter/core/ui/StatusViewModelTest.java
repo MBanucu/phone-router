@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.ui;
 
+import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokAccountUsage;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
@@ -333,7 +334,8 @@ public final class StatusViewModelTest {
             List.of(),
             List.of(change),
             Map.of(),
-            1);
+            1,
+            NetworkGraph.empty());
     assertEquals("synced \u00b7 adb 20:09", viewModel.syncedLabel(withChange, NOW, ZoneOffset.UTC));
   }
 
@@ -440,7 +442,8 @@ public final class StatusViewModelTest {
         presence,
         List.of(),
         Map.of(),
-        0);
+        0,
+        NetworkGraph.empty());
   }
 
   private static NgrokQuotaMeter configuredMeter() {

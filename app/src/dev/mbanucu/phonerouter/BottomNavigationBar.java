@@ -13,7 +13,7 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
 
-/** Fixed six-destination bottom navigation bar with per-screen unread badge counts. */
+/** Fixed seven-destination bottom navigation bar with per-screen unread badge counts. */
 final class BottomNavigationBar extends LinearLayout {
   interface Listener {
     void onSelected(AppScreen screen);
@@ -79,14 +79,14 @@ final class BottomNavigationBar extends LinearLayout {
     switch (screen) {
       case STATUS:
         return "\u25C9";
+      case GRAPH:
+        return "\u25A6";
       case ROUTES:
         return "\u21C4";
       case GADGETS:
         return "\u25A3";
       case PROVIDERS:
         return "\u2601";
-      case GRAPH:
-        return "\u25C7";
       case AUDIT:
         return "\u25A4";
       case SETTINGS:

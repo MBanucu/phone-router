@@ -46,6 +46,11 @@ public record NetworkGraph(
     return nodes.equals(other.nodes) && connections.equals(other.connections);
   }
 
+  /** Empty graph used before the directory publishes a snapshot or after it stops. */
+  public static NetworkGraph empty() {
+    return new NetworkGraph(0L, List.of(), List.of());
+  }
+
   public String toJson() {
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("generatedAt", generatedAt);

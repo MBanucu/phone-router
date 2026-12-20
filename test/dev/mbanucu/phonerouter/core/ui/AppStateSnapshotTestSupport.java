@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.ui;
 
+import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.state.AppStateSnapshot;
@@ -24,6 +25,7 @@ final class AppStateSnapshotTestSupport {
         List.of(),
         List.of(),
         Map.of(),
-        0);
+        0,
+        NetworkGraph.empty());
   }
 }

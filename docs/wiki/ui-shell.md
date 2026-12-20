@@ -4,15 +4,15 @@ Epic 8 (#268) replaced the single overloaded `MainActivity` page with a
 bottom navigation shell and six destinations. #270 built the shell and the
 Status screen, #271 the Routes list/detail/editor screens, #272 the Gadgets
 list/detail/create screens, #273 the Providers list/detail and filterable
-Audit screens, and #274 the Settings screen. Epic 12 #388 adds the Graph
-destination with the directory diagram and protocol/state connection arrows
-(decision 0173). Shared state comes from [app-state](app-state.md) (decision
-0127).
+Audit screens, and #274 the Settings screen. Epic 12 adds the seventh `Graph`
+destination with the block canvas and protocol/state connection arrows
+(#387 decision 0176, #388 decision 0173, #389 decision 0174, #390 decision 0175). Shared state comes from
+[app-state](app-state.md) (decision 0127).
 
 ## Shell
 
-- `BottomNavigationBar` renders the fixed destinations from
-  `AppScreen.values()`: Status, Routes, Gadgets, Providers, Graph, Audit,
+- `BottomNavigationBar` renders the seven destinations from
+  `AppScreen.values()`: Status, Graph, Routes, Gadgets, Providers, Audit,
   Settings.
   Each tab shows its centered icon above its centered label, plus `(N)` when
   that destination has unread background/adb changes; the active tab is
@@ -22,8 +22,9 @@ destination with the directory diagram and protocol/state connection arrows
   snapshot's unread counts. `MainActivity` saves the selected screen across
   activity recreation and calls `RouterService.markScreenSeen` when a tab is
   selected.
-- `MainActivity` keeps one `ScrollView` per destination and swaps visibility;
-  existing view instances/inputs are preserved. The global header shows the
+- `MainActivity` keeps one screen view per destination and swaps visibility;
+  existing view instances/inputs are preserved (each screen wraps content in
+  its own `ScrollView` where needed). The global header shows the
   active destination, a green `synced` pill with last-change actor/time while
   observing shared state, and the clickable humanized change badge (`No new
   changes` / `1 new change on Status` / `3 new changes: ...`).
@@ -280,22 +281,34 @@ Tests: `SettingsNavigationTest`, `SettingsViewModelTest`,
 
 ## Graph screen
 
-`GraphPanel` hosts the directory network block diagram from
-`core.ui.GraphDiagramLayout` and `GraphDiagramView` (decision 0173). It
-refreshes every tick from `RouterService.directoryGraph()`, which returns a
-`RouterHandler.networkGraph()` snapshot or empty when the directory is
-stopped or building fails. Blocks are grouped in vertical kind bands with a
-`kind · state` subtitle; each connection arrow carries a
-`<protocol> · <state>` label chip, a state colour (green live, amber idle,
-red disconnected/expired, muted unknown) and one arrowhead for `forward` or
-two for `bidirectional`. A stopped directory clears the diagram and shows
-the stopped hint; a graph with no connections adds the empty hint. The
-summary line states block and connection counts. Live updates (#390,
-decision 0175) push directory event changes from `RouterService`
+`GraphPanel` hosts the directory network graph blocks in a `ScrollView` with
+headline, block/service/connection summary, canvas and footnote, plus the
+connection-arrow diagram (decisions 0176 and 0173). `core.ui.GraphCanvasViewModel`
+maps `NetworkGraph` nodes into sections in node-kind order (device, gadget,
+service, route, lease, provider, process) with block kind labels, detail text
+and canvas tones from state and health; service blocks summarize public path,
+origin, upstream or protocol. `core.ui.GraphCanvasLayout` computes
+deterministic columns and non-overlapping boxes within the viewport width;
+the Android `GraphCanvasView` measures its height from the layout and draws
+rounded blocks and clipped text on `Canvas`. An empty graph shows the
+empty-state text instead of the canvas.
+
+`GraphPanel` also refreshes the directory network block diagram from
+`core.ui.GraphDiagramLayout` and `GraphDiagramView` every tick from
+`RouterService.directoryGraph()`, which returns a `RouterHandler.networkGraph()`
+snapshot or empty when the directory is stopped or building fails. Blocks are
+grouped in vertical kind bands with a `kind · state` subtitle; each
+connection arrow carries a `<protocol> · <state>` label chip, a state colour
+(green live, amber idle, red disconnected/expired, muted unknown) and one
+arrowhead for `forward` or two for `bidirectional`. A stopped directory clears
+the diagram and shows the stopped hint; a graph with no connections adds the
+empty hint. The summary line states block and connection counts. Tapping a
+diagram block or arrow opens a detail page (decision 0174). Live updates
+(#390, decision 0175) push directory event changes from `RouterService`
 `observeDirectoryGraph` to `GraphPanel.refresh` while the activity is
 resumed, with the 1 s tick snapshot as fallback; `GraphDiagramView` skips
-layout and redraw when the graph content is unchanged. Tap detail pages
-(#389) and design/accessibility work (#391) remain follow-ups.
+layout and redraw when the graph content is unchanged. Design/accessibility
+work (#391) remains a follow-up.
 
 ## Destinations
 
@@ -305,7 +318,7 @@ layout and redraw when the graph content is unchanged. Tap detail pages
 | Routes | `RoutesPanel` list/detail/editor (#271) |
 | Gadgets | `GadgetsPanel` list/detail/create/reveal (#272) |
 | Providers | `ProvidersPanel` list/detail with per-provider quota/health (#273) |
-| Graph | `GraphPanel` block diagram with protocol/state connection arrows (#388) |
+| Graph | `GraphPanel` block canvas, detail pages and protocol/state connection arrows (#387, #388, #389) |
 | Audit | `AuditLogPanel` category filters, actor tags, redacted export (#273) |
 | Settings | `SettingsPanel` section tiles/subpages (#274) |
 
@@ -318,7 +331,8 @@ Tests: `StatusViewModelTest`, `NavigationViewModelTest`,
 `ProviderAuditEntriesTest`, `ProvidersScreenWiringTest`,
 `SettingsNavigationTest`, `SettingsViewModelTest`,
 `BootRestartPreferenceTest`, `SettingsScreenWiringTest`,
-`GraphDiagramLayoutTest`, `AppScreenTest`, `GraphScreenWiringTest`, with existing
+`GraphDiagramLayoutTest`, `GraphCanvasViewModelTest`, `AppScreenTest`,
+`GraphScreenWiringTest`, `GraphCanvasWiringTest`, with existing
 `AdbControlWiringTest`/`KillSwitchWiringTest`/`AuditUiWiringTest`/
 `TokenManagementWiringTest`/`ServiceListWiringTest`/`RouteUiWiringTest`/
 `BatteryBootWiringTest` still green. Decisions 0140, 0138, 0137, 0136, 0134,

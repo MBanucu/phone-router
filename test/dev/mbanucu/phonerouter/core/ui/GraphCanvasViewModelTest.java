@@ -34,7 +34,8 @@ public final class GraphCanvasViewModelTest {
     GraphCanvasModel model = viewModel.view(graph);
 
     assertEquals("Directory network", model.headline());
-    assertEquals("6 blocks" + SEPARATOR + "2 services" + SEPARATOR + "2 connections", model.summary());
+    assertEquals(
+        "6 blocks" + SEPARATOR + "2 services" + SEPARATOR + "2 connections", model.summary());
     assertEquals(false, model.empty());
     assertEquals(6, model.blockCount());
     assertEquals(2, model.serviceCount());
@@ -71,9 +72,12 @@ public final class GraphCanvasViewModelTest {
     assertEquals(GraphCanvasTone.OK, block(GraphState.ACTIVE, EndpointHealth.HEALTHY).tone());
     assertEquals(GraphCanvasTone.OK, block(GraphState.CONNECTED, EndpointHealth.UNKNOWN).tone());
     assertEquals(GraphCanvasTone.OK, block(GraphState.IDLE, EndpointHealth.HEALTHY).tone());
-    assertEquals(GraphCanvasTone.CRITICAL, block(GraphState.ACTIVE, EndpointHealth.UNHEALTHY).tone());
-    assertEquals(GraphCanvasTone.CRITICAL, block(GraphState.EXPIRED, EndpointHealth.HEALTHY).tone());
-    assertEquals(GraphCanvasTone.WARNING, block(GraphState.DISCONNECTED, EndpointHealth.UNKNOWN).tone());
+    assertEquals(
+        GraphCanvasTone.CRITICAL, block(GraphState.ACTIVE, EndpointHealth.UNHEALTHY).tone());
+    assertEquals(
+        GraphCanvasTone.CRITICAL, block(GraphState.EXPIRED, EndpointHealth.HEALTHY).tone());
+    assertEquals(
+        GraphCanvasTone.WARNING, block(GraphState.DISCONNECTED, EndpointHealth.UNKNOWN).tone());
     assertEquals(GraphCanvasTone.MUTED, block(GraphState.IDLE, EndpointHealth.UNKNOWN).tone());
     assertEquals(GraphCanvasTone.MUTED, block(GraphState.UNKNOWN, EndpointHealth.UNKNOWN).tone());
   }
@@ -86,7 +90,8 @@ public final class GraphCanvasViewModelTest {
     assertEquals(true, empty.empty());
     assertEquals(0, empty.blockCount());
     assertEquals(0, empty.serviceCount());
-    assertEquals("0 blocks" + SEPARATOR + "0 services" + SEPARATOR + "0 connections", empty.summary());
+    assertEquals(
+        "0 blocks" + SEPARATOR + "0 services" + SEPARATOR + "0 connections", empty.summary());
     assertEquals("Start the directory to show network blocks", empty.emptyText());
     assertEquals(0, empty.sections().size());
   }
@@ -104,22 +109,22 @@ public final class GraphCanvasViewModelTest {
     assertEquals(0, deviceHeader.y());
     assertEquals(360, deviceHeader.width());
     assertEquals(24, deviceHeader.height());
-    GraphBlockPlacement device = layout.blocks().get(0);
+    GraphCanvasBlockPlacement device = layout.blocks().get(0);
     assertEquals("device:phone", device.block().id());
     assertEquals(0, device.x());
     assertEquals(28, device.y());
     assertEquals(175, device.width());
     assertEquals(72, device.height());
-    GraphBlockPlacement gadget = layout.blocks().get(1);
+    GraphCanvasBlockPlacement gadget = layout.blocks().get(1);
     assertEquals(0, gadget.x());
     assertEquals(136, gadget.y());
-    GraphBlockPlacement herdr = layout.blocks().get(2);
+    GraphCanvasBlockPlacement herdr = layout.blocks().get(2);
     assertEquals(0, herdr.x());
     assertEquals(244, herdr.y());
-    GraphBlockPlacement published = layout.blocks().get(3);
+    GraphCanvasBlockPlacement published = layout.blocks().get(3);
     assertEquals(185, published.x());
     assertEquals(244, published.y());
-    for (GraphBlockPlacement placement : layout.blocks()) {
+    for (GraphCanvasBlockPlacement placement : layout.blocks()) {
       assertEquals(true, placement.x() >= 0);
       assertEquals(true, placement.right() <= 360);
       assertEquals(true, placement.bottom() <= layout.height());
@@ -130,7 +135,7 @@ public final class GraphCanvasViewModelTest {
       }
     }
     for (GraphSectionHeader header : layout.headers()) {
-      for (GraphBlockPlacement placement : layout.blocks()) {
+      for (GraphCanvasBlockPlacement placement : layout.blocks()) {
         assertEquals(false, overlaps(header, placement));
       }
     }
@@ -141,7 +146,7 @@ public final class GraphCanvasViewModelTest {
     GraphCanvasModel model = twoServiceModel();
     GraphCanvasLayout layout = GraphCanvasLayout.compute(model, 120, 1f);
 
-    assertEquals(2, layout.headers().size());
+    assertEquals(1, layout.headers().size());
     assertEquals(2, layout.blocks().size());
     assertEquals(120, layout.headers().get(0).width());
     assertEquals(120, layout.blocks().get(0).width());
@@ -167,24 +172,61 @@ public final class GraphCanvasViewModelTest {
     assertThrows(NullPointerException.class, () -> viewModel.view(null));
     assertThrows(
         IllegalArgumentException.class,
-        () -> new GraphBlock(" ", GraphNodeKind.SERVICE, "herdr", GraphState.ACTIVE, EndpointHealth.UNKNOWN, OptionalLong.empty(), ""));
+        () ->
+            new GraphBlock(
+                " ",
+                GraphNodeKind.SERVICE,
+                "herdr",
+                GraphState.ACTIVE,
+                EndpointHealth.UNKNOWN,
+                OptionalLong.empty(),
+                ""));
     assertThrows(
         IllegalArgumentException.class,
-        () -> new GraphBlock("service:herdr", GraphNodeKind.SERVICE, " ", GraphState.ACTIVE, EndpointHealth.UNKNOWN, OptionalLong.empty(), ""));
+        () ->
+            new GraphBlock(
+                "service:herdr",
+                GraphNodeKind.SERVICE,
+                " ",
+                GraphState.ACTIVE,
+                EndpointHealth.UNKNOWN,
+                OptionalLong.empty(),
+                ""));
     assertThrows(
         IllegalArgumentException.class,
-        () -> new GraphBlock("service:herdr", GraphNodeKind.SERVICE, "herdr", GraphState.ACTIVE, EndpointHealth.UNKNOWN, OptionalLong.of(-1L), ""));
+        () ->
+            new GraphBlock(
+                "service:herdr",
+                GraphNodeKind.SERVICE,
+                "herdr",
+                GraphState.ACTIVE,
+                EndpointHealth.UNKNOWN,
+                OptionalLong.of(-1L),
+                ""));
     assertThrows(
         NullPointerException.class,
-        () -> new GraphBlock("service:herdr", GraphNodeKind.SERVICE, "herdr", GraphState.ACTIVE, EndpointHealth.UNKNOWN, OptionalLong.empty(), null));
+        () ->
+            new GraphBlock(
+                "service:herdr",
+                GraphNodeKind.SERVICE,
+                "herdr",
+                GraphState.ACTIVE,
+                EndpointHealth.UNKNOWN,
+                OptionalLong.empty(),
+                null));
     GraphCanvasModel model = layoutModel();
     assertThrows(NullPointerException.class, () -> GraphCanvasLayout.compute(null, 360, 1f));
     assertThrows(IllegalArgumentException.class, () -> GraphCanvasLayout.compute(model, 0, 1f));
     assertThrows(IllegalArgumentException.class, () -> GraphCanvasLayout.compute(model, 360, 0f));
-    assertThrows(IllegalArgumentException.class, () -> GraphCanvasLayout.compute(model, 360, Float.NaN));
+    assertThrows(
+        IllegalArgumentException.class, () -> GraphCanvasLayout.compute(model, 360, Float.NaN));
     assertThrows(
         IllegalArgumentException.class,
-        () -> new GraphCanvasSection(GraphNodeKind.SERVICE, " ", List.of(block(GraphState.ACTIVE, EndpointHealth.UNKNOWN))));
+        () ->
+            new GraphCanvasSection(
+                GraphNodeKind.SERVICE,
+                " ",
+                List.of(block(GraphState.ACTIVE, EndpointHealth.UNKNOWN))));
     assertThrows(
         IllegalArgumentException.class,
         () -> new GraphCanvasSection(GraphNodeKind.SERVICE, "Services", List.of()));
@@ -277,19 +319,49 @@ public final class GraphCanvasViewModelTest {
         new GraphCanvasSection(
             GraphNodeKind.DEVICE,
             "Devices",
-            List.of(new GraphBlock("device:phone", GraphNodeKind.DEVICE, "phone directory", GraphState.ACTIVE, EndpointHealth.UNKNOWN, OptionalLong.empty(), "directory")));
+            List.of(
+                new GraphBlock(
+                    "device:phone",
+                    GraphNodeKind.DEVICE,
+                    "phone directory",
+                    GraphState.ACTIVE,
+                    EndpointHealth.UNKNOWN,
+                    OptionalLong.empty(),
+                    "directory")));
     GraphCanvasSection gadgets =
         new GraphCanvasSection(
             GraphNodeKind.GADGET,
             "Gadgets",
-            List.of(new GraphBlock("gadget:nixos-laptop", GraphNodeKind.GADGET, "nixos-laptop", GraphState.CONNECTED, EndpointHealth.UNKNOWN, OptionalLong.empty(), "nixos")));
+            List.of(
+                new GraphBlock(
+                    "gadget:nixos-laptop",
+                    GraphNodeKind.GADGET,
+                    "nixos-laptop",
+                    GraphState.CONNECTED,
+                    EndpointHealth.UNKNOWN,
+                    OptionalLong.empty(),
+                    "nixos")));
     GraphCanvasSection services =
         new GraphCanvasSection(
             GraphNodeKind.SERVICE,
             "Services",
             List.of(
-                new GraphBlock("service:herdr", GraphNodeKind.SERVICE, "herdr", GraphState.ACTIVE, EndpointHealth.HEALTHY, OptionalLong.of(3L), "/herdr"),
-                new GraphBlock("service:site.dir", GraphNodeKind.SERVICE, "site.dir", GraphState.IDLE, EndpointHealth.UNKNOWN, OptionalLong.empty(), "127.0.0.1:8080")));
+                new GraphBlock(
+                    "service:herdr",
+                    GraphNodeKind.SERVICE,
+                    "herdr",
+                    GraphState.ACTIVE,
+                    EndpointHealth.HEALTHY,
+                    OptionalLong.of(3L),
+                    "/herdr"),
+                new GraphBlock(
+                    "service:site.dir",
+                    GraphNodeKind.SERVICE,
+                    "site.dir",
+                    GraphState.IDLE,
+                    EndpointHealth.UNKNOWN,
+                    OptionalLong.empty(),
+                    "127.0.0.1:8080")));
     return new GraphCanvasModel(
         "Directory network",
         "4 blocks" + SEPARATOR + "2 services" + SEPARATOR + "0 connections",
@@ -307,8 +379,22 @@ public final class GraphCanvasViewModelTest {
                 GraphNodeKind.SERVICE,
                 "Services",
                 List.of(
-                    new GraphBlock("service:a", GraphNodeKind.SERVICE, "a", GraphState.ACTIVE, EndpointHealth.HEALTHY, OptionalLong.empty(), "/a"),
-                    new GraphBlock("service:b", GraphNodeKind.SERVICE, "b", GraphState.ACTIVE, EndpointHealth.HEALTHY, OptionalLong.empty(), "/b")))));
+                    new GraphBlock(
+                        "service:a",
+                        GraphNodeKind.SERVICE,
+                        "a",
+                        GraphState.ACTIVE,
+                        EndpointHealth.HEALTHY,
+                        OptionalLong.empty(),
+                        "/a"),
+                    new GraphBlock(
+                        "service:b",
+                        GraphNodeKind.SERVICE,
+                        "b",
+                        GraphState.ACTIVE,
+                        EndpointHealth.HEALTHY,
+                        OptionalLong.empty(),
+                        "/b")))));
   }
 
   private static GraphBlock block(GraphState state, EndpointHealth health) {
@@ -333,18 +419,31 @@ public final class GraphCanvasViewModelTest {
     throw new AssertionError("missing service block: " + id);
   }
 
-  private static boolean overlaps(GraphSectionHeader header, GraphBlockPlacement block) {
+  private static boolean overlaps(GraphSectionHeader header, GraphCanvasBlockPlacement block) {
     return overlaps(
-        header.x(), header.y(), header.width(), header.height(), block.x(), block.y(), block.width(), block.height());
+        header.x(),
+        header.y(),
+        header.width(),
+        header.height(),
+        block.x(),
+        block.y(),
+        block.width(),
+        block.height());
   }
 
-  private static boolean overlaps(GraphBlockPlacement first, GraphBlockPlacement second) {
+  private static boolean overlaps(GraphCanvasBlockPlacement first, GraphCanvasBlockPlacement second) {
     return overlaps(
-        first.x(), first.y(), first.width(), first.height(), second.x(), second.y(), second.width(), second.height());
+        first.x(),
+        first.y(),
+        first.width(),
+        first.height(),
+        second.x(),
+        second.y(),
+        second.width(),
+        second.height());
   }
 
-  private static boolean overlaps(
-      int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh) {
+  private static boolean overlaps(int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh) {
     return ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah;
   }
 

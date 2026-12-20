@@ -271,9 +271,9 @@ public final class RouterHandlerTest {
       assertEquals(EndpointHealth.HEALTHY, service.health());
       GraphNode device = node(snapshot, "device:phone");
       assertEquals(GraphNodeKind.DEVICE, device.kind());
-      GraphConnection tunnel = connection(snapshot, "conn:tunnel:herdr:1");
-      assertEquals(GraphConnectionKind.TUNNEL, tunnel.kind());
-      assertEquals("oauth", tunnel.quota().orElseThrow().source());
+      GraphConnection snapshotTunnel = connection(snapshot, "conn:tunnel:herdr:1");
+      assertEquals(GraphConnectionKind.TUNNEL, snapshotTunnel.kind());
+      assertEquals("oauth", snapshotTunnel.quota().orElseThrow().source());
     } finally {
       deleteRecursively(directory);
     }

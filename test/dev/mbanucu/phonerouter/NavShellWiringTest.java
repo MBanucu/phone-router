@@ -5,9 +5,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Wiring test: the bottom navigation shell exposes six destinations with badges, the Status screen
- * renders health/domain/quota/confirmed kill switch/recent events/synced indicator, and the other
- * destinations host the existing sections without losing actions.
+ * Wiring test: the bottom navigation shell exposes seven destinations with badges, the Status
+ * screen renders health/domain/quota/confirmed kill switch/recent events/synced indicator, and the
+ * other destinations host the existing sections without losing actions.
  */
 public final class NavShellWiringTest {
   public static void main(String[] args) throws IOException {

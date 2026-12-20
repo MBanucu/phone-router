@@ -1,6 +1,7 @@
 package dev.mbanucu.phonerouter.core.ui;
 
 import dev.mbanucu.phonerouter.core.BatteryExemptionStatus;
+import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.ngrok.QuotaSourceSelection;
@@ -194,7 +195,8 @@ public final class SettingsViewModelTest {
         List.of(),
         List.of(),
         Map.of(),
-        0);
+        0,
+        NetworkGraph.empty());
   }
 
   private static <T extends RuntimeException> void assertThrows(Class<T> type, Runnable action) {

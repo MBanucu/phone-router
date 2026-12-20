@@ -66,18 +66,25 @@ Updated: 2026-12-20. Update at every milestone boundary.
   `GraphDiagramView` skips unchanged redraws; the 1 s tick snapshot stays the
   fallback for admin HTTP routes, published names, managed services, quota
   and presence; design/accessibility (#391) remains.
-- #388 app diagram connection arrows with protocol and state (this branch,
-  decision 0173): adds Android-free `core.ui` `GraphDiagramLayout`,
-  `GraphDiagram`, `GraphBlockPlacement`, `GraphArrowPlacement`, `DiagramPoint`
-  and `GraphStateTone` that place blocks in kind bands and route each graph
-  connection as an arrow with a `<protocol> · <state>` label, forward or
-  bidirectional arrowheads and live/idle/failed/unknown tones; `GraphPanel`
-  and `GraphDiagramView` render it on a new `AppScreen.GRAPH` destination
-  refreshed from `RouterService.directoryGraph()` (fail-closed empty when
-  stopped or snapshot fails) via `RouterHandler.networkGraph()`. #387 canvas
-  was not on main, so #388 includes the minimal block canvas; detail pages
-  (#389) and design/accessibility (#391) remain follow-ups, while live
-  updates (#390) are implemented in the entry above.
+- #387 app block diagram canvas with service blocks and #388 app diagram
+  connection arrows with protocol and state (this branch, decisions 0176 and
+  0173): adds the seventh `Graph` bottom-navigation destination with a
+  `GraphPanel` hosting the `GraphCanvasView` `Canvas` view, the
+  `GraphDiagramView` arrow diagram and tap detail pages; Android-free
+  `core.ui.GraphCanvasViewModel`/`GraphCanvasModel`/`GraphBlock`/
+  `GraphCanvasLayout`/`GraphCanvasBlockPlacement` group graph nodes by kind,
+  map state/health to tones and compute non-overlapping columns, while
+  `core.ui.GraphDiagramLayout`/`GraphDiagram`/`GraphBlockPlacement`/
+  `GraphArrowPlacement`/`DiagramPoint`/`GraphStateTone` place blocks in kind
+  bands and route each graph connection as an arrow with a
+  `<protocol> · <state>` label, forward or bidirectional arrowheads and
+  live/idle/failed/unknown tones; adds `AppStateSnapshot.graph()` with
+  `AppStateStore.updateGraph`, `RouterHandler.networkGraph()`, `RouterService`
+  tick refresh plus stop clear and `directoryGraph()` fail-closed empty; tests
+  `GraphCanvasViewModelTest`, `GraphCanvasWiringTest`, `GraphDiagramLayoutTest`,
+  `GraphScreenWiringTest` and updated state, handler, graph model, app screen
+  and navigation shell tests; live updates (#390) are implemented above,
+  detail pages (#389) below and design/accessibility (#391) remains.
 - #389 graph block and connection detail pages (this branch, decision 0174):
   adds `core.ui.GraphDetailViewModel`/`GraphDetailPage`/`GraphDetailNavigation`
   for service blocks and connection arrows with status, details, quota and
@@ -126,9 +133,9 @@ Updated: 2026-12-20. Update at every milestone boundary.
   collector, read-only `GET /_admin/graph` endpoint dispatched by
   `RouterHandler` and guarded by the existing `/_admin` token auth, live
   ngrok quota wiring in `RouterService`, and `SqlitePublishedNameDao.findAll`.
-  Adds wiki `graph.md`; app canvas (#387), arrows (#388), detail pages
-  (#389), live updates (#390) and design/accessibility (#391) remain
-  follow-ups.
+  Adds wiki `graph.md`; arrows (#388), detail pages (#389), live updates
+  (#390) and design/accessibility (#391) remain follow-ups; the app canvas
+  (#387) is in flight above (decision 0176).
 - #403 directory name expiration one year (this branch, decision 0167):
   Go publisher registrar default lease and declaration `ttlSeconds` are
   31536000 seconds (365 days), Java `PublishEndpoint` accepts `/_publish`

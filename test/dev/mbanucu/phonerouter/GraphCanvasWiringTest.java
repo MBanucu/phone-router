@@ -61,17 +61,23 @@ public final class GraphCanvasWiringTest {
   private static void graphCanvasViewDrawsBlocksAndMeasuredHeight() throws IOException {
     String view = read("app/src/dev/mbanucu/phonerouter/GraphCanvasView.java");
     String draw = methodBody(view, "protected void onDraw(Canvas canvas)");
-    String measure = methodBody(view, "protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec)");
+    String drawBlock =
+        methodBody(view, "private void drawBlock(Canvas canvas, GraphCanvasBlockPlacement placement)");
+    String drawHeader =
+        methodBody(view, "private void drawHeader(Canvas canvas, GraphSectionHeader header)");
+    String measure =
+        methodBody(view, "protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec)");
 
     assertContains(view, "extends View");
     assertContains(measure, "GraphCanvasLayout.compute(model, width");
     assertContains(measure, "setMeasuredDimension(width, layout.height())");
     assertContains(draw, "layout.headers()");
     assertContains(draw, "layout.blocks()");
-    assertContains(draw, "canvas.drawRoundRect(");
-    assertContains(draw, "canvas.drawText(");
-    assertNotContains(draw, "drawLine(");
-    assertNotContains(draw, "drawPath(");
+    assertContains(drawBlock, "canvas.drawRoundRect(");
+    assertContains(drawBlock, "canvas.drawText(");
+    assertContains(drawHeader, "canvas.drawText(");
+    assertNotContains(view, "drawLine(");
+    assertNotContains(view, "drawPath(");
   }
 
   private static void routerServicePublishesGraphOnTickAndClearsOnStop() throws IOException {
@@ -98,7 +104,7 @@ public final class GraphCanvasWiringTest {
     String update = methodBody(store, "public void updateGraph(NetworkGraph updated)");
 
     assertContains(store, "private NetworkGraph graph = NetworkGraph.empty();");
-    assertContains(update, "this.graph = required");
+    assertContains(update, "graph = required");
     assertContains(update, "publishState()");
     assertNotContains(update, "recordChange(");
   }

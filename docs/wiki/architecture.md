@@ -14,15 +14,19 @@ models blocks (`device`, `gadget`, `service`, `route`, `lease`, `provider`,
 `tunnel`, `upstream`, `publish`) with protocol, direction, state,
 generation, health and optional quota; `NetworkGraphBuilder` assembles them
 from directory facts and `GET /_admin/graph` serves the snapshot behind the
-admin token guard. The app `Graph` destination now hosts the block canvas
-and connection arrows with `<protocol> · <state>` labels, directional
-arrowheads and state tones (#388, decision 0173), fed by
+admin token guard. The app `Graph` destination hosts the Android canvas block
+view and the connection-arrow diagram: `GraphCanvasViewModel`/
+`GraphCanvasLayout` with `GraphCanvasView` draw kind-grouped blocks from the
+shared state snapshot (#387, decision 0176), `GraphDiagramLayout`/
+`GraphDiagramView` render blocks with `<protocol> · <state>` connection
+arrows, directional arrowheads and state tones (#388, decision 0173), and
+tapping a block or arrow opens a detail page (#389, decision 0174), fed by
 `RouterService.directoryGraph()` / `RouterHandler.networkGraph()`. Event-
 driven live updates (#390, decision 0175) use `core.graph.DirectoryGraphFeed`
 refreshed by directory endpoint events and route mutations and forwarded to
 the app through `RouterService.observeDirectoryGraph`, with the 1 s tick as
-fallback. See [graph](graph.md) and [ui-shell](ui-shell.md); detail pages
-(#389) and design/accessibility (#391) are follow-ups.
+fallback. See [graph](graph.md) and [ui-shell](ui-shell.md);
+design/accessibility (#391) is a follow-up.
 
 Resolver agent mode + local DNS server (#329, decision 0152): the Go agent
 `resolver` mode binds a loopback-only UDP DNS server for a configured
@@ -395,10 +399,12 @@ never restarts sshd/herdr or moves ngrok (see use case 5 in
 
 ## Components
 - Bottom navigation shell and Status screen (#270, decision 0130):
-  `BottomNavigationBar` exposes the six `AppScreen` destinations with unread
-  counts; `core.ui.NavigationViewModel` holds active-screen state and labels;
-  `MainActivity` swaps six `ScrollView` destinations while preserving existing
-  views and saving the selected destination. `core.ui.StatusViewModel`/
+  `BottomNavigationBar` exposes the seven `AppScreen` destinations with
+  unread counts; `core.ui.NavigationViewModel` holds active-screen state and
+  labels; `MainActivity` swaps seven screen destinations while preserving
+  existing views and saving the selected destination. The `Graph`
+  destination hosts `GraphPanel`, `GraphCanvasView` and `GraphDiagramView`
+  (#387 decision 0176, #388 decision 0173, #389 decision 0174, #390 decision 0175). `core.ui.StatusViewModel`/
   `StatusView` render directory health, domain, listening/health line, route
   health, Needs attention section tiles, confirmed kill switch and recent
   events from `AppStateSnapshot`; `core.ui.NgrokQuotaViewModel` renders the
