@@ -47,6 +47,7 @@ import dev.mbanucu.phonerouter.core.events.SseEndpoint;
 import dev.mbanucu.phonerouter.core.events.SseTicketEndpoint;
 import dev.mbanucu.phonerouter.core.events.SseTicketStore;
 import dev.mbanucu.phonerouter.core.graph.AgentPresence;
+import dev.mbanucu.phonerouter.core.graph.DirectoryGraphFeed;
 import dev.mbanucu.phonerouter.core.graph.DirectoryNetworkGraph;
 import dev.mbanucu.phonerouter.core.graph.GraphEndpoint;
 import dev.mbanucu.phonerouter.core.graph.GraphQuotaSource;
@@ -153,6 +154,7 @@ public final class RouterHandler implements HttpServer.Handler {
   private final ControlPlaneStatusEndpoint controlPlaneStatus;
   private final GraphEndpoint graphEndpoint;
   private final DirectoryNetworkGraph directoryGraph;
+  private final DirectoryGraphFeed graphFeed;
   private final AuthProviderRegistry authProviders;
   private final AuthSelectionConfig authSelectionConfig;
   private final AuthProviderSelector authSelector;
@@ -725,10 +727,12 @@ public final class RouterHandler implements HttpServer.Handler {
         new AlertService(this.alertChannelRegistry, this.alertStrategy, requiredClock);
     SqliteAuditDao auditLog = new SqliteAuditDao(required);
     this.webhookNotifier = new WebhookNotifier(Objects.requireNonNull(webhookDelivery, "delivery"));
+    this.graphFeed = new DirectoryGraphFeed(this::networkGraph);
     EndpointEventPublisher publisher =
         event -> {
           requiredHub.publish(event);
           webhookNotifier.publish(event);
+          graphFeed.refresh();
         };
     SqliteEndpointDao endpoints = new SqliteEndpointDao(required, publisher);
     SqliteRouteDao routeDao = new SqliteRouteDao(required);
@@ -1043,6 +1047,7 @@ public final class RouterHandler implements HttpServer.Handler {
           throw new IllegalArgumentException(conflict);
         });
     routeDao.create(route);
+    graphFeed.refresh();
     return route;
   }
 
@@ -1059,12 +1064,17 @@ public final class RouterHandler implements HttpServer.Handler {
     if (!routeDao.update(route)) {
       throw new IllegalArgumentException("route not found: " + route.name());
     }
+    graphFeed.refresh();
     return route;
   }
 
   /** Deletes a route by name; false when no route has that name. */
   public boolean deleteRoute(String name) {
-    return routeDao.delete(name);
+    boolean deleted = routeDao.delete(name);
+    if (deleted) {
+      graphFeed.refresh();
+    }
+    return deleted;
   }
 
   /** Supplies the current provider quota reading for the directory network graph API. */
@@ -1075,6 +1085,11 @@ public final class RouterHandler implements HttpServer.Handler {
   /** Builds one current directory network graph snapshot for in-app diagram clients. */
   public NetworkGraph networkGraph() {
     return directoryGraph.snapshot();
+  }
+
+  /** Live feed pushed by directory events and observed by the app diagram. */
+  public DirectoryGraphFeed graphFeed() {
+    return graphFeed;
   }
 
   /** Agent protocol services wired into the directory. */

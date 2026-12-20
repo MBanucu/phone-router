@@ -290,9 +290,12 @@ stopped or building fails. Blocks are grouped in vertical kind bands with a
 red disconnected/expired, muted unknown) and one arrowhead for `forward` or
 two for `bidirectional`. A stopped directory clears the diagram and shows
 the stopped hint; a graph with no connections adds the empty hint. The
-summary line states block and connection counts. Tap detail pages (#389),
-event-driven updates (#390) and design/accessibility work (#391) remain
-follow-ups.
+summary line states block and connection counts. Live updates (#390,
+decision 0175) push directory event changes from `RouterService`
+`observeDirectoryGraph` to `GraphPanel.refresh` while the activity is
+resumed, with the 1 s tick snapshot as fallback; `GraphDiagramView` skips
+layout and redraw when the graph content is unchanged. Tap detail pages
+(#389) and design/accessibility work (#391) remain follow-ups.
 
 ## Destinations
 

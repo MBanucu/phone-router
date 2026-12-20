@@ -14,6 +14,7 @@ public final class GraphScreenWiringTest {
     graphPanelFeedsTheDiagramViewFromRouterService();
     diagramViewDrawsProtocolStateLabelsAndDirectionalHeads();
     routerServiceAndHandlerExposeTheGraphSnapshot();
+    liveDirectoryGraphEventsReachTheGraphPanel();
     bottomNavigationGivesGraphAnIcon();
     System.out.println("PASS GraphScreenWiringTest");
   }
@@ -71,10 +72,31 @@ public final class GraphScreenWiringTest {
 
     assertContains(service, "import dev.mbanucu.phonerouter.core.graph.NetworkGraph;");
     assertContains(serviceMethod, "publishedHandler");
-    assertContains(serviceMethod, "handler.networkGraph()");
+    assertContains(serviceMethod, "handler.graphFeed().refresh()");
     assertContains(serviceMethod, "Optional.empty()");
     assertContains(handlerMethod, "directoryGraph.snapshot()");
     assertContains(handler, "private final DirectoryNetworkGraph directoryGraph");
+    assertContains(handler, "private final DirectoryGraphFeed graphFeed");
+    assertContains(handler, "graphFeed.refresh()");
+  }
+
+  private static void liveDirectoryGraphEventsReachTheGraphPanel() throws IOException {
+    String activity = read("app/src/dev/mbanucu/phonerouter/MainActivity.java");
+    String service = read("app/src/dev/mbanucu/phonerouter/RouterService.java");
+    String view = read("app/src/dev/mbanucu/phonerouter/GraphDiagramView.java");
+    String resume = methodBody(activity, "protected void onResume()");
+    String pause = methodBody(activity, "protected void onPause()");
+
+    assertContains(activity, "private DirectoryGraphFeed.Subscription graphSubscription;");
+    assertContains(resume, "RouterService.observeDirectoryGraph(");
+    assertContains(resume, "graphPanel.refresh(graph)");
+    assertContains(pause, "closeGraphSubscription()");
+    assertContains(service, "public static DirectoryGraphFeed.Subscription observeDirectoryGraph(");
+    assertContains(service, "GRAPH_OBSERVERS");
+    assertContains(service, "graphFeed().observe(");
+    assertContains(service, "detachGraphSubscription()");
+    assertContains(view, "hasSameContent(");
+    assertContains(view, "displayedGraph");
   }
 
   private static void bottomNavigationGivesGraphAnIcon() throws IOException {

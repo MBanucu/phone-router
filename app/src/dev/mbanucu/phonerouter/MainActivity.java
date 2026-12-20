@@ -32,6 +32,7 @@ import dev.mbanucu.phonerouter.core.RouteRotation;
 import dev.mbanucu.phonerouter.core.ServerSettings;
 import dev.mbanucu.phonerouter.core.audit.AuditEntry;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
+import dev.mbanucu.phonerouter.core.graph.DirectoryGraphFeed;
 import dev.mbanucu.phonerouter.core.ngrok.HttpsNgrokOAuthTransport;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokFailure;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokOAuthClient;
@@ -88,6 +89,7 @@ public final class MainActivity extends Activity {
   private final NavigationViewModel navigationViewModel = new NavigationViewModel();
   private final EnumMap<AppScreen, View> screenViews = new EnumMap<>(AppScreen.class);
   private AppStateStore.Subscription changeSubscription;
+  private DirectoryGraphFeed.Subscription graphSubscription;
   private RegistryDatabase registryDatabase;
   private KillSwitchStore killSwitchStore;
   private RouteEditorViewModel routeEditorViewModel;
@@ -988,6 +990,13 @@ public final class MainActivity extends Activity {
     }
   }
 
+  private void closeGraphSubscription() {
+    if (graphSubscription != null) {
+      graphSubscription.close();
+      graphSubscription = null;
+    }
+  }
+
   private void scheduleRefresh(long delayMillis) {
     routesStatusView.removeCallbacks(refreshTask);
     routesStatusView.postDelayed(refreshTask, delayMillis);
@@ -1276,6 +1285,14 @@ public final class MainActivity extends Activity {
                 }
               }
             }));
+    closeGraphSubscription();
+    graphSubscription =
+        RouterService.observeDirectoryGraph(graph ->
+            runOnUiThread(() -> {
+              if (resumed) {
+                graphPanel.refresh(graph);
+              }
+            }));
     auditLogViewModel.refresh();
     auditLogPanel.refresh();
     scheduleRefresh(REFRESH_INTERVAL_MS);
@@ -1301,6 +1318,7 @@ public final class MainActivity extends Activity {
   protected void onPause() {
     resumed = false;
     closeChangeSubscription();
+    closeGraphSubscription();
     routesStatusView.removeCallbacks(refreshTask);
     super.onPause();
   }

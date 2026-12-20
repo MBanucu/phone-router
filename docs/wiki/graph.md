@@ -6,9 +6,12 @@ read-only API in
 [decision 0170](../decisions/0170-directory-network-graph.md). Issue #388
 adds the app Graph destination, the minimal block canvas and the connection
 arrows with protocol and state in
-[decision 0173](../decisions/0173-graph-arrow-rendering.md). Detail pages
-(#389), event-driven live updates (#390) and design/accessibility work (#391)
-are follow-ups.
+[decision 0173](../decisions/0173-graph-arrow-rendering.md). Issue #389 adds
+block and connection detail pages in
+[decision 0174](../decisions/0174-graph-detail-pages.md). Issue #390 adds
+event-driven live updates in
+[decision 0175](../decisions/0175-graph-live-updates.md); design/accessibility
+work (#391) is a follow-up.
 
 ## Model
 
@@ -109,3 +112,20 @@ duplicate ids. `GraphDiagramView` forwards `ACTION_UP` touches to
 `GraphDiagram.targetAt` and calls its tap listener with the hit block or
 arrow id; `GraphPanel` hosts the diagram scroll and `GraphDetailPanel`, and
 switches between them on taps and back.
+
+## Live updates
+
+`core.graph.DirectoryGraphFeed` rebuilds the graph from a supplier and
+notifies observers only when `NetworkGraph.hasSameContent` finds different
+blocks or arrows; `generatedAt`-only rebuilds stay silent, build failures
+fail closed to empty and are logged, and `stopped()` delivers empty once.
+`RouterHandler` owns the feed and refreshes it from the endpoint event
+publisher (`endpoint.changed`, `endpoint.retired`, `candidates.changed`,
+handover events) and route create/update/delete. `RouterService`
+`observeDirectoryGraph` forwards updates to app observers while running,
+`directoryGraph()` refreshes the same feed, and stop detaches and delivers
+empty. `MainActivity` subscribes while resumed and calls
+`GraphPanel.refresh` on the UI thread; the 1 s `refreshUi` snapshot remains
+the fallback for facts without endpoint events (admin HTTP routes, published
+names, managed services, quota, presence). `GraphDiagramView` skips layout
+and redraw when the new snapshot has the same content as the displayed graph.
