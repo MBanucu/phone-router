@@ -18,7 +18,7 @@ stdout, and failed targets never receive client bytes. The chosen target is
 dialed and stdin/stdout are piped raw; stdin EOF half-closes the write side.
 Diagnostics (`chosen <kind> <address>`) stay on stderr, never print the
 bearer token, and there is no HTTP or legacy `ssh-termux` fallback. Decisions
-0090, 0159, 0177 and 0181.
+0090, 0159, 0177, 0181 and 0183.
 
 - Example `ssh_config`: [config/ssh_config.ssh-dir.example](../../config/ssh_config.ssh-dir.example)
   for the concrete `ssh.dir` service and
@@ -104,10 +104,11 @@ adds client host-key pin and manual rotation handling in [decision
 0180](../decisions/0180-ssh-hostkey-pinning-rotation.md) through
 `phone-router-agent ssh-hostkey`, and #399 adds app UI and block diagram
 visibility in [decision
-0182](../decisions/0182-ssh-graph-ui-visibility.md). The remaining follow-up
-is #400 (live verification). No live phone setup changed, and the existing
-phone `sshd` is never restarted or
-reconfigured.
+0182](../decisions/0182-ssh-graph-ui-visibility.md). Issue #400 adds the
+deterministic loopback live verifier in [decision
+0183](../decisions/0183-ssh-directory-live-verification.md) through
+`scripts/verify-ssh-directory.sh`. No live phone setup changed, and the
+existing phone `sshd` is never restarted or reconfigured.
 
 - **Directory name**: `ssh.dir` in development and `ssh.<D>` in production
   (the `<service>.<suffix>` model with the single label `ssh`), stable across
@@ -175,3 +176,20 @@ reconfigured.
   only public attributes including the pinned host-key fingerprint
   `SHA256:jD1js+MLtqVSiOLb+UFAxu1URPGD9Be5SqNgCR4tcso`; tokens, private keys
   and SSH session data never appear. No `sshd` restart or reconfiguration.
+- **Live verification (#400, decision 0183)**: `scripts/verify-ssh-directory.sh`
+  runs the real Java directory fixture and Go agent publisher for `ssh.dir`
+  plus legacy `ssh-termux` on loopback, publishes through the registrar and
+  `/_publish`, registers generation 1 `tcp://` endpoint leases, maps each
+  fake Pinggy endpoint to a driver-owned loopback forwarder, and returns it
+  as the resolved lookup endpoint with an empty candidate list so `ssh-proxy`
+  probes and dials the endpoint lease path. When OpenSSH is available it
+  starts a throwaway temporary `sshd` on a random port (never 8022 and never
+  the real phone `sshd`), pins its host key through `ssh-hostkey`, connects
+  OpenSSH through `ssh-proxy`, proves a wrong pin fails closed, triggers
+  directory `rotate-now` to generation 2 so new sessions move while a
+  generation 1 session drains, checks `ssh-termux` still resolves and
+  connects, checks a missing name exits 3 without token leakage, and verifies
+  the throwaway `sshd` PID, config and host key are unchanged. Without
+  `sshd`/`ssh` it falls back to TCP echo for the directory, rotation and
+  fail-closed checks with explicit notes. The verifier is in the CI local
+  shard and never restarts or reconfigures the existing phone `sshd`.

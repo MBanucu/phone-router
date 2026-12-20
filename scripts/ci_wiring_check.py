@@ -34,6 +34,7 @@ DETERMINISTIC = {
     "scripts/verify-publish-resolve-connect.sh": "PublishResolveConnectVerify",
     "scripts/verify-quic-build.sh": None,
     "scripts/verify-smoke.sh": "SmokeVerify",
+    "scripts/verify-ssh-directory.sh": "SshDirectoryVerify",
     "scripts/verify-ssh-hostkey.sh": None,
     "scripts/verify-ssh-proxy.sh": None,
     "scripts/verify-supervised-mode.sh": "SupervisedModeVerify",

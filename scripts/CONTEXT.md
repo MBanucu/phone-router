@@ -32,14 +32,14 @@ exercise phone-router; no product code.
   77 when an external binary is absent; never exit 0 as a skip.
   `verify-smoke.sh` (Epic 7 loopback), `verify-quic-build.sh` (pinned
   `quic-go`, `CGO_ENABLED=0` linux amd64/arm64 builds, QUIC tests),
-  `verify-publish-resolve-connect.sh` (Epic 10 registrar/resolver/local-proxy
-  smoke), `verify-ssh-hostkey.sh` (`ssh-hostkey` pin/verify/overlap/retire
-  CLI plus optional throwaway temp-sshd OpenSSH strict checks; never the
-  real sshd) and `verify-ci-gates.sh` (good/bad gate self-tests with fake
-  adb/apksigner/aapt) are deterministic verifiers. They use bounded
-  condition waits with named poll intervals, not fixed numeric sleeps;
-  `verify-coverage-trend` uses a deterministic JaCoCo fixture while
-  `verify-coverage` keeps the real `./test.sh --coverage` gate (0129/0139).
+  `verify-publish-resolve-connect.sh` (Epic 10 smoke), `verify-ssh-hostkey.sh`
+  (pin/verify/overlap/retire plus throwaway temp-sshd OpenSSH checks),
+  `verify-ssh-directory.sh` (Epic 13 `ssh.dir` publish/resolve/rotate,
+  temp-sshd pinned OpenSSH, legacy `ssh-termux`, echo fallback) and
+  `verify-ci-gates.sh` fake-tool self-tests are deterministic verifiers (never
+  the real sshd). They use bounded condition waits with named poll intervals,
+  not fixed numeric sleeps; `verify-coverage-trend` uses a deterministic
+  JaCoCo fixture while `verify-coverage` keeps the real `./test.sh --coverage` gate (0129/0139).
 - Helpers: `ngrok-agent.sh` validates/dry-runs/runs the external ngrok control
   plane without storing/printing tokens; `load_test.sh` checks phone server
   connection cap via adb; `verify-release-variant.sh` checks release/debug

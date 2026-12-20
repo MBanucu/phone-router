@@ -84,4 +84,12 @@ file and rotation commands (`phone-router-agent ssh-hostkey pin`, `verify`,
 [0180](../../decisions/0180-ssh-hostkey-pinning-rotation.md); they never
 restart or reconfigure `sshd`. Expired, revoked, stale, malformed or
 mismatched lookups, failed probes and wrong host keys all fail closed with
-no fallback and no `sshd` restart.
+no fallback and no `sshd` restart. Issue #400 implements the live
+verification for this path in decision
+[0183](../../decisions/0183-ssh-directory-live-verification.md):
+`scripts/verify-ssh-directory.sh` runs the real directory fixture and Go
+agent publisher on loopback, connects OpenSSH through `ssh-proxy` to a
+throwaway temporary `sshd` with pinned host keys, proves wrong pins fail
+closed, proves endpoint rotation moves new sessions while old sessions drain,
+checks legacy `ssh-termux` remains available, and never touches the real
+phone `sshd`.
