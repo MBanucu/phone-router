@@ -168,6 +168,7 @@ jobs:
               scripts/verify-reconnect.sh
               scripts/verify-publish-resolve-connect.sh
               scripts/verify-quic-build.sh
+              scripts/verify-quic-live.sh
               scripts/verify-smoke.sh
               scripts/verify-ssh-directory.sh
               scripts/verify-ssh-hostkey.sh

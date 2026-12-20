@@ -82,6 +82,13 @@ Updated: 2026-12-20. Update at every milestone boundary.
   throwaway sshd PID/config/host-key hashes before and after; TCP echo
   fallback with explicit notes when OpenSSH binaries are absent; never
   restarts or reconfigures the existing phone `sshd`.
+- #413 Epic 14 live QUIC verification with demo.dir (this branch,
+  decision 0184): adds `scripts/verify-quic-live.sh` running
+  `TestQuicLiveVerifyDemoDir` in `agent/quicpublisher` (local cert, loopback
+  UDP publisher, QUIC v1/TLS 1.3 client, PRQ1 PROBE/DATA relay, fail-closed
+  unknown service, TLS 1.3 check), wired into CI `verify (local)` and
+  `ci_wiring_check.py`; updates docs/wiki/agent/scripts contracts; no
+  production behavior or live phone changes.
 - #407 Epic 14 Go QUIC dependency and build integration (this branch,
   decision 0168): pins `github.com/quic-go/quic-go v0.54.1` in `agent/go.mod`
   for the Go 1.23 module and keeps `CGO_ENABLED=0` linux amd64/arm64 builds;
