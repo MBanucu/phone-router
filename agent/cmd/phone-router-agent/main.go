@@ -566,8 +566,6 @@ func runTrustVerify(ctx context.Context, args []string, stdout, stderr io.Writer
 	return exitOK
 }
 
-
-
 func printTrustUsage(stderr io.Writer) {
 	fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] trust install --state-dir DIR [--system-bundle FILE] [--base-bundle FILE]")
 	fmt.Fprintln(stderr, "       phone-router-agent trust sign --ca-dir DIR --signer-key FILE --bundle-file FILE")
