@@ -9,6 +9,11 @@ type: decision
 
 # Resolver ssh-proxy client configuration (#397)
 
+History: originally numbered 0178 on the task branch; renumbered to 0181
+after [decision 0178](0178-graph-accessibility-design.md) (#391),
+[decision 0179](0179-ssh-publisher-registration.md) (#396) and
+[decision 0180](0180-ssh-hostkey-pinning-rotation.md) (#398) merged.
+
 ## Decision
 
 Implement the client side of Epic 13 (#394) specified by [decision
