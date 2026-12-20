@@ -431,7 +431,8 @@ public final class GraphCanvasViewModelTest {
         block.height());
   }
 
-  private static boolean overlaps(GraphCanvasBlockPlacement first, GraphCanvasBlockPlacement second) {
+  private static boolean overlaps(
+      GraphCanvasBlockPlacement first, GraphCanvasBlockPlacement second) {
     return overlaps(
         first.x(),
         first.y(),

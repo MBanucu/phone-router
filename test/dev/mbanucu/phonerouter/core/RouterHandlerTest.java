@@ -265,7 +265,6 @@ public final class RouterHandlerTest {
           handler.handle(new Request("POST", "/_admin/graph", Collections.emptyMap(), new byte[0]));
       assertEquals(405, wrongMethod.status());
       assertEquals("GET", wrongMethod.headers().get("Allow"));
-      NetworkGraph snapshot = handler.networkGraph();
       GraphNode service = node(snapshot, "service:herdr");
       assertEquals(GraphNodeKind.SERVICE, service.kind());
       assertEquals(EndpointHealth.HEALTHY, service.health());

@@ -60,7 +60,10 @@ public record GraphCanvasLayout(
   }
 
   private static int placeBlocks(
-      List<GraphBlock> blocks, int startY, Metrics metrics, List<GraphCanvasBlockPlacement> placements) {
+      List<GraphBlock> blocks,
+      int startY,
+      Metrics metrics,
+      List<GraphCanvasBlockPlacement> placements) {
     for (int index = 0; index < blocks.size(); index++) {
       int row = index / metrics.columns();
       int column = index % metrics.columns();

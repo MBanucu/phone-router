@@ -62,7 +62,8 @@ public final class GraphCanvasWiringTest {
     String view = read("app/src/dev/mbanucu/phonerouter/GraphCanvasView.java");
     String draw = methodBody(view, "protected void onDraw(Canvas canvas)");
     String drawBlock =
-        methodBody(view, "private void drawBlock(Canvas canvas, GraphCanvasBlockPlacement placement)");
+        methodBody(
+            view, "private void drawBlock(Canvas canvas, GraphCanvasBlockPlacement placement)");
     String drawHeader =
         methodBody(view, "private void drawHeader(Canvas canvas, GraphSectionHeader header)");
     String measure =
