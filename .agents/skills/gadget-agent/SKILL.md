@@ -81,6 +81,7 @@ phone-router-agent --config FILE                  # live agent (foreground)
 phone-router-agent --config FILE --print-config   # validate, token redacted
 phone-router-agent --config FILE resolve SERVICE [--json] [--probe]
 phone-router-agent --config FILE ssh-proxy SERVICE
+phone-router-agent ssh-hostkey pin|verify|stage-rotation|retire-old ...
 phone-router-agent --config FILE daemon [--cache FILE]
 phone-router-agent --config FILE resolver   # local DNS on device C
 phone-router-agent --config FILE local-proxy --listen 127.0.0.1:PORT [--suffix .dir]

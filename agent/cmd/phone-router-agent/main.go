@@ -67,6 +67,10 @@ func runContextWithInput(
 		fmt.Fprintln(stderr, "usage: phone-router-agent [--config FILE] [--print-config]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] resolve <service> [--json] [--probe]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] ssh-proxy <service>")
+		fmt.Fprintln(stderr, "       phone-router-agent ssh-hostkey pin --known-hosts FILE --public-key FILE --fingerprint SHA256:...")
+		fmt.Fprintln(stderr, "       phone-router-agent ssh-hostkey verify --known-hosts FILE [--server-key FILE]")
+		fmt.Fprintln(stderr, "       phone-router-agent ssh-hostkey stage-rotation --known-hosts FILE --public-key FILE --fingerprint SHA256:...")
+		fmt.Fprintln(stderr, "       phone-router-agent ssh-hostkey retire-old --known-hosts FILE --fingerprint SHA256:...")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] local-proxy --listen 127.0.0.1:PORT [--suffix .dir] [--tls-cert-dir DIR]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] daemon [--cache FILE]")
 		fmt.Fprintln(stderr, "       phone-router-agent [--config FILE] resolver")
@@ -100,6 +104,8 @@ func runContextWithInput(
 			return runResolve(flags.Args()[1:], *configPath, getenv, stdout, stderr)
 		case "ssh-proxy":
 			return runSSHProxy(ctx, flags.Args()[1:], *configPath, getenv, stdin, stdout, stderr)
+		case "ssh-hostkey":
+			return runSSHHostkey(flags.Args()[1:], stdout, stderr)
 		case "local-proxy":
 			return runLocalProxy(ctx, flags.Args()[1:], *configPath, getenv, stdout, stderr)
 		case "daemon":

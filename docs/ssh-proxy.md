@@ -61,41 +61,73 @@ The SSH host key belongs to the `sshd` service, not to a tunnel or hotspot
 address. Candidate addresses and tunnels may rotate; the pinned host key stays
 the same, so SSH still authenticates the same machine on every path.
 
-1. On the gadget running `sshd`, create a dedicated host key once (keep the
-   private key private, never commit it) and point `sshd_config` at it:
+For the Epic 13 phone SSH service, use the existing phone `sshd` ed25519 host
+key as the server identity. Its public fingerprint is
+`SHA256:jD1js+MLtqVSiOLb+UFAxu1URPGD9Be5SqNgCR4tcso`. Do not create a new host
+key, edit `sshd_config`, or restart or reload that `sshd`; this epic keeps it
+exactly as it is. Pin the key out-of-band (copy the `.pub` line from the
+phone or verify its fingerprint through a trusted channel) under
+`HostKeyAlias phone-router-ssh`.
+
+1. On the client, save the trusted public key line to a bounded temp file and
+   pin it with the trusted-channel fingerprint:
 
    ```sh
-   ssh-keygen -t ed25519 -f ~/.ssh/phone_router_host_key -N ''
-   # sshd_config on the gadget:
-   # HostKey /home/your-user/.ssh/phone_router_host_key
+   phone-router-agent ssh-hostkey pin \
+     --known-hosts ~/.ssh/phone_router_known_hosts \
+     --public-key /path/to/verified_host.pub \
+     --fingerprint SHA256:jD1js+MLtqVSiOLb+UFAxu1URPGD9Be5SqNgCR4tcso
    ```
 
-2. On the client, pin the gadget's **public** host key out-of-band (copy the
-   `.pub` line from the gadget or verify its fingerprint through a trusted
-   channel) into the dedicated known_hosts file, using the same name as
-   `HostKeyAlias`:
+   The command requires the fingerprint to match the key, refuses to
+   overwrite an existing pin file, writes one `phone-router-ssh ssh-ed25519`
+   line and sets mode `0600`. There is no trust-on-first-use path.
 
-   ```sh
-   printf 'phone-router-ssh %s\n' \
-     "$(cat ~/.ssh/phone_router_host_key.pub)" \
-     > ~/.ssh/phone_router_known_hosts
-   chmod 600 ~/.ssh/phone_router_known_hosts
-   ```
-
-3. Keep host key checking strict:
+2. Keep host key checking strict:
 
    - `StrictHostKeyChecking yes` refuses unknown or changed host keys.
    - `UserKnownHostsFile ~/.ssh/phone_router_known_hosts` plus
      `GlobalKnownHostsFile /dev/null` pins this service to exactly that file.
-   - `accept-new` is only a one-time enrollment shortcut when you cannot copy
-     the public key out-of-band; after the first connection, flip it to `yes`.
+   - `HostKeyAlias phone-router-ssh` makes every path and rotation
+     generation verify against the same pin.
    - Never use `StrictHostKeyChecking no` or `UserKnownHostsFile /dev/null` as a
      workaround for a proxy failure: an unknown-key error means the path works
      but the service identity is not pinned, while `ssh-proxy` failures exit
-     before SSH authenticates anything.
-   - Deliberate host key rotation is a manual re-pin: replace the line in
-     `phone_router_known_hosts`; a changed key with the old line still present
-     fails closed.
+     before SSH authenticates anything. Steady-state `accept-new` and
+     trust-on-first-use are not used.
+   - `phone-router-agent ssh-hostkey verify --known-hosts FILE [--server-key
+     FILE]` checks the pin file is strict mode `0600` and optionally matches a
+     server public key against the pinned set; unknown or changed keys fail
+     closed.
+
+## Manual host-key rotation (overlapping out-of-band re-pin)
+
+Endpoint, provider and candidate rotation never changes the host-key pin, so
+no re-pin is needed for tunnel changes. A deliberate host-key change is a
+manual out-of-band procedure. Verify the new public key and fingerprint
+through a trusted channel, then stage the new key beside the old one for the
+overlap window:
+
+```sh
+phone-router-agent ssh-hostkey stage-rotation \
+  --known-hosts ~/.ssh/phone_router_known_hosts \
+  --public-key /path/to/new_host.pub \
+  --fingerprint SHA256:<new trusted-channel fingerprint>
+```
+
+Both old and new keys verify during the overlap. After every client has the
+new key line, retire the old line by its fingerprint:
+
+```sh
+phone-router-agent ssh-hostkey retire-old \
+  --known-hosts ~/.ssh/phone_router_known_hosts \
+  --fingerprint SHA256:<old fingerprint>
+```
+
+`retire-old` refuses an unknown fingerprint and refuses to remove the last
+pinned key. A changed key with only the old pin still present fails closed.
+The directory, lease, resolver and proxy never distribute or update the pin.
+No command here restarts or reconfigures the phone `sshd`.
 
 ## Phone SSH service name and trust model (Epic 13 design)
 
@@ -134,7 +166,8 @@ never restarts or reconfigures the existing phone `sshd`.
   new generation while existing SSH sessions stay on their TCP connection and
   drain. The host-key pin does not change across endpoint rotation; host-key
   rotation is a manual out-of-band overlapping re-pin, and a changed or
-  unknown key fails closed.
+  unknown key fails closed. Issue #398 implements the strict pin file and
+  rotation commands in [decision 0180](decisions/0180-ssh-hostkey-pinning-rotation.md).
 
 The generic example in [config/ssh_config.example](../config/ssh_config.example)
 still uses service name `ssh` and stays valid; the concrete `ssh.dir` client

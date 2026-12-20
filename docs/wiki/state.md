@@ -65,6 +65,16 @@ Updated: 2026-12-20. Update at every milestone boundary.
   ssh/use-cases/architecture docs.
 
 ## In flight
+- #398 host-key pinning and rotation handling (this branch, decision 0180):
+  adds `agent/sshhostkey` and `phone-router-agent ssh-hostkey
+  pin|verify|stage-rotation|retire-old` for strict mode 0600
+  `HostKeyAlias phone-router-ssh` known_hosts pin files with a required
+  trusted-channel SHA256 fingerprint, rejection of private-key material,
+  unknown or changed keys, loose modes and TOFU, atomic overlapping rotation
+  stage and old-pin retirement; adds CLI wiring and Go tests,
+  `scripts/verify-ssh-hostkey.sh` with throwaway temporary sshd OpenSSH
+  checks in the CI local shard, decision and docs; never restarts or
+  reconfigures the existing phone `sshd`.
 - #396 Epic 13 publisher registration for the phone SSH service (this branch,
   decision 0179): adds opt-in Go agent service field `publish: true` which
   requires the `registrar` block and a normalized lowercase directory hostname
