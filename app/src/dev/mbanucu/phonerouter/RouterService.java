@@ -595,6 +595,7 @@ public final class RouterService extends Service {
                 refreshGadgetPresence();
                 refreshProviderQuota();
                 refreshNgrokQuota();
+                refreshDirectoryGraph();
                 CandidatePublicationLoop publication = candidatePublication;
                 if (publication != null) {
                   try {
@@ -704,6 +705,21 @@ public final class RouterService extends Service {
         STORE.updateQuota(ProviderQuotaSnapshot.empty());
       }
       Log.w(TAG, "provider quota refresh failed", error);
+    }
+  }
+
+  private void refreshDirectoryGraph() {
+    RouterHandler handler = routerHandler;
+    if (handler == null) {
+      return;
+    }
+    try {
+      STORE.updateGraph(handler.networkGraph());
+    } catch (RuntimeException error) {
+      if (!STORE.snapshot().graph().nodes().isEmpty()) {
+        STORE.updateGraph(NetworkGraph.empty());
+      }
+      Log.w(TAG, "directory graph refresh failed", error);
     }
   }
 
@@ -1042,6 +1058,7 @@ public final class RouterService extends Service {
     quotaCatalog = null;
     STORE.updateServices(ServiceListSnapshot.empty());
     STORE.updateQuota(ProviderQuotaSnapshot.empty());
+    STORE.updateGraph(NetworkGraph.empty());
     STORE.updateGadgetPresence(List.of());
     STORE.detachTokens();
     publishedAuditLog = null;

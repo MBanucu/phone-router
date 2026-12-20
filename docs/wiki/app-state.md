@@ -6,8 +6,10 @@ screens and the shell-only adb surface until the screen split lands.
 
 ## Contracts
 
-- `AppStateSnapshot` is immutable and carries running/kill-switch state,
-  `ServiceListSnapshot`, `ProviderQuotaSnapshot`, `NgrokQuotaMeter` (labeled
+-   `AppStateSnapshot` is immutable and carries running/kill-switch state,
+  `ServiceListSnapshot`, `ProviderQuotaSnapshot`, the current
+  `NetworkGraph` (`updateGraph` publishes it without events or badges for the
+  `Graph` canvas, #387), `NgrokQuotaMeter` (labeled
   QuotaSource live/cached account usage or local-count fallback with cache
   timestamp and optional bounded fetch error), token view, gadget summaries
   (masked non-secret token id and creation origin), `GadgetPresence` (connected

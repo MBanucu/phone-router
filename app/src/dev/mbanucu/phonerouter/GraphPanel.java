@@ -7,12 +7,22 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
+import dev.mbanucu.phonerouter.core.state.AppStateSnapshot;
+import dev.mbanucu.phonerouter.core.ui.GraphCanvasModel;
+import dev.mbanucu.phonerouter.core.ui.GraphCanvasViewModel;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Graph screen: block/arrow diagram summary and detail pages for tapped blocks and arrows. */
+/**
+ * Graph screen: grouped block canvas from shared state, connection-arrow diagram and detail pages
+ * for tapped blocks and arrows.
+ */
 final class GraphPanel extends LinearLayout {
+  private final GraphCanvasViewModel viewModel = new GraphCanvasViewModel();
+  private final TextView headlineView;
   private final TextView summaryView;
+  private final TextView emptyView;
+  private final GraphCanvasView canvasView;
   private final TextView legendView;
   private final GraphDiagramView diagramView;
   private final ScrollView diagramScroll;
@@ -32,8 +42,19 @@ final class GraphPanel extends LinearLayout {
     content.setOrientation(LinearLayout.VERTICAL);
     int paddingX = AppTheme.dp(context, 16);
     content.setPadding(paddingX, AppTheme.dp(context, 4), paddingX, AppTheme.dp(context, 24));
+    headlineView = AppTheme.headline(context, "");
+    content.addView(headlineView);
     summaryView = AppTheme.body(context, "");
     content.addView(summaryView);
+    canvasView = new GraphCanvasView(context);
+    LinearLayout.LayoutParams canvasParams =
+        new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    canvasParams.topMargin = AppTheme.dp(context, 10);
+    content.addView(canvasView, canvasParams);
+    emptyView = AppTheme.body(context, "");
+    emptyView.setPadding(0, AppTheme.dp(context, 12), 0, 0);
+    content.addView(emptyView);
     legendView =
         AppTheme.text(
             context,
@@ -41,16 +62,32 @@ final class GraphPanel extends LinearLayout {
             12f,
             AppTheme.TEXT_MUTED,
             false);
-    legendView.setPadding(0, AppTheme.dp(context, 4), 0, AppTheme.dp(context, 12));
+    legendView.setPadding(0, AppTheme.dp(context, 12), 0, AppTheme.dp(context, 12));
     content.addView(legendView);
     diagramView = new GraphDiagramView(context);
     diagramView.setOnTargetTapListener(this::openDetail);
     content.addView(diagramView);
+    TextView footnote =
+        AppTheme.text(
+            context,
+            "Blocks show the current directory network snapshot. Tap a block or connection to"
+                + " open details.",
+            11f,
+            AppTheme.TEXT_MUTED,
+            false);
+    footnote.setPadding(0, AppTheme.dp(context, 12), 0, 0);
+    content.addView(footnote);
     diagramScroll.addView(content);
     detailPanel = new GraphDetailPanel(context, this::showDiagram);
     detailPanel.setVisibility(View.GONE);
     addView(detailPanel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     refresh(Optional.empty());
+    render(viewModel.view(NetworkGraph.empty()));
+  }
+
+  void refresh(AppStateSnapshot snapshot) {
+    Objects.requireNonNull(snapshot, "snapshot");
+    render(viewModel.view(snapshot.graph()));
   }
 
   void refresh(Optional<NetworkGraph> graph) {
@@ -92,6 +129,15 @@ final class GraphPanel extends LinearLayout {
     } else {
       showDiagram();
     }
+  }
+
+  private void render(GraphCanvasModel model) {
+    headlineView.setText(model.headline());
+    summaryView.setText(model.summary());
+    emptyView.setText(model.emptyText());
+    emptyView.setVisibility(model.empty() ? VISIBLE : GONE);
+    canvasView.setVisibility(model.empty() ? GONE : VISIBLE);
+    canvasView.setModel(model);
   }
 
   private void openDetail(String targetId) {

@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.ui;
 
+import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.state.AppScreen;
@@ -51,7 +52,8 @@ public final class NavigationViewModelTest {
             List.of(),
             List.of(),
             Map.of(AppScreen.GADGETS, 2, AppScreen.SETTINGS, 1),
-            3);
+            3,
+            NetworkGraph.empty());
 
     assertEquals("Status", NavigationViewModel.tabLabel(snapshot, AppScreen.STATUS));
     assertEquals("Gadgets (2)", NavigationViewModel.tabLabel(snapshot, AppScreen.GADGETS));
@@ -86,7 +88,8 @@ public final class NavigationViewModelTest {
         List.of(),
         List.of(),
         unread,
-        sequence);
+        sequence,
+        NetworkGraph.empty());
   }
 
   private static void rejectsNullScreen() {

@@ -3,10 +3,10 @@ package dev.mbanucu.phonerouter.core.state;
 /** Top-level UI destinations used to route change badges before the screen split lands. */
 public enum AppScreen {
   STATUS("Status"),
+  GRAPH("Graph"),
   ROUTES("Routes"),
   GADGETS("Gadgets"),
   PROVIDERS("Providers"),
-  GRAPH("Graph"),
   AUDIT("Audit"),
   SETTINGS("Settings");
 

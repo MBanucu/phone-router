@@ -3,12 +3,13 @@
 Epic 12 (#385) adds an interactive block diagram of the running directory
 network in the app. Issue #386 defines the Android-free graph model and its
 read-only API in
-[decision 0170](../decisions/0170-directory-network-graph.md). Issue #388
-adds the app Graph destination, the minimal block canvas and the connection
-arrows with protocol and state in
-[decision 0173](../decisions/0173-graph-arrow-rendering.md). Issue #389 adds
+[decision 0170](../decisions/0170-directory-network-graph.md). Issue #387
+adds the app block canvas in
+[decision 0176](../decisions/0176-app-block-diagram-canvas.md), issue #388
+adds the Graph destination connection arrows with protocol and state in
+[decision 0173](../decisions/0173-graph-arrow-rendering.md), issue #389 adds
 block and connection detail pages in
-[decision 0174](../decisions/0174-graph-detail-pages.md). Issue #390 adds
+[decision 0174](../decisions/0174-graph-detail-pages.md), and issue #390 adds
 event-driven live updates in
 [decision 0175](../decisions/0175-graph-live-updates.md); design/accessibility
 work (#391) is a follow-up.
@@ -87,13 +88,37 @@ directory token guard. `RouterHandler` wires the path and exposes
 the graph. An empty directory returns only the phone directory block and no
 arrows.
 
+## App canvas
+
+`AppScreen` adds a seventh `Graph` destination after Status. `MainActivity`
+hosts `GraphPanel`, refreshed from the shared `AppStateSnapshot` on observe,
+resume and the one-second refresh. `RouterHandler.networkGraph()` returns a
+fresh `DirectoryNetworkGraph` snapshot; `AppStateStore.updateGraph`
+publishes it without events or badges; `RouterService` refreshes it on its
+tick and clears it to `NetworkGraph.empty()` on stop, keeping the live ngrok
+quota wiring.
+
+The Android-free `core.ui` canvas model has `GraphCanvasViewModel`
+(headline, block/service/connection summary, empty-state text and sections
+in node-kind order device, gadget, service, route, lease, provider,
+process), `GraphBlock` (kind label, detail text and `ok`/`warning`/`critical`/
+`muted` tone from state and health) and `GraphCanvasLayout` (deterministic
+columns, non-overlapping header and block boxes within the viewport width,
+total height, zero height for an empty model). Service blocks summarize
+public path, origin, upstream or protocol where present. Android
+`GraphCanvasView` measures its height from the layout and draws rounded
+blocks and text on `Canvas` with clipped long text; `GraphPanel` shows the
+empty-state message instead of the canvas when empty. Canvas blocks are not
+tappable; diagram blocks and arrows open detail pages (decision 0174).
+
 ## App diagram
 
-The app has a `Graph` destination (`AppScreen.GRAPH`) hosting `GraphPanel`.
-`MainActivity` refreshes it every tick from `RouterService.directoryGraph()`,
-which returns one `RouterHandler.networkGraph()` snapshot and fails closed to
-empty when the directory is stopped or snapshot building throws; stopped
-state clears the diagram and shows the stopped hint.
+`GraphPanel` also hosts the directory network block diagram from
+`core.ui.GraphDiagramLayout` and `GraphDiagramView`. `MainActivity` refreshes
+it every tick from `RouterService.directoryGraph()`, which returns one
+`RouterHandler.networkGraph()` snapshot and fails closed to empty when the
+directory is stopped or snapshot building throws; stopped state clears the
+diagram and shows the stopped hint.
 
 `core.ui.GraphDiagramLayout` converts a `NetworkGraph` into deterministic
 density-independent geometry: blocks are grouped into vertical kind bands
@@ -110,8 +135,8 @@ lines, arrowheads, label chips and block borders. Layout fails closed on
 null graphs, non-finite coordinates, blank labels, short arrow paths and
 duplicate ids. `GraphDiagramView` forwards `ACTION_UP` touches to
 `GraphDiagram.targetAt` and calls its tap listener with the hit block or
-arrow id; `GraphPanel` hosts the diagram scroll and `GraphDetailPanel`, and
-switches between them on taps and back.
+arrow id; `GraphPanel` hosts the canvas, diagram scroll and `GraphDetailPanel`,
+and switches between the diagram and detail panel on taps and back.
 
 ## Live updates
 

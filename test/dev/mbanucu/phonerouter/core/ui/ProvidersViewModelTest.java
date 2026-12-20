@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.ui;
 
+import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokAccountUsage;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
@@ -350,7 +351,8 @@ public final class ProvidersViewModelTest {
         List.of(),
         List.of(),
         Map.of(),
-        0);
+        0,
+        NetworkGraph.empty());
   }
 
   private static NgrokQuotaMeter localMeter() {

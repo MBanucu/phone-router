@@ -4,6 +4,7 @@ import dev.mbanucu.phonerouter.core.RouteRotation;
 import dev.mbanucu.phonerouter.core.audit.AuditAction;
 import dev.mbanucu.phonerouter.core.audit.AuditEntry;
 import dev.mbanucu.phonerouter.core.auth.IssuedGadgetToken;
+import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaSnapshot;
 import dev.mbanucu.phonerouter.core.registry.Gadget;
@@ -66,6 +67,7 @@ public final class AppStateStore {
   private boolean running;
   private boolean killSwitchEngaged;
   private ServiceListSnapshot services = ServiceListSnapshot.empty();
+  private NetworkGraph graph = NetworkGraph.empty();
   private ProviderQuotaSnapshot quota = ProviderQuotaSnapshot.empty();
   private NgrokQuotaMeter ngrokQuota =
       NgrokQuotaMeter.local(NgrokQuotaSnapshot.empty(), NgrokQuotaMeter.Source.LOCAL_NO_TOKEN);
@@ -217,6 +219,21 @@ public final class AppStateStore {
       changed = !quota.equals(required);
       if (changed) {
         quota = required;
+      }
+    }
+    if (changed) {
+      publishState();
+    }
+  }
+
+  /** Publishes the current directory graph snapshot without adding events or badges. */
+  public void updateGraph(NetworkGraph updated) {
+    NetworkGraph required = Objects.requireNonNull(updated, "updated");
+    boolean changed;
+    synchronized (lock) {
+      changed = !graph.equals(required);
+      if (changed) {
+        graph = required;
       }
     }
     if (changed) {
@@ -536,6 +553,7 @@ public final class AppStateStore {
         new ArrayList<>(gadgetPresence),
         new ArrayList<>(recentChanges),
         new EnumMap<>(unreadChanges),
-        changeSequence);
+        changeSequence,
+        graph);
   }
 }

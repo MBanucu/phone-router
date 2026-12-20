@@ -1082,7 +1082,10 @@ public final class RouterHandler implements HttpServer.Handler {
     this.graphQuota = Objects.requireNonNull(source, "source");
   }
 
-  /** Builds one current directory network graph snapshot for in-app diagram clients. */
+  /**
+   * Builds one current directory network graph snapshot from live registry rows for in-app diagram
+   * clients.
+   */
   public NetworkGraph networkGraph() {
     return directoryGraph.snapshot();
   }

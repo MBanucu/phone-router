@@ -1,5 +1,6 @@
 package dev.mbanucu.phonerouter.core.state;
 
+import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
 import dev.mbanucu.phonerouter.core.ngrok.NgrokQuotaMeter;
 import dev.mbanucu.phonerouter.core.registry.GadgetSummary;
 import dev.mbanucu.phonerouter.core.ui.ProviderQuotaSnapshot;
@@ -24,13 +25,15 @@ public record AppStateSnapshot(
     List<GadgetPresence> gadgetPresence,
     List<AppChange> recentChanges,
     Map<AppScreen, Integer> unreadChanges,
-    int changeSequence) {
+    int changeSequence,
+    NetworkGraph graph) {
 
   public AppStateSnapshot {
     Objects.requireNonNull(services, "services");
     Objects.requireNonNull(quota, "quota");
     Objects.requireNonNull(ngrokQuota, "ngrokQuota");
     Objects.requireNonNull(tokens, "tokens");
+    Objects.requireNonNull(graph, "graph");
     gadgets = List.copyOf(Objects.requireNonNull(gadgets, "gadgets"));
     gadgetPresence = List.copyOf(Objects.requireNonNull(gadgetPresence, "gadgetPresence"));
     recentChanges = List.copyOf(Objects.requireNonNull(recentChanges, "recentChanges"));

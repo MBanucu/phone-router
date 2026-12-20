@@ -75,7 +75,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
-/** Bottom-navigation shell hosting Status, Routes, Gadgets, Providers, Audit and Settings. */
+/**
+ * Bottom-navigation shell hosting Status, Graph, Routes, Gadgets, Providers, Audit and Settings.
+ */
 public final class MainActivity extends Activity {
   private static final String TAG = "MainActivity";
   private static final int NOTIFICATION_PERMISSION_REQUEST = 1;
@@ -93,8 +95,8 @@ public final class MainActivity extends Activity {
   private RegistryDatabase registryDatabase;
   private KillSwitchStore killSwitchStore;
   private RouteEditorViewModel routeEditorViewModel;
-  private RoutesPanel routesPanel;
   private GraphPanel graphPanel;
+  private RoutesPanel routesPanel;
   private GadgetsPanel gadgetsPanel;
   private ProvidersPanel providersPanel;
   private SettingsPanel settingsPanel;
@@ -236,10 +238,10 @@ public final class MainActivity extends Activity {
 
   private void registerScreens(FrameLayout container) {
     screenViews.put(AppScreen.STATUS, buildStatusScreen());
+    screenViews.put(AppScreen.GRAPH, buildGraphScreen());
     screenViews.put(AppScreen.ROUTES, buildRoutesScreen());
     screenViews.put(AppScreen.GADGETS, buildGadgetsScreen());
     screenViews.put(AppScreen.PROVIDERS, buildProvidersScreen());
-    screenViews.put(AppScreen.GRAPH, buildGraphScreen());
     screenViews.put(AppScreen.AUDIT, buildAuditScreen());
     screenViews.put(AppScreen.SETTINGS, buildSettingsScreen());
     for (Map.Entry<AppScreen, View> entry : screenViews.entrySet()) {
@@ -430,6 +432,11 @@ public final class MainActivity extends Activity {
     return row;
   }
 
+  private View buildGraphScreen() {
+    graphPanel = new GraphPanel(this);
+    return graphPanel;
+  }
+
   private View buildRoutesScreen() {
     LinearLayout content = createScreenContent();
     routesPanel = new RoutesPanel(this, routeEditorViewModel, this::rotateEndpointFromDetail);
@@ -495,11 +502,6 @@ public final class MainActivity extends Activity {
         selectScreen(AppScreen.ROUTES);
       }
     };
-  }
-
-  private View buildGraphScreen() {
-    graphPanel = new GraphPanel(this);
-    return graphPanel;
   }
 
   private View buildAuditScreen() {
@@ -1031,10 +1033,11 @@ public final class MainActivity extends Activity {
     killSwitchButton.setAlpha(killed ? 0.4f : 1f);
     reenableButton.setEnabled(killed);
     reenableButton.setVisibility(killed ? View.VISIBLE : View.GONE);
+    graphPanel.refresh(snapshot);
+    graphPanel.refresh(RouterService.directoryGraph());
     routesPanel.refresh(snapshot, now);
     gadgetsPanel.refresh(snapshot, now);
     providersPanel.refresh(snapshot, now);
-    graphPanel.refresh(RouterService.directoryGraph());
     settingsPanel.refresh(snapshot);
     refreshTokenUi(snapshot);
     ngrokQuotaViewModel.replace(snapshot.ngrokQuota());

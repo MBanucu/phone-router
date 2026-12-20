@@ -18,6 +18,7 @@ public final class NetworkGraphModelTest {
     networkGraphRejectsBrokenReferencesAndSerializesJson();
     hasSameContentIgnoresGeneratedAt();
     quotaMapsNgrokMeterLocalAndAccount();
+    emptyGraphHasNoNodesOrConnections();
     System.out.println("PASS NetworkGraphModelTest");
   }
 
@@ -394,6 +395,14 @@ public final class NetworkGraphModelTest {
     JsonObject parsed = JsonObject.parse(localQuota.toJson());
     assertEquals("local_no_token", parsed.requireString("source"));
     assertEquals("fetch failed", parsed.requireString("error"));
+  }
+
+  private static void emptyGraphHasNoNodesOrConnections() {
+    NetworkGraph empty = NetworkGraph.empty();
+
+    assertEquals(0L, empty.generatedAt());
+    assertEquals(0, empty.nodes().size());
+    assertEquals(0, empty.connections().size());
   }
 
   private static void assertThrows(Class<? extends RuntimeException> type, Runnable action) {
