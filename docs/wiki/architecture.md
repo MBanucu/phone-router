@@ -232,8 +232,9 @@ never restarts sshd/herdr or moves ngrok (see use case 5 in
   Core logic Android-free under core/ so JVM tests run without an emulator
   (CI architecture gate enforces: no `android.*` imports or fully-qualified
   references in core/).
-- Gadget agent/helpers (Epic 5): Go single binary; `coder/websocket` the one
-  allowed dependency. Skeleton (#88): `agent/` Go module (`go 1.23`) with a
+- Gadget agent/helpers (Epic 5): Go single binary; pinned direct
+dependencies `coder/websocket` for WSS and `quic-go` for the Epic 14 QUIC
+data plane (decision 0168; #407). Skeleton (#88): `agent/` Go module (`go 1.23`) with a
   strict fail-closed JSON config (`directoryUrl`, `gadgetId`, optional
   `tokenFile`, non-empty unique `services` with `localPort`, concrete
   provider and optional `protocol` HTTP default/TCP Pinggy), token only from

@@ -89,3 +89,18 @@ and secrets. Follow-up tasks are #407 (Go QUIC dependency/build), #408
 (local-proxy QUIC default with TCP fallback), #411 (QUIC migration across
 lease rotation), #412 (config and NixOS options) and #413 (live `demo.dir`
 verification).
+
+## Implementation progress
+
+- #407 adds the pinned dependency `github.com/quic-go/quic-go v0.54.1` (the
+  newest release that requires Go 1.23, matching `agent/go.mod`) and keeps
+  `CGO_ENABLED=0` cross-compilation for linux amd64/arm64 working. It adds
+  `agent/quicstream` for the bounded PRQ1 header (DATA `0x01` / PROBE `0x02`,
+  1..255-byte lowercase directory name, 262-byte maximum, fail-closed decode)
+  and one-byte PROBE status (`0x00` established / `0x01` failed), and
+  `agent/quictransport` for the shared QUIC v1 config: ALPN
+  `phone-router-quic/1`, idle timeout 5..300 s (default 30 s), at most 64
+  bidirectional streams, and 0-RTT, datagrams and unidirectional streams
+  disabled. `scripts/verify-quic-build.sh` gates the pinned dependency and
+  cross-compiled builds in the CI local shard. No live listener, client or
+  config behavior changes; #408-#413 remain.

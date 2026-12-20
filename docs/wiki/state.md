@@ -82,6 +82,17 @@ Updated: 2026-12-20. Update at every milestone boundary.
   throwaway sshd PID/config/host-key hashes before and after; TCP echo
   fallback with explicit notes when OpenSSH binaries are absent; never
   restarts or reconfigures the existing phone `sshd`.
+- #407 Epic 14 Go QUIC dependency and build integration (this branch,
+  decision 0168): pins `github.com/quic-go/quic-go v0.54.1` in `agent/go.mod`
+  for the Go 1.23 module and keeps `CGO_ENABLED=0` linux amd64/arm64 builds;
+  adds `agent/quicstream` with the bounded PRQ1 DATA/PROBE header codec
+  (lowercase directory name, 262-byte maximum, fail-closed) and one-byte
+  PROBE status codec, and `agent/quictransport` with ALPN
+  `phone-router-quic/1`, QUIC v1 only, idle timeout 5..300 s (default 30 s),
+  64 bidirectional streams max and 0-RTT, datagrams and unidirectional
+  streams disabled; adds `scripts/verify-quic-build.sh` to the CI local
+  shard; Go tests cover header, status, config bounds and a loopback QUIC v1
+  PROBE round trip; no live behavior changes, #408-#413 remain.
 - #398 host-key pinning and rotation handling (this branch, decision 0180):
   adds `agent/sshhostkey` and `phone-router-agent ssh-hostkey
   pin|verify|stage-rotation|retire-old` for strict mode 0600
