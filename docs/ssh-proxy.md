@@ -165,9 +165,12 @@ candidates and a valid TCP endpoint, and the concrete `ssh.dir` OpenSSH and
 NixOS client configuration uses the strict options below. Issue #398
 implements client host-key pin and manual rotation handling in [decision
 0180](decisions/0180-ssh-hostkey-pinning-rotation.md) through
-`phone-router-agent ssh-hostkey`. The remaining follow-ups are #399 (app UI
-and block diagram visibility) and #400 (live verification). This design
-never restarts or reconfigures the existing phone `sshd`.
+`phone-router-agent ssh-hostkey`. Issue #399 implements app UI and block
+diagram visibility in [decision
+0182](decisions/0182-ssh-graph-ui-visibility.md), and issue #400 adds the
+loopback live verifier in [decision
+0183](decisions/0183-ssh-directory-live-verification.md). This design never
+restarts or reconfigures the existing phone `sshd`.
 
 - **Name**: use `ssh.dir` in development or `ssh.<D>` in production as the
   directory name for the phone SSH service, with the existing `sshd` on
@@ -202,3 +205,53 @@ The generic example in [config/ssh_config.example](../config/ssh_config.example)
 still uses service name `ssh` and stays valid. The concrete `ssh.dir` client
 example and the NixOS `sshClient` options implement the strict configuration
 described above.
+
+## Live verification through the directory network (#400, decision 0183)
+
+`scripts/verify-ssh-directory.sh` is the deterministic loopback live
+verifier. It starts the real Java directory fixture, a real Go agent
+publisher configured with `ssh.dir` (`publish: true`, Pinggy TCP) and the
+legacy `ssh-termux` service, and fake Pinggy tunnel processes that advertise
+valid `tcp://tcp-<n>.pinggy.link:443` lease endpoints. The fixture maps each
+lease endpoint to a driver-owned loopback forwarder and returns it as the
+lookup endpoint with an empty candidate list, so `ssh-proxy` resolves,
+probes and dials the generation's endpoint lease path locally without a
+public tunnel.
+
+- **Publish, admit and resolve**: the agent declares `ssh.dir ->
+  127.0.0.1:<port>` through the virtual registrar DNS/API and `/_publish`
+  with generation fencing and the one-year TTL, passes `/_agent` admission,
+  and registers generation 1 `tcp://` endpoint leases for `ssh.dir` and
+  `ssh-termux`. The verifier asserts the stored published name, origin,
+  gadget, generation, expiry, registrar DNS answer, stored leases and the
+  resolved `/_resolve/ssh.dir` document, including its empty candidate list
+  and loopback-mapped endpoint lease.
+- **OpenSSH and pinned host key**: when `sshd`, `ssh` and `ssh-keygen` are
+  available, the verifier starts a throwaway `sshd` on a random loopback port
+  with temporary generated keys and config. It never uses port 8022 and never
+  reads, writes, restarts or reloads the real phone `sshd`. It pins the
+  throwaway host key with `phone-router-agent ssh-hostkey pin`, connects
+  OpenSSH through `ssh-proxy ssh.dir` with `HostKeyAlias phone-router-ssh`,
+  `StrictHostKeyChecking yes` and a dedicated mode 0600 known_hosts file, and
+  proves that a wrong pinned key fails closed with `Host key verification
+  failed` before any remote command.
+- **Rotation and drain**: the verifier triggers directory `rotate-now` for
+  `ssh.dir`, waits for generation 2 and a new `tcp://` lease, and opens a new
+  SSH session on the generation 2 forwarder. The generation 1 session stays
+  open across the rotation, drains cleanly on its original connection, and
+  the generation 1 forwarder accepts no new connection.
+- **Legacy and fail-closed**: the legacy `ssh-termux` service still resolves
+  and connects through `ssh-proxy`, an unknown name exits 3 with empty stdout,
+  and no bearer token or registrar key appears in any output. The throwaway
+  `sshd` PID, config hash and host-key hash are compared before and after all
+  checks.
+- **Fallback without OpenSSH**: if `sshd`, `ssh` or `ssh-keygen` are absent,
+  the script uses a TCP echo service for the publish, resolve, rotation and
+  fail-closed checks and prints explicit notes that the OpenSSH wrong-pin and
+  sshd-untouched checks were skipped. No skip exits 0 silently.
+
+For a live operator run on the phone, use the `ssh.dir` config and the
+existing `sshd` on `127.0.0.1:8022` with the out-of-band pinned key
+`SHA256:jD1js+MLtqVSiOLb+UFAxu1URPGD9Be5SqNgCR4tcso`. Record the `sshd` PID,
+host-key fingerprint and `sshd_config` hash before and after the run and never
+restart or reconfigure `sshd`; the deterministic verifier never does so.

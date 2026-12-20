@@ -169,6 +169,7 @@ jobs:
               scripts/verify-publish-resolve-connect.sh
               scripts/verify-quic-build.sh
               scripts/verify-smoke.sh
+              scripts/verify-ssh-directory.sh
               scripts/verify-ssh-hostkey.sh
               scripts/verify-ssh-proxy.sh
               scripts/verify-supervised-mode.sh
