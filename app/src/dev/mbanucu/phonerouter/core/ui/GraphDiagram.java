@@ -55,4 +55,50 @@ public record GraphDiagram(
     }
     return Optional.empty();
   }
+
+  /** Resolves a density-independent tap point to the first block, else arrow, within slop. */
+  public Optional<String> targetAt(float x, float y, float slop) {
+    if (!Float.isFinite(x) || !Float.isFinite(y)) {
+      throw new IllegalArgumentException("tap point must be finite");
+    }
+    if (!Float.isFinite(slop) || slop < 0f) {
+      throw new IllegalArgumentException("slop must be finite and non-negative");
+    }
+    for (GraphBlockPlacement block : blocks) {
+      if (x >= block.left() && x <= block.right() && y >= block.top() && y <= block.bottom()) {
+        return Optional.of(block.nodeId());
+      }
+    }
+    for (GraphArrowPlacement arrow : arrows) {
+      if (withinSlop(arrow, x, y, slop)) {
+        return Optional.of(arrow.connectionId());
+      }
+    }
+    return Optional.empty();
+  }
+
+  private static boolean withinSlop(GraphArrowPlacement arrow, double x, double y, double slop) {
+    List<DiagramPoint> points = arrow.points();
+    for (int index = 1; index < points.size(); index++) {
+      if (distanceToSegment(x, y, points.get(index - 1), points.get(index)) <= slop) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static double distanceToSegment(
+      double x, double y, DiagramPoint start, DiagramPoint end) {
+    double dx = end.x() - start.x();
+    double dy = end.y() - start.y();
+    double lengthSquared = dx * dx + dy * dy;
+    if (lengthSquared == 0.0) {
+      return Math.hypot(x - start.x(), y - start.y());
+    }
+    double fraction = ((x - start.x()) * dx + (y - start.y()) * dy) / lengthSquared;
+    double clamped = Math.max(0.0, Math.min(1.0, fraction));
+    double closestX = start.x() + clamped * dx;
+    double closestY = start.y() + clamped * dy;
+    return Math.hypot(x - closestX, y - closestY);
+  }
 }

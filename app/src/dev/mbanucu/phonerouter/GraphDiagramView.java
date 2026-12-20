@@ -6,6 +6,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.view.MotionEvent;
 import android.view.View;
 import dev.mbanucu.phonerouter.core.graph.GraphDirection;
 import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
@@ -16,10 +17,17 @@ import dev.mbanucu.phonerouter.core.ui.GraphDiagram;
 import dev.mbanucu.phonerouter.core.ui.GraphDiagramLayout;
 import dev.mbanucu.phonerouter.core.ui.GraphStateTone;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 /** Draws directory network graph blocks and connection arrows with protocol and state labels. */
 final class GraphDiagramView extends View {
   private static final String EMPTY_DIAGRAM = "Network diagram: 0 blocks, 0 connections";
+  private static final float TAP_SLOP_DP = 14f;
+
+  interface Listener {
+    void onTargetTap(String targetId);
+  }
 
   private final float density;
   private final Paint blockFill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -32,6 +40,7 @@ final class GraphDiagramView extends View {
   private final Paint labelFill = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint labelStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
   private GraphDiagram diagram = emptyDiagram();
+  private Listener listener = targetId -> {};
 
   GraphDiagramView(Context context) {
     super(context);
@@ -57,6 +66,10 @@ final class GraphDiagramView extends View {
     labelStroke.setStrokeWidth(1f * density);
     setBackgroundColor(AppTheme.BACKGROUND);
     updateContentDescription();
+  }
+
+  void setOnTargetTapListener(Listener listener) {
+    this.listener = Objects.requireNonNull(listener, "listener");
   }
 
   void setGraph(NetworkGraph graph) {
@@ -97,6 +110,20 @@ final class GraphDiagramView extends View {
         Math.max(getSuggestedMinimumHeight(), Math.round(diagram.height() * density));
     setMeasuredDimension(
         resolveSize(desiredWidth, widthMeasureSpec), resolveSize(desiredHeight, heightMeasureSpec));
+  }
+
+  @Override
+  public boolean onTouchEvent(MotionEvent event) {
+    Objects.requireNonNull(event, "event");
+    if (event.getAction() != MotionEvent.ACTION_UP) {
+      return true;
+    }
+    float horizontalOffset = Math.max(0f, (getWidth() - diagram.width() * density) / 2f);
+    float x = (event.getX() - horizontalOffset) / density;
+    float y = event.getY() / density;
+    Optional<String> target = diagram.targetAt(x, y, TAP_SLOP_DP);
+    target.ifPresent(id -> listener.onTargetTap(id));
+    return true;
   }
 
   @Override
