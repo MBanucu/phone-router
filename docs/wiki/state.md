@@ -90,8 +90,7 @@ Updated: 2026-12-20. Update at every milestone boundary.
   `ci_wiring_check.py`; updates docs/wiki/agent/scripts contracts; no
   production behavior or live phone changes.
 - #410 local-proxy QUIC default with TCP fallback (this branch, PR #439):
-  adds the `agent/quicclient` client package (with pure unit tests for
-  mode/candidate helpers) and makes `agent/localproxy` QUIC the default
+  makes `agent/localproxy` QUIC the default
   transport with TCP fallback: `Config.QuicMode` (`auto` default, `off`,
   `require`) with fail-closed validation, `QuicProbeTimeout`/
   `QuicDialTimeout`/`QuicIdleTimeout`, a `quicclient.Client` built unless

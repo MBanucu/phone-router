@@ -129,5 +129,4 @@ verification).
   falls back; a configured egress proxy keeps QUIC skipped (TCP-only)
   and `require` fails closed. Adds `agent/localproxy/quic_fallback_test.go`
   (TCP fallback when the QUIC dial fails, mode `off` ignoring QUIC,
-  require mode failing without QUIC, no QUIC candidates using TCP) and
-  the `agent/quicclient` client package with its pure unit tests.
+  require mode failing without QUIC, no QUIC candidates using TCP).
