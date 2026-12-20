@@ -154,6 +154,59 @@ let
     };
   };
 
+  sshClientType = lib.types.submodule {
+    options = {
+      enable = lib.mkEnableOption "strict OpenSSH client configuration for the phone SSH directory name";
+      service = lib.mkOption {
+        type = lib.types.str;
+        default = "ssh.dir";
+        example = "ssh.example.com";
+        description = "Directory name passed to `phone-router-agent ssh-proxy`.";
+      };
+      host = lib.mkOption {
+        type = lib.types.str;
+        default = "ssh-dir";
+        description = "OpenSSH Host alias for the phone SSH service.";
+      };
+      hostName = lib.mkOption {
+        type = lib.types.str;
+        default = "ssh.dir";
+        description = "OpenSSH HostName label; traffic flows through ProxyCommand, never a direct DNS dial.";
+      };
+      user = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "SSH login user for the phone SSH service.";
+      };
+      port = lib.mkOption {
+        type = lib.types.port;
+        default = 22;
+        description = "SSH port on the phone sshd.";
+      };
+      configPath = lib.mkOption {
+        type = lib.types.str;
+        default = "%d/.config/phone-router/agent.json";
+        description = "Agent config path passed to ProxyCommand; OpenSSH %d expands to the local home directory.";
+      };
+      identityFile = lib.mkOption {
+        type = lib.types.str;
+        default = "~/.ssh/phone_router_ed25519";
+        description = "Dedicated mode 0600 IdentityFile for key-only SSH login.";
+      };
+      knownHostsFile = lib.mkOption {
+        type = lib.types.str;
+        default = "~/.ssh/phone_router_known_hosts";
+        description = "Dedicated UserKnownHostsFile holding the out-of-band host-key pin.";
+      };
+      pinnedHostKey = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...";
+        description = "Out-of-band phone sshd public host-key line written under HostKeyAlias phone-router-ssh with mode 0600; never learned from the directory.";
+      };
+    };
+  };
+
   splitDnsDomain =
     if cfg.splitDns.domain != null then
       cfg.splitDns.domain
@@ -256,6 +309,38 @@ let
     "--system-bundle"
     trustBundleFile
   ];
+
+  sshClientUser = if cfg.sshClient.user == null then "" else cfg.sshClient.user;
+  sshClientUserEntry = lib.attrByPath [ sshClientUser ] { } config.users.users;
+  sshClientHome = sshClientUserEntry.home or "/var/empty";
+  sshClientGroup = sshClientUserEntry.group or "users";
+  sshClientKnownHostsPath =
+    if lib.hasPrefix "~/" cfg.sshClient.knownHostsFile then
+      "${sshClientHome}/${lib.removePrefix "~/" cfg.sshClient.knownHostsFile}"
+    else
+      cfg.sshClient.knownHostsFile;
+  sshClientKnownHostsSource = pkgs.writeText "phone-router-ssh-known-hosts" (
+    "phone-router-ssh ${cfg.sshClient.pinnedHostKey}\n"
+  );
+  sshClientKnownHostsDirRules = lib.optionals (lib.hasPrefix "~/.ssh/" cfg.sshClient.knownHostsFile) [
+    "d ${sshClientHome}/.ssh 0700 ${sshClientUser} ${sshClientGroup} -"
+  ];
+  sshClientBlock =
+    lib.concatStringsSep "\n" [
+      "Host ${cfg.sshClient.host}"
+      "    HostName ${cfg.sshClient.hostName}"
+      "    User ${if cfg.sshClient.user == null then "your-user" else cfg.sshClient.user}"
+      "    Port ${toString cfg.sshClient.port}"
+      "    ProxyCommand ${cfg.package}/bin/phone-router-agent --config ${cfg.sshClient.configPath} ssh-proxy ${cfg.sshClient.service}"
+      "    HostKeyAlias phone-router-ssh"
+      "    StrictHostKeyChecking yes"
+      "    UserKnownHostsFile ${cfg.sshClient.knownHostsFile}"
+      "    GlobalKnownHostsFile /dev/null"
+      "    BatchMode yes"
+      "    IdentitiesOnly yes"
+      "    IdentityFile ${cfg.sshClient.identityFile}"
+    ]
+    + "\n";
 in
 {
   options.services.phone-router-agent = {
@@ -314,6 +399,12 @@ in
       type = trustType;
       default = { };
       description = "Directory trust bundle verification and NixOS trust-store installation settings.";
+    };
+
+    sshClient = lib.mkOption {
+      type = sshClientType;
+      default = { };
+      description = "Strict OpenSSH client configuration for the phone SSH directory name.";
     };
 
     splitDns = {
@@ -402,6 +493,28 @@ in
           );
         message = "services.phone-router-agent.trust.stateDir must be an absolute path outside /nix/store.";
       }
+      {
+        assertion = !cfg.sshClient.enable || cfg.sshClient.user != null;
+        message = "services.phone-router-agent.sshClient.enable requires sshClient.user.";
+      }
+      {
+        assertion =
+          !cfg.sshClient.enable
+          || cfg.sshClient.pinnedHostKey == null
+          || (
+            lib.hasPrefix "ssh-" cfg.sshClient.pinnedHostKey
+            && !lib.hasInfix "\n" cfg.sshClient.pinnedHostKey
+          );
+        message = "services.phone-router-agent.sshClient.pinnedHostKey must be one out-of-band public key line (for example ssh-ed25519 AAAA...).";
+      }
+      {
+        assertion =
+          !cfg.sshClient.enable
+          || cfg.sshClient.pinnedHostKey == null
+          || !lib.hasPrefix "~/" cfg.sshClient.knownHostsFile
+          || sshClientHome != "/var/empty";
+        message = "services.phone-router-agent.sshClient.pinnedHostKey with a ~/ knownHostsFile requires sshClient.user to exist with a home directory.";
+      }
     ];
 
     environment.etc =
@@ -419,10 +532,23 @@ in
         "pki/tls/certs/ca-bundle.crt".source = lib.mkForce trustBundleFile;
       };
 
-    systemd.tmpfiles.rules = lib.mkIf cfg.trust.enable [
-      "d /var/lib/phone-router 0700 ${cfg.user} ${cfg.group} -"
-      "d ${cfg.trust.stateDir} 0700 ${cfg.user} ${cfg.group} -"
-      "C ${trustBundleFile} 0644 ${cfg.user} ${cfg.group} - ${config.security.pki.caBundle}"
+    programs.ssh = lib.mkIf cfg.sshClient.enable {
+      enable = true;
+      extraConfig = sshClientBlock;
+    };
+
+    systemd.tmpfiles.rules = lib.mkMerge [
+      (lib.mkIf cfg.trust.enable [
+        "d /var/lib/phone-router 0700 ${cfg.user} ${cfg.group} -"
+        "d ${cfg.trust.stateDir} 0700 ${cfg.user} ${cfg.group} -"
+        "C ${trustBundleFile} 0644 ${cfg.user} ${cfg.group} - ${config.security.pki.caBundle}"
+      ])
+      (lib.mkIf (cfg.sshClient.enable && cfg.sshClient.pinnedHostKey != null) (
+        sshClientKnownHostsDirRules
+        ++ [
+          "C ${sshClientKnownHostsPath} 0600 ${sshClientUser} ${sshClientGroup} - ${sshClientKnownHostsSource}"
+        ]
+      ))
     ];
 
     services.resolved = lib.mkIf (cfg.splitDns.enable && cfg.resolver != null) {

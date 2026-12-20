@@ -45,10 +45,10 @@ func TestCandidateTCPAddressRejectsNonTCPKind(t *testing.T) {
 
 func TestParseTCPEndpointAcceptsTCPURLAndHostPort(t *testing.T) {
 	cases := map[string]string{
-		"tcp://192.0.2.10:2222": "192.0.2.10:2222",
+		"tcp://192.0.2.10:2222":  "192.0.2.10:2222",
 		"tcp://[2001:db8::1]:22": "[2001:db8::1]:22",
 		"192.0.2.10:2222":        "192.0.2.10:2222",
-		"[2001:db8::1]:22":        "[2001:db8::1]:22",
+		"[2001:db8::1]:22":       "[2001:db8::1]:22",
 	}
 	for endpoint, want := range cases {
 		got, err := ParseTCPEndpoint(endpoint)

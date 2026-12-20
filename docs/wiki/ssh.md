@@ -1,21 +1,35 @@
 # SSH ProxyCommand
 
 `phone-router-agent [--config FILE] ssh-proxy <service>` turns directory
-resolution + candidate probing into an SSH `ProxyCommand` without external
+resolution + target probing into an SSH `ProxyCommand` without external
 `nc`/`socat`. It uses the same config/env bearer token as `resolve`, validates
-the service name first, fetches `/_resolve/<service>`, filters to direct TCP
-candidates (`loopback`, `hotspot`, `lan`, `usb`, `overlay`) in returned rank
-order, probes them with the `resolve --probe` bounds (500 ms each, 2 s total),
-dials the chosen candidate, and pipes stdin/stdout raw for SSH; stdin EOF
-half-closes the write side. `tunnel`/`proxy-fallback` candidates are HTTP URLs
-and are never probed or dialed; no TCP candidate or no reachable one exits 4
-with empty stdout. Diagnostics go to stderr (`chosen <kind> <address>`), no
-bearer token goes to candidates or output. Decision 0090.
+the full service name first (for example `ssh.dir`), fetches a fresh
+`/_resolve/<service>` lookup for every connection, and rejects expired
+lookups (exit 3), stale repeated generations (exit 1) and malformed/auth
+failures before probing. It keeps direct TCP candidates (`loopback`, `hotspot`,
+`lan`, `usb`, `overlay`) in returned rank order, removes HTTP/HTTPS entries,
+adds a valid TCP `endpoint` (`tcp://host:port` or `host:port`) as kind
+`endpoint` and deduplicates addresses. Each target is probed with a TCP
+connect and optional bounded SSH `SSH-2.0-` banner read (250 ms cap) inside
+the existing 500 ms per-candidate / 2 s overall bounds; the probe sends no
+client bytes or token. Failed probes repeat the lookup up to three attempts
+in a 5 s budget; no TCP target or all attempts failed exits 4 with empty
+stdout, and failed targets never receive client bytes. The chosen target is
+dialed and stdin/stdout are piped raw; stdin EOF half-closes the write side.
+Diagnostics (`chosen <kind> <address>`) stay on stderr, never print the
+bearer token, and there is no HTTP or legacy `ssh-termux` fallback. Decisions
+0090, 0159, 0177 and 0181.
 
-- Example `ssh_config`: [config/ssh_config.example](../../config/ssh_config.example)
-  (`ProxyCommand`, `HostKeyAlias phone-router-ssh`, `StrictHostKeyChecking
-  yes`, dedicated `UserKnownHostsFile`, `GlobalKnownHostsFile /dev/null`,
-  `BatchMode yes`, `IdentitiesOnly yes`).
+- Example `ssh_config`: [config/ssh_config.ssh-dir.example](../../config/ssh_config.ssh-dir.example)
+  for the concrete `ssh.dir` service and
+  [config/ssh_config.example](../../config/ssh_config.example) for a generic
+  service alias (`ProxyCommand`, `HostKeyAlias phone-router-ssh`,
+  `StrictHostKeyChecking yes`, dedicated `UserKnownHostsFile`,
+  `GlobalKnownHostsFile /dev/null`, `BatchMode yes`, `IdentitiesOnly yes`).
+- NixOS client configuration: `services.phone-router-agent.sshClient` writes
+  the strict `ssh.dir` Host block through `programs.ssh.extraConfig` and can
+  provision the out-of-band `pinnedHostKey` line with mode 0600; see
+  [docs/NIX_FLAKE.md](../NIX_FLAKE.md).
 - Host key pinning: the ed25519 host key belongs to `sshd`. For the existing
   phone `sshd`, use its existing key and never edit `sshd_config` or restart
   or reload it. Pin the public key out-of-band under `HostKeyAlias
@@ -51,9 +65,16 @@ bearer token goes to candidates or output. Decision 0090.
   the pin, plus strict failure on a mismatched key; sshd was not restarted.
   SSH to NixOS remains open because bore.pub is dead.
 - Full guide: [docs/ssh-proxy.md](../ssh-proxy.md).
-- Tests: `agent/sshproxy/sshproxy_test.go` (fake TCP echo through `Dial` +
-  `Pipe`, non-TCP rejection) and `agent/cmd/phone-router-agent/main_test.go`
+- Tests: `agent/sshproxy/sshproxy_test.go` (target ordering/dedup, TCP
+  endpoint selection, expiry and stale-generation fail-closed checks, bounded
+  repeats, SSH banner probing without client bytes, echo through `Dial` +
+  `Pipe`, non-TCP rejection), `agent/resolve/tcp_candidates_test.go`
+  (`ParseTCPEndpoint`) and `agent/cmd/phone-router-agent/main_test.go`
   (`TestRunSSHProxyPipesStdinThroughChosenTCPCandidate`,
+  `TestRunSSHProxyResolvesFullDirectoryNameEndpointAndDoesNotLeakToken`,
+  `TestRunSSHProxyRepeatsLookupAfterFailedProbe`,
+  `TestRunSSHProxyFailsClosedOnExpiredLookupWithoutDialing`,
+  `TestRunSSHProxyRejectsNonSSHBannerWithoutForwardingClientBytes`,
   `TestRunSSHProxyFailsClosedWhenOnlyTunnelCandidateExists`,
   `TestRunSSHProxyFailsClosedWhenTCPCandidatesAreDown`).
   `scripts/verify-ssh-proxy.sh` builds the CLI, serves a fake directory, and
@@ -74,15 +95,17 @@ bearer token goes to candidates or output. Decision 0090.
 Epic 13 (#394) brings the phone SSH service into the directory network.
 Issue #395 defines the directory name and trust model in [decision
 0177](../decisions/0177-ssh-directory-name-trust-model.md) with the four-step
-[use case 8](../use-cases/08-ssh-service/README.md), and issue #396 adds
+[use case 8](../use-cases/08-ssh-service/README.md), issue #396 adds
 publisher self-registration in [decision
-0179](../decisions/0179-ssh-publisher-registration.md). Issue #398 adds
-client host-key pin and manual rotation handling in [decision
+0179](../decisions/0179-ssh-publisher-registration.md), issue #397
+implements the client behavior and configuration in [decision
+0181](../decisions/0181-ssh-proxy-client-configuration.md), and issue #398
+adds client host-key pin and manual rotation handling in [decision
 0180](../decisions/0180-ssh-hostkey-pinning-rotation.md) through
-`phone-router-agent ssh-hostkey`. The remaining follow-ups are #397
-(`ssh-proxy` client configuration), #399 (app UI and block diagram
-visibility) and #400 (live verification). No live setup changed, and the
-existing phone `sshd` is never restarted or reconfigured.
+`phone-router-agent ssh-hostkey`. The remaining follow-ups are #399 (app UI
+and block diagram visibility) and #400 (live verification). No live phone
+setup changed, and the existing phone `sshd` is never restarted or
+reconfigured.
 
 - **Directory name**: `ssh.dir` in development and `ssh.<D>` in production
   (the `<service>.<suffix>` model with the single label `ssh`), stable across
@@ -118,12 +141,16 @@ existing phone `sshd` is never restarted or reconfigured.
   directory stays control-plane-only and never sees SSH bytes, user keys or
   passwords. The `.dir` TLS trust bundle (decision 0165) is for HTTP/TLS web
   services only and does not apply to raw SSH bytes.
-- **`ssh-proxy` probe and fail-closed rules**: `ssh-proxy` accepts the TCP
-  endpoint lease as well as direct TCP candidates, probes each candidate
-  with a TCP connect and optional bounded SSH banner read before forwarding
-  any client bytes, and exits 4 with empty stdout when all fail; expired,
-  404, revoked, stale, malformed and auth failures fail closed with no HTTPS
-  fallback, no legacy fallback and no token leakage.
+- **`ssh-proxy` probe and fail-closed rules**: `ssh-proxy` resolves the full
+  `ssh.dir`/`ssh.<D>` name fresh per connection, accepts ranked direct TCP
+  candidates and a valid TCP endpoint lease, probes each target with a TCP
+  connect and optional bounded SSH `SSH-2.0-` banner read before forwarding
+  any client bytes, repeats failed probes up to three attempts within the
+  5 s budget, and exits 4 with empty stdout when no target is reachable;
+  expired (exit 3), 404, revoked, stale-generation, malformed and auth
+  failures fail closed with no HTTPS fallback, no legacy fallback and no
+  token leakage. The concrete `ssh.dir` example and NixOS `sshClient` options
+  implement the strict client configuration (#397, decision 0181).
 - **Rotation and revocation**: lease rotation is make-before-break and
   generation-fenced; new sessions resolve and probe generation `n+1`, while
   existing SSH sessions stay on their TCP connection and generation and

@@ -25,13 +25,17 @@ are treated as local.
   candidate exits 4. The prober's in-memory cache is keyed by
   service+candidate kind+address+generation, negative 30 s / positive 5 s
   capped by candidate expiry; a generation change invalidates immediately.
-- SSH ProxyCommand (#97, decision 0090): `phone-router-agent ssh-proxy
-  <service>` resolves + probes direct TCP candidates only (`loopback`,
-  `hotspot`, `lan`, `usb`, `overlay`; `tunnel`/`proxy-fallback` filtered
-  out), dials the chosen candidate and pipes stdin/stdout for SSH, failing
-  closed with exit 4 when no TCP candidate is reachable. Host key pinning
-  docs and example `ssh_config` are in [ssh](ssh.md) and
-  [`config/ssh_config.example`](../../config/ssh_config.example).
+- SSH ProxyCommand (#97, decision 0090; #397, decision 0181):
+  `phone-router-agent ssh-proxy <service>` resolves fresh per connection,
+  keeps ranked direct TCP candidates (`loopback`, `hotspot`, `lan`, `usb`,
+  `overlay`) plus a valid TCP endpoint lease, removes `tunnel`/
+  `proxy-fallback` HTTP entries, probes each target with a TCP connect and
+  optional bounded SSH-2.0 banner read, repeats failed probes up to three
+  attempts in a 5 s budget, dials the chosen target and pipes stdin/stdout
+  for SSH, failing closed with exit 4 when no TCP target is reachable. Host
+  key pinning docs and example `ssh_config` files are in [ssh](ssh.md),
+  [`config/ssh_config.example`](../../config/ssh_config.example) and
+  [`config/ssh_config.ssh-dir.example`](../../config/ssh_config.ssh-dir.example).
 - Example: laptop on phone hotspot resolves herdr and gets the phone's
   local hotspot IP instead of the public tunnel URL.
 - Candidates published/withdrawn dynamically. Android randomizes the

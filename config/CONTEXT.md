@@ -41,10 +41,11 @@ live outside the repo in `$HOME/.config/phone-router/` or `~/.ssh/`.
   jsDelivr URL and `redirect_uris` must match
   `NgrokOAuthClient.REDIRECT_URI` (`http://127.0.0.1:18787/oauth/callback`);
   no secrets (public PKCE client, `token_endpoint_auth_method: none`).
-- `ssh_config.example`: copy one `Host` block per service; resolves via
-  `phone-router-agent ssh-proxy`, pins sshd host key under `HostKeyAlias` with
-  `StrictHostKeyChecking yes`, mode 0600 known_hosts managed by `ssh-hostkey`
-  (manual overlap rotation; never restart/reconfigure sshd), key-only login.
+- `ssh_config.example` and `ssh_config.ssh-dir.example`: copy/adapt one
+  `Host` block per service; resolves via `phone-router-agent ssh-proxy`, pins
+  sshd host key under `HostKeyAlias` with `StrictHostKeyChecking yes`, mode
+  0600 known_hosts managed by `ssh-hostkey` (manual overlap rotation; never
+  restart/reconfigure sshd), key-only login.
 - `ssh-publisher.json.example`: phone publisher config declaring `ssh.dir ->
   127.0.0.1:8022` with `publish: true` through the local registrar API and
   `/_publish` (on-demand Pinggy TCP, legacy `ssh-termux` kept).

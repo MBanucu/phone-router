@@ -156,7 +156,7 @@ port_file, mode_file, target_port, token = sys.argv[1:5]
 
 class ResolveHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path != "/_resolve/ssh":
+        if self.path not in ("/_resolve/ssh", "/_resolve/ssh.dir"):
             self.send_error(404)
             return
         if self.headers.get("Authorization") != "Bearer " + token:
@@ -165,7 +165,10 @@ class ResolveHandler(http.server.BaseHTTPRequestHandler):
         with open(mode_file) as handle:
             mode = handle.read().strip()
         now = int(time.time() * 1000)
-        expires = now + 300000
+        expires = now - 1000 if mode == "expired" else now + 300000
+        lookup_expires = expires if mode == "expired" else expires + 600000
+        service = "ssh"
+        endpoint = "https://192.0.2.1:443"
         if mode == "tcp":
             candidates = [{
                 "kind": "hotspot",
@@ -180,13 +183,22 @@ class ResolveHandler(http.server.BaseHTTPRequestHandler):
                 "ttl": 300000,
                 "expiresAt": expires,
             }]
+        if self.path == "/_resolve/ssh.dir":
+            service = "ssh.dir"
+            endpoint = "tcp://127.0.0.1:" + target_port
+            candidates = [{
+                "kind": "tunnel",
+                "address": "https://192.0.2.1:443",
+                "ttl": 300000,
+                "expiresAt": expires,
+            }]
         body = json.dumps({
-            "service": "ssh",
+            "service": service,
             "provider": "pinggy",
-            "endpoint": "https://192.0.2.1:443",
+            "endpoint": endpoint,
             "generation": 7,
             "issuedAt": now,
-            "expiresAt": expires + 600000,
+            "expiresAt": lookup_expires,
             "health": "healthy",
             "candidates": candidates,
         }).encode()
@@ -297,3 +309,66 @@ if ! grep -q 'no TCP candidate' "$work/closed.err"; then
 fi
 cat "$work/closed.err"
 echo "PASS verify-ssh-proxy fail-closed"
+
+printf 'tcp\n' > "$work/mode"
+if [ "$mode" = "sshd" ]; then
+    sed \
+        -e "s|HostName ssh.dir|HostName 127.0.0.1|" \
+        -e "s|User your-user|User $(id -un)|" \
+        -e "s|Port 22|Port $target_port|" \
+        -e "s|ProxyCommand phone-router-agent --config %d/.config/phone-router/agent.json ssh-proxy ssh.dir|ProxyCommand $work/phone-router-agent --config $work/agent.json ssh-proxy ssh.dir|" \
+        -e "s|UserKnownHostsFile ~/.ssh/phone_router_known_hosts|UserKnownHostsFile $work/sshd/known_hosts|" \
+        -e "s|IdentityFile ~/.ssh/phone_router_ed25519|IdentityFile $work/sshd/client_key|" \
+        config/ssh_config.ssh-dir.example > "$work/sshd/ssh_config_ssh_dir"
+    ssh -F "$work/sshd/ssh_config_ssh_dir" ssh-dir 'printf SSH_DIR_OK' \
+        > "$work/endpoint.out" 2> "$work/endpoint.err"
+    if [ "$(cat "$work/endpoint.out")" != "SSH_DIR_OK" ]; then
+        echo "ssh through ssh.dir endpoint did not return SSH_DIR_OK" >&2
+        cat "$work/endpoint.out" "$work/endpoint.err" >&2
+        exit 1
+    fi
+else
+    printf 'echo through ssh.dir endpoint\n' | \
+        "$work/phone-router-agent" --config "$work/agent.json" ssh-proxy ssh.dir \
+        > "$work/endpoint.out" 2> "$work/endpoint.err"
+    if [ "$(cat "$work/endpoint.out")" != "echo through ssh.dir endpoint" ]; then
+        echo "TCP echo through ssh.dir endpoint did not round-trip" >&2
+        cat "$work/endpoint.out" "$work/endpoint.err" >&2
+        exit 1
+    fi
+fi
+if ! grep -q "ssh-proxy: service=ssh.dir chosen endpoint 127.0.0.1:$target_port" "$work/endpoint.err"; then
+    echo "proxy stderr missing chosen endpoint lease" >&2
+    cat "$work/endpoint.err" >&2
+    exit 1
+fi
+if grep -Fq -- "$token" "$work/endpoint.out" "$work/endpoint.err"; then
+    echo "ssh.dir proxy output leaked the bearer token" >&2
+    exit 1
+fi
+cat "$work/endpoint.out"
+echo
+cat "$work/endpoint.err"
+echo "PASS verify-ssh-proxy ssh.dir endpoint"
+
+printf 'expired\n' > "$work/mode"
+expired_status=0
+printf 'must not flow\n' | \
+    "$work/phone-router-agent" --config "$work/agent.json" ssh-proxy ssh.dir \
+    > "$work/expired.out" 2> "$work/expired.err" || expired_status=$?
+if [ "$expired_status" -ne 3 ]; then
+    echo "expired ssh-proxy lookup exit code $expired_status, want 3" >&2
+    cat "$work/expired.out" "$work/expired.err" >&2
+    exit 1
+fi
+if [ -s "$work/expired.out" ]; then
+    echo "expired ssh-proxy lookup wrote to stdout" >&2
+    exit 1
+fi
+if ! grep -q 'expired' "$work/expired.err"; then
+    echo "expired ssh-proxy lookup missing fail-closed error" >&2
+    cat "$work/expired.err" >&2
+    exit 1
+fi
+cat "$work/expired.err"
+echo "PASS verify-ssh-proxy expired lookup fail-closed"

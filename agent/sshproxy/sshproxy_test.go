@@ -135,6 +135,9 @@ func liveCandidate(kind, address string) resolve.Candidate {
 }
 
 func lookupFor(now time.Time, endpoint string, candidates ...resolve.Candidate) resolve.Lookup {
+	if candidates == nil {
+		candidates = []resolve.Candidate{}
+	}
 	return resolve.Lookup{
 		Service:    "ssh.dir",
 		Provider:   "pinggy",

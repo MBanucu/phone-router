@@ -1141,7 +1141,6 @@ func TestRunSSHProxyResolvesFullDirectoryNameEndpointAndDoesNotLeakToken(t *test
 	}
 }
 
-
 func TestRunSSHProxyRepeatsLookupAfterFailedProbe(t *testing.T) {
 	now := time.Now()
 	dead := deadProbeAddress(t)

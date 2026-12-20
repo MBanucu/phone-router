@@ -1,0 +1,24 @@
+# Example ~/.ssh/config entry for the phone SSH service through phone-router.
+# Copy/adapt this Host block for ssh.dir (development) or ssh.<D> (production).
+Host ssh-dir
+    # Directory name label for SSH; traffic flows through ProxyCommand below,
+    # never through a direct DNS or TCP dial to HostName.
+    HostName ssh.dir
+    User your-user
+    Port 22
+
+    # Resolve ssh.dir fresh for every new connection, probe TCP candidates and
+    # the TCP endpoint lease, then pipe stdin/stdout raw over the chosen path.
+    ProxyCommand phone-router-agent --config %d/.config/phone-router/agent.json ssh-proxy ssh.dir
+
+    # Mandatory out-of-band ed25519 host-key pin (existing phone sshd host key,
+    # fingerprint SHA256:jD1js+MLtqVSiOLb+UFAxu1URPGD9Be5SqNgCR4tcso).
+    HostKeyAlias phone-router-ssh
+    StrictHostKeyChecking yes
+    UserKnownHostsFile ~/.ssh/phone_router_known_hosts
+    GlobalKnownHostsFile /dev/null
+
+    # Key-only login; keep keys and tokens out of this file.
+    BatchMode yes
+    IdentitiesOnly yes
+    IdentityFile ~/.ssh/phone_router_ed25519
