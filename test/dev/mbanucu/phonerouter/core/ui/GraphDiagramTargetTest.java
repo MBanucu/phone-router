@@ -26,17 +26,12 @@ public final class GraphDiagramTargetTest {
     GraphBlockPlacement service = diagram.block("service:herdr").orElseThrow();
 
     assertEquals(
-        Optional.of("device:phone"),
-        diagram.targetAt(device.centerX(), device.centerY(), 12f));
+        Optional.of("device:phone"), diagram.targetAt(device.centerX(), device.centerY(), 12f));
     assertEquals(
-        Optional.of("service:herdr"),
-        diagram.targetAt(service.centerX(), service.centerY(), 12f));
+        Optional.of("service:herdr"), diagram.targetAt(service.centerX(), service.centerY(), 12f));
+    assertEquals(Optional.of("device:phone"), diagram.targetAt(device.left(), device.top(), 12f));
     assertEquals(
-        Optional.of("device:phone"),
-        diagram.targetAt(device.left(), device.top(), 12f));
-    assertEquals(
-        Optional.of("device:phone"),
-        diagram.targetAt(device.centerX(), device.bottom(), 12f));
+        Optional.of("device:phone"), diagram.targetAt(device.centerX(), device.bottom(), 12f));
   }
 
   private static void resolvesArrowTapsWithinSlopAndIgnoresFarTaps() {
@@ -46,31 +41,21 @@ public final class GraphDiagramTargetTest {
     float middleY = (device.bottom() + service.top()) / 2f;
 
     assertEquals(
-        Optional.of("conn:resolve:herdr"),
-        diagram.targetAt(device.centerX(), middleY, 12f));
+        Optional.of("conn:resolve:herdr"), diagram.targetAt(device.centerX(), middleY, 12f));
     assertEquals(
-        Optional.of("conn:resolve:herdr"),
-        diagram.targetAt(device.centerX() + 10f, middleY, 12f));
-    assertEquals(
-        Optional.empty(), diagram.targetAt(device.centerX() + 30f, middleY, 12f));
+        Optional.of("conn:resolve:herdr"), diagram.targetAt(device.centerX() + 10f, middleY, 12f));
+    assertEquals(Optional.empty(), diagram.targetAt(device.centerX() + 30f, middleY, 12f));
     assertEquals(Optional.empty(), diagram.targetAt(0f, 0f, 12f));
   }
 
   private static void rejectsInvalidTapInput() {
     GraphDiagram diagram = GraphDiagramLayout.layout(sampleGraph());
 
+    assertThrows(IllegalArgumentException.class, () -> diagram.targetAt(Float.NaN, 0f, 12f));
     assertThrows(
-        IllegalArgumentException.class,
-        () -> diagram.targetAt(Float.NaN, 0f, 12f));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> diagram.targetAt(0f, Float.POSITIVE_INFINITY, 12f));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> diagram.targetAt(0f, 0f, -1f));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> diagram.targetAt(0f, 0f, Float.NaN));
+        IllegalArgumentException.class, () -> diagram.targetAt(0f, Float.POSITIVE_INFINITY, 12f));
+    assertThrows(IllegalArgumentException.class, () -> diagram.targetAt(0f, 0f, -1f));
+    assertThrows(IllegalArgumentException.class, () -> diagram.targetAt(0f, 0f, Float.NaN));
   }
 
   private static NetworkGraph sampleGraph() {

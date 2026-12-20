@@ -77,8 +77,7 @@ public record GraphDiagram(
     return Optional.empty();
   }
 
-  private static boolean withinSlop(
-      GraphArrowPlacement arrow, double x, double y, double slop) {
+  private static boolean withinSlop(GraphArrowPlacement arrow, double x, double y, double slop) {
     List<DiagramPoint> points = arrow.points();
     for (int index = 1; index < points.size(); index++) {
       if (distanceToSegment(x, y, points.get(index - 1), points.get(index)) <= slop) {

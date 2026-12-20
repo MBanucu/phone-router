@@ -59,8 +59,7 @@ public final class GraphDetailWiringTest {
     assertContains(render, "return false;");
   }
 
-  private static void graphDiagramTapsOpenDetailPanelAndBackReturnsToDiagram()
-      throws IOException {
+  private static void graphDiagramTapsOpenDetailPanelAndBackReturnsToDiagram() throws IOException {
     String view = read("app/src/dev/mbanucu/phonerouter/GraphDiagramView.java");
     String panel = read("app/src/dev/mbanucu/phonerouter/GraphPanel.java");
     String touch = methodBody(view, "public boolean onTouchEvent(MotionEvent event)");
