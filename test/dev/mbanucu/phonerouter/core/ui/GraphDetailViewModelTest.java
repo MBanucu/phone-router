@@ -10,7 +10,23 @@ import dev.mbanucu.phonerouter.core.graph.GraphQuota;
 import dev.mbanucu.phonerouter.core.graph.GraphQuotaMetric;
 import dev.mbanucu.phonerouter.core.graph.GraphState;
 import dev.mbanucu.phonerouter.core.graph.NetworkGraph;
+import dev.mbanucu.phonerouter.core.graph.NetworkGraphBuilder;
+import dev.mbanucu.phonerouter.core.graph.NetworkGraphInputs;
+import dev.mbanucu.phonerouter.core.registry.AuthMode;
+import dev.mbanucu.phonerouter.core.registry.Endpoint;
 import dev.mbanucu.phonerouter.core.registry.EndpointHealth;
+import dev.mbanucu.phonerouter.core.registry.Gadget;
+import dev.mbanucu.phonerouter.core.registry.HandoverMode;
+import dev.mbanucu.phonerouter.core.registry.Protocol;
+import dev.mbanucu.phonerouter.core.registry.Provider;
+import dev.mbanucu.phonerouter.core.registry.PublishedName;
+import dev.mbanucu.phonerouter.core.registry.ResolutionMode;
+import dev.mbanucu.phonerouter.core.registry.Route;
+import dev.mbanucu.phonerouter.core.registry.RouteStatus;
+import dev.mbanucu.phonerouter.core.registry.ShortcutMode;
+import dev.mbanucu.phonerouter.core.registry.TunnelOwner;
+import dev.mbanucu.phonerouter.core.registry.TunnelProvider;
+import dev.mbanucu.phonerouter.core.registry.UpdateMode;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -20,6 +36,7 @@ public final class GraphDetailViewModelTest {
   public static void main(String[] args) {
     serviceDetailListsFieldsAndConnections();
     connectionDetailShowsProtocolDirectionStateLinksAndQuota();
+    sshDetailShowsFingerprintGenerationHealthAndExpiryOnly();
     unknownTargetReturnsEmptyAndInvalidInputFailsClosed();
     pageValidatesFields();
     System.out.println("PASS GraphDetailViewModelTest");
@@ -104,6 +121,94 @@ public final class GraphDetailViewModelTest {
     assertEquals("provider:ngrok-direct", page.links().get(1).targetId());
     assertEquals("Provider", page.links().get(1).typeLabel());
     assertEquals("ngrok-direct", page.links().get(1).title());
+  }
+
+  private static void sshDetailShowsFingerprintGenerationHealthAndExpiryOnly() {
+    String fingerprint = "SHA256:jD1js+MLtqVSiOLb+UFAxu1URPGD9Be5SqNgCR4tcso";
+    NetworkGraph graph = sshGraph();
+    GraphDetailViewModel viewModel = new GraphDetailViewModel();
+
+    GraphDetailPage service = viewModel.detail(graph, "service:ssh.dir").orElseThrow();
+    assertEquals("Service", service.typeLabel());
+    assertEquals("ssh.dir", service.title());
+    assertEquals("active \u00b7 healthy \u00b7 gen 2", service.subtitle());
+    GraphDetailSection serviceDetails = section(service, "Details");
+    assertEquals("127.0.0.1:8022", field(serviceDetails, "Origin"));
+    assertEquals("ssh", field(serviceDetails, "Protocol"));
+    assertEquals(fingerprint, field(serviceDetails, "Host key fingerprint"));
+    assertEquals("1766003600000", field(serviceDetails, "Published expires at"));
+    assertEquals(5, service.links().size());
+
+    GraphDetailPage sshd = viewModel.detail(graph, "process:ssh.dir").orElseThrow();
+    assertEquals("Process", sshd.typeLabel());
+    assertEquals("sshd", sshd.title());
+    GraphDetailSection sshdDetails = section(sshd, "Details");
+    assertEquals("ssh.dir", field(sshdDetails, "Service"));
+    assertEquals("127.0.0.1:8022", field(sshdDetails, "Address"));
+    assertEquals(fingerprint, field(sshdDetails, "Host key fingerprint"));
+
+    GraphDetailPage resolve = viewModel.detail(graph, "conn:resolve:ssh.dir").orElseThrow();
+    assertEquals("ssh", field(section(resolve, "Connection"), "Protocol"));
+    GraphDetailPage route = viewModel.detail(graph, "conn:route:ssh.dir").orElseThrow();
+    assertEquals("ssh", field(section(route, "Connection"), "Protocol"));
+    GraphDetailPage lease = viewModel.detail(graph, "conn:lease:ssh.dir").orElseThrow();
+    assertEquals("tcp", field(section(lease, "Connection"), "Protocol"));
+    GraphDetailPage tunnel = viewModel.detail(graph, "conn:tunnel:ssh.dir:2").orElseThrow();
+    assertEquals("tcp", field(section(tunnel, "Connection"), "Protocol"));
+    GraphDetailPage upstream = viewModel.detail(graph, "conn:upstream:ssh.dir").orElseThrow();
+    assertEquals("ssh", field(section(upstream, "Connection"), "Protocol"));
+    assertEquals("127.0.0.1:8022", field(section(upstream, "Details"), "Upstream"));
+
+    String detailText = service.sections().toString() + sshd.sections();
+    assertEquals(false, detailText.contains("PRIVATE KEY"));
+    assertEquals(false, detailText.contains("token-hash"));
+  }
+
+  private static NetworkGraph sshGraph() {
+    long now = 1_766_000_000_000L;
+    Route route =
+        new Route(
+            "ssh.dir",
+            Provider.TERMUX,
+            Protocol.SSH,
+            "/ssh",
+            "127.0.0.1:8022",
+            AuthMode.GATEWAY_LOGIN,
+            RouteStatus.ACTIVE,
+            TunnelProvider.PINGGY,
+            ResolutionMode.REDIRECT,
+            TunnelOwner.SERVICE,
+            UpdateMode.PUSH_PULL,
+            HandoverMode.ACK_BARRIER,
+            ShortcutMode.AUTO,
+            "ssh service");
+    Endpoint endpoint =
+        new Endpoint(
+            "ssh.dir",
+            "phone-herdr",
+            TunnelProvider.PINGGY,
+            TunnelOwner.SERVICE,
+            "tcp://pinggy.example:2222",
+            2L,
+            now - 10_000L,
+            now + 600_000L,
+            EndpointHealth.HEALTHY,
+            now + 300_000L,
+            Optional.empty(),
+            List.of());
+    NetworkGraphInputs inputs =
+        new NetworkGraphInputs(
+            List.of(route),
+            List.of(endpoint),
+            List.of(new Gadget("phone-herdr", Provider.TERMUX, Optional.of("token-hash"))),
+            List.of(
+                new PublishedName(
+                    "ssh.dir", "127.0.0.1:8022", "phone-herdr", 5L, now + 3_600_000L, now)),
+            List.of(),
+            List.of(),
+            List.of(),
+            Optional.empty());
+    return new NetworkGraphBuilder().build(inputs, now);
   }
 
   private static void unknownTargetReturnsEmptyAndInvalidInputFailsClosed() {
