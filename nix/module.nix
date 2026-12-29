@@ -593,10 +593,7 @@ in
         "pki/tls/certs/ca-bundle.crt".source = lib.mkForce trustBundleFile;
       };
 
-    programs.ssh = lib.mkIf cfg.sshClient.enable {
-      enable = true;
-      extraConfig = sshClientBlock;
-    };
+    programs.ssh.extraConfig = lib.mkIf cfg.sshClient.enable sshClientBlock;
 
     systemd.tmpfiles.rules = lib.mkMerge [
       (lib.mkIf cfg.trust.enable [
