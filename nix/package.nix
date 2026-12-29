@@ -4,8 +4,11 @@ buildGoModule {
   inherit version;
   src = ../agent;
   subPackages = [ "cmd/phone-router-agent" ];
-  vendorHash = "sha256-1ckWAhiyEgGgIk/9Y/bgj4msc4eNVpsRgyIpxK8hDks=";
+  vendorHash = "sha256-N9+Fu1uNg4ORnb0wMY65uhExzGzv6Ap0pliSdzBbkqU=";
   env.CGO_ENABLED = 0;
+  preCheck = ''
+    export HOME=$(mktemp -d)
+  '';
   ldflags = [
     "-s"
     "-w"
